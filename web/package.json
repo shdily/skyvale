@@ -4,7 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "license": "MIT",
-  "description": "ModelTrainLab 3D — an open-source, 3D visual learning platform for model training.",
+  "homepage": "https://github.com/shdily/skyvale#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shdily/skyvale.git",
+    "directory": "web"
+  },
+  "bugs": {
+    "url": "https://github.com/shdily/skyvale/issues"
+  },
+  "description": "Skyvale (ModelTrainLab 3D) — an open-source, 3D visual learning platform & painterly companion RPG.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

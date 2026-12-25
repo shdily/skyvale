@@ -4,7 +4,7 @@
 
 **An open-source, painterly open-world companion RPG and interactive 3D model-training lab — built for both the Web (Three.js) and native cross-platform play (Godot 4.8).**
 
-[中文 README](./README.zh-CN.md) · [Quick Start](#quick-start) · [Live Three.js Regions](#live-threejs-regions) · [Repository Structure](#repository-structure) · [Contributing](./CONTRIBUTING.md)
+[中文 README](./README.zh-CN.md) · [Quick Start](#quick-start) · [Live Three.js Regions](#live-threejs-regions) · [Repository Structure](#repository-structure) · [Contributing](./CONTRIBUTING.md) · [GitHub](https://github.com/shdily/skyvale)
 
 [![License: MIT](https://img.shields.io/badge/Code-MIT-2f855a.svg)](./LICENSE)
 [![Content: CC BY-SA 4.0](https://img.shields.io/badge/Content-CC%20BY--SA%204.0-b7791f.svg)](./shared/content/LICENSE-CC-BY-SA.md)

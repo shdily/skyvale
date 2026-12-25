@@ -4,7 +4,7 @@
 
 **开源手绘风开放世界精灵冒险 × 3D 模型训练实验室 —— 同时提供 Web（Three.js）与原生跨端（Godot 4.8）双版本。**
 
-[English README](./README.md) · [快速开始](#快速开始) · [最新 Three.js 分区实机画面](#最新-threejs-分区实机画面) · [仓库结构](#仓库结构) · [参与贡献](./CONTRIBUTING.md)
+[English README](./README.md) · [快速开始](#快速开始) · [最新 Three.js 分区实机画面](#最新-threejs-分区实机画面) · [仓库结构](#仓库结构) · [参与贡献](./CONTRIBUTING.md) · [GitHub](https://github.com/shdily/skyvale)
 
 [![License: MIT](https://img.shields.io/badge/Code-MIT-2f855a.svg)](./LICENSE)
 [![Content: CC BY-SA 4.0](https://img.shields.io/badge/Content-CC%20BY--SA%204.0-b7791f.svg)](./shared/content/LICENSE-CC-BY-SA.md)

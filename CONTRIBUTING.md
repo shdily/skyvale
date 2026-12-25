@@ -2,6 +2,9 @@
 
 Thank you for helping make model training visual, playable, and verifiable — in both the browser (`web/`) and native cross-platform Godot 4 (`godot/`).
 
+- **Repository**: https://github.com/shdily/skyvale
+- **Issues & Discussions**: https://github.com/shdily/skyvale/issues
+
 感谢你参与共建 **Skyvale · 青岚物语**，把「模型如何学习」做成可见、可玩、可验证的开源作品。
 
 ---
