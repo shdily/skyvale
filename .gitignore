@@ -1,0 +1,54 @@
+# Dependencies & Web builds
+node_modules/
+web/node_modules/
+web/dist/
+web/dist-*/
+web/dist-ssr/
+*.local
+
+# Godot 4 caches, renders & binary exports (attach builds to GitHub Releases)
+godot/.godot/
+godot/.qa_render/
+godot/exports/
+godot/*.tmp*
+qa_*/
+
+# Python & Blender build caches / backups
+__pycache__/
+*.py[cod]
+*.blend1
+
+# Editor & OS metadata
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+npm-debug.log*
+
+# Scratch / local review caches
+.cache/
+.playwright-mcp/
+.ui-review/
+.workbuddy/
+web/assets/generated/wave-ktx2/tmpci_*/
+
+# Model weights must never be committed
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.bin
+*.h5
+*.ckpt
+
+# Signing secrets & environment files
+.env
+.env.*
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key

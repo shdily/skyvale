@@ -1,0 +1,142 @@
+{
+  "nodes": [
+    {
+      "id": "data",
+      "title": "封藏样本 · 数据与标注",
+      "stationChapter": "1.4",
+      "mentorId": "npc-turing",
+      "prerequisites": [],
+      "category": "data",
+      "objective": "能按采集地点隔离数据，并校正与观测冲突的标签。",
+      "prompt": "同地照片近似重复。石桥 A2 被标成木桥，修好档案再封存测试集。",
+      "controls": [
+        { "id": "split", "label": "档案切分", "kind": "choice", "initial": 0, "options": ["按照片编号", "按采集地点", "三区合并"] },
+        { "id": "label", "label": "A2 标签", "kind": "choice", "initial": 0, "options": ["木桥", "石桥"] }
+      ],
+      "reward": { "module": "采样纹", "color": "#64e6ac", "skill": "识别可靠训练素材" },
+      "trial": {
+        "samples": [
+          { "id": "A1", "site": "A", "stone": true }, { "id": "A2", "site": "A", "stone": true },
+          { "id": "B1", "site": "B", "stone": false }, { "id": "B2", "site": "B", "stone": false },
+          { "id": "C1", "site": "C", "stone": true }, { "id": "C2", "site": "C", "stone": false },
+          { "id": "D1", "site": "D", "stone": true }, { "id": "D2", "site": "D", "stone": false }
+        ],
+        "partitions": [[0, 1, 0, 2, 0, 1, 0, 2], [0, 0, 0, 0, 1, 1, 2, 2], [0, 0, 0, 0, 0, 0, 0, 0]],
+        "labelSample": "A2"
+      }
+    },
+    {
+      "id": "training",
+      "title": "择步下谷 · 训练与损失",
+      "stationChapter": "1.3",
+      "mentorId": "npc-neumann",
+      "prerequisites": ["data"],
+      "category": "optimization",
+      "objective": "能通过调整学习率消除发散，并在给定步数达到目标损失。",
+      "prompt": "让晶球 8 步内稳降。目标损失 ≤ 0.01，越过谷底会折返。",
+      "controls": [
+        { "id": "rate", "label": "学习率 η", "kind": "range", "initial": 1.1, "min": 0.02, "max": 1.2, "step": 0.02 }
+      ],
+      "reward": { "module": "稳步纹", "color": "#ffbc6d", "skill": "调节训练学习率" },
+      "trial": { "curvature": 2, "start": 1, "steps": 8, "goal": 0.01 }
+    },
+    {
+      "id": "evaluation",
+      "title": "双谷验真 · 评估与过拟合",
+      "stationChapter": "1.5",
+      "mentorId": "npc-neumann",
+      "prerequisites": ["training"],
+      "category": "evaluation",
+      "objective": "能根据训练和验证损失分叉诊断过拟合，并恢复较优验证检查点。",
+      "prompt": "训练仍在变好，验证却开始变差。判断原因，并选择要出征的检查点。",
+      "controls": [
+        { "id": "checkpoint", "label": "恢复检查点", "kind": "range", "initial": 12, "min": 0, "max": 12, "step": 1 },
+        { "id": "diagnosis", "label": "诊断", "kind": "choice", "initial": 0, "options": ["继续训练就好", "过拟合", "欠拟合"] }
+      ],
+      "reward": { "module": "辨真纹", "color": "#70cff8", "skill": "读懂验证曲线与训练报告" },
+      "trial": { "steps": 12, "rate": 0.3, "scale": 0.5, "shortcut": 0.8 }
+    },
+    {
+      "id": "regularization",
+      "title": "收束枝影 · 正则与泛化",
+      "stationChapter": "3.3",
+      "mentorId": "npc-ada",
+      "prerequisites": ["evaluation"],
+      "category": "regularization",
+      "objective": "能在易过拟合数据上选择适度的 L2 正则，并辨认欠拟合场景应先改善表达能力。",
+      "prompt": "潮色只是训练集捷径。调 L2 降低陌生水域误差，再帮已有欠拟合的伙伴选策略。",
+      "controls": [
+        { "id": "penalty", "label": "L2 强度 λ", "kind": "range", "initial": 0, "min": 0, "max": 1.5, "step": 0.05 },
+        { "id": "underfit", "label": "训练与验证误差都高", "kind": "choice", "initial": 0, "options": ["继续加 L2", "允许使用真正有用的特征"] }
+      ],
+      "reward": { "module": "守势纹", "color": "#9dacf9", "skill": "约束训练与检查欠拟合" },
+      "trial": { "steps": 18, "rate": 0.3, "scale": 0.5, "shortcut": 0.8, "goal": 0.09 }
+    },
+    {
+      "id": "finetuning",
+      "title": "冷芯添翼 · 微调与 LoRA",
+      "stationChapter": "3.5",
+      "mentorId": "npc-ada",
+      "prerequisites": ["regularization"],
+      "category": "optimization",
+      "objective": "能保持基座冻结，并用预算允许的低秩旁路修正目标通道。",
+      "prompt": "现有基座会识别形状，声纹增益需要从 1 提到 2。只够装一组输入与输出旁路。",
+      "controls": [
+        { "id": "route", "label": "挂接通道", "kind": "choice", "initial": 0, "options": ["形状", "声纹", "改写整个基座"] },
+        { "id": "rank", "label": "旁路秩上限 r", "kind": "range", "initial": 2, "min": 0, "max": 2, "step": 1 }
+      ],
+      "reward": { "module": "添翼纹", "color": "#d6a1fb", "skill": "在基座星盘装配旁路" },
+      "trial": { "base": [1, 1], "target": [1, 2], "budget": 4 }
+    },
+    {
+      "id": "alignment",
+      "title": "双镜对语 · 多模态对齐",
+      "stationChapter": "3.6",
+      "mentorId": "npc-ada",
+      "prerequisites": ["finetuning"],
+      "category": "data",
+      "objective": "能修复图文配对错误，并用独立检索结果核对对比训练。",
+      "prompt": "雾桥和碎塔的铭牌有错。重新配对，再看三张留出图能否找回各自铭牌。",
+      "controls": [
+        { "id": "bridge", "label": "雾中拱桥的铭牌", "kind": "choice", "initial": 1, "options": ["桥", "塔", "树"] },
+        { "id": "tower", "label": "倒塌石塔的铭牌", "kind": "choice", "initial": 0, "options": ["桥", "塔", "树"] }
+      ],
+      "reward": { "module": "双镜纹", "color": "#fb83b9", "skill": "核对图文训练配对" },
+      "trial": { "steps": 12, "rate": 0.3, "temperature": 0.3, "fixedCaption": 2, "heldOut": [[0.94, 0.22, 0.08], [0.16, 0.96, 0.1], [0.12, 0.07, 0.98]] }
+    },
+    {
+      "id": "architecture",
+      "title": "回廊观星 · 大模型架构",
+      "stationChapter": "2.3",
+      "mentorId": "npc-hebb",
+      "prerequisites": ["alignment"],
+      "category": "evaluation",
+      "objective": "能为自回归预测设置掩码，同时保留历史远距线索并屏蔽未来词元。",
+      "prompt": "预测下一盏灯。第 1 词元指路，第 4 词元尚未出现；设定注意力可见范围。",
+      "controls": [
+        { "id": "mask", "label": "注意力可见范围", "kind": "choice", "initial": 0, "options": ["全序列", "仅最近两词元", "完整已知前缀"] }
+      ],
+      "reward": { "module": "观星纹", "color": "#f7e597", "skill": "完成基座共鸣与知识大赛准备" },
+      "trial": { "queryIndex": 2, "query": 1, "keys": [1.6, 0.2, 0.9, 3.6], "values": [1, 0, 0, -1], "minSignal": 0.5 }
+    }
+  ],
+  "advancedTrials": {
+    "forgetting": {
+      "title": "学新忘旧",
+      "chapter": "3.7",
+      "concept": "continual-learning",
+      "sanctuary": "tide-echo-ruins",
+      "prerequisite": "finetuning"
+    }
+  },
+  "requirements": {
+    "gate": [["training"], ["evaluation"]],
+    "sanctuary": {
+      "dawn-cavern": ["data"],
+      "waterfall-grotto": ["evaluation"],
+      "mirror-illusion": ["evaluation"],
+      "tide-echo-ruins": ["architecture"]
+    },
+    "competition": ["architecture"]
+  }
+}

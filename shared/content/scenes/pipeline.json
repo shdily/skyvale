@@ -1,0 +1,262 @@
+{
+  "id": "train-pipeline",
+  "version": 1,
+  "title": "训练流水线 · 五步循环",
+  "duration": 44,
+  "subtitles": [
+    {
+      "t": 0,
+      "dur": 4,
+      "text": {
+        "zh": "所有模型的训练，都跑同一条流水线：五个站点，转一圈。"
+      },
+      "shot": "overview",
+      "beat": "setup"
+    },
+    {
+      "t": 4,
+      "dur": 4,
+      "text": {
+        "zh": "一、数据舱：一批样本被送上传送带。"
+      },
+      "shot": "data",
+      "beat": "setup"
+    },
+    {
+      "t": 8,
+      "dur": 4,
+      "text": {
+        "zh": "二、特征车间：样本被加权、组合，变成模型的理解。"
+      },
+      "shot": "feature",
+      "beat": "suspense"
+    },
+    {
+      "t": 12,
+      "dur": 4,
+      "text": {
+        "zh": "三、损失台：拿预测和答案一比，得到「错了多少」。"
+      },
+      "shot": "loss",
+      "beat": "suspense"
+    },
+    {
+      "t": 16,
+      "dur": 4,
+      "text": {
+        "zh": "四、反传回廊：误差从右往左流回，每站分到一份梯度。"
+      },
+      "shot": "back",
+      "beat": "reveal"
+    },
+    {
+      "t": 20,
+      "dur": 4,
+      "text": {
+        "zh": "五、更新站：按梯度微调参数，准备下一批数据。"
+      },
+      "shot": "update",
+      "beat": "reveal"
+    },
+    {
+      "t": 24,
+      "dur": 4,
+      "text": {
+        "zh": "一圈结束，回到数据舱——这就是一个 step。"
+      },
+      "shot": "overview",
+      "beat": "mastery",
+      "predictionCardId": "p-pipeline-step"
+    },
+    {
+      "t": 28,
+      "dur": 4,
+      "text": {
+        "zh": "点任意站点：它会告诉你这一步在干什么、容易出什么错。"
+      },
+      "shot": "overview",
+      "beat": "mastery"
+    },
+    {
+      "t": 32,
+      "dur": 4,
+      "text": {
+        "zh": "流水线不缺工序，缺的是「数据好不好」和「步子合不合适」。"
+      },
+      "shot": "overview",
+      "beat": "humor"
+    },
+    {
+      "t": 36,
+      "dur": 4,
+      "text": {
+        "zh": "下一章，我们会把小车放进这条流水线：看学习率怎么让它在谷底停稳。"
+      },
+      "shot": "outro",
+      "beat": "mastery"
+    },
+    {
+      "t": 40,
+      "dur": 4,
+      "text": {
+        "zh": "记住这五步：数据 → 特征 → 损失 → 反传 → 更新。"
+      },
+      "shot": "outro",
+      "beat": "mastery"
+    }
+  ],
+  "shots": [
+    {
+      "id": "overview",
+      "t": 0,
+      "duration": 4,
+      "target": [
+        1.4,
+        2.2,
+        0
+      ],
+      "offset": [
+        -5.5,
+        10,
+        23
+      ],
+      "fov": 40,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "data",
+      "t": 4,
+      "duration": 4,
+      "target": [
+        -4.6,
+        2.0,
+        0
+      ],
+      "offset": [
+        2,
+        5.2,
+        17
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "feature",
+      "t": 8,
+      "duration": 4,
+      "target": [
+        -2.2,
+        2.0,
+        0
+      ],
+      "offset": [
+        2.2,
+        5.4,
+        18
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "loss",
+      "t": 12,
+      "duration": 4,
+      "target": [
+        1.0,
+        2.1,
+        0
+      ],
+      "offset": [
+        2.6,
+        5.6,
+        18
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "back",
+      "t": 16,
+      "duration": 4,
+      "target": [
+        1.0,
+        2.1,
+        0
+      ],
+      "offset": [
+        8,
+        6.2,
+        19
+      ],
+      "fov": 38,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "update",
+      "t": 20,
+      "duration": 4,
+      "target": [
+        4.4,
+        2.1,
+        0
+      ],
+      "offset": [
+        8.4,
+        6.2,
+        18
+      ],
+      "fov": 37,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "outro",
+      "t": 36,
+      "duration": 8,
+      "target": [
+        1.4,
+        2.4,
+        0
+      ],
+      "offset": [
+        0.5,
+        10.5,
+        24
+      ],
+      "fov": 40,
+      "easing": "easeInOutCubic"
+    }
+  ],
+  "interactables": [
+    {
+      "id": "stations",
+      "label": {
+        "zh": "点站点看讲解"
+      },
+      "action": "click",
+      "bind": {
+        "node": "station"
+      },
+      "minLevel": "L1"
+    }
+  ],
+  "params": [],
+  "metrics": [
+    {
+      "key": "step"
+    }
+  ],
+  "describe": [
+    {
+      "when": "phase=forward",
+      "text": "琥珀色粒子从数据舱流向损失台，经过特征车间。"
+    },
+    {
+      "when": "phase=backward",
+      "text": "红色粒子从损失台反向流回更新站，每站领取梯度。"
+    },
+    {
+      "when": "phase=update",
+      "text": "更新站脉冲发光：参数被微调，准备下一轮。"
+    }
+  ]
+}

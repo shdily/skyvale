@@ -1,0 +1,130 @@
+name: Godot 4.8 Mobile & Desktop CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: "Upload signed iOS build to TestFlight (requires Apple signing & App Store Connect secrets)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - 'tools/sync_legacy_data.mjs'
+      - 'tools/verify_micrograd_parity.py'
+      - 'tools/verify_reachability.py'
+      - '.github/workflows/godot-mobile.yml'
+  pull_request:
+    paths:
+      - 'godot/**'
+      - 'tools/sync_legacy_data.mjs'
+      - 'tools/verify_micrograd_parity.py'
+      - 'tools/verify_reachability.py'
+      - '.github/workflows/godot-mobile.yml'
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATE_DIR_VER: "4.8.stable"
+  BUNDLE_ID: "com.qinglan.chronicles"
+
+jobs:
+  core-tests:
+    name: Headless Import, Reachability & Core AI Kernel Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Godot 4.8 headless
+        run: |
+          curl -fL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+
+      - name: Import project resources
+        run: |
+          "./Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path godot --import --quit
+
+      - name: Verify player reachability (no unexplained orphans)
+        run: |
+          python3 tools/verify_reachability.py --gate
+
+      - name: Run Core Logic & 21-Chapter AI Kernel Tests
+        run: |
+          "./Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path godot --script res://tests/run_core_tests.gd
+
+      - name: Verify Micrograd Autograd Parity (< 1e-12)
+        env:
+          GODOT_BIN: ${{ github.workspace }}/Godot_v4.8-stable_linux.x86_64
+        run: |
+          python3 -m pip install --no-cache-dir micrograd
+          python3 tools/verify_micrograd_parity.py
+
+  build-android:
+    name: Android arm64 Vulkan APK
+    needs: core-tests
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Godot 4.8 + Export Templates
+        run: |
+          curl -fL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VER}"
+          curl -fL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j templates.tpz -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VER}"
+
+      - name: Prepare Debug Keystore & Godot Android Settings
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=SkyvaleDebug,O=Skyvale,C=US"
+          fi
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${SDK_DIR}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import & Export Signed Android arm64 APK
+        run: |
+          mkdir -p godot/exports/android
+          "./Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path godot --import --quit
+          "./Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path godot --export-debug "Android" exports/android/QinglanChronicles.apk
+          ls -lh godot/exports/android/QinglanChronicles.apk
+
+      - name: Verify APK Signature with apksigner
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "${SDK_DIR}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          "${APKSIGNER}" verify --verbose --print-certs godot/exports/android/QinglanChronicles.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skyvale-android-arm64-apk
+          path: godot/exports/android/QinglanChronicles.apk

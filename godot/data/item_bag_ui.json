@@ -1,0 +1,36 @@
+{
+	"_comment": "道具背包界面纯 UI 配置：分类显示名/颜色/图标、能力与状态与解锁名映射。ItemBagOverlay 在缺失或损坏时回退到内置默认值。",
+	"categories": {
+		"heal":    { "label": "回复",   "glyph": "pulse",     "color": "#8ce8a8" },
+		"cure":    { "label": "解状态", "glyph": "shelter",   "color": "#94f0db" },
+		"pp":      { "label": "PP 恢复", "glyph": "pet_skill", "color": "#ffbf66" },
+		"boost":   { "label": "强化",   "glyph": "signature", "color": "#ff8a75" },
+		"capture": { "label": "捕能球", "glyph": "astrolabe", "color": "#d6ace6" },
+		"key":     { "label": "关键道具", "glyph": "save",     "color": "#ffde9e" },
+		"field":   { "label": "场道",   "glyph": "map",       "color": "#b8e0a0" }
+	},
+	"stat_names": {
+		"attack": "物攻",
+		"defense": "物防",
+		"speed": "速度",
+		"accuracy": "命中",
+		"evasion": "闪避",
+		"crit": "会心"
+	},
+	"status_names": {
+		"poison": "中毒",
+		"bad_poison": "剧毒",
+		"paralyze": "麻痹",
+		"sleep": "睡眠",
+		"freeze": "冰冻",
+		"burn": "灼伤",
+		"confusion": "混乱",
+		"entropy": "熵蚀"
+	},
+	"unlock_names": {
+		"observatory": "观星台封存层",
+		"dex_fragment": "图鉴记录",
+		"sanctuary": "庇护所深层区域",
+		"chapter_pass": "章节封锁"
+	}
+}

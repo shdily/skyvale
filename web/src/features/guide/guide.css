@@ -1,0 +1,146 @@
+/* Textbook 引导系统样式 —— 移植自 transformer-explainer 的引导卡交互
+ * （MIT，Copyright 2022 Polo Club of Data Science）；视觉全部走平台 tokens，
+ * 明暗双主题自动适配。 */
+
+[data-guide-active] {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+  transition: outline-color var(--dur-2) var(--ease);
+}
+
+.guide {
+  position: absolute;
+  left: var(--s-8);
+  bottom: var(--s-8);
+  z-index: 40;
+  width: min(360px, calc(100% - var(--s-10)));
+  padding: var(--s-7);
+  background: var(--glass-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--e-3);
+}
+
+.guide__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+}
+
+.guide__step {
+  flex: none;
+  font-size: var(--t-2xs);
+  font-weight: var(--fw-semi);
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-full);
+  padding: 2px 8px;
+}
+
+.guide__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.guide__body {
+  margin-top: var(--s-5);
+  display: grid;
+  gap: var(--s-4);
+}
+
+.guide__body p {
+  margin: 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-base);
+  color: var(--text-2);
+}
+
+.guide__foot {
+  margin-top: var(--s-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-5);
+}
+
+.guide__dots {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.guide__dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+
+.guide__dot:hover {
+  transform: scale(1.2);
+}
+
+.guide__dot.is-active {
+  background: var(--accent);
+}
+
+.guide__dot.is-done {
+  background: var(--c-val);
+}
+
+.guide__nav {
+  display: flex;
+  gap: var(--s-3);
+}
+
+.guide__btn {
+  padding: 5px 12px;
+  font-size: var(--t-xs);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+
+.guide__btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.guide__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.guide__btn--accent {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.guide__btn--accent:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide__dot,
+  .guide__btn,
+  [data-guide-active] {
+    transition: none;
+  }
+}

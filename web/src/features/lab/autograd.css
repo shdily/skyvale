@@ -1,0 +1,280 @@
+/* 计算图显微镜（AutogradLab）—— 视觉走平台 tokens（深空灰基底 + 限量琥珀），
+ * 面板/工具条语言与 transparency.css、lab.css 保持一致。 */
+
+.ag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: var(--s-8);
+  align-items: start;
+  padding: var(--s-8) var(--gutter) var(--s-13);
+}
+
+.ag__main {
+  min-width: 0;
+}
+
+.ag__graph-panel {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-7);
+}
+
+.ag__panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+}
+
+.ag__panel-head h2 {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.ag__spacer {
+  flex: 1;
+}
+
+.ag__readout {
+  font-size: var(--t-xs);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.ag__formula {
+  margin: var(--s-5) 0 0;
+}
+
+.ag__formula code {
+  font-family: var(--font-mono);
+  font-size: var(--t-md);
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------------------------- 图 */
+
+.ag__svg-wrap {
+  margin-top: var(--s-6);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  overflow: auto;
+  max-height: 56vh;
+}
+
+.ag__svg {
+  display: block;
+  min-width: 420px;
+  width: 100%;
+  height: auto;
+}
+
+.ag__edge {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.4;
+  transition: stroke var(--dur-2) var(--ease);
+}
+
+.ag__edge.is-warm {
+  stroke: var(--line-strong);
+}
+
+.ag__edge.is-active {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.ag__node {
+  fill: var(--surface-2);
+  stroke-width: 1.2;
+  transition: stroke var(--dur-1) var(--ease);
+}
+
+.ag__node-label {
+  font-size: 11px;
+  font-weight: var(--fw-semi);
+  fill: var(--text-2);
+  font-family: var(--font-mono);
+}
+
+.ag__node-data {
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  fill: var(--text);
+  font-family: var(--font-mono);
+}
+
+.ag__node-grad {
+  font-size: 10.5px;
+  fill: var(--text-3);
+  font-family: var(--font-mono);
+}
+
+.ag__node-grad.is-set {
+  fill: var(--accent);
+}
+
+/* ------------------------------------------------------------ 工具条 */
+
+.ag__transport {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  margin-top: var(--s-6);
+}
+
+.ag__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: var(--t-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.ag__btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.ag__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ag__btn--primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ag__btn--primary:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent-strong);
+}
+
+/* -------------------------------------------------------------- 侧栏 */
+
+.ag__side {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.ag__panel {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-6) var(--s-7);
+}
+
+.ag__panel h3 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--t-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text-2);
+}
+
+.ag__step-note {
+  margin: 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-base);
+  color: var(--text);
+}
+
+.ag__hint {
+  margin: 0;
+  font-size: var(--t-xs);
+  line-height: var(--lh-base);
+  color: var(--text-2);
+}
+
+.ag__deltas {
+  list-style: none;
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.ag__deltas li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-4);
+  font-size: var(--t-xs);
+  font-family: var(--font-mono);
+  padding: 3px 8px;
+  background: var(--surface-sunken);
+  border-radius: var(--r-xs);
+}
+
+.ag__deltas span {
+  color: var(--text-2);
+}
+
+.ag__deltas em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+/* 示例选择 chips */
+
+.ag__demo-picker {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+
+.ag__chip {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 7px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+
+.ag__chip strong {
+  font-size: var(--t-xs);
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+
+.ag__chip code {
+  font-size: var(--t-2xs);
+  font-family: var(--font-mono);
+  color: var(--text-3);
+}
+
+.ag__chip:hover {
+  border-color: var(--line-strong);
+}
+
+.ag__chip.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.ag__chip.is-on code {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------ 响应式 */
+
+@media (max-width: 960px) {
+  .ag {
+    grid-template-columns: 1fr;
+  }
+}

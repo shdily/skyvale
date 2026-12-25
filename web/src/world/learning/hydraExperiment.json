@@ -1,0 +1,20 @@
+{
+  "enemy": "boss-nan-hydra",
+  "stepSize": {
+    "title": "压住峡谷震荡",
+    "prompt": "保持起点与曲率，只改步幅。走 10 步，把末步误差降到 0.080 以下。",
+    "rates": [0.10, 0.26, 0.62, 1.10],
+    "baseRate": 1.10,
+    "curvature": 4,
+    "steps": 10,
+    "targetLoss": 0.08
+  },
+  "warmup": {
+    "title": "给陡峭的开局预热",
+    "prompt": "本例开局曲率较大。目标步幅固定，调预热步数，让误差不超过起点，末步也低于 0.045。",
+    "targetRate": 0.32,
+    "warmupSteps": [0, 2, 4, 24],
+    "curvatures": [9, 9, 7.5, 6, 4, 4, 4, 4, 4, 4, 4, 4],
+    "targetLoss": 0.045
+  }
+}

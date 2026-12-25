@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="与精灵伙伴踏上群岛之旅，挑战秘境，在遗迹里探索模型的学习过程。"
+    />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="晴岚物语" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>晴岚物语 · 精灵与群岛</title>
+    <script>
+      (function () {
+        var game = /^#\/world(?:\?|$)/.test(location.hash);
+        document.documentElement.dataset.surface = game ? 'game' : 'web';
+        // Fill the landscape display before the loading art or WebGL mounts.
+        if (game) document.querySelector('meta[name="viewport"]').content += ', viewport-fit=cover';
+        var fallback = game ? 'dark' : 'light';
+        try {
+          var raw = localStorage.getItem('mtlab.settings');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var stored = parsed && parsed.state && parsed.state.theme ? parsed.state.theme : fallback;
+          var resolved = stored;
+          if (!stored || stored === 'system') {
+            resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          }
+          document.documentElement.dataset.theme = resolved;
+          var motion = parsed && parsed.state ? parsed.state.motion : 'system';
+          if (motion === 'reduced') document.documentElement.dataset.motion = 'reduced';
+        } catch (e) {
+          document.documentElement.dataset.theme = fallback;
+        }
+      })();
+    </script>
+    <style>
+      [data-surface="web"][data-theme="light"] #boot-notice {
+        color:#102e23;
+        background:radial-gradient(ellipse at 80% 0%,#9fe5d6,transparent 60%),
+          radial-gradient(ellipse at 100% 100%,#d6ef94,transparent 45%),#f5f7ea;
+      }
+      [data-surface="web"][data-theme="light"] #boot-notice :is(p,a) { color:#086344; }
+      #boot-notice { color:#fff4dc; background:radial-gradient(ellipse at 50% 115%,#ec926d,#67426c 27%,#193861 61%,#07162d); }
+      #boot-notice p { color:#ffe4b6; }
+      #boot-retry { color:#fff; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot-notice" role="status" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;font:16px/1.8 system-ui">
+        <strong style="font:600 clamp(26px,5vw,58px) serif;letter-spacing:.16em">晴岚物语</strong>
+        <p>✦　正在读取旅途记录　·　0%</p>
+        <a id="boot-retry" href="" hidden style="text-underline-offset:6px">加载时间较长，点此重试</a>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var retry = document.getElementById('boot-retry');
+        if (retry) retry.hidden = false;
+      }, 12000);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

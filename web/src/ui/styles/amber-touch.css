@@ -1,0 +1,186 @@
+/* Touch controls use a tinted surface and a warm hairline. No per-button
+   framebuffer blur while the camera is moving behind the interface. */
+@media (pointer: coarse) {
+  :root {
+    --amber-ink: #fff5e8;
+    --amber-gold: #ffca83;
+    --amber-rim: #edb57861;
+    --amber-edge: inset 0 1px #ffe6b420, 0 3px 9px #170a0633;
+    --amber-shell: linear-gradient(145deg, #4d2c1a9e, #231910e6);
+    --amber-key: #51322379;
+    --amber-bright: linear-gradient(155deg,#a15d1edb,#713d19df 53%,#482610e3);
+    --amber-sheen: linear-gradient(90deg,transparent,#f0b429,transparent) center bottom 2px / 48% 1px no-repeat;
+  }
+  :root[data-ui-effects=solid] {
+    --amber-shell: #352215;
+    --amber-key: #513223;
+    --amber-bright: #794415;
+  }
+  @media (prefers-reduced-transparency:reduce) {
+    :root {
+      --amber-shell: #352215;
+      --amber-key: #513223;
+      --amber-bright: #794415;
+    }
+  }
+  :root[data-theme=light] :is(#travel-log,.companion-roster,.knowledge-trial,.station-lesson,.wild-capture,.field-lesson,.duel,.world__island-card) {
+    --amber-key: var(--amber-shell);
+  }
+  /* Shared buttons inside mobile pages and dialogs. */
+  :root body .btn:not(.btn--danger):not(:disabled) {
+    background: var(--amber-shell);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-rim);
+    border-top-color: #fdd8a693;
+    box-shadow: var(--amber-edge);
+    text-shadow: 0 1px 2px #190b06b0;
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+  :root body .btn.btn--primary:enabled {
+    background: var(--amber-bright);
+  }
+
+  /* Navigation and field actions float over anything from snow to cave water. */
+  :root .world.world--adventure :is(.world__pilot-deck,.world__companion-actions,.world__weather-strip,
+      .room-tools,.room-ledger,.room-modes__panel,.world__main-objective) {
+    background: var(--amber-shell);
+    color: var(--amber-ink);
+    border: 1px solid #ffca855c;
+    border-top-color: #fdd8a693;
+    box-shadow: var(--amber-edge);
+    --text: var(--amber-ink);
+    --text-1: var(--amber-ink);
+    --text-2: #f1d9c1;
+    --ink: var(--amber-ink);
+    --cyber: var(--amber-gold);
+    --accent: var(--amber-gold);
+    --accent-strong: #ffda9f;
+    --muted: #e6cdb7;
+    text-shadow: 0 1px 2px #140903;
+  }
+  :root .world.world--adventure .world__pilot-deck :is(.world__brand-meta strong,.world__shield-hud em) { color: var(--amber-ink); }
+  :root .world.world--adventure .world__pilot-deck .world__shield-track span { background: var(--amber-gold); }
+  :root .world.world--adventure .world__hud-top .world__companion-actions {
+    padding: 2px;
+    gap: 3px;
+    border-radius: 11px 6px;
+  }
+  :root .world.world--adventure .world__hud-top .world__companion-actions .world__companion-ability {
+    width: auto;
+    min-width: 66px;
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  :root .world.world--adventure #world-travel-actions:has(.world__travel-toggle[aria-expanded=true]),
+  :root .world.world--adventure [data-room] #world-travel-actions {
+    background: var(--amber-shell);
+    border-color: #ffca855c;
+    border-top-color: #fdd8a693;
+    box-shadow: var(--amber-edge);
+  }
+  :root .world.world--adventure .world__hud-top #world-travel-actions :is(.explore-tool,.world__travel-toggle) {
+    height: 44px;
+    min-height: 44px;
+    gap: 1px;
+    font-size: 11px;
+    border-radius: 10px 5px;
+  }
+  :root .world.world--adventure #world-travel-actions:has(.world__travel-toggle[aria-expanded=false]) .explore-tool,
+  :root .world.world--adventure #world-travel-actions .world__travel-toggle[aria-expanded=false] { width:44px; }
+  :root #world-travel-actions :is(.explore-tool,.world__travel-toggle) svg { width:20px; height:17px; }
+  :root .world.world--adventure #world-travel-actions:has(.world__travel-toggle[aria-expanded=false]) { gap:4px; }
+
+  /* Limit these overrides to actual controls. Keep map pins, quest markers,
+     health bars, skill type colours and the warning indicators independent. */
+  :root .world.world--adventure #world-travel-actions > button,
+  :root .world.world--adventure #travel-log :is(.world__log-switch,.travel-chart__actions,.travel-chart__tools) > button,
+  :root .world.world--adventure #travel-log .rpg-close,
+  :root .world.world--adventure .world__hud-top :is(.world__weather-pill,.world__companion-ability,.world__mission-bearing,.room-guide button),
+  :root .world.world--adventure .adventure-controls button,
+  :root .world.world--adventure:has(.adventure-controls) .world__interact-prompt,
+  :root .world.world--adventure :is(.duel,.world__photo-tools,.knowledge-trial__header,.knowledge-trial__choices,.world__model-choices,.field-lesson,.wild-capture,.station-lesson__header) button,
+  :root .world.world--adventure .knowledge-trial__submit,
+  :root .world.world--adventure .rpg-close,
+  :root .world.world--adventure .knowledge-trial .knowledge-trial__header button,
+  :root .world.world--adventure .training-replay__transport button,
+  :root .world.world--adventure .duel button,
+  :root .dialog:has(.companion-roster) .dialog__head button,
+  :root .companion-roster .btn:not(:disabled) {
+    background: var(--amber-key);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-rim);
+    border-top-color: #fdd8a693;
+    box-shadow: var(--amber-edge);
+    text-shadow: 0 1px 2px #140903;
+    -webkit-tap-highlight-color: transparent;
+    &:is([aria-pressed=true],[aria-expanded=true],.is-active,.duel__primary,.travel-chart__warp,.btn--primary,[data-playing=true]) {
+      color: #fff1cd;
+      border-color: #ffca85c2;
+      background: var(--amber-sheen),var(--amber-bright);
+    }
+    &:active:enabled {
+      background: #71432ae6;
+      border-color: #ffe0a8;
+      box-shadow: inset 0 2px 5px #170a0640;
+    }
+    &:focus-visible { outline:2px solid #ffcb74; outline-offset:-3px; }
+  }
+  :root .world.world--adventure #world-travel-actions:has(.world__travel-toggle[aria-expanded=false]) > button,
+  :root .world.world--adventure .adventure-controls button,
+  :root .world.world--adventure:has(.adventure-controls) .world__interact-prompt {
+    background:var(--amber-shell);
+  }
+  :root .world.world--adventure #world-travel-actions:has(.world__travel-toggle[aria-expanded=false]) > :is(.chart-shortcut,[aria-expanded=true]),
+  :root .world.world--adventure .adventure-controls :is(.adventure-controls__strike,button[aria-pressed=true]) {
+    color:#fff4d9;
+    border-color:#ffca85c2;
+    background:var(--amber-bright);
+  }
+  :root .world.world--adventure .adventure-controls button:active { filter:none; border-color:#ffde9f; }
+  :root .world.world--adventure .adventure-controls .adventure-controls__stick {
+    width:86px;
+    height:86px;
+    box-shadow:inset 0 0 0 5px #fdd7a212,inset 0 0 0 6px #ffca8538, var(--amber-edge);
+  }
+  :root .world.world--adventure .adventure-controls .adventure-controls__stick span {
+    will-change:transform;
+    width:32px;
+    height:32px;
+    background: radial-gradient(circle at 38% 22%,#ffdc98,#e69a38ce 58%,#995923cf);
+    border-color: #ffd88d;
+    box-shadow:var(--amber-edge);
+  }
+  :root .world.world--adventure .adventure-controls__actions { grid-template-columns:44px 52px; gap:4px 6px; }
+  :root .world.world--adventure .adventure-controls__actions button { width:44px; height:44px; font-size:12px; }
+  :root .world.world--adventure .adventure-controls__actions .adventure-controls__strike { width:52px; height:52px; }
+  :root .world.world--adventure .world__interact-prompt :is(b,strong,span),
+  :root .world.world--adventure .world__hud-top .world__weather-pill span,
+  :root .world.world--adventure .duel :is(.duel__tools,.duel__moves,.duel__team) button :is(small,b) { color:inherit; }
+  :root .world.world--adventure #travel-log .travel-chart__tools button {
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: 5px;
+  }
+  :root .world.world--adventure .world__hud-top[data-room] :is(.world__pilot-deck,.world__companion-actions) {
+    background:var(--amber-shell);
+    border-color:#ffca855c;
+    border-top-color:#fdd8a693;
+  }
+  :root .world.world--adventure .world__hud-top .world__pilot-deck .world__cores-pill {
+    color:var(--amber-gold);
+    background:#25181063;
+    border-color:var(--amber-rim);
+  }
+  :root .world.world--adventure .knowledge-trial .knowledge-trial__submit:enabled {
+    background:var(--amber-bright);
+    border:1px solid #ffca85c2;
+    color:var(--amber-ink);
+  }
+  :root .world.world--adventure #travel-log .travel-chart__tools { gap: 3px; }
+  :root .world.world--adventure #travel-log .world__log-switch button { min-width: 48px; padding-inline:6px; }
+}
+@media (pointer:coarse) and (prefers-reduced-transparency:reduce) {
+  :root { --amber-shell:#352215; --amber-key:#513223; --amber-bright:#794415; }
+}

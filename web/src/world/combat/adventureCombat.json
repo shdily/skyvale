@@ -1,0 +1,7 @@
+{
+  "dodge": { "duration": 0.40, "cooldown": 1.10, "invulnerableStart": 0.035, "invulnerableEnd": 0.245 },
+  "chain": { "expiryMs": 920, "multipliers": [1, 1.10, 1.32] },
+  "boss": { "secondStageRatio": 0.50, "recoveryWeakpoint": 1.78, "armoredMultiplier": 0.70, "secondStageDamage": 41 },
+  "ranged": { "damage": 21, "speed": 17, "range": 33 },
+  "summon": { "cooldown": 7.5, "windup": 1.15, "shotDelay": 1.05, "duration": 4.8, "damage": 16, "reach": 7.0 }
+}

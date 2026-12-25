@@ -1,0 +1,32 @@
+[
+  {
+    "id": "seed-hollow",
+    "sectorId": "sector-start",
+    "name": "籽铃坡",
+    "petId": "seedbell",
+    "x": -10,
+    "z": 32,
+    "cue": "跟着亮起的籽铃回应它",
+    "ability": "assist"
+  },
+  {
+    "id": "shale-creek",
+    "sectorId": "sector-arch",
+    "name": "潮纹溪",
+    "petId": "shale",
+    "x": 197,
+    "z": 22,
+    "cue": "撑开叶伞，陪它躲过雨阵",
+    "ability": "guard"
+  },
+  {
+    "id": "wind-perch",
+    "sectorId": "sector-deep",
+    "name": "风羽台",
+    "petId": "swift",
+    "x": 423,
+    "z": 35,
+    "cue": "转动风标，帮它迎住上升气流",
+    "ability": "flight"
+  }
+]

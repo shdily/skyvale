@@ -1,0 +1,40 @@
+{
+  "currency": "cores",
+  "currencyLabel": "回响碎片",
+  "shops": [
+    {
+      "id": "shop-camp",
+      "npcId": "npc-turing",
+      "npcName": "苔灯 · 守林人",
+      "title": "苔灯的补给站",
+      "hint": "基础补给，铃风原野的旅人常备。",
+      "entries": [
+        { "itemId": "heal-low", "price": 15 },
+        { "itemId": "heal-high", "price": 40 },
+        { "itemId": "cure-poison", "price": 12 },
+        { "itemId": "cure-freeze", "price": 12 },
+        { "itemId": "cure-confusion", "price": 12 },
+        { "itemId": "cleanse-all", "price": 30 },
+        { "itemId": "bell-resonance", "price": 25 },
+        { "itemId": "dust-exp", "price": 20 }
+      ]
+    },
+    {
+      "id": "shop-relic",
+      "npcId": "npc-ada",
+      "npcName": "烛鸢 · 遗境修复师",
+      "title": "烛鸢的秘藏",
+      "hint": "星落海岸的稀有货，识货的人才配得上。",
+      "entries": [
+        { "itemId": "heal-full", "price": 90 },
+        { "itemId": "bell-strong", "price": 60 },
+        { "itemId": "seal-boss", "price": 150 },
+        { "itemId": "chip-knowledge", "price": 35 },
+        { "itemId": "crystal-guard", "price": 35 },
+        { "itemId": "pattern-wind", "price": 120 },
+        { "itemId": "pattern-tide", "price": 120 },
+        { "itemId": "pattern-rock", "price": 120 }
+      ]
+    }
+  ]
+}

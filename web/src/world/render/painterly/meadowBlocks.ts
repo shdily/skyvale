@@ -1,0 +1,169 @@
+import * as THREE from 'three';
+
+// Contiguous blocks in the spatially sorted seed array. The last block can
+// be shorter. Neither the seeds nor the order of surviving plants change.
+const BLOCK = 64;
+const WIDTH = 512;
+
+export const ROOT_PARS = /* glsl */ `
+  uniform highp sampler2D tRoots, tVisibleBlocks;
+  uniform int uRootCount;
+`;
+export const ROOT_LOOKUP = /* glsl */ `
+  int blockIndex = gl_InstanceID >> 6;
+  int rootIndex = int(texelFetch(tVisibleBlocks, ivec2(blockIndex & 511, blockIndex >> 9), 0).r)
+    + (gl_InstanceID & 63);
+  if (rootIndex >= uRootCount) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+  vec4 seed = texelFetch(tRoots, ivec2(rootIndex & 511, rootIndex >> 9), 0);
+`;
+
+// Project the four clip half-spaces onto XZ. Combining upper and lower
+// bounds eliminates height exactly, even for a pitched or reflected view.
+// Ignore depth planes (the water camera can have an oblique near plane).
+function horizontalClip(matrix: THREE.Matrix4, sides: THREE.Vector3[]) {
+  const e = matrix.elements;
+  let used = 0;
+  for (let j = 0; j < 4; j++) {
+    const a = j & 1, s = j < 2 ? 1 : -1;
+    const y = e[7] + s * e[4 + a];
+    if (y < 0) continue;
+    if (y === 0) {
+      sides[used++].set(e[3] + s * e[a], e[11] + s * e[8+a], e[15] + s * e[12+a]);
+      continue;
+    }
+    for (let k = 0; k < 4; k++) {
+      const b = k & 1, t = k < 2 ? 1 : -1;
+      const h = -(e[7] + t * e[4+b]);
+      if (h <= 0) continue;
+      sides[used++].set(
+        h * (e[3] + s * e[a]) + y * (e[3] + t * e[b]),
+        h * (e[11] + s * e[8+a]) + y * (e[11] + t * e[8+b]),
+        h * (e[15] + s * e[12+a]) + y * (e[15] + t * e[12+b]));
+    }
+  }
+  return used;
+}
+
+// A prefix sum of possible growth, built *after* roads and stone footprints
+// are stamped into the ground. A zero sum proves all four bilinear neighbours
+// of every seed in the block are bare. Keep borderline half floats.
+export class GrowthMask {
+  private readonly sums: Uint32Array;
+  private readonly stride: number;
+  private readonly scale: number;
+  private primed = false;
+  constructor(private readonly map: THREE.Vector4, private readonly size: number) {
+    this.stride=size+1;
+    this.scale=size/map.w;
+    this.sums=new Uint32Array(this.stride*this.stride);
+  }
+  bake(data:Float32Array) {
+    const n=this.size, s=this.stride, prefix=this.sums;
+    for(let z=0,i=1;z<n;z++){
+      let row=0;
+      for(let x=1,base=z*s;x<=n;x++,i+=4){
+        if(data[i]>=.298) row++;
+        prefix[base+s+x]=row+prefix[base+x];
+      }
+    }
+    this.primed=true;
+  }
+  empty(x:number,z:number,w:number,d:number) {
+    if(!this.primed)return false;
+    const k=this.scale,n=this.size,s=this.stride;
+    x=(x-this.map.x)*k-.5;z=(z-this.map.y)*k-.5;
+    const l=Math.max(0,Math.floor(x-w*k-.002));
+    const r=Math.min(n,Math.floor(x+w*k+.002)+2);
+    const a=Math.max(0,Math.floor(z-d*k-.002))*s;
+    const b=Math.min(n,Math.floor(z+d*k+.002)+2)*s;
+    const p=this.sums;
+    return l>=r || a>=b || p[b+r]-p[b+l]===p[a+r]-p[a+l];
+  }
+}
+
+export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMask, fade?: readonly number[]) {
+  const count = roots.length / 4;
+  const blocks = Math.ceil(count / BLOCK);
+  const pixels = (size: number) => WIDTH * Math.ceil(size / WIDTH);
+  const store = new Float32Array(pixels(count) * 4);
+  store.set(roots);
+  const atlas = new THREE.DataTexture(store, WIDTH, pixels(count) / WIDTH, THREE.RGBAFormat, THREE.FloatType);
+  const offsets = new Float32Array(pixels(blocks));
+  const visible = new THREE.DataTexture(offsets, WIDTH, offsets.length / WIDTH, THREE.RedFormat, THREE.FloatType);
+  const bounds = new Float32Array(4 * blocks);
+  for (let b = 0; b < blocks; b++) {
+    offsets[b] = b * BLOCK;
+    let minX = tile, maxX = 0, minZ = tile, maxZ = 0;
+    for (let j = b * BLOCK; j < Math.min(count, (b+1) * BLOCK); j++) {
+      const x = roots[4*j] * tile, z = roots[4*j+1] * tile;
+      minX = Math.min(x, minX);
+      maxX = Math.max(x, maxX);
+      minZ = Math.min(z, minZ);
+      maxZ = Math.max(z, maxZ);
+    }
+    bounds[4*b] = (minX + maxX) / 2;
+    bounds[4*b+1] = (minZ + maxZ) / 2;
+    bounds[4*b+2] = (maxX - minX) / 2 + .001;
+    bounds[4*b+3] = (maxZ - minZ) / 2 + .001;
+  }
+  atlas.needsUpdate = visible.needsUpdate = true;
+  const sides = Array.from({length: 6}, () => new THREE.Vector3());
+  const vp = new THREE.Matrix4(), last = new THREE.Matrix4();
+  const eye = new THREE.Vector3();
+  // Bounds include the full random stagger in meadowPlacement. The
+  // per-root shader remains authoritative in every nonempty block.
+  const far=fade?fade[1]+Math.abs(fade[2])*.5+.01:Infinity;
+  const near=fade?Math.max(0,fade[3]-3.51):0;
+  let instances = count;
+  function update(camera: THREE.Camera) {
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (vp.equals(last)) return instances;
+    last.copy(vp);
+    const planes = horizontalClip(vp, sides);
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    let submitted = 0;
+    let changed=false;
+    for (let b = 0; b < blocks; b++) {
+      const i = b * 4;
+      const x = bounds[i] + tile * Math.floor((eye.x - bounds[i]) / tile + .5);
+      const z = bounds[i+1] + tile * Math.floor((eye.z - bounds[i+1]) / tile + .5);
+      const w = bounds[i+2], d = bounds[i+3];
+      // Across a tile seam different roots wrap to different sides of the
+      // camera. Submit both. Keep the same bend allowance as VISIBLE_ROOT.
+      let hidden = false;
+      const dx=Math.abs(x-eye.x),dz=Math.abs(z-eye.z);
+      if (dx+w < tile*.5 && dz+d < tile*.5) {
+        const lx=Math.max(0,dx-w),lz=Math.max(0,dz-d);
+        if(lx*lx+lz*lz>far*far || (dx+w)**2+(dz+d)**2<near*near)continue;
+        for (let p = 0; p < planes; p++) {
+          const edge = sides[p];
+          if (edge.x*x + edge.y*z + edge.z + Math.abs(edge.x)*(w+2.5) + Math.abs(edge.y)*(d+2.5) < 0) {
+            hidden = true;
+            break;
+          }
+        }
+        if(!hidden && mask?.empty(x,z,w,d))continue;
+      }
+      if (!hidden) {
+        if(offsets[submitted]!==b*BLOCK) changed=true;
+        offsets[submitted++] = b*BLOCK;
+      }
+    }
+    if(changed) visible.needsUpdate = true;
+    instances = submitted * BLOCK;
+    if (submitted && offsets[submitted-1] === (blocks-1)*BLOCK) instances -= BLOCK*blocks - count;
+    return instances;
+  }
+  return {
+    uniforms: {tRoots:{value:atlas}, tVisibleBlocks:{value:visible}, uRootCount:{value:count}},
+    attach(mesh: THREE.Mesh<THREE.InstancedBufferGeometry>) {
+      mesh.geometry.instanceCount = count;
+      mesh.geometry.userData.rootCount = count;
+      mesh.onBeforeRender = (_r, _s, camera) => { mesh.geometry.instanceCount = update(camera); };
+    },
+    dispose() { atlas.dispose(); visible.dispose(); },
+  };
+}

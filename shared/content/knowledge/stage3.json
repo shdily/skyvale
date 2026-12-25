@@ -1,0 +1,736 @@
+{
+  "stage": {
+    "id": 3,
+    "name": "训练好模型",
+    "range": "3.1 – 3.9",
+    "time": "约 4–6 小时",
+    "summary": "从「能训」到「训好」：增强、难样本、早停、冻结、LoRA、多模态、持续学习、诊断与消融。"
+  },
+  "chapters": [
+    {
+      "id": "3.1",
+      "title": "数据增强：无中生有造数据",
+      "oneLiner": "在标签不变的前提下，变着花样练。",
+      "keyQuestions": [
+        "哪些增强是标签保持的？",
+        "增强过强会怎样？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "augmentation-hard-negatives"
+    },
+    {
+      "id": "3.2",
+      "title": "难样本：让模型栽跟头的那些",
+      "oneLiner": "专挑错题练，但别把噪声当难题。",
+      "keyQuestions": [
+        "难样本挖掘与 focal loss 的关系？",
+        "难样本会不会放大标签噪声？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "augmentation-hard-negatives"
+    },
+    {
+      "id": "3.3",
+      "title": "早停与检查点：见好就收",
+      "oneLiner": "按验证指标保存最佳，不按最后一个。",
+      "keyQuestions": [
+        "patience 怎么设？",
+        "为什么不能用测试集早停？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "regularization"
+    },
+    {
+      "id": "3.4",
+      "title": "冻结微调：只学最后的门",
+      "oneLiner": "锁住主干，先训头；再逐步解冻。",
+      "keyQuestions": [
+        "冻多少层合适？",
+        "解冻后学习率怎么改？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "transfer-freezing-lora"
+    },
+    {
+      "id": "3.5",
+      "title": "LoRA：小旁路撬动大模型",
+      "oneLiner": "用低秩增量代替全量更新，省显存、可插拔。",
+      "keyQuestions": [
+        "rank 与 alpha 分别在控制什么？",
+        "什么情况下全量微调更好？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "transfer-freezing-lora"
+    },
+    {
+      "id": "3.6",
+      "title": "多模态小模型的训练",
+      "oneLiner": "让图像与文本落在同一个语义空间。",
+      "keyQuestions": [
+        "对比学习为什么需要大 batch？",
+        "图文对不齐会怎样？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "multimodal"
+    },
+    {
+      "id": "3.7",
+      "title": "持续预训练：给模型续课",
+      "oneLiner": "学新知识时，别把旧知识弄丢。",
+      "keyQuestions": [
+        "灾难性遗忘怎么测？",
+        "重放、EWC、LoRA 各适合什么场景？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "continual-learning"
+    },
+    {
+      "id": "3.8",
+      "title": "训练失败的原因诊断图谱",
+      "oneLiner": "先看曲线与梯度，再改一个变量。",
+      "keyQuestions": [
+        "loss 不降先查什么？",
+        "NaN 一定是学习率太大吗？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "diagnosis"
+    },
+    {
+      "id": "3.9",
+      "title": "自由实验区（精英）",
+      "oneLiner": "用单变量消融，把「感觉」变成可复现的结论。",
+      "keyQuestions": [
+        "一次改几个变量？",
+        "怎么判断提升不是随机波动？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "hyperparameters"
+    }
+  ],
+  "concepts": [
+    {
+      "id": "augmentation-hard-negatives",
+      "title": "数据增强与难样本",
+      "subtitle": "变着花样练，专挑错题练",
+      "stage": 3,
+      "chapters": [
+        "3.1",
+        "3.2"
+      ],
+      "level": "advanced",
+      "status": "interactive",
+      "oneLiner": "增强扩大有效数据；难样本把梯度集中到决策边界，但会放大噪声。",
+      "sections": [
+        {
+          "heading": "增强：先保证标签不变",
+          "body": [
+            "图像翻转/裁剪/色彩抖动，文本同义替换/遮盖，时序加噪/缩放；检测任务还要同步变换框。",
+            "翻转会改变语义（文字、医学影像左右位）时不能用；裁剪可能把目标裁掉。增强策略必须按任务设计。"
+          ]
+        },
+        {
+          "heading": "难样本：把力气花在错题上",
+          "body": [
+            "难样本挖掘（OHEM）挑损失大的样本；focal loss 用 (1−p)^γ 降低易样本权重；类别权重处理不平衡。",
+            "难点不等于噪声：标签错、离群点、遮挡严重的样本，加权后可能把模型带偏。"
+          ]
+        },
+        {
+          "heading": "组合与强度",
+          "body": [
+            "RandAugment 用随机增强组合；mixup 把样本线性混合。强度越大越需要更长训练与更多数据。",
+            "先用官方默认增强跑基线，再单项加减；不要一次叠五种。"
+          ]
+        }
+      ],
+      "formulas": [
+        "Focal Loss = −α(1 − p_t)^γ log(p_t)",
+        "mixup：x̃ = λxᵢ + (1−λ)xⱼ；ỹ 同理"
+      ],
+      "pitfalls": [
+        "翻转/裁剪改变了标签语义",
+        "检测增强没有同步变换框",
+        "难样本里混入错标，越训越偏",
+        "过采样少数类导致过拟合"
+      ],
+      "expert": "OHEM 与 focal loss 都在改变样本权重，不是「免费涨点」；在噪声标注上，它们会优先放大错误。检索/检测里的难负样本还要控制正负比例与采样偏差。",
+      "sources": [
+        "randaugment",
+        "mixup",
+        "focal",
+        "ohem"
+      ],
+      "related": [
+        "data-quality",
+        "regularization",
+        "detection-yolo"
+      ],
+      "story": {
+        "hook": "把错得最狠的样本加权练，一定涨点吗？——不一定。错得狠的可能是标错的题：越练越偏。",
+        "metaphor": "增强像换着花样出练习卷（翻转、裁剪、加噪），难样本像专攻错题本。但错题本里混进印错的答案时，专攻反而有害——先核对答案再刷题。"
+      }
+    },
+    {
+      "id": "transfer-freezing-lora",
+      "title": "冻结微调与 LoRA",
+      "subtitle": "借底子，只学自己需要的部分",
+      "stage": 3,
+      "chapters": [
+        "3.4",
+        "3.5"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "冻结省算力，LoRA 省参数；全量微调仍是分布差异大时的基线。",
+      "sections": [
+        {
+          "heading": "冻结：先训头，再解冻",
+          "body": [
+            "冻结主干（前 N 层）只训新头，适合小数据、与预训练分布接近的任务；数据足够或差异大时，逐步解冻。",
+            "解冻后学习率要降；BatchNorm 的统计量是否冻结，要看框架与任务。"
+          ]
+        },
+        {
+          "heading": "LoRA：低秩增量",
+          "body": [
+            "不直接改 W，而是学一个低秩增量 ΔW = BA，把旁路加回主权重；推理时可以合并，不增加延迟。",
+            "rank 控制容量，alpha 控制缩放（默认 alpha/r），target_modules 决定加在哪些层；dropout 默认 0。"
+          ]
+        },
+        {
+          "heading": "QLoRA 与全量微调",
+          "body": [
+            "QLoRA 把基座量化到 4-bit（NF4）、双重量化、分页优化器，显存换速度；适合大模型低资源微调。",
+            "全量微调在领域差异大、数据充足时仍是强基线；LoRA 不是所有任务的默认答案。"
+          ]
+        }
+      ],
+      "formulas": [
+        "W′ = W + (α/r) · BA",
+        "单模块可训练参数 ≈ r(d_in + d_out)",
+        "QLoRA：4-bit NF4 + double quantization + paged optimizers"
+      ],
+      "pitfalls": [
+        "冻结太多，模型学不动新任务",
+        "解冻后仍用大 lr，冲坏预训练特征",
+        "LoRA 的 target_modules 选错",
+        "只调 r，不看 alpha/r 与数据量",
+        "把 QLoRA 的显存优势当成训练更快"
+      ],
+      "expert": "PEFT 的 LoraConfig 默认 r=8、alpha=8、dropout=0.0；缩放是 alpha/r（rsLoRA 用 alpha/√r）。alpha/r 比例与目标模块往往比单独调 r 更关键。",
+      "sources": [
+        "ultralytics-cfg",
+        "ultralytics-train",
+        "lora",
+        "qlora",
+        "peft-config"
+      ],
+      "related": [
+        "cnn",
+        "detection-yolo",
+        "hyperparameters"
+      ],
+      "story": {
+        "hook": "微调一个大模型，必须改动它全部权重吗？——不必。LoRA 只学一条低秩旁路，主楼锁着不动，推理时还能合并回去。",
+        "metaphor": "冻结像借别人的毛坯房只装修自己的房间；LoRA 像不拆主墙、外加一条轻钢旁路：省料省工，拆走旁路房子还是原样。"
+      }
+    },
+    {
+      "id": "pretraining-alignment",
+      "title": "预训练、微调与对齐",
+      "subtitle": "先学世界，再学怎么回答",
+      "stage": 3,
+      "chapters": [
+        "3.7"
+      ],
+      "level": "advanced",
+      "status": "interactive",
+      "oneLiner": "预训练学分布，SFT 学格式，RLHF/DPO 学偏好；每一步的数据与目标都不同。",
+      "sections": [
+        {
+          "heading": "预训练",
+          "body": [
+            "语言模型用下一个 token 的交叉熵，在海量无标注文本上学分布；数据规模、质量与 tokenizer 决定上限。",
+            "缩放定律给出「模型/数据/算力一起放大」的趋势；Chinchilla 的约 20 tokens/参数是计算最优的近似，不是所有场景的硬规则。"
+          ]
+        },
+        {
+          "heading": "SFT 与对齐",
+          "body": [
+            "SFT 用「指令 → 回答」示范教格式与任务；RLHF 先训奖励模型再用 PPO 优化，DPO 直接用偏好对优化策略。",
+            "对齐不是「再加一点数据」：偏好数据质量、KL 约束与评测方式决定结果；可能出现对齐税与 reward hacking。"
+          ]
+        },
+        {
+          "heading": "怎么评测",
+          "body": [
+            "分能力评测：知识、推理、指令遵循、安全；自动指标之外还要人评/盲评。",
+            "对齐后要回测基座能力，别为了偏好分把通用能力训崩。"
+          ]
+        }
+      ],
+      "formulas": [
+        "预训练：L = −Σ log p(xₜ | x<ₜ)",
+        "DPO：L = −log σ(β log πθ(y_w)/πref(y_w) − β log πθ(y_l)/πref(y_l))"
+      ],
+      "pitfalls": [
+        "SFT 数据质量差，格式学会了内容没学会",
+        "只做 SFT 就宣称「对齐完成」",
+        "偏好数据有偏，奖励模型放大偏见",
+        "不做基座回测，出现能力回退"
+      ],
+      "expert": "InstructGPT 展示了 RLHF 的三段式；DPO 去掉显式奖励模型，但仍是偏好优化，不是「更简单的 SFT」。对齐评测目前没有统一标准，报告时要写清数据、评审与显著性。",
+      "sources": [
+        "transformer",
+        "llms-from-scratch",
+        "instructgpt",
+        "dpo",
+        "chinchilla",
+        "scaling-laws"
+      ],
+      "related": [
+        "continual-learning",
+        "moe-frontier",
+        "metrics"
+      ],
+      "story": {
+        "hook": "SFT 之后模型就「对齐」了吗？——只是学会了回答格式。偏好与安全还要 RLHF/DPO 这一步，且可能付出对齐税。",
+        "metaphor": "预训练像读万卷书学世界常识，SFT 像岗前培训学答题格式，RLHF/DPO 像按用户口碑调整服务态度。三步的数据与目标完全不同。"
+      }
+    },
+    {
+      "id": "continual-learning",
+      "title": "持续学习与灾难性遗忘",
+      "subtitle": "学新知识，别把旧知识弄丢",
+      "stage": 3,
+      "chapters": [
+        "3.7"
+      ],
+      "level": "advanced",
+      "status": "interactive",
+      "oneLiner": "新数据会覆盖旧权重；重放、正则、参数隔离是三类解药。",
+      "sections": [
+        {
+          "heading": "遗忘是怎么发生的",
+          "body": [
+            "在新任务上继续训练，会改动对旧任务重要的权重；旧数据不可得时更严重。",
+            "表现是旧任务指标下降，新任务看起来正常；只测新任务会完全漏掉。"
+          ]
+        },
+        {
+          "heading": "三类缓解",
+          "body": [
+            "重放：混入旧数据或生成旧样本；EWC：对重要权重加二次惩罚；参数隔离：每个任务一组 LoRA/适配器。",
+            "数据混合比例、学习率与训练顺序都会影响遗忘程度。"
+          ]
+        },
+        {
+          "heading": "怎么评测",
+          "body": [
+            "同时测新任务与旧任务，画「旧任务保持率 vs 新任务提升」；连续多个任务时看平均与最差。",
+            "用固定回测集，不要每次换题。"
+          ]
+        },
+        {
+          "heading": "学新忘旧 · 潮汐圣殿",
+          "body": [
+            "去圣殿，找回它忘了的样子。冻结隐藏层后，十类共用的输出层仍可能偏向新数字，可以和回放结果比较。",
+            "本试炼用真实 L2 锚定示范权重保护。正式 EWC 还会使用 Fisher 信息估计各权重对旧任务的重要程度。"
+          ]
+        }
+      ],
+      "formulas": [
+        "EWC 惩罚：L + (λ/2) Σ Fᵢ(θᵢ − θ*ᵢ)²"
+      ],
+      "pitfalls": [
+        "只测新任务，宣称「微调成功」",
+        "旧数据不可得还硬做全量微调",
+        "重放比例太低，遗忘依旧",
+        "任务顺序一变，结论失效"
+      ],
+      "expert": "稳定性-可塑性权衡是核心；EWC 需要 Fisher 信息，成本不低。参数隔离（每任务 LoRA）在工程上更简单，但任务多时管理成本上升。",
+      "sources": [
+        "ewc",
+        "llms-from-scratch",
+        "lora"
+      ],
+      "related": [
+        "pretraining-alignment",
+        "transfer-freezing-lora",
+        "metrics"
+      ],
+      "story": {
+        "hook": "微调后新任务 95 分，能宣布成功吗？——先回测旧任务。旧任务从 90 掉到 60 的话，你只是学会了新的、忘光了旧的。",
+        "metaphor": "灾难性遗忘像转学生专攻新教材、把旧课本全卖了。解药三类：复习旧笔记（重放）、给旧知识加保护锁（EWC）、每门课单独一本笔记（参数隔离）。"
+      }
+    },
+    {
+      "id": "multimodal",
+      "title": "多模态对齐",
+      "subtitle": "让图像与文本落在同一个语义空间",
+      "stage": 3,
+      "chapters": [
+        "3.6"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "双编码器 + 对比学习：配对的拉近，不配对的推远。",
+      "sections": [
+        {
+          "heading": "双编码器与对比损失",
+          "body": [
+            "图像编码器与文本编码器各自输出向量，在一个 batch 内做对比：配对样本为正，其余为负。",
+            "batch 越大，负样本越多，对比信号越强；小 batch 可以用梯度累积或难负样本。"
+          ]
+        },
+        {
+          "heading": "训练与微调",
+          "body": [
+            "从零训练需要海量图文对；小规模教学更现实的是冻结双塔、只训投影头，或做轻量微调。",
+            "温度系数控制 softmax 的锐度；太小/太大都会让对比学习变差。"
+          ]
+        },
+        {
+          "heading": "评测",
+          "body": [
+            "图文检索（Recall@K）、零样本分类、跨模态相似度；不要只看训练损失。",
+            "检查模态间隙（modality gap）：两个模态的向量分布可能整体分开。"
+          ]
+        }
+      ],
+      "formulas": [
+        "CLIP/InfoNCE：L = −log [ exp(sim(i,t)/τ) / Σⱼ exp(sim(i,tⱼ)/τ) ]"
+      ],
+      "pitfalls": [
+        "batch 太小，负样本不足",
+        "图文对不齐或机器翻译噪声大",
+        "只学表面共现，不做检索评测",
+        "温度系数不调"
+      ],
+      "expert": "CLIP 的零样本能力来自大规模对比预训练；小数据微调容易过拟合到训练类目。SigLIP 用 sigmoid 损失替代 softmax，是后续方向；本平台只做原理与轻量演示。",
+      "sources": [
+        "clip"
+      ],
+      "related": [
+        "transformer-attention",
+        "transfer-freezing-lora",
+        "metrics"
+      ],
+      "story": {
+        "hook": "图像向量和文本向量，天生就在同一个空间里吗？——不在。要靠对比学习把配对的拉近、不配对的推远，硬训出一个共同语义空间。",
+        "metaphor": "像给两种语言编对照词典：配对的图文是互译例句（正样本），batch 里其余组合是干扰项（负样本）。例句越多、干扰越真，词典越准。"
+      }
+    },
+    {
+      "id": "moe-frontier",
+      "title": "MoE：稀疏专家",
+      "subtitle": "用少量计算换更大容量",
+      "stage": 3,
+      "chapters": [
+        "3.7"
+      ],
+      "level": "frontier",
+      "status": "interactive",
+      "oneLiner": "路由给每个 token 选少数专家，参数量大但每 token 计算少。",
+      "sections": [
+        {
+          "heading": "怎么工作",
+          "body": [
+            "把 FFN 换成多个专家；路由器对每个 token 打分，取 top-k 个专家加权求和。",
+            "总参数量随专家数增长，但每个 token 只激活少数专家，计算量按激活专家计。"
+          ]
+        },
+        {
+          "heading": "训练难点",
+          "body": [
+            "负载不均会让少数专家吃掉所有 token（专家塌缩）；需要辅助负载均衡损失、容量因子与路由抖动。",
+            "专家并行带来 all-to-all 通信；小 batch 或跨节点带宽不足时，收益会被通信吃掉。"
+          ]
+        },
+        {
+          "heading": "适用边界",
+          "body": [
+            "MoE 适合大模型扩容与多任务；小模型/小数据上，稀疏路由反而不稳定。",
+            "进入「专家分诊」，训练四组数字专家，比较关闭其中一组前后的路由和准确率。"
+          ]
+        }
+      ],
+      "formulas": [
+        "y = Σᵢ gᵢ(x) · Eᵢ(x)，g = softmax(TopK(Wx))",
+        "负载均衡：aux loss 惩罚专家使用率方差"
+      ],
+      "pitfalls": [
+        "只看总参数，不看激活参数与通信",
+        "没有负载均衡，专家塌缩",
+        "小 batch 下路由噪声大",
+        "把 MoE 当免费扩容"
+      ],
+      "expert": "Shazeer 2017 提出稀疏门控。Switch Transformer 使用 top-1 路由。本试炼独立训练数字路由器与专家，便于隔离路由效应。真实 MoE 通常联合训练路由器和专家，并考虑负载均衡与容量。",
+      "sources": [
+        "switch",
+        "shazeer-moe"
+      ],
+      "related": [
+        "transformer-attention",
+        "hyperparameters",
+        "pretraining-alignment"
+      ],
+      "story": {
+        "hook": "参数量翻 8 倍，计算量也翻 8 倍吗？——MoE 里不：每个 token 只路由给少数专家，参数大、激活小。",
+        "metaphor": "像一家有八个科室的医院：病人（token）只挂两个号（top-k），不是全院会诊。但要是所有病人都挤去同一个科（专家塌缩），医院就瘫痪了——所以要负载均衡。"
+      }
+    },
+    {
+      "id": "diagnosis",
+      "title": "训练诊断",
+      "subtitle": "先看曲线与梯度，再改一个变量",
+      "stage": 3,
+      "chapters": [
+        "3.8"
+      ],
+      "level": "advanced",
+      "status": "interactive",
+      "oneLiner": "症状 → 检查 → 一次只改一处；不要凭感觉连改五个参数。",
+      "sections": [
+        {
+          "heading": "先看三张图",
+          "body": [
+            "训练/验证 loss 曲线、学习率日程、梯度范数；分类任务再加混淆矩阵。",
+            "曲线形态比最后一个点信息多：平台、震荡、尖峰、训练验证分叉，各自指向不同原因。"
+          ]
+        },
+        {
+          "heading": "常见症状与处方",
+          "body": [
+            "loss 不降：lr 太小/太大、标签错位、损失选错、梯度消失、数据管道 bug；先跑一个极小 batch 过拟合测试。",
+            "NaN：lr 过大、log(0)、除零、混合精度溢出、脏数据；先降 lr 加裁剪，再查数值与数据。",
+            "过拟合：加数据/增强/正则/早停；欠拟合：加容量/训练更久/换特征。"
+          ]
+        },
+        {
+          "heading": "对照实验",
+          "body": [
+            "固定种子与数据，一次只改一个变量；至少跑 3 次看方差。",
+            "把配置、指标、备注记下来；没有记录的「提升」等于没发生。"
+          ]
+        }
+      ],
+      "formulas": [],
+      "pitfalls": [
+        "一次改五个参数",
+        "只看训练 loss 判断",
+        "NaN 只怪学习率，不查数值与数据",
+        "对照实验不固定种子/数据"
+      ],
+      "expert": "极小规模过拟合测试（几十个样本、关增强、训到 100% 训练准确率）能快速排除「模型/损失/标签」结构性问题，再去查泛化。梯度范数、逐层激活与 BN 统计是进阶排查工具。",
+      "sources": [
+        "goodfellow",
+        "pytorch-autograd",
+        "ultralytics-cfg"
+      ],
+      "related": [
+        "learning-rate",
+        "generalization",
+        "metrics"
+      ],
+      "story": {
+        "hook": "loss 不降，第一反应是调学习率吗？——先做极小 batch 过拟合测试：几十个样本训到 100%。训不到，说明问题在模型/损失/标签，不在 lr。",
+        "metaphor": "诊断像医生看病：先看化验单（曲线、梯度范数、混淆矩阵），再一次只开一种药（改一个变量），复诊看反应。连开五种药，好了也不知道是谁的功劳。"
+      }
+    },
+    {
+      "id": "hyperparameters",
+      "title": "超参与消融",
+      "subtitle": "把「感觉」变成可复现的结论",
+      "stage": 3,
+      "chapters": [
+        "3.9"
+      ],
+      "level": "advanced",
+      "status": "interactive",
+      "oneLiner": "超参分三组：容量、优化、正则；一次只动一个，跑多次看方差。",
+      "sections": [
+        {
+          "heading": "先分组，再搜索",
+          "body": [
+            "容量：模型宽度/深度、输入分辨率；优化：lr、batch、warmup、优化器；正则：wd、dropout、增强、早停。",
+            "先固定一组官方基线，再做单变量消融；不要一上来网格搜索全部组合。"
+          ]
+        },
+        {
+          "heading": "搜索策略",
+          "body": [
+            "随机搜索通常比网格更高效；贝叶斯优化适合昂贵实验；ASHA 用早停淘汰差配置。",
+            "小数据/小模型上，种子方差可能大于参数差异；至少 3 次运行。"
+          ]
+        },
+        {
+          "heading": "记录与复现",
+          "body": [
+            "记录配置、指标、种子、代码版本与数据版本；对照表按列排序、筛选。",
+            "把「最好一次」换成均值 ± 区间；结论要能被他人在同一配置下复现。"
+          ]
+        },
+        {
+          "heading": "硬件与框架参数",
+          "body": [
+            "AMP/bf16 降显存、提吞吐，但可能溢出；gradient accumulation 用小显存模拟大 batch；num_workers/pin_memory 影响数据吞吐。",
+            "checkpoint 与恢复决定长训练能否续跑。先保证数值稳定，再追吞吐；出现 NaN 先查 loss scale 与数值范围。"
+          ]
+        }
+      ],
+      "formulas": [],
+      "pitfalls": [
+        "在测试集上调参",
+        "不固定种子/数据划分",
+        "只报最好一次",
+        "搜索空间过大，预算失控",
+        "把框架默认值当最优值"
+      ],
+      "expert": "随机搜索（Bergstra & Bengio）在低有效维度上常优于网格；ASHA 用多保真度早停。实验跟踪（如 SwanLab）把配置、曲线与产物绑定，是对照实验的基础设施。",
+      "sources": [
+        "random-search",
+        "asha",
+        "swanlab",
+        "ultralytics-cfg",
+        "pytorch-amp"
+      ],
+      "related": [
+        "learning-rate",
+        "optimizers",
+        "metrics"
+      ],
+      "story": {
+        "hook": "调参跑出一次 +0.5%，能写进结论吗？——先跑 3 个种子。小数据上种子方差可能比参数差异还大，「最好一次」常常是噪声。",
+        "metaphor": "消融像做菜试盐：一次只加一种调料、固定其余所有步骤，尝三次取平均。一锅同时改五种料，好吃也不知道该归功于谁。"
+      }
+    },
+    {
+      "id": "rlhf",
+      "title": "强化学习与人类反馈",
+      "subtitle": "把成对偏好变成可观察的行为变化",
+      "chapters": [
+        "3.7"
+      ],
+      "oneLiner": "偏好标签决定奖励信号，策略更新改变模型选择行为的概率。",
+      "sections": [
+        {
+          "heading": "偏好信号",
+          "body": [
+            "给同一提示的两个候选响应排序。用成对比较拟合能给偏好回答更高分的奖励模型。",
+            "相同标签者也可能因偏好标准不明确而意见分歧。指定依据后再排序。"
+          ]
+        },
+        {
+          "heading": "策略更新",
+          "body": [
+            "强化学习优化期望奖励。在语言模型应用中，经常用 KL 惩罚限制策略偏离参考模型。",
+            "试炼先拟合成对奖励，再求解固定候选集上带 KL 惩罚的策略。这是小规模可精确求解的例子。"
+          ]
+        }
+      ],
+      "formulas": [
+        "P(A 优于 B) = σ(r(A) − r(B))",
+        "π(a) ∝ π₀(a) exp(r(a)/β)"
+      ],
+      "pitfalls": [
+        "奖励偏好不能直接证明事实正确",
+        "用训练偏好替代独立评价"
+      ],
+      "sources": [
+        "instructgpt"
+      ],
+      "related": [
+        "pretraining-alignment",
+        "continual-learning"
+      ],
+      "stage": 3,
+      "level": "advanced",
+      "status": "interactive"
+    },
+    {
+      "id": "retrieval-augmentation",
+      "title": "RAG：检索增强生成",
+      "subtitle": "先从语料找证据，再组织回答",
+      "chapters": [
+        "3.7"
+      ],
+      "oneLiner": "将查到的外部资料作为条件提供给模型，再核对答案能否被资料支撑。",
+      "sections": [
+        {
+          "heading": "检索阶段",
+          "body": [
+            "用查询在索引中找相关文档。查询措辞、文档片段大小和返回数量都会改变可见证据。",
+            "示例使用 BM25 计算条目匹配得分。"
+          ]
+        },
+        {
+          "heading": "回答与归因",
+          "body": [
+            "有证据时结合上下文回答并引用。证据缺失时给出缺项，避免凭参数记忆补造事实。",
+            "本试炼从命中文档抽取答案，观察检索错误如何直接影响后续回答。"
+          ]
+        }
+      ],
+      "formulas": [
+        "检索得分由词项覆盖、稀有程度和文档长度共同决定。"
+      ],
+      "pitfalls": [
+        "找到相关标题就当成答案证据",
+        "把召回率和答复正确率混为一谈"
+      ],
+      "sources": [
+        "rag-lewis"
+      ],
+      "related": [
+        "pretraining-alignment",
+        "transformer-attention"
+      ],
+      "stage": 3,
+      "level": "advanced",
+      "status": "interactive"
+    },
+    {
+      "id": "distributed-training",
+      "title": "分布式训练",
+      "subtitle": "用多个设备训练时，怎样让参数一致",
+      "chapters": [
+        "3.9"
+      ],
+      "oneLiner": "数据并行切样本，各节点持有模型副本，用归约同步梯度再更新。",
+      "sections": [
+        {
+          "heading": "梯度归约",
+          "body": [
+            "等量分片时，各节点的平均梯度可等权平均。不等量时，整体按样本平均要求按局部样本数加权。",
+            "全局批大小、梯度累积和学习率设定都可能改变优化行为。"
+          ]
+        },
+        {
+          "heading": "不同的并行维度",
+          "body": [
+            "数据并行主要分样本，张量并行切分同一算子，流水线并行把不同层放在不同设备。",
+            "本试炼在单进程模拟两个数据并行节点，并与真实全批梯度逐值比较。"
+          ]
+        }
+      ],
+      "formulas": [
+        "g = Σ nᵢgᵢ / Σ nᵢ"
+      ],
+      "pitfalls": [
+        "不等量分片仍将局部梯度均值等权汇总",
+        "只算算力增益，忽略通信与等待"
+      ],
+      "sources": [
+        "pytorch-ddp"
+      ],
+      "related": [
+        "hyperparameters",
+        "moe-frontier"
+      ],
+      "stage": 3,
+      "level": "advanced",
+      "status": "interactive"
+    }
+  ]
+}

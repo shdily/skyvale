@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "note": "晴岚物语 · 道馆挑战数据表（移植自 Three.js 版 gymLeaders.json，锚定到 Godot 四分区世界）。道馆队伍使用 companions.json 的 18 物种（风/潮/岩三元素），保持本项目设计思路。badgeOrder 决定徽章解锁顺序。",
+  "towns": [
+    { "id": "sector-start", "name": "铃风原野", "sectorId": "sector-start", "desc": "旅行的起点。风车转动、籽铃摇曳的原野，每位训练师从这里领到第一只伙伴。", "function": "新手引导 · 初始伙伴领取 · 前两枚徽章" },
+    { "id": "sector-arch", "name": "银叶林海", "sectorId": "sector-arch", "desc": "分枝小径与垂樱构成的林海，模型的结构在此展开。", "function": "结构课程 · 中坚训练师聚集地" },
+    { "id": "sector-deep", "name": "星落海岸", "sectorId": "sector-deep", "desc": "旧日遗迹与潮汐圣殿沉睡的海岸，失序的记忆在此回响。", "function": "高阶挑战 · 四枚徽章" },
+    { "id": "sector-ashen", "name": "灰烬东陲", "sectorId": "sector-ashen", "desc": "退火后的荒原，泛化边界的试炼场。", "function": "终局试炼 · 两枚徽章" }
+  ],
+  "gyms": [
+    {
+      "id": "gym-sprout",
+      "badge": "sprout",
+      "badgeName": "新芽徽章",
+      "name": "籽铃道馆",
+      "element": "风",
+      "sectorId": "sector-start",
+      "building": { "style": "籽铃巨木平台", "accent": "#7ee08a", "desc": "道馆建在一株百年籽铃树的分叉平台上，对战区铺满会被踩响的亮籽。" },
+      "leader": {
+        "id": "leader-sprout",
+        "name": "药语师·芊",
+        "title": "籽铃道馆馆主",
+        "backstory": "出身药草世家的调香师，能听懂草木的情绪。她的伙伴都是被遗弃后康复的野生宠，她相信每株植物都值得被温柔以待。",
+        "dialogue": {
+          "greet": "风里带来了新芽的味道……你是来挑战，还是来道歉的？",
+          "preBattle": "我的伙伴们在伤口上开过花，别指望它们会手下留情。",
+          "defeat": "你浇水的方式是对的。新芽徽章，配得上扎根的人。",
+          "victory": "叶子落了还会再长。回去把伤养好，再来。"
+        }
+      },
+      "challenge": { "rule": "新手试炼：无特殊限制，馆主只派出风系伙伴。", "levelCap": 10, "teamSize": 3, "restrictions": ["禁用水系伙伴", "战斗中不可交换伙伴"] },
+      "team": [
+        { "speciesId": "seedbell", "rank": 2 },
+        { "speciesId": "foundation", "rank": 2 },
+        { "speciesId": "swift", "rank": 3 }
+      ],
+      "reward": { "cores": 60, "badge": "sprout", "title": "新芽驯兽师", "items": [] },
+      "badgeEffect": { "type": "capture-rate", "element": "风", "value": 0.1, "desc": "风系宠物捕获率 +10%" }
+    },
+    {
+      "id": "gym-moss",
+      "badge": "moss",
+      "badgeName": "苔纹徽章",
+      "name": "苔甲道馆",
+      "element": "岩",
+      "sectorId": "sector-start",
+      "building": { "style": "溪谷岩屋", "accent": "#e6b86a", "desc": "半嵌入溪谷岩壁的道馆，对战区是湿滑却平整的苔石平台。" },
+      "leader": {
+        "id": "leader-moss",
+        "name": "凿岩师·磐",
+        "title": "苔甲道馆馆主",
+        "backstory": "曾是矿队的老工头，退隐后专心照料苔甲龟。他相信防御不是退缩，而是把根扎得更深。",
+        "dialogue": {
+          "greet": "岩不会让路。要么绕开，要么打败它。",
+          "preBattle": "我的壳比你的拳头硬。",
+          "defeat": "好拳头。苔纹徽章，拿稳了。",
+          "victory": "再磨磨你的棱角。石头会记得你。"
+        }
+      },
+      "challenge": { "rule": "磐石试炼：敌方防御强化，玩家需破防。", "levelCap": 12, "teamSize": 3, "restrictions": ["敌方初始获得护盾", "战斗中不可交换伙伴"] },
+      "team": [
+        { "speciesId": "moss", "rank": 2 },
+        { "speciesId": "shale", "rank": 2 },
+        { "speciesId": "cavern-spark", "rank": 3 }
+      ],
+      "reward": { "cores": 70, "badge": "moss", "title": "磐岩驯兽师", "items": [] },
+      "badgeEffect": { "type": "damage", "element": "岩", "value": 0.08, "desc": "岩系宠物伤害 +8%" }
+    },
+    {
+      "id": "gym-leaf",
+      "badge": "leaf",
+      "badgeName": "银叶徽章",
+      "name": "垂樱道馆",
+      "element": "风",
+      "sectorId": "sector-arch",
+      "building": { "style": "垂樱树屋", "accent": "#f2a6c0", "desc": "藏在千年垂樱树洞里的道馆，花瓣会随对战节奏飘落。" },
+      "leader": {
+        "id": "leader-leaf",
+        "name": "花语者·绫",
+        "title": "垂樱道馆馆主",
+        "backstory": "能听见花期的旅人。她的伙伴总在开花，她总说花期未到不是弱，只是还没轮到你。",
+        "dialogue": {
+          "greet": "花开了又落，你来了又走。带了什么心情来挑战？",
+          "preBattle": "花瓣落尽之前，分出胜负吧。",
+          "defeat": "你接住了每一片花瓣。银叶徽章，属于温柔的人。",
+          "victory": "明年花开时，再来。"
+        }
+      },
+      "challenge": { "rule": "花粉试炼：场地弥漫花粉，每回合随机施加状态。", "levelCap": 16, "teamSize": 3, "restrictions": ["场地每回合随机施加轻度状态", "战斗中不可交换伙伴"] },
+      "team": [
+        { "speciesId": "prism-moth", "rank": 3 },
+        { "speciesId": "petal-sprite", "rank": 3 },
+        { "speciesId": "kite", "rank": 4 }
+      ],
+      "reward": { "cores": 90, "badge": "leaf", "title": "银叶驯兽师", "items": [] },
+      "badgeEffect": { "type": "capture-rate", "element": "风", "value": 0.12, "desc": "风系宠物捕获率 +12%" }
+    },
+    {
+      "id": "gym-tide",
+      "badge": "tide",
+      "badgeName": "潮音徽章",
+      "name": "潮汐道馆",
+      "element": "潮",
+      "sectorId": "sector-arch",
+      "building": { "style": "潮汐石廊", "accent": "#63b8ff", "desc": "半沉于潮纹溪的石廊道馆，对战时水面映出双方伙伴的倒影。" },
+      "leader": {
+        "id": "leader-tide",
+        "name": "听涛者·澜",
+        "title": "潮汐道馆馆主",
+        "backstory": "守着潮纹溪的老渔人后裔。他说潮水从不上岸，但会把你拉进水里——训练也一样，要顺着对手的力。",
+        "dialogue": {
+          "greet": "潮声这么吵，你居然听清了脚下的路。",
+          "preBattle": "别跟水较劲。你越挣，陷得越深。",
+          "defeat": "你听懂了潮水。潮音徽章，收下。",
+          "victory": "退潮了。下次涨潮再来。"
+        }
+      },
+      "challenge": { "rule": "暗流试炼：敌方水系伙伴伤害提升，且每回合回复。", "levelCap": 18, "teamSize": 3, "restrictions": ["敌方水系伤害 +20%", "战斗中不可交换伙伴"] },
+      "team": [
+        { "speciesId": "echo", "rank": 3 },
+        { "speciesId": "mirror", "rank": 3 },
+        { "speciesId": "foam-fin", "rank": 4 }
+      ],
+      "reward": { "cores": 100, "badge": "tide", "title": "潮汐驯兽师", "items": [] },
+      "badgeEffect": { "type": "capture-rate", "element": "潮", "value": 0.12, "desc": "潮系宠物捕获率 +12%" }
+    },
+    {
+      "id": "gym-gale",
+      "badge": "gale",
+      "badgeName": "疾风徽章",
+      "name": "风羽道馆",
+      "element": "风",
+      "sectorId": "sector-deep",
+      "building": { "style": "风羽高台", "accent": "#78e3c4", "desc": "建在星落风崖边缘的开放式高台，强风让每一场对战都像在飞行。" },
+      "leader": {
+        "id": "leader-gale",
+        "name": "追风者·翎",
+        "title": "风羽道馆馆主",
+        "backstory": "群岛最快的信使。她从不回头看追上的东西——因为追上的，都不值得她回头。",
+        "dialogue": {
+          "greet": "风停了。在等你的下一句话。",
+          "preBattle": "我出手的时候，你只会看到影子。",
+          "defeat": "你跟上了。疾风徽章，别让它蒙尘。",
+          "victory": "太慢了。再快一点，再来。"
+        }
+      },
+      "challenge": { "rule": "疾风试炼：敌方速度极高，先手权几乎总在对面。", "levelCap": 22, "teamSize": 4, "restrictions": ["敌方速度 +30%", "禁用水系伙伴"] },
+      "team": [
+        { "speciesId": "swift", "rank": 4 },
+        { "speciesId": "comet-owl", "rank": 4 },
+        { "speciesId": "star-griffin", "rank": 5 },
+        { "speciesId": "kite", "rank": 4 }
+      ],
+      "reward": { "cores": 130, "badge": "gale", "title": "疾风驯兽师", "items": [] },
+      "badgeEffect": { "type": "speed", "value": 0.1, "desc": "全队速度 +10%" }
+    },
+    {
+      "id": "gym-abyss",
+      "badge": "abyss",
+      "badgeName": "沧潮徽章",
+      "name": "沧潮道馆",
+      "element": "潮",
+      "sectorId": "sector-deep",
+      "building": { "style": "沉没圣殿", "accent": "#4a90d9", "desc": "半沉于潮汐圣殿遗迹水下的道馆，水位随对战进程涨落。" },
+      "leader": {
+        "id": "leader-abyss",
+        "name": "镇海师·溟",
+        "title": "沧潮道馆馆主",
+        "backstory": "守着潮汐圣殿的最后一代镇海师。他知道每一段残响的频率，也知道什么时候该让水安静下来。",
+        "dialogue": {
+          "greet": "圣殿沉下去的时候，我没有拦住它。你打算怎么拦住输？",
+          "preBattle": "水会记得每一个打扰它沉眠的人。",
+          "defeat": "你让海安静了。沧潮徽章，配得上这份沉稳。",
+          "victory": "海还在。它不急。"
+        }
+      },
+      "challenge": { "rule": "深海试炼：场地为深海场地，敌方每回合恢复状态。", "levelCap": 26, "teamSize": 4, "restrictions": ["场地为深海（潮系增强）", "战斗中不可交换伙伴"] },
+      "team": [
+        { "speciesId": "tide", "rank": 4 },
+        { "speciesId": "mist-kitsune", "rank": 4 },
+        { "speciesId": "mirror", "rank": 4 },
+        { "speciesId": "echo", "rank": 3 }
+      ],
+      "reward": { "cores": 150, "badge": "abyss", "title": "沧潮驯兽师", "items": [] },
+      "badgeEffect": { "type": "capture-rate", "element": "潮", "value": 0.15, "desc": "潮系宠物捕获率 +15%" }
+    },
+    {
+      "id": "gym-ember",
+      "badge": "ember",
+      "badgeName": "余烬徽章",
+      "name": "烬火道馆",
+      "element": "岩",
+      "sectorId": "sector-ashen",
+      "building": { "style": "熔炉残址", "accent": "#ff8c5a", "desc": "建在退火荒原熔炉残址上的道馆，地面仍带着未冷的温热。" },
+      "leader": {
+        "id": "leader-ember",
+        "name": "司炉者·炭",
+        "title": "烬火道馆馆主",
+        "backstory": "荒原上最后的司炉人。他说模型和铁一样，退火不是为了变软，是为了不再崩。",
+        "dialogue": {
+          "greet": "荒原上没有风。你的火，够烧多久？",
+          "preBattle": "灰烬底下还埋着温度。小心别烫到自己。",
+          "defeat": "好火。余烬徽章，拿去暖手。",
+          "victory": "火灭了就灭了。荒原会再给你一块炭。"
+        }
+      },
+      "challenge": { "rule": "灼热试炼：场地为灼热荒原，每回合双方扣血。", "levelCap": 30, "teamSize": 4, "restrictions": ["场地每回合双方损失 5% 最大体力", "战斗中不可交换伙伴"] },
+      "team": [
+        { "speciesId": "shale", "rank": 4 },
+        { "speciesId": "sun-fawn", "rank": 4 },
+        { "speciesId": "cavern-spark", "rank": 4 },
+        { "speciesId": "moss", "rank": 3 }
+      ],
+      "reward": { "cores": 180, "badge": "ember", "title": "烬火驯兽师", "items": [] },
+      "badgeEffect": { "type": "damage", "element": "岩", "value": 0.12, "desc": "岩系宠物伤害 +12%" }
+    },
+    {
+      "id": "gym-aster",
+      "badge": "aster",
+      "badgeName": "星穹徽章",
+      "name": "星穹道馆",
+      "element": "风",
+      "sectorId": "sector-ashen",
+      "building": { "style": "星轨观星台", "accent": "#a78bfa", "desc": "荒原尽头的星轨观星台，穹顶开着一线能看见星落海岸的缝隙。" },
+      "leader": {
+        "id": "leader-aster",
+        "name": "观星人·陌",
+        "title": "星穹道馆馆主",
+        "backstory": "在灰烬东陲守望星轨的观星人。她说群岛的每一颗星都曾在别处熄灭过，包括那些以为永远不会的人。",
+        "dialogue": {
+          "greet": "星轨转了一圈又一圈。你走到这里，用了多久？",
+          "preBattle": "我看过太多伙伴熄灭。别让你的也这么安静。",
+          "defeat": "星穹认得你了。这枚徽章，替你记着今晚。",
+          "victory": "星会记得。走吧，别回头。"
+        }
+      },
+      "challenge": { "rule": "星穹试炼：最终试炼，馆主全队强化且知识加成全开。", "levelCap": 40, "teamSize": 6, "restrictions": ["馆主全队 rank +1", "馆主知识加成全开", "无交换限制"] },
+      "team": [
+        { "speciesId": "star-griffin", "rank": 5 },
+        { "speciesId": "comet-owl", "rank": 5 },
+        { "speciesId": "astral-echo", "rank": 5 },
+        { "speciesId": "kite", "rank": 4 },
+        { "speciesId": "swift", "rank": 4 },
+        { "speciesId": "foundation", "rank": 3 }
+      ],
+      "reward": { "cores": 240, "badge": "aster", "title": "星穹驯兽师", "items": [] },
+      "badgeEffect": { "type": "all", "value": 0.08, "desc": "全队伤害 +8% · 捕获率 +8%" }
+    }
+  ],
+  "badgeOrder": ["sprout", "moss", "leaf", "tide", "gale", "abyss", "ember", "aster"]
+}

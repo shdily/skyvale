@@ -1,0 +1,679 @@
+/* Skyvale Field Almanac HUD — independent cartographic & botanical instrument layout.
+   Spatial layout:
+   - Top-left: unified frosted slate-teal telemetry card (zone, mode, stamina bar)
+   - Top-center: compact astrolabe compass capsule
+   - Top-right: segmented instrument utility bar & collapsible drawer
+   - Bottom-center: horizontal companion squad dock with rounded-square cards
+   - Bottom-right: 2x3 chamfered action keycap grid (touch) / ability instrument pill (desktop)
+   - Bottom-left: octagonal alpine directional pad (touch)
+*/
+.voyage-icon { display:none; }
+
+:root .world.world--adventure {
+  --l-edge: max(12px,env(safe-area-inset-left));
+  --r-edge: max(12px,env(safe-area-inset-right));
+  --t-edge: max(10px,env(safe-area-inset-top));
+  --b-edge: max(12px,env(safe-area-inset-bottom));
+  --hud-text: 0 1px 2px #071420,0 0 4px #06131f;
+  --hud-ink: #112436;
+  --sunrise: #f4c878;
+  --sage: #7de0ce;
+  --sky-glass: linear-gradient(155deg,#0f2738e0,#0a1b2ae6 78%);
+  --sky-glass-hi: linear-gradient(155deg,#183d52eb,#0d2536f0 80%);
+  --sky-rim: 1px solid #7de0ce59;
+  --sky-rim-gold: 1px solid #f4c878aa;
+  --sky-shadow: 0 6px 18px #05111c66,inset 0 1px 0 #c9fff522;
+  --label-shade: linear-gradient(90deg,#0c213000,#0c2130d4 16% 84%,#0c213000);
+  --tint: linear-gradient(145deg,#112d3ee6,#0a1b2aeb 82%);
+  --menu-lacquer: radial-gradient(ellipse at 10% 0%,#236d789e,transparent 58%),
+    linear-gradient(152deg,#0d2436f0,#091928f4 72%,#132f44eb);
+  --menu-depth: inset 0 1px 1px #c8fff438,inset 0 0 0 1px #7de0ce33,0 10px 26px #040f1a7a;
+  --key-size: clamp(44px,10.8dvh,50px);
+  --main-action: clamp(58px,13.5dvh,68px);
+  --stick: clamp(86px,22dvh,110px);
+  --shift: calc(var(--main-action) + 12px);
+  --shell-gold: #f4c878;
+
+  /* Bottom-center horizontal Companion Squad Dock (replaces vertical left rail) */
+  & .field-party {
+    position:absolute; z-index:8;
+    inset:auto auto var(--b-edge) 50%;
+    transform:translateX(-50%);
+    display:flex; flex-direction:row; align-items:center;
+    gap:6px; padding:5px 8px;
+    border-radius:14px;
+    background:var(--sky-glass);
+    border:var(--sky-rim);
+    box-shadow:var(--sky-shadow);
+    backdrop-filter:blur(10px);
+    pointer-events:auto;
+    & button {
+      pointer-events:auto; isolation:isolate; position:relative; flex:none;
+      display:grid; place-items:center; padding:0; border:0; background:none;
+      width:var(--key-size); height:var(--key-size); border-radius:10px;
+    }
+    &[data-fold=true] { padding:4px 6px; gap:4px; }
+    & .field-party__fold {
+      width:calc(var(--key-size) - 6px); height:var(--key-size);
+      border-radius:9px;
+      background:linear-gradient(160deg,#15384be0,#0d2232e6);
+      border:1px solid #7de0ce4d;
+      color:#e7fbf7;
+      & .field-deck-icon { width:62%; height:62%; color:#e7fbf7; }
+      & .companion-portrait { width:78%; height:78%; }
+      & .field-chevron {
+        position:absolute; width:16px; height:16px; top:-5px; right:-5px;
+        transform:rotate(180deg);
+      }
+    }
+    &[data-fold=true] .field-party__fold .field-chevron { transform:none; }
+  }
+
+  /* Rounded-square companion instrument cards with top active bar (no circles/45-deg diamonds) */
+  & .field-pet {
+    &::before {
+      content:""; position:absolute; z-index:-1; inset:2px; border-radius:10px;
+      background:linear-gradient(160deg,color-mix(in srgb,var(--fur) 26%,#143347),#0b1e2ee8 86%);
+      border:1px solid #7de0ce52;
+      box-shadow:inset 0 1px 0 #d8fff81c,0 2px 6px #04101a4d;
+    }
+    &[aria-pressed=true]::before {
+      inset:0;
+      background:linear-gradient(160deg,#1e4b5fe8,#122d3ef0 82%);
+      border:1.5px solid #f4c878;
+      box-shadow:0 0 0 1px #0b1c2a,inset 0 1px 0 #fff1c944,0 3px 10px #06142080;
+    }
+    &[aria-pressed=true]::after {
+      content:""; position:absolute; top:2px; left:22%; right:22%; height:3px;
+      border-radius:999px; background:#f4c878;
+      box-shadow:0 0 6px #f4c87899;
+    }
+    & .companion-portrait {
+      display:block; width:74%; height:74%;
+      filter:drop-shadow(0 1px 2px #071522b0);
+      transform:translateY(2px); pointer-events:none;
+    }
+    &[aria-pressed=true] .companion-portrait { width:80%; height:80%; }
+    & span {
+      position:absolute; left:3px; top:3px;
+      background:#0e2536e6; color:#e6fbf6;
+      border-radius:4px; display:grid; place-items:center;
+      min-width:14px; height:14px; padding:0 2px;
+      border:1px solid #7de0ce66; font:750 9.5px/1 system-ui;
+      pointer-events:none;
+    }
+    &[aria-pressed=true] span { background:#f4c878; color:#0e2230; border-color:#fff1c4; }
+  }
+
+  & .field-tip:not(:empty) {
+    position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%);
+    width:max-content; max-width:min(320px,80vw);
+    padding:5px 14px; border-radius:999px;
+    border:var(--sky-rim-gold);
+    color:#fff7e2; background:var(--sky-glass-hi);
+    text-shadow:var(--hud-text); font-size:12px; font-weight:700;
+    box-shadow:var(--sky-shadow);
+  }
+
+  /* Top-center compact Astrolabe Compass Capsule */
+  & .field-bearing {
+    width:clamp(156px,26vw,272px); height:38px;
+    position:absolute; z-index:7; pointer-events:auto;
+    top:var(--t-edge); left:50%; transform:translateX(-50%);
+    color:#e9fcf8; background:var(--sky-glass);
+    border:var(--sky-rim); border-radius:999px;
+    box-shadow:var(--sky-shadow);
+    backdrop-filter:blur(8px);
+    padding:0 12px; text-shadow:var(--hud-text);
+    & .field-bearing__window {
+      position:absolute; inset:2px 12px auto; height:22px; overflow:hidden;
+      mask-image:linear-gradient(90deg,transparent,#000 18% 82%,transparent);
+      pointer-events:none;
+      &::before {
+        content:""; position:absolute; left:0; right:0; top:16px;
+        height:1px; background:#7de0ce88;
+      }
+    }
+    & .field-bearing__strip, & svg { will-change:transform; }
+    & .field-bearing__strip {
+      position:absolute; width:476px; top:0; left:calc(50% - 238px); display:flex;
+      & i {
+        font:800 10px/14px system-ui; width:68px; height:17px; color:#d8f8f2;
+        background:repeating-linear-gradient(90deg,#7de0ceaa 0 1px,transparent 1px 17px) center bottom/100% 3px no-repeat;
+      }
+    }
+    & svg { position:absolute; left:calc(50% - 10px); top:5px; filter:drop-shadow(0 1px 2px #051320b0); }
+    & .field-bearing__distance { position:absolute; top:22px; left:0; right:0; font:800 10.5px/13px system-ui; color:#f4c878; }
+    &:has(.field-bearing__distance:empty) svg { width:14px; left:calc(50% - 7px); top:8px; }
+  }
+
+  /* Top-right Unified Segmented Instrument Bar */
+  & .world__hud-top:not([data-room]):not(:has(.world__travel-toggle[aria-expanded=true])) .world__hud-actions {
+    position:fixed; top:var(--t-edge); right:var(--r-edge);
+    display:flex; align-items:center; gap:3px; padding:4px;
+    border:var(--sky-rim); border-radius:12px;
+    background:var(--sky-glass); box-shadow:var(--sky-shadow);
+    backdrop-filter:blur(10px);
+    width:auto; min-height:44px;
+  }
+
+  /* Top-left Unified Telemetry Card (anchored flush to left edge, no vertical pet rail offset) */
+  &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck {
+    position:fixed; left:var(--l-edge); top:var(--t-edge); width:auto; min-height:44px;
+    padding:5px 12px; gap:10px;
+    border:var(--sky-rim); border-radius:12px;
+    background:var(--sky-glass); box-shadow:var(--sky-shadow);
+    backdrop-filter:blur(10px);
+    & .world__brand-mark { display:none; }
+    & .world__shield-hud { color:#e9fcf8; }
+  }
+  & .world__hud-top :is(.world__shield-hud,.world__pilot-stats) {
+    box-shadow:none; background:none; border:0; padding:0; text-shadow:var(--hud-text);
+  }
+  & .world__hud-top .world__pilot-deck .world__shield-hud {
+    gap:5px; align-items:center;
+    & .world__shield-track {
+      overflow:hidden; height:7px; min-width:52px; border:1px solid #7de0ce66; border-radius:4px;
+      background:#081826;
+      & > span { background:linear-gradient(90deg,#59d3b8,#9df0c6 65%,#f4c878); box-shadow:none; }
+    }
+    & svg { color:#7de0ce; fill:#7de0ce; filter:drop-shadow(0 1px 1px #061420); }
+    & em { font:800 10.5px/13px system-ui; color:#e9fcf8; letter-spacing:0; text-shadow:var(--hud-text); }
+  }
+
+  /* Bottom-right Companion Ability Telemetry Pill */
+  & .world__companion-actions[data-hand] {
+    position:absolute; z-index:9; inset:auto var(--r-edge) calc(var(--b-edge) + var(--shift)) auto;
+    min-height:0; width:auto; padding:4px; margin:0; gap:4px;
+    display:grid; place-items:center; pointer-events:none;
+    background:none; border:0; box-shadow:none; transform:none;
+    & > small:not(.world__stamina) { display:none; }
+    & .world__stamina {
+      position:absolute; right:0; bottom:calc(100% + 6px);
+      width:116px; text-align:center; padding:4px 8px; font-size:11px;
+      background:var(--sky-glass); border:var(--sky-rim); border-radius:8px; color:#e6fbf6;
+      & meter { width:100%; display:block; accent-color:#7de0ce; }
+    }
+    & .world__companion-ability {
+      pointer-events:auto; position:relative; display:flex; flex-direction:row; justify-content:center;
+      align-items:center; min-width:74px; min-height:44px; padding:6px 12px;
+      border:var(--sky-rim); border-radius:10px;
+      background:var(--sky-glass); box-shadow:var(--sky-shadow);
+      backdrop-filter:blur(8px);
+      gap:6px; color:#e9fcf8;
+      font:800 11.5px/1.2 system-ui; white-space:nowrap; text-shadow:var(--hud-text);
+      & .voyage-icon { width:24px; height:24px; color:#7de0ce; }
+      & .sun-ink { fill:#f4c878; }
+      & .world__ability-status { position:static; width:auto; color:#f4c878; font-size:11px; }
+      & .world__ability-status [aria-hidden=true], & .world__ability-status span:first-child { display:none; }
+      &:disabled { opacity:.6; }
+    }
+  }
+
+  &[data-field-ui] .world__hud-top :is(.room-tools button,.room-modes .room-choice),
+  & .world__hud-top:not(:has(.world__travel-toggle[aria-expanded=true])) #world-travel-actions :is(.explore-tool,.world__travel-toggle) {
+    display:grid; place-content:center; justify-items:center; align-items:center;
+    position:relative; width:38px; height:38px; min-height:38px; min-width:38px;
+    padding:0; margin:0; gap:0; color:#e7fbf7; font-size:0; line-height:0;
+    border:1px solid transparent; border-radius:8px; box-shadow:none; background:transparent; cursor:pointer;
+    & svg:not(.voyage-icon), & :is(small,b) { display:none; }
+    & .voyage-icon { width:24px; height:24px; transform:none; }
+    &:hover { background:#7de0ce1f; border-color:#7de0ce55; }
+    &:is([aria-pressed=true],[aria-expanded=true]) { background:#7de0ce2b; border-color:#f4c87888; }
+    &[aria-expanded=true] .voyage-icon { color:#f4c878; }
+  }
+
+  &[data-field-ui] .voyage-icon,
+  & .world__companion-actions[data-hand] .voyage-icon,
+  & #world-travel-actions:not(:has(.world__travel-toggle[aria-expanded=true])) .voyage-icon {
+    display:block; width:24px; height:24px; flex:none;
+    color:#e7fbf7; fill:currentColor; stroke:var(--hud-ink); pointer-events:none;
+    filter:drop-shadow(0 1px 1px #061420b8);
+  }
+  & .sun-ink { fill:var(--sunrise); }
+  & .cut-ink { fill:none; stroke-width:2.3; }
+}
+
+:root .world.world--adventure[data-field-ui] {
+  & :is(.adventure-controls,.room-guide,.world__hud-actions,.field-party,.duel,.world__companion-actions) button {
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+    &:focus-visible { outline:2px solid #f4c878; outline-offset:-2px; }
+  }
+  & :is(.world__companion-actions,.room-tools,.world__hud-actions,.adventure-controls) button:enabled:active .voyage-icon,
+  & .field-pet:active .companion-portrait { scale:.91; }
+  & .world__key-hint { display:none; }
+
+  & :is(.room-ledger,.room-tools,.room-kit,.world__companion-actions) {
+    background:none; box-shadow:none; border:0; text-shadow:var(--hud-text);
+  }
+  & .world__hud-top[data-room] .room-guide { display:contents; }
+  & .world__hud-top[data-room] .room-ledger {
+    position:fixed; top:var(--t-edge); left:var(--l-edge); margin:0;
+    width:clamp(148px,25vw,256px); padding:6px 10px; min-height:0;
+    color:#e9fcf8; background:var(--sky-glass); border:var(--sky-rim); border-radius:12px;
+    box-shadow:var(--sky-shadow); text-shadow:var(--hud-text); pointer-events:none;
+    & .room-ledger__head { display:flex; width:auto; gap:6px; min-height:20px; }
+    & .room-ledger__head strong { font:800 13.5px/17px system-ui; letter-spacing:.03em; }
+    & .room-ledger__tags { color:#9de8dc; font-size:10px; line-height:13px; }
+    & .room-crest { display:none; }
+    & .room-steps { height:16px; width:46px; }
+    & .room-cue {
+      position:fixed; left:50%; top:calc(var(--t-edge) + 2px); transform:translateX(-50%);
+      color:#fff6dc; border:var(--sky-rim); border-radius:999px; width:max-content; max-width:34vw;
+      padding:4px 16px; font:700 12px/1.4 system-ui; text-align:center; margin:0;
+      background:var(--sky-glass); text-shadow:var(--hud-text);
+    }
+    & .room-modes { position:fixed; top:var(--t-edge); right:calc(var(--r-edge) + 136px); padding:0; border:0; pointer-events:auto; }
+  }
+  & .world__hud-top[data-room] .room-kit {
+    display:flex; position:fixed; right:var(--r-edge); top:var(--t-edge); width:auto; align-items:flex-end; flex-direction:column; gap:6px;
+  }
+  & .world__hud-top[data-room] .room-tools {
+    display:flex; gap:3px; padding:4px; background:var(--sky-glass); border:var(--sky-rim); border-radius:12px;
+    & button:first-child { order:0; }
+    & button:nth-child(2) { order:2; }
+    & .room-nav { order:1; }
+  }
+  & .world__hud-top[data-room] .room-extra {
+    max-width:27vw; text-align:end;
+    & .btn { border-radius:10px; padding-inline:11px; min-height:40px; font-size:12px; white-space:normal; }
+  }
+  & .world__hud-top[data-room]:has(.room-nav[aria-expanded=true]) .room-extra { visibility:hidden; }
+  & .world__hud-top[data-room] .world__pilot-deck {
+    left:var(--l-edge); top:calc(var(--t-edge) + 52px);
+    right:auto; padding:3px 10px; gap:4px; min-height:0; height:22px; width:auto;
+    & .world__brand-row { display:none; }
+    & .world__shield-hud { height:16px; white-space:nowrap; color:#e9fcf8; font-size:10px; }
+    & .world__shield-track { display:block; width:50px; height:6px; }
+  }
+  & .world__hud-top :is(.room-choice,.room-tools button,.world__hud-actions button) { pointer-events:auto; }
+  & .world__hud-top .room-tools button span {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+
+  & .world__hud-top:not([data-room]) .world__center-stack .world__nav-bar,
+  & #world-travel-actions:not(:has(.world__travel-toggle[aria-expanded=true])) #world-weather-actions { display:none; }
+  & .world__hud-top[data-room]:has(.room-nav[aria-expanded=true]) #world-travel-actions,
+  & .world__hud-top #world-travel-actions:has(.world__travel-toggle[aria-expanded=true]) {
+    --tile-height:clamp(46px,13dvh,60px);
+    --glyph:clamp(22px,6.5dvh,30px);
+    position:fixed; z-index:10; inset:calc(var(--t-edge) + 3px) var(--r-edge) auto auto;
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; justify-content:stretch;
+    width:clamp(278px,41vw,366px); max-width:calc(100vw - var(--l-edge) - var(--r-edge));
+    gap:4px; padding:8px; max-height:calc(100dvh - var(--t-edge) - var(--b-edge) - 4px);
+    overflow:auto; overscroll-behavior:contain; pointer-events:auto;
+    background:var(--menu-lacquer); border:var(--sky-rim);
+    border-radius:14px; box-shadow:var(--menu-depth);
+    & > :is(.btn,.explore-tool,.voyage-mail,.world__travel-toggle),
+    & #world-weather-actions .world__weather-pill {
+      display:flex; justify-content:center; align-items:center; flex-direction:column;
+      position:relative; inset:auto; gap:3px; align-self:center; justify-self:stretch;
+      height:var(--tile-height); width:100%; min-height:44px; min-width:44px; padding:2px; margin:0;
+      white-space:nowrap; color:#e7fbf7; font:700 clamp(11px,2.7dvh,12.5px)/1.2 system-ui;
+      letter-spacing:0; text-shadow:0 1px 2px #061420;
+      background:#112e3f88; border:1px solid #7de0ce2e; border-radius:9px; box-shadow:none;
+      touch-action:manipulation;
+      & > svg:not(.voyage-icon), & .field-total { display:none; }
+      & .voyage-icon { display:block; width:var(--glyph); height:var(--glyph); transform:none; }
+      &:is([aria-pressed=true],.is-active,:active:enabled) {
+        background:#1d4e61cc; border-color:#f4c878aa;
+        box-shadow:inset 0 -2px #f4c878; color:#fff2cf;
+      }
+    }
+    & > .explore-tool.chart-shortcut { display:none; }
+    & > .explore-tool.explore-fold { order:4; }
+    & > .explore-mode { order:7; }
+    & > .world__travel-toggle {
+      grid-area:1/5; color:#f4c878; background:#1b3e4fcc; border-color:#f4c87866;
+      & .voyage-icon { width:20px; height:var(--glyph); color:#f4c878; }
+    }
+    & > :is(.world__log-toggle,.voyage-mail) { order:-2; }
+    & > .voyage-mail b { top:2px; right:4px; min-width:14px; border-radius:6px; }
+    & > .field-crew { order:-1; }
+    & #world-weather-actions {
+      display:block; order:9; grid-column:1/-1; margin-top:4px; padding-top:6px;
+      border-top:1px solid #7de0ce3d;
+      & .world__weather-strip {
+        display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px;
+        width:100%; max-width:none; border:0; padding:0; background:none; box-shadow:none;
+      }
+      & .world__weather-pill {
+        height:clamp(44px,11.5dvh,50px);
+        & .voyage-icon { width:22px; height:22px; }
+        &[aria-pressed=true] .voyage-icon { color:#f4c878; }
+      }
+    }
+  }
+
+  & .world__hud-top[data-room]:has(.room-nav[aria-expanded=true]) #world-travel-actions {
+    top:calc(var(--t-edge) + 48px);
+    max-height:calc(100dvh - var(--t-edge) - 48px - var(--b-edge));
+    grid-template-columns:repeat(4,minmax(0,1fr)); width:clamp(230px,34vw,292px);
+  }
+  & .world__hud-top[data-room] .room-ledger .room-modes__panel {
+    top:48px; left:auto; right:-120px;
+    overflow-y:auto; text-shadow:none; z-index:8;
+    width:clamp(208px,35vw,274px); padding:12px; gap:5px;
+    background:var(--menu-lacquer); box-shadow:var(--menu-depth); border:var(--sky-rim);
+    border-radius:14px; max-height:calc(100dvh - 56px - var(--t-edge) - var(--b-edge));
+    & strong { color:#e9fcf8; font-size:14px; line-height:1.35; padding:0 5px; }
+    & small { color:#8be3d4; padding:1px 5px 4px; font-size:11px; }
+    & button {
+      display:flex; align-items:center; gap:9px; min-height:42px; border:1px solid #7de0ce38; border-radius:9px;
+      text-shadow:none; font:700 13px/1.35 system-ui; background:#143647aa; color:#e4fff9; box-shadow:none;
+      &::before {
+        content:""; display:block; width:8px; height:8px; margin:0 3px;
+        border:1.5px solid #7de0ce; border-radius:2px;
+      }
+      &[aria-pressed=true] {
+        background:linear-gradient(110deg,#f4c878,#e3a954); color:#0d2130; border-color:#fff0c2;
+        &::before { background:#0d2130; border-color:#0d2130; }
+      }
+    }
+  }
+  & .world__hud-top[data-room]:has(.room-choice[aria-expanded=true]) .room-extra { visibility:hidden; }
+  &:has(:is(.room-nav,.room-choice,.world__travel-toggle)[aria-expanded=true]) .adventure-controls__actions { visibility:hidden; }
+  &:has(:is(.room-nav,.room-choice,.world__travel-toggle)[aria-expanded=true]) .field-party,
+  &:has(.world__travel-toggle[aria-expanded=true]) .field-bearing { visibility:hidden; }
+
+  /* Bottom-left octagonal directional pad + Bottom-right 2x3 architectural keycap grid */
+  & .adventure-controls {
+    position:absolute; display:flex; justify-content:space-between; align-items:flex-end;
+    inset:auto var(--r-edge) var(--b-edge) var(--l-edge);
+  }
+  & .adventure-controls .adventure-controls__stick {
+    width:var(--stick); height:var(--stick);
+    border:1.5px solid #7de0ce66; border-radius:22px; touch-action:none;
+    background:linear-gradient(155deg,#0f2738c4,#0a1a28d4);
+    box-shadow:var(--sky-shadow);
+    position:relative; isolation:isolate;
+    &::before {
+      position:absolute; content:""; inset:10px; pointer-events:none;
+      border:1px dashed #7de0ce44; border-radius:14px;
+    }
+    & span {
+      width:36%; height:36%; border-radius:10px; position:relative;
+      border:1.5px solid #f4c878cc;
+      background:linear-gradient(150deg,#23586be6,#133346eb);
+      box-shadow:0 3px 8px #05121d88,inset 0 1px 1px #c8fff444;
+    }
+  }
+
+  /* 2-row architectural keycap console */
+  & .adventure-controls .adventure-controls__actions {
+    display:grid;
+    grid-template-columns:repeat(3,auto);
+    grid-template-rows:repeat(2,auto);
+    align-items:stretch; gap:6px; padding:6px;
+    border-radius:14px; background:var(--sky-glass); border:var(--sky-rim);
+    box-shadow:var(--sky-shadow); backdrop-filter:blur(8px);
+    position:relative; isolation:isolate;
+    & button {
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      width:54px; min-width:48px; height:48px;
+      font:800 10.5px/1.1 system-ui; color:#e7fbf7; text-shadow:var(--hud-text);
+      border-radius:9px; background:#123042c4; border:1px solid #7de0ce44;
+      box-shadow:inset 0 1px 0 #c8fff41e; padding:3px 2px; gap:2px;
+      & span { color:inherit; line-height:12px; pointer-events:none; }
+      &[aria-pressed=true] { color:#0e2230; background:#f4c878; border-color:#fff0c4; text-shadow:none; }
+      &[aria-pressed=true] .voyage-icon { color:#0e2230; }
+      &:disabled { opacity:.48; }
+    }
+    & .voyage-icon { width:22px; height:22px; }
+    /* Row 1: Jump, Interact | Row 2: Sprint, Dodge, Primary Strike */
+    & .adventure-controls__jump { grid-column:1; grid-row:1; position:static; }
+    & button:nth-child(2) { grid-column:2; grid-row:1; position:static; }
+    & button:nth-child(1) { grid-column:1; grid-row:2; }
+    & button:nth-child(3) { grid-column:2; grid-row:2; }
+    & .adventure-controls__strike {
+      grid-column:3; grid-row:1 / span 2;
+      width:64px; height:auto; margin:0;
+      border-radius:10px;
+      background:linear-gradient(160deg,#f4c878,#d99a44 78%);
+      border:1.5px solid #fff0c2;
+      color:#0f2433; box-shadow:0 3px 10px #06131f66; gap:3px; text-shadow:none;
+      & .voyage-icon { color:#0f2433; stroke:#0f2433; filter:none; width:28px; height:28px; }
+      & .sun-ink { fill:#1e5864; }
+      & span { font-weight:900; font-size:11.5px; }
+    }
+  }
+
+  &:has(.adventure-controls) .world__interact-prompt {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+    position:fixed; inset:auto var(--r-edge) calc(var(--b-edge) + 124px) auto;
+    transform:none; min-width:0; min-height:42px; max-width:min(224px,35vw); gap:2px 6px; padding:5px 14px 5px 34px;
+    background:var(--sky-glass-hi); line-height:1.25;
+    border:var(--sky-rim-gold); border-radius:10px; color:#e9fcf8; box-shadow:var(--sky-shadow);
+    font:700 12px/16px system-ui; text-shadow:var(--hud-text); text-align:center;
+    & strong { font-size:12px; white-space:normal; }
+    & .voyage-icon { position:absolute; left:6px; width:22px; height:22px; }
+    & > span { color:#f4c878; white-space:nowrap; }
+  }
+  &:has(.adventure-controls) .world__interact-prompt[data-return] {
+    right:calc(var(--r-edge) + 78px); bottom:calc(var(--b-edge) + 64px);
+    min-width:0; width:54px; height:48px; padding:0; display:grid; place-items:center;
+    border:var(--sky-rim-gold); border-radius:9px; background:#143647e0; font-size:10.5px; z-index:8;
+    & .voyage-icon { position:static; margin:auto; }
+    & strong { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+    & > span { font-size:10px; line-height:12px; }
+  }
+  &:has(.world__climb) .adventure-controls__jump { display:none; }
+  &:has(.world__interact-prompt[data-return]) .adventure-controls__actions button:nth-child(2) { display:none; }
+  &:has(.world__stamina) .world__interact-prompt:not([data-return]) { bottom:calc(var(--b-edge) + 162px); }
+  &:has(.world__travel-toggle[aria-expanded=true],.room-nav[aria-expanded=true],.room-choice[aria-expanded=true]) {
+    & .world__interact-prompt, & .world__companion-actions { visibility:hidden; }
+  }
+}
+
+@media (max-width:690px) {
+  :root .world.world--adventure[data-field-ui] {
+    --l-edge:max(6px,env(safe-area-inset-left)); --r-edge:max(6px,env(safe-area-inset-right));
+    & .field-bearing { width:24vw; }
+    & .world__pilot-deck .world__brand-meta strong { font-size:12.5px; }
+    & .field-party { gap:3px; padding:3px 5px; }
+  }
+}
+@media (max-height:366px) {
+  :root .world.world--adventure[data-field-ui] {
+    --b-edge:max(5px,env(safe-area-inset-bottom));
+    --key-size:40px;
+    & .world__hud-top[data-room] .room-extra { max-width:31vw; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .world[data-field-ui] :is(.field-pet .companion-portrait,.voyage-icon) { transition:scale 100ms ease-out; }
+}
+
+/* Directions ribbon below compass capsule */
+:root .world.world--adventure[data-field-ui] {
+  & .field-guide {
+    position:absolute; top:calc(var(--t-edge) + 46px); left:50%; transform:translateX(-50%);
+    width:min(354px,100% - 210px); max-height:calc(100% - 110px - var(--t-edge) - var(--b-edge)); overflow:auto;
+    z-index:8; pointer-events:auto; touch-action:pan-y; text-align:center;
+    color:#e9fcf8; font:600 12.5px/1.45 var(--font-sans,sans-serif);
+    &:has(>.route-fold[aria-expanded=false]) {
+      width:fit-content; max-width:min(44vw,240px);
+      & > :not(button) { display:none; }
+    }
+    &:has(>.route-fold[aria-expanded=true]) {
+      background:var(--sky-glass-hi); border:var(--sky-rim); border-radius:12px; padding:2px 12px 9px;
+      box-shadow:var(--sky-shadow);
+    }
+    & .field-guide__handle {
+      color:#e9fcf8; font:inherit; letter-spacing:.03em; display:flex; justify-content:center;
+      align-items:center; gap:6px; min-height:32px; width:100%; padding-inline:14px;
+      text-shadow:var(--hud-text);
+      background:var(--label-shade); border-radius:999px;
+      & span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+    }
+    & .world__objective-arrow, & #field-directions strong { display:none; }
+    & #field-directions small { font-size:12px; color:#b8f0e6; }
+    & .world__objective-actions { display:flex; justify-content:center; gap:8px; margin-top:5px; }
+    & .world__objective-actions .btn { min-height:38px; font-size:12px; padding:3px 12px; color:#e9fcf8; }
+  }
+  &:has(.world__travel-toggle[aria-expanded=true]) .field-guide { visibility:hidden; }
+}
+
+/* Desktop (mouse + keyboard) layout: Top-Left Telemetry Card, Top-Center Compass Capsule,
+   Top-Right Segmented Bar, Bottom-Center Horizontal Companion Dock, Bottom-Right Ability Pill. */
+:root .world.world--adventure:not([data-field-ui]) {
+  --l-edge:max(16px,env(safe-area-inset-left));
+  --r-edge:max(16px,env(safe-area-inset-right));
+  --t-edge:max(12px,env(safe-area-inset-top));
+  --b-edge:max(16px,env(safe-area-inset-bottom));
+  --key-size:clamp(46px,6.2dvh,54px);
+  --main-action:52px;
+  --shift:0px;
+
+  & .field-party button, & .field-bearing { cursor:pointer; }
+  & .field-party .field-pet {
+    &:is(:hover,:focus-visible)::after {
+      content:attr(data-hint);
+      position:absolute; z-index:3; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%);
+      color:#e9fcf8; white-space:nowrap; padding:6px 12px;
+      background:var(--sky-glass-hi);
+      border:var(--sky-rim-gold); border-radius:8px;
+      box-shadow:var(--sky-shadow); text-shadow:var(--hud-text);
+      pointer-events:none; font:700 12.5px/1.3 system-ui;
+    }
+    &:hover .companion-portrait { scale:1.08; }
+    &:active .companion-portrait { scale:.93; }
+  }
+  & .field-party:has(.field-tip:not(:empty)) .field-pet::after { display:none; }
+  & .field-party button:focus-visible, & .field-bearing:focus-visible,
+  & .world__detail-switch:focus-visible { outline:2px solid #f4c878; outline-offset:2px; }
+
+  &[data-panels=folded] .world__hud-top:not([data-room]):has(.world__travel-toggle[aria-expanded=false]) {
+    transform:none; backdrop-filter:none;
+  }
+  & .world__hud-top:not([data-room]) .world__brand-meta {
+    position:relative; padding-right:18px; text-align:left; line-height:1.25;
+  }
+  & .world__detail-switch {
+    display:flex; align-items:center; justify-content:end; cursor:pointer;
+    position:absolute; z-index:1; inset:50% 0 auto; transform:translateY(-50%); width:100%; height:40px;
+    background:none; border:0; box-shadow:none; padding:0; pointer-events:auto; color:#7de0ce;
+    & svg { filter:drop-shadow(0 1px 1px #061420); }
+    &[aria-expanded=true] svg { transform:rotate(180deg); }
+  }
+  & .world__hud-top:not([data-room]) .world__hud-actions .explore-tool:hover .voyage-icon,
+  & .field-party__fold:hover .field-deck-icon { scale:1.07; }
+
+  & .world__hud-top:not([data-room]) .world__pilot-deck {
+    text-shadow:var(--hud-text); color:#e9fcf8;
+    & .world__brand-meta strong { font:800 15px/1.22 system-ui; letter-spacing:.03em; color:#f3fffc; }
+    & .world__phase { font:700 11px/1.3 system-ui; color:#9ce6d9; }
+    & .world__brand-meta:has(.world__detail-switch:hover) strong { color:#f4c878; }
+  }
+  &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck {
+    left:var(--l-edge); top:var(--t-edge); height:auto; min-height:44px;
+    width:max-content; max-width:min(360px,38vw);
+    display:flex; flex-direction:row; align-items:center; gap:12px;
+    padding:6px 14px;
+    border:var(--sky-rim); border-radius:12px;
+    background:var(--sky-glass); box-shadow:var(--sky-shadow); backdrop-filter:blur(10px);
+    & .world__pilot-stats { height:auto; display:flex; align-items:center; gap:6px; }
+    & .world__shield-hud .world__shield-track { width:68px; height:7px; }
+    & .world__shield-hud em { font-size:11.5px; }
+    & .world__warp-tag { display:none; }
+  }
+
+  & .world__companion-actions[data-hand] {
+    z-index:8;
+    bottom:var(--b-edge);
+    & .world__companion-ability {
+      font-size:12.5px; text-shadow:var(--hud-text); min-width:112px; padding:8px 14px;
+      & .voyage-icon { width:26px; height:26px; }
+      &:hover { border-color:#f4c878aa; background:var(--sky-glass-hi); }
+      &:hover .voyage-icon { scale:1.06; }
+      & .world__ability-status:has(span:first-child[aria-hidden=false]) {
+        padding:1px 5px; border-radius:4px;
+        background:#0a1d2ce6; border:1px solid #f4c87888;
+        text-shadow:none; font:750 11px/1.2 system-ui; color:#f4c878;
+        & span:first-child[aria-hidden=false] { display:inline; }
+      }
+    }
+  }
+  &:has(.field-party) .world__hud-bottom { padding-bottom:calc(var(--key-size) + 22px); }
+  &:has(.world__travel-toggle[aria-expanded=true]) :is(.field-bearing,.world__companion-actions[data-hand]) { visibility:hidden; }
+  & .field-bearing { top:var(--t-edge); }
+}
+
+@media(max-width:930px){
+  :root .world.world--adventure:not([data-field-ui])[data-panels=folded] {
+    --l-edge:8px; --r-edge:8px; --key-size:44px;
+    & .field-bearing { width:22vw; }
+    & .world__hud-top:not([data-room]) .world__pilot-deck {
+      gap:6px; padding:5px 10px;
+      & .world__brand-meta strong { font-size:13px; }
+      & .world__shield-hud .world__shield-track { width:44px; }
+    }
+  }
+}
+@media(max-width:690px){
+  :root .world.world--adventure:not([data-field-ui]) .field-bearing { display:none; }
+}
+@media(max-width:760px) and (pointer:fine) {
+  :root .world.world--adventure:not([data-field-ui]) {
+    & .adventure-controls { display:none; }
+    & .world__hud-top[data-room] .world__cores-pill { display:none; }
+    & .world__hud-top:not([data-room]) .world__phase span:not(:first-child) { display:none; }
+    & .world__hud-top:not([data-room]) .world__pilot-deck { max-width:calc(100vw - 175px); }
+  }
+}
+
+/* Free-flight controls sit beside the bottom-right ability pill */
+:root .world.world--adventure .world__companion-actions[data-hand] {
+  & .world__climb {
+    pointer-events:auto; position:absolute; bottom:4px; right:calc(100% + 8px);
+    display:flex; align-items:center; justify-content:center; gap:5px;
+    min-width:64px; min-height:44px; margin:0; padding:6px 10px;
+    appearance:none; background:var(--sky-glass); border:var(--sky-rim); border-radius:10px;
+    box-shadow:var(--sky-shadow);
+    font:800 11.5px/1.2 system-ui; color:#e9fcf8; text-shadow:var(--hud-text);
+    user-select:none; -webkit-touch-callout:none; touch-action:none;
+    & svg { width:24px; height:24px; }
+    & kbd { display:none; }
+    &:active { border-color:#f4c878; }
+    &:focus-visible { outline:2px solid #f4c878; border-radius:10px; }
+  }
+  &:has(.world__climb) .world__stamina { width:calc(100% + 76px); min-width:130px; }
+}
+@media (pointer:fine) and (min-width:640px) {
+  :root .world.world--adventure .world__companion-actions[data-hand] .world__climb {
+    min-width:92px; font-size:12.5px;
+    & kbd {
+      display:inline-block; padding:1px 5px; border-radius:4px;
+      background:#0a1d2ce6; border:1px solid #f4c87888;
+      text-shadow:none; font:750 11px/1.2 system-ui; color:#f4c878;
+    }
+  }
+}
+
+:root .world.world--adventure:has(.world__stamina[data-airborne]) {
+  & .adventure-controls__actions, & .world__interact-prompt { display:none; }
+  & .world__companion-actions[data-hand] {
+    bottom:var(--b-edge);
+    & .world__stamina {
+      width:calc(100% + 76px); box-sizing:border-box;
+      color:#e9fcf8; background:var(--sky-glass-hi);
+      padding:5px 10px; border-radius:9px; border:var(--sky-rim);
+      font:700 11px/1.3 system-ui; white-space:nowrap;
+      & meter { accent-color:#7de0ce; margin-top:2px; }
+    }
+  }
+}
+
+:root .world.world--adventure[data-field-ui] .field-party .field-pet[data-baked] {
+  &::before, &::after { content:none; }
+  & .party-medallion { display:block; width:100%; height:100%; pointer-events:none; }
+}
+:root .world.world--adventure[data-field-ui][data-panels=folded] {
+  & :is(.field-bearing,.field-party__fold,.world__hud-actions,.world__companion-actions[data-hand]) svg {
+    filter:none;
+  }
+  & .world__companion-actions[data-hand] button:active svg {
+    filter:drop-shadow(0 2px 4px #7de0ce);
+  }
+}

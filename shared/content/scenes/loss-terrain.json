@@ -1,0 +1,321 @@
+{
+  "id": "loss-terrain",
+  "version": 1,
+  "title": "损失曲面 · 小车下山",
+  "duration": 72,
+  "subtitles": [
+    {
+      "t": 0,
+      "dur": 6,
+      "text": {
+        "zh": "这辆小车就是你的模型。它的目标：走到谷底，也就是答错最少的地方。"
+      },
+      "shot": "establish",
+      "beat": "setup"
+    },
+    {
+      "t": 6,
+      "dur": 6,
+      "text": {
+        "zh": "往哪边走它自己知道。但每步迈多大——是你说了算。这就是学习率。"
+      },
+      "shot": "establish",
+      "beat": "suspense"
+    },
+    {
+      "t": 12,
+      "dur": 8,
+      "text": {
+        "zh": "步子太小：方向是对的，但照这个速度，天黑也到不了。"
+      },
+      "shot": "descend",
+      "beat": "humor"
+    },
+    {
+      "t": 20,
+      "dur": 8,
+      "text": {
+        "zh": "步子太大：一步跨过了谷底，在两边山坡间来回弹跳——这叫震荡。"
+      },
+      "shot": "close",
+      "beat": "suspense"
+    },
+    {
+      "t": 28,
+      "dur": 6,
+      "text": {
+        "zh": "再大一点，直接飞出了地图。你以后在日志里看到的 NaN，常常就是步子太大摔出去的信号。"
+      },
+      "shot": "wide",
+      "beat": "reveal"
+    },
+    {
+      "t": 34,
+      "dur": 8,
+      "text": {
+        "zh": "合适的步子：先大步靠近，再小步微调。很多训练策略就是这么'先大后小'的。"
+      },
+      "shot": "settle",
+      "beat": "mastery"
+    },
+    {
+      "t": 42,
+      "dur": 8,
+      "text": {
+        "zh": "换成一个又窄又陡的峡谷，小车会怎样？先猜一猜，再看。"
+      },
+      "shot": "wide2",
+      "beat": "suspense",
+      "predictionCardId": "p-canyon"
+    },
+    {
+      "t": 50,
+      "dur": 10,
+      "text": {
+        "zh": "猜对了吗？峡谷这种又窄又陡的地形，在训练里很常见，所以\"步子先大后小\"很重要。"
+      },
+      "shot": "canyon",
+      "beat": "reveal"
+    },
+    {
+      "t": 60,
+      "dur": 6,
+      "text": {
+        "zh": "下一步，你来亲手给小车选步子。"
+      },
+      "shot": "canyon",
+      "beat": "mastery"
+    },
+    {
+      "t": 66,
+      "dur": 6,
+      "text": {
+        "zh": "把步子推到 0.86，再拉回 0.06——同一条峡谷，两种命运。"
+      },
+      "shot": "outro",
+      "beat": "humor"
+    }
+  ],
+  "shots": [
+    {
+      "id": "establish",
+      "t": 0,
+      "duration": 12,
+      "target": [
+        4.0,
+        1.8,
+        2.6
+      ],
+      "offset": [
+        16,
+        19,
+        22
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "descend",
+      "t": 12,
+      "duration": 8,
+      "target": [
+        3.5,
+        1.6,
+        2.6
+      ],
+      "offset": [
+        13,
+        14,
+        18
+      ],
+      "fov": 34,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "close",
+      "t": 20,
+      "duration": 8,
+      "target": [
+        0,
+        1.8,
+        0
+      ],
+      "offset": [
+        11,
+        11,
+        15
+      ],
+      "fov": 34,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "wide",
+      "t": 28,
+      "duration": 6,
+      "target": [
+        0,
+        2.2,
+        0
+      ],
+      "offset": [
+        18,
+        21,
+        26
+      ],
+      "fov": 38,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "settle",
+      "t": 34,
+      "duration": 8,
+      "target": [
+        1.5,
+        1.6,
+        1.2
+      ],
+      "offset": [
+        13,
+        13,
+        17
+      ],
+      "fov": 34,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "wide2",
+      "t": 42,
+      "duration": 8,
+      "target": [
+        0,
+        2.2,
+        0
+      ],
+      "offset": [
+        17,
+        19,
+        23
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "canyon",
+      "t": 50,
+      "duration": 12,
+      "target": [
+        0,
+        4.0,
+        0
+      ],
+      "offset": [
+        20,
+        24,
+        28
+      ],
+      "fov": 38,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "outro",
+      "t": 62,
+      "duration": 10,
+      "target": [
+        0,
+        3.4,
+        0.4
+      ],
+      "offset": [
+        17,
+        18,
+        23
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    }
+  ],
+  "interactables": [
+    {
+      "id": "car",
+      "label": {
+        "zh": "拖我换起点"
+      },
+      "action": "grab",
+      "bind": {
+        "param": "start"
+      },
+      "keyStep": 0.25,
+      "minLevel": "L1"
+    },
+    {
+      "id": "lr-handle",
+      "label": {
+        "zh": "拉我改步子"
+      },
+      "action": "drag",
+      "bind": {
+        "param": "lr"
+      },
+      "keyStep": 0.01,
+      "minLevel": "L1"
+    }
+  ],
+  "params": [
+    {
+      "id": "lr",
+      "label": {
+        "simple": "步子大小",
+        "expert": "学习率 η"
+      },
+      "range": [
+        0.001,
+        1.2
+      ],
+      "step": 0.001,
+      "default": 0.01,
+      "liveUpdate": true
+    },
+    {
+      "id": "momentum",
+      "label": {
+        "simple": "惯性",
+        "expert": "动量 β"
+      },
+      "range": [
+        0,
+        0.95
+      ],
+      "step": 0.01,
+      "default": 0,
+      "liveUpdate": true
+    }
+  ],
+  "metrics": [
+    {
+      "key": "loss"
+    },
+    {
+      "key": "grad_norm"
+    },
+    {
+      "key": "lr"
+    },
+    {
+      "key": "step"
+    }
+  ],
+  "describe": [
+    {
+      "when": "status === 'diverged'",
+      "text": "小车飞出了地图，损失变成 NaN，第 {step} 步"
+    },
+    {
+      "when": "status === 'oscillating'",
+      "text": "小车在{terrain}两壁间来回弹跳，步子 {lr}，第 {step} 步"
+    },
+    {
+      "when": "default",
+      "text": "小车正在{terrain}下行，损失 {loss}，第 {step} 步"
+    }
+  ]
+}

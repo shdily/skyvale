@@ -1,0 +1,229 @@
+/* ============================================================================
+   PVP 对战面板 + 排行榜面板（PVPPanel / RankingBoard，T05）样式。
+   —— 配色一律走 tokens.css / amber-surfaces.css 变量（--world-glass /
+      --line-strong / --line / --line-faint / --text / --text-2 / --surface-2 /
+      --accent-strong / --cyber / --cyber-soft / --danger-soft / --c-*），
+      不硬编码主题色。
+   —— 唯一例外：.prk-tier-pill 的 --prk-tier-ink 是固定深色墨水——段位色
+      （rankingSystem tier.color）是数据色，跨主题都需要同一深色保证可读性
+      （同 field-hud.css --hud-ink 的先例），不随主题翻转。
+   —— 段位徽章/天梯条的 background 由 TSX 内联传入 tier.color（数据驱动），
+      不属于主题硬编码。
+   ========================================================================== */
+
+/* ------------------------------------------------------------ 面板骨架 */
+
+.prk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--world-glass);
+  color: var(--text);
+}
+
+.prk-panel--rank {
+  gap: 14px;
+}
+
+.prk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.prk-head--baseline {
+  align-items: baseline;
+}
+
+.prk-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-danger);
+}
+
+/* ------------------------------------------------------------ 按钮 */
+
+.prk-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.prk-btn:disabled {
+  cursor: not-allowed;
+}
+
+.prk-btn--sm {
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 6px;
+}
+
+/* ------------------------------------------------------------ 准备阶段选择 chip */
+
+.prk-chip--on {
+  border-color: var(--cyber);
+  background: var(--cyber-soft);
+}
+
+.prk-chip--ban {
+  border-color: var(--c-danger);
+  background: var(--danger-soft);
+}
+
+.prk-chip:disabled {
+  opacity: 0.35;
+}
+
+/* ------------------------------------------------------------ HP 条 */
+
+.prk-hp {
+  margin-bottom: 6px;
+}
+
+.prk-hp__label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.prk-hp__track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.prk-hp__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--cyber);
+}
+
+.prk-hp__fill.is-low {
+  background: var(--c-danger);
+}
+
+/* ------------------------------------------------------------ 对战日志（我方 / 对手） */
+
+.prk-log {
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.prk-log__ally {
+  color: var(--cyber);
+}
+
+.prk-log__foe {
+  color: var(--c-loss);
+}
+
+/* ------------------------------------------------------------ 段位徽章 */
+
+.prk-tier-pill {
+  /* 固定深色墨水：tier.color 为数据色，跨主题保持同一可读性（见头部注释）。 */
+  --prk-tier-ink: #101826;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--prk-tier-ink);
+}
+
+.prk-streak--win {
+  color: var(--c-reward);
+}
+
+.prk-streak--lose {
+  color: var(--c-loss);
+}
+
+.prk-provisional {
+  font-size: 12px;
+  color: var(--c-val);
+}
+
+/* ------------------------------------------------------------ 段位进度条 */
+
+.prk-rankbar__track {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.prk-rankbar__fill {
+  height: 100%;
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------------ 排行榜表格 */
+
+.prk-table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+
+.prk-table thead tr {
+  opacity: 0.6;
+  text-align: left;
+}
+
+.prk-table th {
+  padding: 2px 4px;
+}
+
+.prk-table td {
+  padding: 3px 4px;
+}
+
+.prk-table__row--me {
+  background: var(--cyber-soft);
+}
+
+/* ------------------------------------------------------------ 章节小标题 */
+
+.prk-section__title {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ 成就 */
+
+.prk-ach--done {
+  color: var(--c-reward);
+}
+
+/* ------------------------------------------------------------ 记录回放 */
+
+.prk-replay {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.prk-replay__toggle {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prk-replay__steps {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+}

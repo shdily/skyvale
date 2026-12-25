@@ -1,0 +1,309 @@
+/* 冻结与解冻（FreezeLab）—— 视觉走平台 tokens；曲线双轴/结果卡语言
+ * 与 transparency.css 保持一致。 */
+
+.fz {
+  padding: var(--s-8) var(--gutter) var(--s-13);
+}
+
+.fz__main {
+  display: grid;
+  gap: var(--s-6);
+  max-width: var(--page-max);
+  margin: 0 auto;
+}
+
+.fz__panel {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-6) var(--s-7);
+}
+
+.fz__panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  flex-wrap: wrap;
+}
+
+.fz__panel-head h2 {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.fz__panel h3 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--t-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.fz__lead {
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-base);
+  color: var(--text-2);
+}
+
+.fz__lead strong {
+  color: var(--text);
+}
+
+.fz__note {
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-2xs);
+  line-height: var(--lh-base);
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------------------- 工具条 */
+
+.fz__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+  flex-wrap: wrap;
+}
+
+.fz__scenarios {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+}
+
+.fz__scenario {
+  padding: 5px 14px;
+  font-size: var(--t-xs);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--r-full);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.fz__scenario.is-on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.fz__hint {
+  font-size: var(--t-xs);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------- 主体 */
+
+.fz__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--s-6);
+  margin-top: var(--s-5);
+}
+
+.fz__chart-wrap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  padding: var(--s-4);
+}
+
+.fz__chart {
+  display: block;
+  width: 100%;
+  height: 300px;
+}
+
+.fz__running {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--surface-sunken) 72%, transparent);
+  border-radius: var(--r-sm);
+}
+
+.fz__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-5);
+  margin-top: var(--s-3);
+  font-size: var(--t-2xs);
+  color: var(--text-2);
+}
+
+.fz__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fz__legend i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.fz__legend em {
+  font-style: normal;
+  color: var(--text-3);
+}
+
+.fz__side-col {
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+}
+
+.fz__board {
+  width: 100%;
+  aspect-ratio: 1.25;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+}
+
+.fz__board-note {
+  margin: 0;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------------- 矩阵 / 结果卡 */
+
+.fz__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: var(--s-6);
+}
+
+.fz__matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-xs);
+}
+
+.fz__matrix th {
+  text-align: left;
+  padding: 6px 10px;
+  font-size: var(--t-xs);
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.fz__matrix td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  color: var(--text);
+}
+
+.fz__matrix td em {
+  display: block;
+  font-style: normal;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+.fz__cell {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--r-full);
+  font-size: var(--t-2xs);
+  font-weight: var(--fw-medium);
+}
+
+.fz__cell.is-train {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.fz__cell.is-frozen {
+  color: var(--text-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+}
+
+.fz__param {
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.fz__cards {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.fz__card {
+  display: grid;
+  grid-template-columns: 4px 1fr;
+  gap: var(--s-4);
+  padding: 9px 12px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.fz__card i {
+  border-radius: 2px;
+}
+
+.fz__card strong {
+  font-size: var(--t-sm);
+  color: var(--text);
+}
+
+.fz__card p {
+  margin: 3px 0 0;
+  font-size: var(--t-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-2);
+}
+
+.fz__result {
+  font-family: var(--font-mono);
+}
+
+.fz__result strong {
+  font-size: var(--t-xs);
+  color: var(--accent);
+}
+
+.fz__overfit {
+  font-style: normal;
+  margin-left: 8px;
+  color: var(--c-danger, #cb2f36);
+}
+
+.fz__card code {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------- 响应式 */
+
+@media (max-width: 1100px) {
+  .fz__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .fz__body {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,342 @@
+/* Keep the path between the room ledger and the travel controls clear. */
+.world--adventure .world__hud-top[data-room] {
+  --rim: color-mix(in srgb, var(--accent) 42%, transparent);
+  --pad-x: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --pad-y: max(10px, env(safe-area-inset-top));
+  --tools: 292px;
+  display: block;
+  padding: var(--pad-y) var(--pad-x) 0;
+  color: var(--text);
+}
+.world--adventure .world__hud-top[data-room] .world__center-stack {
+  display: contents;
+}
+.world--adventure .world__hud-top[data-room] .room-guide {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+.room-guide { --ink: var(--cyber); }
+.room-guide[data-place="mirror-illusion"] { --ink: color-mix(in srgb, var(--cyber) 35%, var(--text) 65%); }
+.room-guide[data-place="tide-echo-ruins"] { --ink: var(--accent); }
+.room-guide button:not(.btn) {
+  appearance: none;
+  color: inherit;
+  font: inherit;
+  min-height: 44px;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  transition: background-color .15s, color .15s;
+}
+.room-guide button:not(.btn):is(:hover,:focus-visible,[aria-expanded=true]) {
+  background: var(--cyber-soft);
+  color: var(--cyber-strong);
+}
+.room-guide button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.room-ledger, .room-tools, .room-modes__panel {
+  pointer-events: auto;
+  border: 1px solid var(--rim);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 4px 14px #03152430;
+  background: var(--world-glass);
+  border-radius: 14px;
+}
+.room-ledger {
+  width: clamp(222px,32vw,322px);
+  padding: 10px 12px 2px;
+  background: color-mix(in srgb,var(--world-glass) 96%,var(--ink));
+  border-color: color-mix(in srgb,var(--ink) 44%,transparent);
+  box-shadow: 0 4px 14px #03152430;
+}
+.room-ledger__head, .room-ledger__tags, .room-tools, .room-tools button, .room-choice {
+  display: flex;
+  align-items: center;
+}
+.room-ledger__head { gap: 10px; line-height: 1.25; }
+.room-ledger__head strong { font-size: 16px; letter-spacing: .085em; }
+.room-crest {
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+  color: var(--ink);
+  border: 1px solid var(--rim);
+  border-radius: 50% 50% 28% 28%;
+  background: var(--cyber-soft);
+}
+.room-ledger__tags { font-size: 11px; color: var(--text-2); margin-top: 2px; }
+.room-ledger__tags span + span::before { content: '·'; margin-inline: 5px; }
+.room-steps {
+  width: 52px;
+  height: 18px;
+  flex: 0 1 52px;
+  min-width: 36px;
+  margin-inline-start: auto;
+  color: color-mix(in srgb,var(--text-2) 72%,transparent);
+  fill: none;
+}
+.room-steps g[data-lit=true] { color: var(--accent); }
+.room-cue {
+  margin: 7px 0 4px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--accent);
+  line-height: 1.5;
+  font-size: calc(14px * var(--world-captions,1));
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.room-modes { position: relative; font-size: 13px; }
+.room-choice { width: 100%; text-align: left; justify-content: space-between; gap: 4px; padding: 0 1px; }
+.room-choice small { font-size: 12px; color: var(--text-2); }
+.room-choice b { color: var(--ink); font-weight: 600; }
+.room-choice svg { flex: none; width: 17px; color: var(--ink); }
+.room-choice[aria-expanded=true] svg { transform: rotate(180deg); }
+.room-modes__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline: -8px;
+  padding: 5px;
+  display: grid;
+  max-height: calc(100dvh - 175px - var(--pad-y));
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 3;
+}
+.room-modes__panel strong { padding: 6px 10px; color: var(--text-2); font-size: 12px; }
+.room-modes__panel button { text-align: start; padding-inline: 10px; }
+.room-modes__panel button[aria-pressed=true] { color: var(--cyber); background: var(--cyber-soft); }
+.room-modes__panel button[aria-pressed=true]::before { content: '◆'; padding-right: 8px; font-size: 9px; }
+.room-kit { display: grid; justify-items: end; gap: 7px; }
+.room-tools { width: var(--tools); padding: 2px; gap: 2px; font-size: 13px; }
+.room-tools button { flex: 1; justify-content: center; padding: 0; gap: 5px; }
+.room-tools svg { color: var(--accent); }
+.room-extra { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.room-extra .btn { min-height: 44px; pointer-events: auto; }
+.world--adventure .world__hud-top[data-room] .world__pilot-deck {
+  position: absolute;
+  top: var(--pad-y);
+  right: calc(var(--pad-x) + var(--tools) + 7px);
+  display: flex;
+  align-items: center;
+  width: auto;
+  min-height: 50px;
+  padding: 2px 9px;
+  gap: 9px;
+  border-radius: 14px;
+}
+.world__hud-top[data-room] .world__pilot-stats > :not(.world__shield-hud),
+.world__hud-top[data-room] .world__brand-row > :not(.world__cores-pill) { display: none; }
+.world--adventure .world__hud-top[data-room] .world__shield-hud { display: flex; gap: 6px; }
+.world--adventure .world__hud-top[data-room] .world__hud-actions {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--pad-y) + 56px);
+  right: var(--pad-x);
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  width: min(265px,43vw);
+  max-width: none;
+  max-height: calc(100dvh - var(--pad-y) - 84px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 14px;
+}
+.world--adventure .world__hud-top[data-room]:has(.room-nav[aria-expanded=true]) .world__hud-actions { display: grid; }
+.world--adventure .world__hud-top[data-room] .world__hud-actions .btn { min-height: 44px; font-size: 13px; }
+.world--adventure .world__hud-top[data-room] .world__target-bar {
+  position: absolute;
+  width: min(34%,390px);
+  top: calc(var(--pad-y) + 57px);
+  right: var(--pad-x);
+}
+.world--adventure .world__hud-top[data-room] .world__companion-actions {
+  position: absolute;
+  top: calc(var(--pad-y) + 112px);
+  right: var(--pad-x);
+  max-width: min(36vw,300px);
+  gap: 6px;
+  width: auto;
+}
+.world__hud-top[data-room] .world__spark-comms { position: absolute; right: var(--pad-x); top: 205px; }
+.world--adventure .world__hud-top[data-room] .world__target-actions .btn {
+  min-width: 52px;
+  min-height: 44px;
+}
+:root[data-theme=light] .world__hud-top[data-room] .world__target-head span { color: #96304b; }
+@media (min-height:541px) {
+  .world--adventure .world__hud-top[data-room] .world__target-bar {
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    padding: 7px 10px;
+    gap: 3px 9px;
+  }
+  .world__hud-top[data-room] .world__target-head { display: grid; gap: 1px; }
+  .world__hud-top[data-room] .world__target-actions { grid-area: 1 / 2 / span 2; }
+  .world__hud-top[data-room] .world__target-hp { grid-column: 1; height: 4px; }
+}
+@media (min-width:601px) {
+  .world--adventure .world__hud-top[data-room]:has(.room-extra .btn) .world__target-bar {
+    top: calc(var(--pad-y) + 108px);
+  }
+}
+@media (min-width:601px) and (min-height:541px) {
+  .world--adventure .world__hud-top[data-room]:has(.world__target-bar) .world__companion-actions {
+    top: calc(var(--pad-y) + 201px);
+  }
+}
+@media (max-width: 1020px), (max-height: 540px) {
+  .world--adventure .world__hud-top[data-room] { --tools: 142px; }
+  .room-tools button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .room-tools button { min-width: 44px; }
+  .room-ledger { padding: 6px 8px 0; }
+  .room-ledger__head { gap: 7px; }
+  .room-ledger__head strong { font-size: 15px; }
+  .room-crest { width: 33px; height: 33px; }
+  .room-cue { font-size: calc(12px * var(--world-captions,1)); margin: 4px 0 0; padding-bottom: 4px; line-height: 1.4; }
+  .room-modes { font-size: 12px; }
+  .room-choice small { font-size: 11px; }
+  .room-extra .btn { font-size: 12px; padding-inline: 9px; }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  /* Reserve the three floor switches. Stack the companion over the right thumb
+     controls, clear of both the targeting strip and the movement buttons. */
+  .world--adventure .world__hud-top[data-room] .world__companion-actions {
+    top: calc(100dvh - var(--landscape-bottom,10px) - 184px);
+    width: 116px;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    padding: 3px;
+    gap: 2px;
+  }
+  .world--adventure .world__hud-top[data-room] .world__companion-actions small {
+    line-height: 16px;
+  }
+  .world--adventure .world__hud-top[data-room] .world__companion-ability {
+    padding-inline: 3px;
+    min-height: 44px;
+  }
+  .room-modes__panel { max-height: calc(100dvh - 152px - var(--pad-y)); }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  .world--adventure .world__hud-top[data-room] { --pad-x: max(6px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .room-ledger { width: calc(100% - var(--tools) - 6px); }
+  .room-kit { width: var(--tools); gap: 62px; }
+  .room-extra { flex-direction: column; width: 100%; }
+  .room-extra .btn { padding-inline: 3px; white-space: normal; line-height: 1.3; }
+  .world--adventure .world__hud-top[data-room] .world__pilot-deck {
+    top: calc(var(--pad-y) + 55px);
+    right: var(--pad-x);
+    width: var(--tools);
+    justify-content: center;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+  .world__hud-top[data-room] .world__shield-track { display: none; }
+  .world--adventure .world__hud-top[data-room] .world__hud-actions { width: 230px; }
+  .world--adventure .world__hud-top[data-room] .world__companion-actions {
+    top: calc(100dvh - 238px - env(safe-area-inset-bottom));
+    max-width: 142px;
+    width: 44vw;
+    flex-direction: column;
+    gap: 0;
+    padding: 4px;
+    text-align: center;
+  }
+  .world--adventure .world__hud-top[data-room] .world__target-bar {
+    width: min(290px,94vw); top: 240px;
+  }
+  .room-choice { flex-wrap: wrap; }
+  .room-choice small { width: 100%; }
+}
+@media (max-width:385px) {
+  .room-steps { display:none; }
+  .room-ledger__tags { flex-wrap:wrap; }
+  .room-ledger__tags span + span::before { margin-inline: 2px; }
+}
+
+.world--adventure:has(.room-guide) .world__interact-prompt {
+  min-height: 44px;
+  justify-content: center;
+}
+
+@media (orientation:landscape) and (max-width:650px) {
+  .world--adventure .world__hud-top[data-room] .world__pilot-deck { gap: 3px; padding-inline: 4px; }
+  .world__hud-top[data-room] .world__shield-track { display: none; }
+  .room-extra .btn { font-size: 11px; padding-inline: 5px; }
+}
+@media (orientation:landscape) and (max-height:370px) {
+  .world--adventure .world__hud-top[data-room]:has(.world__target-bar) .world__companion-actions {
+    top: calc(100dvh - 118px);
+    right: calc(126px + var(--pad-x));
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+  }
+}
+
+/* Feedback shares the safe space between the two thumb zones. */
+body:has(.world--adventure .room-guide) .toast-stack {
+  top: auto;
+  bottom: max(12px,calc(env(safe-area-inset-bottom) + 10px));
+  width: min(470px,calc(100vw - 316px));
+  gap: 4px;
+}
+body:has(.world--adventure .room-guide) .toast {
+  --notice: var(--accent);
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  gap: 7px;
+  padding: 5px 13px;
+  align-items: center;
+  pointer-events: none;
+  background: var(--world-glass, var(--glass-strong));
+  border: 1px solid color-mix(in srgb,var(--notice) 46%,transparent);
+  border-radius: 12px;
+  color: var(--text);
+}
+body:has(.world--adventure .room-guide) .toast[data-tone=success] { --notice: var(--cyber); }
+body:has(.world--adventure .room-guide) .toast[data-tone=warning] { --notice: #d77a52; }
+body:has(.world--adventure .room-guide) .toast .toast__icon { color: var(--notice); }
+body:has(.world--adventure .room-guide) .toast .toast__text { font-size: 13px; line-height: 1.4; }
+body:has(.world--adventure .room-guide):has(.world__interact-prompt) .toast-stack {
+  bottom: max(62px,calc(env(safe-area-inset-bottom) + 60px));
+}
+@media (max-width:600px) and (orientation:portrait) {
+  .world--adventure:has(.room-guide) .world__interact-prompt {
+    left: 8px;
+    bottom: calc(162px + env(safe-area-inset-bottom));
+    width: min(126px,30vw);
+    font-size: 12px;
+    transform: none;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px;
+    border-radius: 13px;
+  }
+  body:has(.world--adventure .room-guide) .toast-stack {
+    top: calc(177px + env(safe-area-inset-top));
+    left: 6px;
+    width: min(284px,calc(100vw - 160px));
+    transform: none;
+    justify-content: flex-start;
+    align-items: flex-start;
+  }
+  body:has(.world--adventure .room-guide) .toast {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  body:has(.world--adventure .room-guide) .toast .toast__text { font-size: 12px; }
+}

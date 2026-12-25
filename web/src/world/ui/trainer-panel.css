@@ -1,0 +1,425 @@
+/* ============================================================================
+   训练师挑战面板（TrainerPanel，任务 16）样式。
+   —— 配色一律走 tokens.css 变量（--world-glass / --line-strong / --text /
+      --text-2 / --surface-2 / --accent-strong / --cyber），不硬编码主题色。
+   —— 训练师个人强调色来自 trainerContent.json 的 accent 字段（数据而非主题），
+      经内联 --trn-accent 注入，与道馆卡片 --gym-accent 同一先例。
+   ========================================================================== */
+
+.trn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  color: var(--text);
+}
+
+.trn__error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--accent-strong);
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------ 列表态 */
+
+.trn__regions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trn__region > h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+}
+
+.trn__region > h3 small {
+  margin-left: 8px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-2);
+  opacity: 0.75;
+}
+
+.trn__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  gap: 10px;
+}
+
+.trn-card {
+  --trn-accent: var(--cyber);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-inline-start: 3px solid var(--trn-accent);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.trn-card[data-type='gym'] {
+  background: var(--world-glass);
+}
+
+.trn-card > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trn-card > header strong {
+  font-size: 15px;
+  color: var(--accent-strong);
+}
+
+.trn-card__type {
+  padding: 2px 8px;
+  border: 1px solid var(--trn-accent);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--trn-accent);
+}
+
+.trn-card__element {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.trn-card__title {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.trn-card__dialogue {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+  opacity: 0.92;
+}
+
+.trn-card__team {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.trn-card > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.trn-card__rewards {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.trn-card__record {
+  font-size: 11px;
+  color: var(--cyber);
+}
+
+.trn-card button,
+.trn__outcome button,
+.trn__tools button {
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--world-glass);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 130ms ease, color 130ms ease;
+}
+
+.trn-card button:hover:enabled,
+.trn-card button:focus-visible,
+.trn__outcome button:hover:enabled,
+.trn__tools button:hover:enabled {
+  border-color: var(--cyber);
+  color: var(--cyber);
+}
+
+.trn-card button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ 战斗态 */
+
+.trn--battle {
+  --trn-accent: var(--cyber);
+}
+
+.trn__arena {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.trn-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.trn-side--foe {
+  border-color: var(--trn-accent);
+}
+
+.trn-side__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trn-side__name strong {
+  font-size: 14.5px;
+}
+
+.trn-side__name span {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.trn-side__name .voyage-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--trn-accent);
+}
+
+.trn-hp {
+  height: 9px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--world-glass);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.trn-hp i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(#cdf69a, #86d64f 60%, #61bb4f);
+  transition: width 200ms ease;
+}
+
+.trn-hp--foe i {
+  background: linear-gradient(#ffd5a2, #fb995e 60%, #e26b48);
+}
+
+.trn-side__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.trn-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.trn-pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--world-glass);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.trn-pips i[data-alive='false'] {
+  opacity: 0.3;
+}
+
+.trn-pips i[data-active='true'] {
+  box-shadow: inset 0 0 0 2px var(--cyber);
+}
+
+.trn__vs {
+  font: 800 15px/1 system-ui;
+  color: var(--text-2);
+}
+
+.trn__report {
+  margin: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--world-glass);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.trn__report strong {
+  color: var(--accent-strong);
+}
+
+/* 技能格：核心四技（与 WorldBattlePanel 同构的 图标 + 名称/备注 + 次数）。 */
+.trn__moves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.trn__moves button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 130ms ease;
+}
+
+.trn__moves button:hover:enabled,
+.trn__moves button:focus-visible {
+  border-color: var(--cyber);
+}
+
+.trn__moves button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.trn__moves .voyage-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  color: var(--trn-accent);
+}
+
+.trn__moves button > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.trn__moves button b {
+  font-size: 13px;
+}
+
+.trn__moves button small {
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.trn__moves button em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--cyber);
+}
+
+.trn__tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trn__tools small {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.trn__tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trn__tools .voyage-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* ------------------------------------------------------------ 结算 */
+
+.trn__outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--world-glass);
+}
+
+.trn__outcome[data-outcome='won'] {
+  border-color: var(--accent-strong);
+}
+
+.trn__outcome > strong {
+  font-size: 15px;
+  color: var(--accent-strong);
+}
+
+.trn__dialogue {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.trn__rewards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.trn__rewards li::before {
+  content: '◆ ';
+  color: var(--cyber);
+}
+
+.trn__rewards .trn__first {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.trn__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}

@@ -1,0 +1,237 @@
+{
+  "growth": {
+    "maxRank": 3,
+    "baseDamage": 28,
+    "baseGuardMs": 3800,
+    "baseFlightDistance": 28,
+    "damagePerRank": 14,
+    "guardMsPerRank": 1300,
+    "flightDistancePerRank": 9,
+    "cooldownMsByAbility": {
+      "flight": 8500,
+      "assist": 7600,
+      "guard": 7600
+    },
+    "cooldownReductionPerRank": 1100,
+    "trainedFlightBonus": 4,
+    "minimumTrainedAccuracy": 0.38
+  },
+  "species": {
+    "foundation": {
+      "source": "foundation",
+      "name": "小岚兽",
+      "role": "模型基座",
+      "accent": "#65cfe1",
+      "shape": "foundation",
+      "ability": "flight",
+      "description": "预训练基座。可骑行、载飞，学会新主题就会点亮对应纹路。",
+      "tuning": 0,
+      "power": {
+        "flightDistance": 24
+      }
+    },
+    "echo": {
+      "source": "mob-noise-slime",
+      "name": "循声团",
+      "role": "战斗",
+      "accent": "#ef9865",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "追击已锁定的异象，削弱护势。",
+      "tuning": 60
+    },
+    "moss": {
+      "source": "mob-overfit-mimic",
+      "name": "苔甲",
+      "role": "守护",
+      "accent": "#8dc6a1",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "展开短时护罩，抵挡下一次命中。",
+      "tuning": 40
+    },
+    "kite": {
+      "source": "boss-nan-hydra",
+      "name": "山岚翎",
+      "role": "飞行",
+      "accent": "#a5cbe3",
+      "shape": "bird",
+      "ability": "flight",
+      "description": "随视角持续飞行，可转向或主动降落。体力用尽后自动落地恢复。",
+      "tuning": 70
+    },
+    "mirror": {
+      "source": "boss-blind-titan",
+      "name": "银叶铃",
+      "role": "战斗",
+      "accent": "#adce83",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "用较重的一击削弱锁定目标的护势。",
+      "tuning": 50,
+      "power": {
+        "damage": 38
+      }
+    },
+    "tide": {
+      "source": "boss-entropy-overlord",
+      "name": "暮潮鳞",
+      "role": "守护",
+      "accent": "#c5a5ed",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "护罩维持更久，能挡住一次命中。",
+      "tuning": 60,
+      "power": {
+        "guardMs": 5200
+      }
+    },
+    "seedbell": {
+      "source": "seed-hollow",
+      "name": "芽铃兽",
+      "role": "协击",
+      "accent": "#e5b660",
+      "shape": "sprout",
+      "ability": "assist",
+      "description": "籽铃能震开碎岩，也能追击异象。",
+      "tuning": 60
+    },
+    "shale": {
+      "source": "shale-creek",
+      "name": "砾潮龟",
+      "role": "守护",
+      "accent": "#74bba8",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "展开石甲，护你穿过棘纹或挡下一击。",
+      "tuning": 40
+    },
+    "swift": {
+      "source": "wind-perch",
+      "name": "折羽雀",
+      "role": "飞行",
+      "accent": "#d4aed6",
+      "shape": "bird",
+      "ability": "flight",
+      "description": "托你顺风越沟，也能带你飞出险区。",
+      "tuning": 70
+    },
+    "cavern-spark": {
+      "source": "sanctuary:dawn-cavern",
+      "name": "晶响灵",
+      "role": "秘境·协击",
+      "accent": "#42e3d8",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "萤晶洞窟诞生的晶核精灵，重击碎障并强力削弱护势。",
+      "tuning": 60,
+      "power": {
+        "damage": 38
+      }
+    },
+    "foam-fin": {
+      "source": "sanctuary:waterfall-grotto",
+      "name": "瀑影鳐",
+      "role": "秘境·飞行",
+      "accent": "#30d5f2",
+      "shape": "ray",
+      "ability": "flight",
+      "description": "栖于飞瀑花庭的流光飞鳐，可滑翔跨越更远渊隙。",
+      "tuning": 70,
+      "power": {
+        "flightDistance": 34
+      }
+    },
+    "prism-moth": {
+      "source": "sanctuary:mirror-illusion",
+      "name": "镜纱蛾",
+      "role": "秘境·守护",
+      "accent": "#c084fc",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "月镜水廊织光之灵，展开折光护幕穿过棘光与冲击。",
+      "tuning": 50,
+      "power": {
+        "guardMs": 5200
+      }
+    },
+    "astral-echo": {
+      "source": "sanctuary:tide-echo-ruins",
+      "name": "星穹残响",
+      "role": "秘境·协击",
+      "accent": "#fbbf24",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "潮汐圣殿传承的金紫星灵，引动星盘光束精准破势。",
+      "tuning": 60,
+      "power": {
+        "damage": 44
+      }
+    },
+    "petal-sprite": {
+      "source": "sanctuary:amber-greenhouse",
+      "name": "晴花灵",
+      "role": "秘境·协击",
+      "accent": "#f69bb8",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "顶着晨露花环的温润灵体，飞掠时卷起暖粉花瓣风涡，放大伙伴协攻波次。",
+      "tuning": 55,
+      "power": {
+        "damage": 46
+      }
+    },
+    "comet-owl": {
+      "source": "sanctuary:starlight-observatory",
+      "name": "星轨鸮",
+      "role": "秘境·乘风",
+      "accent": "#7cb2ff",
+      "shape": "bird",
+      "ability": "flight",
+      "description": "双耳缀满蓝金星羽的静默夜枭，能在高空稳稳拉出长距离彗尾顺风滑道。",
+      "tuning": 58,
+      "power": {
+        "flightDistance": 44
+      }
+    },
+    "sun-fawn": {
+      "source": "habitat:amber-meadow",
+      "name": "晴穗鹿",
+      "role": "晴原·协击",
+      "accent": "#f5b84c",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "鹿角绽开暖金花穗的晴原小鹿，轻踏草坪即可激起连环暖阳冲击波。",
+      "tuning": 46,
+      "power": {
+        "damage": 40
+      }
+    },
+    "mist-kitsune": {
+      "source": "habitat:lantern-grove",
+      "name": "岚雾狐",
+      "role": "樱涧·守护",
+      "accent": "#72d8d0",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "双尾摇曳着青碧萤火的樱涧灵狐，能织出柔和而绵长的岚雾折光护盾。",
+      "tuning": 48,
+      "power": {
+        "guardMs": 4900
+      }
+    },
+    "star-griffin": {
+      "source": "habitat:astral-cliff",
+      "name": "星羽鹫",
+      "role": "星崖·乘风",
+      "accent": "#9f8cff",
+      "shape": "bird",
+      "ability": "flight",
+      "description": "冠羽缀有星辰银纹的海岸风鹫，展开三叠长翼即可乘风掠过深崖远海。",
+      "tuning": 54,
+      "power": {
+        "flightDistance": 46
+      }
+    }
+  }
+}

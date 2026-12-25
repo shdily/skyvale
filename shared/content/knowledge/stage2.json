@@ -1,0 +1,642 @@
+{
+  "stage": {
+    "id": 2,
+    "name": "看懂各类模型",
+    "range": "2.1 – 2.7",
+    "time": "约 4–6 小时",
+    "summary": "从神经元到 CNN、Transformer、检测、时序与传统 ML：每一类模型多学了什么，训练时又多了哪些坑。"
+  },
+  "chapters": [
+    {
+      "id": "2.1",
+      "title": "神经网络内部发生了什么",
+      "oneLiner": "一层层加权，再把误差一层层传回去。",
+      "keyQuestions": [
+        "反向传播到底在算什么？",
+        "为什么深度网络需要好的初始化与归一化？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "neural-net-backprop"
+    },
+    {
+      "id": "2.2",
+      "title": "图像模型的训练（CNN）",
+      "oneLiner": "用小窗口在图像上滑动，逐层从边缘看到部件。",
+      "keyQuestions": [
+        "卷积为什么比全连接省参数？",
+        "BatchNorm 与增强分别在解决什么？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "cnn"
+    },
+    {
+      "id": "2.3",
+      "title": "文本模型的训练（Transformer）",
+      "oneLiner": "每个 token 都去看其他 token，决定该关注谁。",
+      "keyQuestions": [
+        "注意力矩阵在训练里怎么用？",
+        "为什么大模型训练要 warmup？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "transformer-attention"
+    },
+    {
+      "id": "2.4",
+      "title": "检测模型的训练",
+      "oneLiner": "检测 = 找框 + 分类，两个损失一起训。",
+      "keyQuestions": [
+        "mAP 到底怎么算？",
+        "冻结主干时，冻多少层、解冻后 lr 怎么改？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "detection-yolo"
+    },
+    {
+      "id": "2.5",
+      "title": "时序模型的训练",
+      "oneLiner": "滑动窗口 + 回归头；别让未来信息漏进训练。",
+      "keyQuestions": [
+        "回归与分类的损失、指标怎么选？",
+        "时序数据为什么不能随机划分？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "time-series"
+    },
+    {
+      "id": "2.6",
+      "title": "传统机器学习的训练",
+      "oneLiner": "数据少、特征清楚时，逻辑回归或树模型可能更稳。",
+      "keyQuestions": [
+        "什么时候不该用深度学习？",
+        "线性边界与弯曲边界怎么判断？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "classical-ml"
+    },
+    {
+      "id": "2.7",
+      "title": "优化器与正则：刹车和方向盘",
+      "oneLiner": "优化器决定怎么用梯度，正则决定给模型多少约束。",
+      "keyQuestions": [
+        "SGD 与 AdamW 该怎么选？",
+        "权重衰减和 L2 是一回事吗？"
+      ],
+      "labStatus": "interactive",
+      "conceptId": "optimizers"
+    }
+  ],
+  "concepts": [
+    {
+      "id": "neural-net-backprop",
+      "title": "神经元与反向传播",
+      "subtitle": "前向是加权求和，反向是链式法则",
+      "stage": 2,
+      "chapters": [
+        "2.1"
+      ],
+      "level": "basic",
+      "status": "read",
+      "oneLiner": "反向传播不是另一种训练算法，它只是高效求梯度的方法。",
+      "sections": [
+        {
+          "heading": "一个神经元在做什么",
+          "body": [
+            "z = Wx + b，a = σ(z)。W 是权重，b 是偏置，σ 是激活函数（ReLU / GELU / Sigmoid 等）。",
+            "一层就是很多个这样的神经元并行；多层堆起来，就有了表示能力。"
+          ]
+        },
+        {
+          "heading": "反向传播在算什么",
+          "body": [
+            "前向保存每层的中间值；反向从损失出发，用链式法则把「损失对输出的敏感度」逐层传回去，得到每个参数的梯度。",
+            "PyTorch 的 autograd 会自动构建计算图并做这件事；micrograd 用约 100 行代码展示了最小实现。"
+          ]
+        },
+        {
+          "heading": "为什么深了会难训",
+          "body": [
+            "没有好的初始化、归一化或残差连接，梯度会逐层消失或爆炸；ReLU 还可能大面积死亡。",
+            "初始化（如 Kaiming）、BatchNorm/LayerNorm、残差连接，都是让信号能传得动的工程手段。"
+          ]
+        }
+      ],
+      "formulas": [
+        "a = σ(Wx + b)",
+        "δ⁽ˡ⁾ = (W⁽ˡ⁺¹⁾ᵀ δ⁽ˡ⁺¹⁾) ⊙ σ′(z⁽ˡ⁾)",
+        "∂L/∂W⁽ˡ⁾ = δ⁽ˡ⁾ (a⁽ˡ⁻¹⁾)ᵀ"
+      ],
+      "pitfalls": [
+        "以为反向传播是另一种训练算法",
+        "不做初始化或归一化就堆深网",
+        "只看 loss，不看梯度范数与激活分布",
+        "梯度爆炸时只加裁剪，不查 lr 与结构"
+      ],
+      "expert": "反向模式自动微分一次反向就能得到全部参数的梯度，代价约等于两次前向。理解计算图后，梯度裁剪、冻结、LoRA 都只是「哪些参数参与图、哪些不参与」的问题。",
+      "sources": [
+        "micrograd",
+        "pytorch-autograd",
+        "goodfellow",
+        "kaiming"
+      ],
+      "related": [
+        "cnn",
+        "transformer-attention",
+        "optimizers"
+      ],
+      "story": {
+        "hook": "反向传播是一种新的训练算法吗？——不是。它只负责一件事：高效算出每个参数该往哪改；改参数的仍然是优化器。",
+        "metaphor": "像公司追责：项目亏了（损失），从结果一层层往回问「你贡献了多少误差」（链式法则），每个员工拿到自己的整改方向（梯度）。问一遍，全公司都有方向。"
+      }
+    },
+    {
+      "id": "cnn",
+      "title": "CNN：图像模型的训练",
+      "subtitle": "局部窗口 + 权重共享，逐层抽象",
+      "stage": 2,
+      "chapters": [
+        "2.2"
+      ],
+      "level": "basic",
+      "status": "read",
+      "oneLiner": "卷积用一个小窗口扫全图，参数少、懂局部；深层把边缘拼成部件。",
+      "sections": [
+        {
+          "heading": "卷积在学什么",
+          "body": [
+            "一个卷积核是一个小窗口的权重，在图像上滑动做加权和；不同核响应边缘、纹理、颜色。",
+            "多层堆叠后，感受野变大：浅层看边缘，中层看纹理/部件，深层看物体。"
+          ]
+        },
+        {
+          "heading": "训练时的关键变量",
+          "body": [
+            "通道数/深度决定容量；stride/pooling 降分辨率；BatchNorm 稳定训练；数据增强决定泛化。",
+            "小数据优先迁移学习：冻结主干，只训分类头，再逐步解冻。"
+          ]
+        },
+        {
+          "heading": "为什么比全连接省",
+          "body": [
+            "同一个卷积核在全图共享，参数与图像大小无关；全连接层参数量会随分辨率平方增长。",
+            "代价是归纳偏置更强：CNN 假设局部相关与平移等变，对某些非图像任务未必合适。"
+          ]
+        }
+      ],
+      "formulas": [
+        "输出边长 = (H − K + 2P) / S + 1",
+        "参数量（单层）≈ K × K × C_in × C_out + C_out"
+      ],
+      "pitfalls": [
+        "全连接层导致参数量爆炸",
+        "小 batch 下 BatchNorm 统计不稳",
+        "过度池化，小目标信息丢失",
+        "检测任务里翻转/裁剪改变了框与语义"
+      ],
+      "expert": "CNN 的强归纳偏置是优势也是限制；现代视觉模型会混入注意力或采用 depthwise separable 卷积。看 FLOPs 与显存时，别只看参数量。",
+      "sources": [
+        "cnn-explainer",
+        "pytorch-conv2d",
+        "batchnorm",
+        "goodfellow"
+      ],
+      "related": [
+        "transfer-freezing-lora",
+        "augmentation-hard-negatives",
+        "metrics"
+      ],
+      "story": {
+        "hook": "同一只猫出现在左上角和右下角，全连接网络要重新学一遍吗？——要。卷积不用：一个小窗口扫全图，权重共享。",
+        "metaphor": "卷积核像一枚拿着放大镜的质检章：同样的检查标准盖遍整张图；浅层章看边缘，深层章把边缘拼成耳朵和眼睛。"
+      }
+    },
+    {
+      "id": "transformer-attention",
+      "title": "Transformer 与注意力",
+      "subtitle": "每个 token 都去看其他 token",
+      "stage": 2,
+      "chapters": [
+        "2.3"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "用 Q/K/V 算相关性，决定每个位置该聚合哪些信息。",
+      "sections": [
+        {
+          "heading": "一个注意力头在做什么",
+          "body": [
+            "每个 token 产生 Query、Key、Value；Q 与所有 K 做点积得到相关性，softmax 归一化后加权聚合 V。",
+            "多头让模型在不同子空间里关注不同关系；残差 + LayerNorm + FFN 组成一个 Transformer block。"
+          ]
+        },
+        {
+          "heading": "训练目标与稳定性",
+          "body": [
+            "语言模型通常用下一个 token 的交叉熵；因果掩码保证不能看见未来。",
+            "大模型常用 warmup + 梯度裁剪 + AdamW；学习率、batch 与模型宽度要一起看。"
+          ]
+        },
+        {
+          "heading": "注意力的代价",
+          "body": [
+            "标准注意力对序列长度是 O(n²) 的时间与显存；长上下文要 FlashAttention、稀疏/分块或更好的并行。",
+            "KV Cache 是推理阶段的显存优化，不属于本平台的训练主线；这里只作为边界说明。"
+          ]
+        }
+      ],
+      "formulas": [
+        "Attention(Q,K,V) = softmax(QKᵀ / √d_k) V",
+        "FFN(x) = W₂ · σ(W₁x + b₁) + b₂"
+      ],
+      "pitfalls": [
+        "把注意力权重直接当成「解释」",
+        "忘记 causal mask，训练时看见未来",
+        "长上下文显存爆炸却只怪模型",
+        "没有 warmup 就上大 lr"
+      ],
+      "expert": "注意力权重只是信息路由的一部分，残差、FFN 与多层叠加同样重要。FlashAttention 通过 IO-aware 分块降低显存，不改变数学结果；MoE 则是把 FFN 换成稀疏专家。",
+      "sources": [
+        "transformer",
+        "transformer-explainer",
+        "bertviz",
+        "flash-attention",
+        "attention-not-explanation"
+      ],
+      "related": [
+        "moe-frontier",
+        "pretraining-alignment",
+        "learning-rate"
+      ],
+      "story": {
+        "hook": "「它」指代前文哪个词？RNN 靠记忆一路传，Transformer 靠什么？——让每个词直接回头看所有词，按相关性取信息。",
+        "metaphor": "注意力像开会时每个人带着问题（Q）去听所有同事的发言（K），谁相关就多记谁的笔记（V）；多头就是同时开几个不同议题的会。"
+      }
+    },
+    {
+      "id": "detection-yolo",
+      "title": "检测与 YOLO 微调",
+      "subtitle": "找框 + 分类，两个损失一起训",
+      "stage": 2,
+      "chapters": [
+        "2.4"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "检测多学了「在哪里」：框回归、分类、置信度与后处理。",
+      "sections": [
+        {
+          "heading": "检测多了什么",
+          "body": [
+            "分类只回答「是什么」；检测还要回答「在哪里」。损失通常由框回归、分类与置信度/DFL 等分量加权组成。",
+            "评估用 IoU 判断框是否命中，再用 mAP@0.5 / mAP@0.5:0.95 汇总。"
+          ]
+        },
+        {
+          "heading": "冻结主干微调",
+          "body": [
+            "迁移学习常先冻结主干（前 N 层），只训检测头；数据量足够或分布差异大时，再解冻部分层。",
+            "Ultralytics 的 freeze 参数支持「前 N 层」或按索引/模块名指定；解冻后学习率要降，否则容易把预训练特征冲坏。"
+          ]
+        },
+        {
+          "heading": "常见训练变量",
+          "body": [
+            "imgsz 影响小目标与显存；mosaic/close_mosaic 影响场景组合；box/cls/dfl 是损失权重，不是学习率。",
+            "Ultralytics 默认 epochs=100、batch=16、imgsz=640、lr0=0.01、momentum=0.937、weight_decay=0.0005、warmup_epochs=3；optimizer=auto 时 lr0 会被忽略，要显式指定优化器才生效。"
+          ]
+        }
+      ],
+      "formulas": [
+        "IoU = 交集面积 / 并集面积",
+        "L = λ_box·L_box + λ_cls·L_cls + λ_dfl·L_dfl",
+        "mAP = 各类 AP 的平均（按 IoU 阈值与类别口径）"
+      ],
+      "pitfalls": [
+        "冻结层数太多，检测头学不动",
+        "解冻后仍用大 lr，预训练特征被冲坏",
+        "小目标却用很小的 imgsz",
+        "增强改变了框或类别语义",
+        "只看总 mAP，不看单类与小目标"
+      ],
+      "expert": "Ultralytics 的默认值与参数语义随版本变化（当前文档已进入 YOLO26 时代，出现 MuSGD、NMS-free 头等）。不要把旧版博客的默认值当现行 API；以官方 cfg 文档与仓库 `default.yaml` 为准。",
+      "sources": [
+        "ultralytics-cfg",
+        "ultralytics-train",
+        "ultralytics-metrics"
+      ],
+      "related": [
+        "transfer-freezing-lora",
+        "augmentation-hard-negatives",
+        "metrics"
+      ],
+      "story": {
+        "hook": "分类准确率 99% 的模型，能直接用来框出图里的猫吗？——不能。检测多学了一件事：在哪里；损失与评估都多了一套。",
+        "metaphor": "分类是回答「有没有猫」，检测是回答「猫在哪个框里」。像点名与找座位：点名对了不算完，座位指错一样扣分。"
+      }
+    },
+    {
+      "id": "optimizers",
+      "title": "优化器：SGD、Adam 与 AdamW",
+      "subtitle": "怎么用梯度改参数",
+      "stage": 2,
+      "chapters": [
+        "2.7"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "SGD 稳、Adam 快、AdamW 把权重衰减解耦；没有免费的最优。",
+      "sections": [
+        {
+          "heading": "SGD 与动量",
+          "body": [
+            "SGD 直接用梯度更新；动量把历史梯度累积起来，穿过平坦区、抑制抖动。",
+            "PyTorch SGD 默认 momentum=0；0.9 是常见配方，不是默认值。"
+          ]
+        },
+        {
+          "heading": "Adam 与 AdamW",
+          "body": [
+            "Adam 维护一阶矩 m 与二阶矩 v，并按偏差修正；每个坐标有自适应步长。",
+            "AdamW 把权重衰减从梯度里拿出来，直接收缩参数；这和 SGD 的 L2 正则不等价。"
+          ]
+        },
+        {
+          "heading": "怎么选",
+          "body": [
+            "视觉/小模型常用 SGD + momentum，泛化有时更好；Transformer/稀疏梯度常用 AdamW。",
+            "换优化器必须重看 lr、weight_decay 与 warmup；不要只换名字。"
+          ]
+        }
+      ],
+      "formulas": [
+        "momentum：v ← βv + g；θ ← θ − ηv",
+        "Adam：m ← β₁m + (1−β₁)g；v ← β₂v + (1−β₂)g²",
+        "AdamW：θ ← θ − ηλθ，再做自适应更新"
+      ],
+      "pitfalls": [
+        "把 AdamW 的 weight_decay 当 SGD 的 L2",
+        "乱改 betas/eps 却不同时看 lr",
+        "只换优化器，不重跑基线",
+        "忽略 Adam 的额外显存"
+      ],
+      "expert": "PyTorch AdamW 默认 lr=1e-3、betas=(0.9,0.999)、eps=1e-8、weight_decay=1e-2。Adam 的偏差修正让早期更新不被零初始化拖慢；更低精度的优化器状态属于工程优化，先掌握基线更重要。",
+      "sources": [
+        "pytorch-sgd",
+        "pytorch-adamw",
+        "adam",
+        "adamw-paper"
+      ],
+      "related": [
+        "learning-rate",
+        "regularization",
+        "training-loop"
+      ],
+      "story": {
+        "hook": "Adam 一定比 SGD 好吗？——不一定。视觉小模型上 SGD+动量常常泛化更好；换优化器等于换开车习惯，要重新试油门。",
+        "metaphor": "SGD 像看一步走一步的徒步者，动量给他惯性；Adam 像给每条腿装了独立油门，坡陡坡缓自动调；AdamW 还会定期把行李（权重）卸轻一点。"
+      }
+    },
+    {
+      "id": "regularization",
+      "title": "正则与早停",
+      "subtitle": "给模型加约束，别让它死记硬背",
+      "stage": 2,
+      "chapters": [
+        "3.3",
+        "2.7"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "数据与增强优先，权重衰减/Dropout/早停是补充。",
+      "sections": [
+        {
+          "heading": "五件常用工具",
+          "body": [
+            "权重衰减：惩罚大权重；Dropout：随机失活，抑制共适应；数据增强：扩大有效数据分布；早停：验证集不再提升就停；标签平滑：降低过度自信。",
+            "它们不是越多越好：约束太强会欠拟合。"
+          ]
+        },
+        {
+          "heading": "早停与检查点",
+          "body": [
+            "监控验证 loss 或主指标，patience 内无提升就停；保存最佳检查点，而不是最后一个。",
+            "早停的耐心值与数据规模、batch 有关；小验证集波动大，耐心要更长。"
+          ]
+        },
+        {
+          "heading": "为什么数据优先",
+          "body": [
+            "增加高质量数据通常比加正则更有效；正则只是让有限数据被更充分地利用。",
+            "先修数据泄漏与标签噪声，再谈正则。"
+          ]
+        }
+      ],
+      "formulas": [
+        "L2：L + λ‖θ‖²",
+        "Dropout：训练时以概率 p 置零，推理时按 1−p 缩放"
+      ],
+      "pitfalls": [
+        "小数据上过度正则，直接欠拟合",
+        "Dropout 与 BatchNorm 的位置/模式处理错误",
+        "用训练 loss 早停",
+        "patience 太小，把噪声当拐点"
+      ],
+      "expert": "SGD 本身有隐式正则；双下降说明「正则越强越好」并不成立。分类任务还要看校准（confidence calibration），不只是 accuracy。",
+      "sources": [
+        "dropout",
+        "batchnorm",
+        "goodfellow",
+        "pytorch-adamw"
+      ],
+      "related": [
+        "generalization",
+        "augmentation-hard-negatives",
+        "learning-rate"
+      ],
+      "story": {
+        "hook": "Dropout 加得越多越不过拟合吗？——不是。约束太强会欠拟合：模型连练习册都做不完了。",
+        "metaphor": "正则像给学生加纪律：不许死记硬背（权重衰减）、随机抽走几个帮手逼独立解题（Dropout）、模拟卷不再涨分就放学（早停）。纪律是为了学会，不是为了管死。"
+      }
+    },
+    {
+      "id": "metrics",
+      "title": "指标与评估",
+      "subtitle": "你看到的分数，是否可信",
+      "stage": 2,
+      "chapters": [
+        "2.5",
+        "2.7"
+      ],
+      "level": "basic",
+      "status": "read",
+      "oneLiner": "指标要匹配任务与不平衡；验证集调参，测试集只报告。",
+      "sections": [
+        {
+          "heading": "分类：别只看 accuracy",
+          "body": [
+            "混淆矩阵给出 TP/FP/FN/TN；precision 管「报出来的对不对」，recall 管「该报的有没有漏」，F1 是两者的调和平均。",
+            "不平衡数据要看每类召回、PR-AUC；ROC-AUC 在极端不平衡时可能过于乐观。"
+          ]
+        },
+        {
+          "heading": "检测、回归、语言模型",
+          "body": [
+            "检测用 IoU 阈值下的 AP 与 mAP；回归用 MAE/RMSE（RMSE 对大误差更敏感）；语言模型常用困惑度（perplexity = exp(平均 NLL)）。",
+            "指标定义与阈值必须写清楚，否则两个 mAP 可能不可比。"
+          ]
+        },
+        {
+          "heading": "评估协议",
+          "body": [
+            "验证集调参、测试集最终报告；固定随机种子并至少跑 3 次看方差；报告均值与区间，不报「最好一次」。",
+            "阈值也是超参：在验证集上选，不要拿测试集调。"
+          ]
+        }
+      ],
+      "formulas": [
+        "precision = TP / (TP + FP)",
+        "recall = TP / (TP + FN)",
+        "F1 = 2·P·R / (P + R)",
+        "perplexity = exp(−(1/N) Σ log p(yᵢ))"
+      ],
+      "pitfalls": [
+        "不平衡数据只看 accuracy",
+        "单次运行就下结论",
+        "在测试集上调阈值",
+        "mAP 的 IoU/类别口径不一致"
+      ],
+      "expert": "PR-AUC 对少数类更敏感；校准（ECE）衡量置信度是否可信；对照实验要做多次运行与置信区间，否则「提升 0.3%」可能只是噪声。",
+      "sources": [
+        "scikit-metrics",
+        "ultralytics-metrics",
+        "goodfellow"
+      ],
+      "related": [
+        "loss",
+        "data-quality",
+        "generalization"
+      ],
+      "story": {
+        "hook": "1000 人里 10 个患病，模型全报「健康」也有 99% 准确率——这个模型有用吗？——没用。accuracy 在不平衡数据上会撒谎。",
+        "metaphor": "precision 管「报出来的对不对」，recall 管「该报的漏没漏」。像安检：宁可多查（高 recall）还是宁可查准（高 precision），是两种不同的代价选择。"
+      }
+    },
+    {
+      "id": "time-series",
+      "title": "时序模型的训练",
+      "subtitle": "滑动窗口、回归头与时间顺序",
+      "stage": 2,
+      "chapters": [
+        "2.5"
+      ],
+      "level": "advanced",
+      "status": "read",
+      "oneLiner": "时序的第一原则：训练时不能看见未来。",
+      "sections": [
+        {
+          "heading": "窗口与标签",
+          "body": [
+            "把连续序列切成滑动窗口：过去 w 步作为输入，未来 h 步作为标签；分类（涨/跌/异常）与回归（数值）的目标不同。",
+            "归一化要按训练段或窗口统计，不能用全量数据的均值方差，否则把未来信息带进来。"
+          ]
+        },
+        {
+          "heading": "划分与验证",
+          "body": [
+            "按时间切分训练/验证/测试，必要时留 gap/embargo；随机打乱会让未来样本进入训练。",
+            "滚动验证（walk-forward）比单次切分更接近线上；多步预测要分别评估 1 步与 h 步误差。"
+          ]
+        },
+        {
+          "heading": "基线与指标",
+          "body": [
+            "先跑 naive / seasonal naive 或 ARIMA 基线；神经网络不赢基线就没有价值。",
+            "回归看 MAE/RMSE，分类看 F1；还要看残差是否自相关、预测区间是否可信。"
+          ]
+        }
+      ],
+      "formulas": [
+        "输入 x_{t−w+1..t} → 预测 y_{t+1..t+h}",
+        "MAE = (1/N)Σ|ŷ−y|；RMSE = √((1/N)Σ(ŷ−y)²)"
+      ],
+      "pitfalls": [
+        "随机划分时序数据",
+        "用全量统计做归一化",
+        "特征里包含未来信息",
+        "只看单步误差，不看多步"
+      ],
+      "expert": "时序交叉验证要保留时间顺序；分布漂移与非平稳性是常态。概率预测（分位数/区间）比单点预测更接近真实决策，但评估更复杂。",
+      "sources": [
+        "scikit-metrics",
+        "goodfellow"
+      ],
+      "related": [
+        "metrics",
+        "data-quality",
+        "generalization"
+      ],
+      "story": {
+        "hook": "把时序数据随机打乱再划分训练/测试，分数会怎样？——好得离谱。因为模型偷看了未来。",
+        "metaphor": "时序预测像用上周的天气猜下周：练习时只能看上周及以前（滑动窗口），考试时拿真正下周的对答案（按时间切分）。偷看答案的练习没有意义。"
+      }
+    },
+    {
+      "id": "classical-ml",
+      "title": "传统机器学习：什么时候不用深度学习",
+      "subtitle": "特征清楚、数据少时，先试简单模型",
+      "stage": 2,
+      "chapters": [
+        "2.6"
+      ],
+      "level": "basic",
+      "status": "read",
+      "oneLiner": "深度模型不是默认答案；强基线往往更便宜、更可解释。",
+      "sections": [
+        {
+          "heading": "先试哪些模型",
+          "body": [
+            "线性/逻辑回归适合特征清楚、需要可解释的场景；树模型与 GBDT 在表格数据上仍然很强；SVM 在小样本高维数据上可用。",
+            "数据量少、算力有限、上线要求可解释时，简单模型往往是更好的第一版。"
+          ]
+        },
+        {
+          "heading": "特征与正则",
+          "body": [
+            "传统模型依赖特征工程：缩放、编码、缺失值、交互项；正则（L1/L2）控制过拟合。",
+            "深度模型把特征学习放进网络，但需要更多数据与调参；不是所有表格任务都值得。"
+          ]
+        },
+        {
+          "heading": "怎么比较",
+          "body": [
+            "同一划分、同一指标、同一预处理，先跑简单基线，再决定是否上深度模型。",
+            "如果深度模型只赢 0.5% 但成本高 10 倍，先问这个提升是否显著、是否值得。"
+          ]
+        }
+      ],
+      "formulas": [
+        "logistic：p = σ(wx + b)",
+        "L2：L + λ‖w‖²"
+      ],
+      "pitfalls": [
+        "不做特征缩放就上 SVM/线性模型",
+        "交叉验证时预处理泄漏",
+        "树模型对未见区间外推差",
+        "只追精度，不看可解释性与成本"
+      ],
+      "expert": "表格数据上 GBDT 仍是强基线；深度模型在非结构化数据（图像/文本/音频）更有优势。比较时固定划分、做多 seed，并报告置信区间。",
+      "sources": [
+        "scikit-learn",
+        "goodfellow"
+      ],
+      "related": [
+        "generalization",
+        "metrics",
+        "data-quality"
+      ],
+      "story": {
+        "hook": "表格数据 + 几千行样本，第一版模型该上深度学习吗？——先跑 GBDT / 逻辑回归基线。赢不了基线的深度模型，只是更贵的摆设。",
+        "metaphor": "简单模型像自行车：便宜、好修、看得懂怎么走的；深度模型像跑车：快但贵还难解释。先问路有多远，再选交通工具。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "trunk": { "radius": 0.122, "taper": 0.63 },
+  "branches": [
+    { "start": 0.10, "end": 0.65, "reach": -0.93, "sweep": 0.54, "radius": 0.087, "height": 0.67 },
+    { "start": 0.18, "end": 0.57, "reach": 0.98, "sweep": 0.70, "radius": 0.090, "height": 0.72 },
+    { "start": 0.32, "end": 0.82, "reach": -0.78, "sweep": 0.71, "radius": 0.079, "height": 0.57 },
+    { "start": 0.40, "end": 0.76, "reach": 0.97, "sweep": 0.64, "radius": 0.076, "height": 0.63 },
+    { "start": 0.55, "end": 0.91, "reach": 0.83, "sweep": 0.83, "radius": 0.071, "height": 0.53 },
+    { "start": 0.57, "end": 0.96, "reach": -0.69, "sweep": 0.88, "radius": 0.069, "height": 0.51 }
+  ]
+}

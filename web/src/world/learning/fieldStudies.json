@@ -1,0 +1,13 @@
+[
+  { "id": "dawn-labels", "region": "sector-dawn", "title": "多拍了却认错桥", "hint": "相机拍了更多同地照片，封存测试集时仍出现泄漏。", "kind": "application", "source": "data", "reward": 12, "codex": "增加相似样本不会补足覆盖，分进不同集合还会高估泛化。", "incident": { "setup": "归档员照编号分了更多照片。同一地点同时进了几套数据。", "initial": { "split": 0, "label": 1 } } },
+  { "id": "dawn-fast-step", "region": "sector-dawn", "title": "快一点却跳出谷底", "hint": "放大步长后模拟发散，拖回稳定区。", "kind": "application", "source": "training", "reward": 12, "codex": "学习率太大时，跨过最优点会让损失反弹甚至发散。", "incident": { "setup": "匠师把每一步放到最大。先看损失和折返次数，再找能稳定下谷的步幅。", "initial": { "rate": 1.2 } } },
+  { "id": "dawn-seeds", "region": "sector-dawn", "title": "采集三声籽铃", "hint": "到籽铃坡，按采样顺序复现三声。", "kind": "habitat", "source": "seedbell", "reward": 10, "codex": "重复同一声无法覆盖三种目标。" },
+  { "id": "dawn-rubble", "region": "sector-dawn", "title": "碎岩拾种", "hint": "在碎岩前用伙伴协击，再拾取光种。", "kind": "route", "source": "resonant-cairn", "reward": 14, "codex": "把训练中的识别能力带到第一条新路线检验。" },
+  { "id": "mirror-checkpoint", "region": "sector-mirror", "title": "背熟旧题却走错路", "hint": "最后一步训练误差最低，陌生路线却更容易走错。", "kind": "application", "source": "evaluation", "reward": 12, "codex": "训练损失下降时，验证损失也可能开始回升。", "incident": { "setup": "旅人拿训练最后一步出门。请对照两条损失曲线，决定是否回退检查点。", "initial": { "checkpoint": 12, "diagnosis": 0 } } },
+  { "id": "mirror-umbrella", "region": "sector-mirror", "title": "潮纹雨棚", "hint": "展开叶伞，让砾潮龟躲过雨，再尝试结伴。", "kind": "habitat", "source": "shale", "reward": 10, "codex": "比较在干扰前后的行为，观察伙伴是否稳定。" },
+  { "id": "mirror-thorns", "region": "sector-mirror", "title": "穿棘护芽", "hint": "带着护罩过棘纹，将新芽护送回光印。", "kind": "route", "source": "ward-crossing", "reward": 14, "codex": "鲁棒性需要在信号以外加入干扰验证。" },
+  { "id": "tide-lora", "region": "sector-deep", "title": "给旧盔添旁路", "hint": "保住基座旧能力，同时让旁路适应目标。", "kind": "application", "source": "finetuning", "reward": 12, "codex": "低秩更新有效时，冻结的基座仍可继续承担原有工作。" },
+  { "id": "tide-hard-lock", "region": "sector-deep", "title": "约束太紧识别失灵", "hint": "L2 拉到最大，连真正有用的信号也失去影响。", "kind": "application", "source": "regularization", "reward": 12, "codex": "过强的正则会压掉有用特征，欠拟合需要先恢复可表达的信号。", "incident": { "setup": "修复师把 L2 旋钮拧到顶。观察两条误差曲线，再降低约束并恢复有效特征。", "initial": { "penalty": 1.5, "underfit": 0 } } },
+  { "id": "tide-feathers", "region": "sector-deep", "title": "风羽观测", "hint": "调整风向，等折羽雀靠有效气流起飞。", "kind": "habitat", "source": "swift", "reward": 10, "codex": "动手改一个因素，再观察响应是否符合预期。" },
+  { "id": "tide-rings", "region": "sector-deep", "title": "穿环送羽", "hint": "一次飞行穿过风环，将光羽送到羽灯。", "kind": "route", "source": "wind-span", "reward": 14, "codex": "飞过一条熟悉路线之后，用新一组风环检验。" }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "seed-hollow",
+    "sectorId": "sector-start",
+    "name": "籽铃坡",
+    "petId": "seedbell",
+    "x": -10,
+    "z": 32,
+    "cue": "跟着亮起的籽铃回应它",
+    "ability": "assist"
+  },
+  {
+    "id": "shale-creek",
+    "sectorId": "sector-arch",
+    "name": "潮纹溪",
+    "petId": "shale",
+    "x": 197,
+    "z": 22,
+    "cue": "撑开叶伞，陪它躲过雨阵",
+    "ability": "guard"
+  },
+  {
+    "id": "wind-perch",
+    "sectorId": "sector-deep",
+    "name": "风羽台",
+    "petId": "swift",
+    "x": 423,
+    "z": 35,
+    "cue": "转动风标，帮它迎住上升气流",
+    "ability": "flight"
+  },
+  {
+    "id": "amber-meadow",
+    "sectorId": "sector-start",
+    "name": "晴穗花坪",
+    "petId": "sun-fawn",
+    "x": 52,
+    "z": 82,
+    "cue": "跟着暖金花铃的节拍回应晴穗鹿群",
+    "ability": "assist"
+  },
+  {
+    "id": "lantern-grove",
+    "sectorId": "sector-arch",
+    "name": "萤灯樱涧",
+    "petId": "mist-kitsune",
+    "x": 244,
+    "z": 96,
+    "cue": "辨明最密花雨落点，撑开雾灯护罩守护岚雾狐",
+    "ability": "guard"
+  },
+  {
+    "id": "astral-cliff",
+    "sectorId": "sector-deep",
+    "name": "星落风崖",
+    "petId": "star-griffin",
+    "x": 548,
+    "z": -64,
+    "cue": "读懂星崖侧风漂移，校准星羽鹫的迎风仰角",
+    "ability": "flight"
+  }
+]

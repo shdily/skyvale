@@ -1,0 +1,195 @@
+/* The game shares one lit amber edge. Draw the colour in the panel itself:
+   no extra full-screen capture or blur pass above a moving WebGL canvas. */
+:root:has(.world--adventure) {
+  --panel-amber: linear-gradient(155deg, rgb(76 48 29 / .82), rgb(39 26 18 / .88) 55%, rgb(20 14 10 / .92));
+  --panel-rim: rgb(255 176 64 / .35);
+  --panel-highlight: #ffd79a;
+  --panel-shadow: 0 0 24px #ffa0282e, 0 30px 70px -34px #000000f2, inset 0 1px #ffffff1a;
+  --panel-inlay: linear-gradient(118deg, #e59a4921, #562d1614 68%), #1b100941;
+  --panel-rule: linear-gradient(90deg, transparent, #f3b35765 18%, #fff0b8ae 48%, #f3b35765 78%, transparent);
+  --panel-paper: #fff7ea;
+  --panel-sub: #ebd3b9;
+}
+:root[data-ui-effects=solid]:has(.world--adventure) { --panel-amber:#2f2016; }
+@media (prefers-reduced-transparency:reduce) {
+  :root:has(.world--adventure) { --panel-amber:#2f2016; }
+}
+
+/* Includes the shared settings / party dialog mounted in a portal. Keep
+   elemental, health, and training-series colours separate from the shell. */
+:root body:has(.world--adventure) :is(.world.world--adventure,.overlay .dialog,.voyage-book,.toast) {
+  --sheet: #392519de;
+  --world-glass: #352116e0;
+  --glass-strong: #352116ed;
+  --plate: #683f264a;
+  --surface-1: #4c301fc9;
+  --surface-2: #63412983;
+  --surface-sunken: #190e0980;
+  --text: var(--panel-paper);
+  --text-1: var(--panel-paper);
+  --text-2: var(--panel-sub);
+  --text-3: #d6b999;
+  --muted: #e7cdae;
+  --line: #f9c78b36;
+  --line-strong: #fac38168;
+  --accent: #ffbc67;
+  --accent-strong: var(--panel-highlight);
+  --accent-line: #ffb04073;
+  --accent-soft: #ffaf4324;
+  --cyber: #97eddb;
+  --cyber-strong: #c2f4e1;
+  --cyber-soft: #83ecd314;
+  --cyber-line: #97eddb58;
+  --ui-blur: none;
+  scrollbar-color: #d9a26887 #260f0629;
+}
+:root .world.world--adventure :is(.world__island-card,.world__quest-box,
+  .room-kit .world__hud-actions,
+  .world__main-objective,.world__spark-comms,.world__target-bar,.world__photo-tools,
+  .world__capture,.world__trial-notice,.world__homecoming,.world__controls-hint,
+  .world__key-bindings,.world__pin,.world__radar-dock,.rpg-dialog,.knowledge-trial,
+  .station-lesson__console,.field-lesson),
+:root .world.world--adventure:not([data-field-ui]) :is(.room-ledger,.room-tools,.room-modes__panel,.duel__status,.duel__turn,.duel__commands),
+:root body:has(.world--adventure) :is(.overlay .dialog,.voyage-book,.toast) {
+  background: var(--panel-amber);
+  color: var(--panel-paper);
+  border-color: var(--panel-rim);
+  border-top-color: #ffda9e9c;
+  box-shadow: var(--panel-shadow);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+
+:root body:has(.world--adventure) .dialog .dialog__body {
+  background:transparent;
+}
+
+:root .world.world--adventure :is(.rpg-forge__head,.knowledge-trial__header),
+:root body:has(.world--adventure) .dialog :is(.dialog__head,.dialog__foot) {
+  background: var(--panel-rule) center bottom / 100% 1px no-repeat,
+    linear-gradient(110deg,#99502138,#321e1245);
+  color:var(--panel-paper);
+  border-color:#ffcb8a33;
+}
+:root .world.world--adventure .rpg-forge__head { background-color:#382216ef; }
+:root .world.world--adventure :is(.world__log-item,.rpg-forge__card,.rpg-forge__summary,
+  .rpg-forge__wallet,.rpg-forge__relics,.world__metric-chip,.world__model-choices,
+  .field-lesson__topics,.world__flow-node,.training-replay),
+:root body:has(.world--adventure) .dialog .companion-roster__card {
+  color:var(--panel-paper);
+  border-color:#edb57840;
+  background:var(--panel-inlay);
+  box-shadow:inset 0 1px #fff8ce0d;
+}
+:root .world.world--adventure #travel-log .world__log-item:is(:hover,:focus-visible),
+:root body:has(.world--adventure) .dialog .companion-roster__card[data-active=true] {
+  background:linear-gradient(122deg,#d77a284a,#5a2e172f 74%);
+  border-color:#eeb871ac;
+}
+:root body:has(.world--adventure) :is(.dialog__title,.dialog__eyebrow,.companion-roster__bio h3) {
+  color:var(--panel-highlight);
+}
+:root .world.world--adventure :is(.world__log-main small,.world__log-sub,.rpg-forge__card p,
+  .world__model-takeaway,.duel small,.rpg-forge__summary p),
+:root body:has(.world--adventure) .dialog .companion-roster__bio p { color:var(--panel-sub); }
+:root body:has(.world--adventure) :is(.overlay,.rpg-backdrop),.voyage-book::backdrop {
+  background:radial-gradient(ellipse at 50% 35%,#1c0c0529,#150a056e);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+:root .world.world--adventure .duel {
+  background:linear-gradient(#28150a42,transparent 23% 65%,#1c0e065a);
+}
+:root .world.world--adventure .duel__status:not(.duel__rival) { border-inline-start-color:var(--teal); }
+:root .world.world--adventure .duel__rival { border-inline-end-color:#ff9974; }
+:root .world.world--adventure .field-lesson { --text:var(--panel-paper); }
+:root .world.world--adventure .station-lesson__header { background:linear-gradient(#271509ce,transparent); }
+:root .world.world--adventure .station-console { --brass:#ffd79a; --ink:#fcb65114; --rule:var(--panel-rim); }
+:root .world.world--adventure :is(.world__interact-prompt,.world__hud-actions,.world__companion-actions,
+  .world__pilot-deck,.world__mission,.world__stamina,.world__weather-strip) {
+  background:var(--amber-shell,var(--panel-amber));
+  border-color:#ffca855c;
+  box-shadow:inset 0 1px #ffeda926,0 4px 12px #12080342;
+}
+@media (pointer:fine) {
+  :root .world--adventure :is(.world__hud-actions,.world__model-choices,.duel__moves,.field-lesson__topics,
+    .room-tools,.room-modes__panel) button {
+    background:#80431d42;
+    border-color:var(--panel-rim);
+    color:var(--panel-paper);
+  }
+  :root .world--adventure :is(.world__hud-actions,.world__model-choices,.duel__moves,
+    .room-tools,.room-modes__panel) button:is(:enabled:hover,[aria-pressed=true],.travel-chart__warp) {
+    background:linear-gradient(140deg,#ab622bdc,#5e3119e6);
+    color:#fff7dc;
+    border-color:#ffda91b8;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .world--adventure :is(.knowledge-trial,.rpg-dialog,
+    .room-modes__panel,.field-lesson,.world__island-card,.world__capture,.duel__commands),
+  :root:not([data-motion=reduced]) .voyage-book[open] {
+    animation: amber-arrive 210ms cubic-bezier(.2,.84,.28,1) backwards;
+  }
+}
+@keyframes amber-arrive {
+  from { opacity:0; scale:.976; }
+  to { opacity:1; scale:1; }
+}
+
+/* Scroll the explanation and quiz together. The bottom actions have their
+   own row, so a long result cannot cover the controls or the return path. */
+.world.world--adventure .world__island-card.station-console {
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.station-console .world__island-head,
+.station-console .world__island-actions { flex:none; }
+.station-console__body {
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  min-height:0;
+  padding:2px;
+  scroll-padding-block:6px;
+}
+.station-console .world__island-actions {
+  padding-top:7px;
+  background:var(--panel-rule) center top / 100% 1px no-repeat;
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .world.world--adventure .station-console .world__island-head { margin-bottom:4px; }
+  .world.world--adventure .station-console .world__island-actions button { min-height:44px; }
+}
+
+/* On short phones the portico must stay in front of the camera. Keep the
+   controls in a side column instead of covering the middle of the dial. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .world.world--adventure .world__hud-bottom:has(.station-console) {
+    flex-direction:row;
+    justify-content:flex-end;
+    align-items:flex-end;
+  }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) and (max-width:739px) {
+  .world.world--adventure .world__island-card.station-console {
+    width:min(47vw,330px);
+    max-height:calc(100dvh - 64px - env(safe-area-inset-bottom));
+    padding:7px 9px;
+  }
+  .world.world--adventure .station-console__seal { display:none; }
+  .world.world--adventure .station-console .world__island-head { gap:6px; }
+  .world.world--adventure .station-console .world__model-choices { flex-wrap:wrap; }
+  .world.world--adventure .station-console .world__model-playback { gap:3px; }
+  .world.world--adventure .station-console .world__model-step { min-width:52px; }
+  .world.world--adventure .field-lesson {
+    left:max(8px,env(safe-area-inset-left));
+    translate:none;
+    width:46vw;
+    padding:9px;
+    gap:6px;
+    bottom:max(8px,env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 16px - env(safe-area-inset-bottom));
+  }
+}

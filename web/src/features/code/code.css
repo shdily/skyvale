@@ -1,0 +1,257 @@
+/* =========================================================================
+   源码拆解阅读器 —— 左树 / 中讲解 / 右源码 三栏
+   布局参照用户提供的参考截图（左树目录 + 右长文），代码栏参考
+   「左讲解右代码逐行对照」的经典实现。
+   ========================================================================= */
+
+.shell:has(.code-reader) .topbar {
+  background: var(--surface-1);
+}
+
+.code-reader {
+  height: calc(100dvh - var(--topbar-h));
+  display: grid;
+  grid-template-columns: var(--code-rail, 250px) minmax(380px, 1fr) minmax(0, 1.1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ---------------------------------------------------------------- explain */
+.code-explain {
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  padding: var(--s-9) var(--s-8);
+  min-width: 0;
+}
+
+.code-explain__head h1 {
+  margin-top: var(--s-4);
+  font-size: var(--t-2xl);
+  line-height: var(--lh-snug);
+  letter-spacing: -0.025em;
+  font-weight: var(--fw-semi);
+  text-wrap: balance;
+}
+
+.code-explain__lede {
+  margin-top: var(--s-5);
+  font-size: var(--t-md);
+  line-height: 1.9;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+.code-segs {
+  margin-top: var(--s-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.code-seg {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: var(--s-5);
+  width: 100%;
+  padding: var(--s-6);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  text-align: left;
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+
+.code-seg:hover {
+  border-color: var(--line-strong);
+}
+
+.code-seg.is-active {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 1px var(--accent-soft) inset;
+}
+
+.code-seg__index {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--text-3);
+  padding-top: 2px;
+}
+
+.code-seg.is-active .code-seg__index {
+  color: var(--accent);
+}
+
+.code-seg__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.code-seg__title {
+  font-size: var(--t-md);
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.01em;
+}
+
+.code-seg__range {
+  font-family: var(--font-mono);
+  font-size: var(--t-2xs);
+  color: var(--accent);
+}
+
+.code-seg__text {
+  font-size: var(--t-base);
+  line-height: 1.8;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+.code-seg__formula {
+  margin-top: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  background: var(--surface-2);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--text);
+  overflow-x: auto;
+}
+
+/* ----------------------------------------------------------------- source */
+.code-source {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface-sunken);
+}
+
+.code-source__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-5);
+  padding: var(--s-5) var(--s-7);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.code-source__file {
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--text);
+}
+
+.code-source__meta {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--text-3);
+}
+
+.code-lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s-5) 0 var(--s-11);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.code-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-5);
+  padding: 0 var(--s-7);
+  cursor: pointer;
+}
+
+.code-line:hover {
+  background: var(--cyber-soft);
+}
+
+.code-line__no {
+  flex: 0 0 36px;
+  text-align: right;
+  color: var(--text-3);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-line code {
+  white-space: pre;
+  color: var(--text-2);
+  min-width: 0;
+}
+
+/* TypeScript syntax token colors */
+.tok-kw { color: #a78bfa; font-weight: 600; }
+.tok-str { color: #34d399; }
+.tok-num { color: #f2a63b; }
+.tok-type { color: #38e2f0; }
+.tok-com { color: var(--text-3); font-style: italic; }
+
+[data-theme='light'] .tok-kw { color: #6d28d9; }
+[data-theme='light'] .tok-str { color: #02623e; }
+[data-theme='light'] .tok-num { color: #8d4209; }
+[data-theme='light'] .tok-type { color: #075a89; }
+
+.code-line.is-hot {
+  background: var(--cyber-soft);
+}
+
+.code-line.is-hot code {
+  color: var(--text);
+}
+
+.code-line.is-hot .code-line__no {
+  color: var(--cyber);
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------- responsive */
+@media (max-width: 1120px) {
+  .code-reader {
+    height: auto;
+    min-height: calc(100dvh - var(--topbar-h));
+    grid-template-columns: var(--code-rail, 232px) minmax(0, 1fr);
+  }
+
+  .code-explain {
+    border-right: 0;
+  }
+
+  .code-source {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    max-height: 62vh;
+  }
+}
+
+@media (max-width: 760px) {
+  .code-reader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+}
+
+@media(max-width:1120px) {
+  .shell .code-reader {
+    height:calc(100dvh - var(--topbar-h)); min-height:0; grid-template-rows:minmax(250px,46dvh) minmax(320px,1fr);
+    overflow-y:auto; overscroll-behavior:contain;
+  }
+  .code-reader .code-source { min-height:0; max-height:none; }
+}
+@media(max-width:760px) {
+  .shell .code-reader {
+    /* Don't share the expanded file list's intrinsic height with the article.
+       Every row must keep its own scrollable surface when a file opens. */
+    grid-template-rows:max-content minmax(270px,52dvh) minmax(400px,64dvh);
+  }
+  .code-reader .code-explain { max-height:65dvh; }
+}

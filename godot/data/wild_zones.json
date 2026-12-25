@@ -1,0 +1,133 @@
+{
+ "version": 1,
+ "source": "derived from src/world/render + game/data/adversaries.json (read-only reference)",
+ "note": "Skyvale style open-field encounter zones. The 21 knowledge islands are stations, not hunting grounds, so wild zones are declared separately and each draws its mob pool from the adversaries already placed in that sector. Nothing here overrides adversaries.json. Zone centres are anchored to the mean of each sector's habitat points, which are the coordinates already proven walkable, so a wild encounter triggers on ground the player actually crosses.",
+ "zones": [
+  {
+   "id": "wild-start",
+   "sectorId": "sector-start",
+   "name": "晨环回响野",
+   "element": "wind",
+   "danger": 0.25,
+   "blurb": "基座训练区的边缘旷野，风系伙伴在此栖息。",
+   "mob_ids": [
+    "mob-noise-slime",
+    "mob-flat-wraith",
+    "mob-leak-drone",
+    "mob-overfit-mimic",
+    "mob-drift-bloom"
+   ],
+   "level_range": [
+    1,
+    3
+   ],
+   "encounter": {
+    "base_chance": 0.135,
+    "cooldown_seconds": 7.5,
+    "preview_range_m": 16.5,
+    "speed_sensitivity": 0.7,
+    "center": [
+     -10.9,
+     0.0,
+     73.6
+    ]
+   },
+   "center": [
+    -10.9,
+    0.0,
+    73.6
+   ],
+   "radius_m": 90.0,
+   "anchor_habitats": [
+    "seed-hollow",
+    "amber-meadow"
+   ],
+   "nearest_island": "island-1-4",
+   "clearance_m": 64.2
+  },
+  {
+   "id": "wild-arch",
+   "sectorId": "sector-arch",
+   "name": "回溯廊野",
+   "element": "tide",
+   "danger": 0.55,
+   "blurb": "架构扇区的潮蚀走廊，遭遇物多带迷惑性。",
+   "mob_ids": [
+    "mob-vanish-wraith",
+    "mob-hallucination-drone",
+    "mob-anchor-glitch",
+    "mob-chrono-bug",
+    "mob-echo-wisp"
+   ],
+   "level_range": [
+    4,
+    6
+   ],
+   "encounter": {
+    "base_chance": 0.177,
+    "cooldown_seconds": 9.3,
+    "preview_range_m": 19.5,
+    "speed_sensitivity": 0.94,
+    "center": [
+     186.6,
+     0.0,
+     47.0
+    ]
+   },
+   "center": [
+    186.6,
+    0.0,
+    47.0
+   ],
+   "radius_m": 90.0,
+   "anchor_habitats": [
+    "shale-creek",
+    "lantern-grove"
+   ],
+   "nearest_island": "island-2-5",
+   "clearance_m": 55.7
+  },
+  {
+   "id": "wild-deep",
+   "sectorId": "sector-deep",
+   "name": "深渊裂野",
+   "element": "rock",
+   "danger": 0.85,
+   "blurb": "深层扇区的岩裂带，高等级伙伴与精英出没。",
+   "mob_ids": [
+    "mob-imbalance-swarm",
+    "mob-forget-golem",
+    "mob-modality-rift",
+    "mob-oom-leviathan",
+    "mob-tempest-sentinel"
+   ],
+   "level_range": [
+    7,
+    9
+   ],
+   "encounter": {
+    "base_chance": 0.219,
+    "cooldown_seconds": 11.1,
+    "preview_range_m": 22.5,
+    "speed_sensitivity": 1.18,
+    "center": [
+     492.6,
+     0.0,
+     4.2
+    ]
+   },
+   "center": [
+    492.6,
+    0.0,
+    4.2
+   ],
+   "radius_m": 90.0,
+   "anchor_habitats": [
+    "wind-perch",
+    "astral-cliff"
+   ],
+   "nearest_island": "island-3-8",
+   "clearance_m": 45.0
+  }
+ ]
+}

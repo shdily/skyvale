@@ -1,0 +1,230 @@
+:root {
+  /* ---------------------------------------------------------------- Type */
+  --font-display: "Songti SC", "STSong", "Noto Serif SC", SimSun, Georgia, serif;
+  --font-sans: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code", Consolas,
+    "Liberation Mono", monospace;
+
+  --t-2xs: 10px;
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-base: 13px;
+  --t-md: 14px;
+  --t-lg: 16px;
+  --t-xl: 20px;
+  --t-2xl: 26px;
+  --t-3xl: 34px;
+  --t-4xl: clamp(34px, 3.4vw, 48px);
+  --t-5xl: clamp(42px, 4.4vw, 62px);
+
+  --lh-tight: 1.15;
+  --lh-snug: 1.35;
+  --lh-base: 1.62;
+  --lh-relaxed: 1.85;
+
+  --fw-normal: 400;
+  --fw-medium: 500;
+  --fw-semi: 600;
+  --fw-bold: 700;
+
+  /* -------------------------------------------------------------- Space */
+  --s-1: 2px;
+  --s-2: 4px;
+  --s-3: 6px;
+  --s-4: 8px;
+  --s-5: 10px;
+  --s-6: 12px;
+  --s-7: 16px;
+  --s-8: 20px;
+  --s-9: 24px;
+  --s-10: 32px;
+  --s-11: 40px;
+  --s-12: 48px;
+  --s-13: 64px;
+  --s-14: 80px;
+  --s-15: 96px;
+
+  /* ------------------------------------------------------------- Layout */
+  --page-max: 1320px;
+  --page-narrow: 920px;
+  --gutter: clamp(18px, 3.2vw, 44px);
+  --rail: 332px;
+  --rail-gap: var(--s-9);
+  --topbar-h: 62px;
+
+  /* -------------------------------------------------------------- Shape */
+  --r-xs: 7px;
+  --r-sm: 8px;
+  --r-md: 13px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-full: 999px;
+
+  /* ------------------------------------------------------------- Motion */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 130ms;
+  --dur-2: 240ms;
+  --dur-3: 420ms;
+  --dur-cam: 900ms;
+
+  /* ------------------------------------------------- Data (theme agnostic) */
+  --c-train: #5b8cff;
+  --c-loss: #ff9d57;
+  --c-val: #34d399;
+  --c-grad: #2cd4e0;
+  --c-frozen: #6b788a;
+  --c-lora: #a78bfa;
+  --c-danger: #f0595e;
+  --c-reward: #ffc53d;
+}
+
+/* Maritime ink, pale brass and sea glass. Chart colors retain their status meanings. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a1722;
+  --bg-deep: #06111b;
+  --bg-soft: #0d1d29;
+  --surface-1: #122634;
+  --surface-2: #193243;
+  --surface-3: #234354;
+  --surface-sunken: #0a1b28;
+  --glass: var(--ui-solid-surface, rgb(21 46 61 / 0.81));
+  --glass-strong: var(--ui-solid-surface, rgb(13 33 47 / 0.97));
+  --glass-soft: var(--ui-solid-surface, rgb(23 48 64 / 0.63));
+  --world-glass: var(--ui-solid-surface, rgb(9 28 43 / 0.93));
+  --world-glass-quiet: var(--ui-solid-surface, rgb(7 24 37 / 0.87));
+
+  --line: rgb(157 205 215 / 0.17);
+  --line-strong: rgb(157 205 215 / 0.30);
+  --line-faint: rgb(157 205 215 / 0.09);
+
+  --text: #f5f5ee;
+  --text-2: #c1d3d9;
+  --text-3: #94b2be;
+  --text-inverse: #0c1e29;
+
+  --accent: #f1c27f;
+  --accent-strong: #ffdda2;
+  --accent-dim: #d7a460;
+  --accent-ink: #241a0d;
+  --accent-soft: rgb(229 183 119 / 0.13);
+  --accent-soft-2: rgb(229 183 119 / 0.22);
+  --accent-line: rgb(229 183 119 / 0.43);
+
+  --cyber: #83dfd4;
+  --cyber-soft: rgb(104 218 205 / 0.13);
+  --cyber-line: rgb(104 218 205 / 0.39);
+  --danger-soft: rgb(240 89 94 / 0.14);
+  --success-soft: rgb(52 211 153 / 0.14);
+  --info-soft: rgb(91 140 255 / 0.14);
+
+  --e-1: 0 2px 8px rgb(7 6 4 / 0.28);
+  --e-2: 0 14px 38px -20px rgb(5 4 2 / 0.79), 0 1px 0 rgb(245 215 170 / 0.06) inset;
+  --e-3: 0 30px 64px -27px rgb(5 4 2 / 0.87), 0 3px 13px rgb(5 4 2 / 0.22);
+  --shadow-1: var(--e-1);
+  --shadow-2: var(--e-3);
+  --shadow-thumb: 0 2px 8px rgb(5 4 2 / 0.36);
+
+  --stage-bg: #071622;
+  --scene-fog: #060911;
+  --subtitle-bg: rgb(7 23 36 / 0.95);
+  --scroll-thumb: rgb(217 174 116 / 0.36);
+  --scroll-thumb-hover: rgb(217 174 116 / 0.60);
+  --wash: radial-gradient(1000px 440px at 35% 0%, rgb(56 152 166 / 0.19), transparent 74%);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f1e9;
+  --bg-deep: #e1e7e4;
+  --bg-soft: #faf7f1;
+  --surface-1: #fffdf6;
+  --surface-2: #f5ede1;
+  --surface-3: #e9dccb;
+  --surface-sunken: #efe7da;
+  --glass: var(--ui-solid-surface, rgb(255 249 238 / 0.72));
+  --glass-strong: var(--ui-solid-surface, rgb(255 250 242 / 0.93));
+  --glass-soft: var(--ui-solid-surface, rgb(255 248 235 / 0.57));
+  --world-glass: var(--ui-solid-surface, rgb(253 245 232 / 0.86));
+  --world-glass-quiet: var(--ui-solid-surface, rgb(253 245 232 / 0.76));
+
+  --line: rgb(114 78 41 / 0.18);
+  --line-strong: rgb(114 78 41 / 0.28);
+  --line-faint: rgb(114 78 41 / 0.09);
+
+  --text: #2b2319;
+  --text-2: #635547;
+  --text-3: #756555;
+  --text-inverse: #fffdf6;
+
+  --accent: #8c4f1c;
+  --accent-strong: #754516;
+  --accent-dim: #aa723a;
+  --accent-ink: #fff9ef;
+  --accent-soft: rgb(153 90 37 / 0.10);
+  --accent-soft-2: rgb(153 90 37 / 0.17);
+  --accent-line: rgb(153 90 37 / 0.39);
+
+  --cyber: #106568;
+  --cyber-soft: rgb(53 105 116 / 0.10);
+  --cyber-line: rgb(53 105 116 / 0.38);
+
+  --c-train: #2563eb;
+  --c-loss: #b65820;
+  --c-val: #147454;
+  --c-grad: #0b7886;
+  --c-frozen: #626b76;
+  --c-lora: #6f42d4;
+  --c-danger: #b62832;
+  --c-reward: #8f5d17;
+
+  --danger-soft: rgb(182 40 50 / 0.1);
+  --success-soft: rgb(20 116 84 / 0.1);
+  --info-soft: rgb(37 99 235 / 0.1);
+
+  --e-1: 0 1px 4px rgb(72 49 30 / 0.08);
+  --e-2: 0 14px 34px -22px rgb(80 54 32 / 0.35), 0 1px 0 rgb(255 255 255 / 0.6) inset;
+  --e-3: 0 25px 56px -22px rgb(80 54 32 / 0.36), 0 5px 14px rgb(80 54 32 / 0.08);
+  --shadow-1: var(--e-1);
+  --shadow-2: var(--e-3);
+  --shadow-thumb: 0 2px 6px rgb(72 49 30 / 0.22);
+
+  --stage-bg: #eee8dd;
+  --scene-fog: #dde6ef;
+  --subtitle-bg: rgb(39 31 23 / 0.90);
+  --scroll-thumb: rgb(153 101 53 / 0.34);
+  --scroll-thumb-hover: rgb(153 101 53 / 0.56);
+  --wash: radial-gradient(1000px 440px at 35% 0%, rgb(188 140 83 / 0.13), transparent 76%);
+}
+
+:root {
+  --ui-blur: blur(9px);
+  --ui-focus: var(--accent-strong);
+}
+
+:root[data-ui-blur="off"] { --ui-blur: none; }
+
+:root[data-ui-effects="solid"] {
+  --ui-blur: none;
+  --ui-solid-surface: var(--surface-1);
+  --wash: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --ui-blur: none;
+    --ui-solid-surface: var(--surface-1);
+    --wash: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --ui-solid-surface: var(--surface-1);
+  }
+}

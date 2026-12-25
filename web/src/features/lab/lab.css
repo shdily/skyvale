@@ -1,0 +1,479 @@
+/* ============================================================
+   Train lab — real TensorFlow.js training on two moons.
+   ============================================================ */
+
+.lab {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.lab__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  align-items: start; /* A18: 面板不再拉伸填满视口，底部不再有空白 */
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: var(--s-7);
+  padding: var(--s-7) var(--gutter) var(--s-9);
+  overflow: auto;
+}
+
+.lab__board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  min-width: 0;
+  overflow: auto;
+}
+
+.lab__board-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lab__board-head h1 {
+  margin-top: var(--s-3);
+  font-size: var(--t-2xl);
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  font-weight: var(--fw-semi);
+}
+
+.lab__board-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.lab__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.lab__switch input {
+  accent-color: var(--accent);
+}
+
+.lab__canvas {
+  flex: 0 0 auto;
+  width: min(100%, 640px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.lab__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.lab__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lab__legend-note {
+  color: var(--text-3);
+}
+
+.lab__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.lab__dot--a {
+  background: #8ec4e8;
+}
+
+.lab__dot--b {
+  background: #f2b75b;
+}
+
+.lab__ring {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #d96b57;
+}
+
+.lab__chart {
+  width: 100%;
+  height: 84px;
+  flex: 0 0 84px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.lab__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.lab__metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  padding: 10px 14px 4px;
+}
+
+.lab__metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lab__metrics span {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.lab__metrics strong {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.lab__actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 14px;
+}
+
+.lab__actions--three button {
+  flex: 1;
+}
+
+.lab__params {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px 14px;
+}
+
+.lab__param-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.lab__note {
+  padding: 0 14px 12px;
+  font-size: 10.5px;
+  line-height: 1.65;
+  color: var(--text-3);
+}
+
+.lab__note--foot {
+  padding: 4px 4px 0;
+}
+
+.lab__wall {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  padding: 10px 14px 14px;
+}
+
+.lab__wall .lab__note {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+
+.lab__chip {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--text-2);
+}
+
+.lab__chip.is-wrong {
+  border-color: #d96b57;
+  box-shadow: inset 0 0 0 1px rgba(217, 107, 87, 0.35);
+}
+
+@media (max-width: 980px) {
+  .lab {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .lab__body {
+    grid-template-columns: 1fr;
+  }
+
+  .lab__canvas {
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------------- task tabs & MNIST */
+
+.lab__tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 8px var(--gutter);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+
+.lab__tabs button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.lab__tabs button:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.lab__tabs button.is-active {
+  border-color: var(--cyber-line);
+  background: var(--cyber-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lab__loading {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  padding: 80px 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.lab__loading .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.lab__wall-canvas {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.lab__testacc {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 4px 14px 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.lab__testacc span:first-child {
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.lab__testacc strong {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  color: var(--accent);
+}
+
+.lab__testacc-note {
+  grid-column: 1 / -1;
+  font-size: 9.5px;
+  color: var(--text-3);
+}
+
+.mnist__track-body {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  padding: 6px 14px 14px;
+  align-items: start;
+}
+
+.mnist__big-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mnist__big {
+  width: 110px;
+  height: 110px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: #f6f7f4;
+}
+
+.mnist__truth {
+  font-size: 9.5px;
+  color: var(--text-3);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mnist__probs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mnist__prob {
+  display: grid;
+  grid-template-columns: 10px 1fr 24px;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  color: var(--text-3);
+}
+
+.mnist__prob-label {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.mnist__prob-track {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-3, var(--surface-2));
+  overflow: hidden;
+}
+
+.mnist__prob-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--line-strong);
+  transition: width 220ms ease;
+}
+
+.mnist__prob.is-pred .mnist__prob-track > span {
+  background: var(--accent);
+}
+
+.mnist__prob.is-true .mnist__prob-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.mnist__prob.is-true .mnist__prob-track {
+  outline: 1px solid var(--accent-line);
+}
+
+.mnist__prob-value {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.mnist__confusion-wrap {
+  display: grid;
+  place-items: center;
+  padding: 6px 10px 12px;
+}
+
+.mnist__confusion {
+  width: 208px;
+  height: 208px;
+}
+
+/* Dataset preview — the real "example picture" of the current data. */
+.lab__preview {
+  width: 100%;
+  height: 116px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+
+.lab__preview-note {
+  font-size: var(--t-xs);
+  line-height: 1.6;
+  color: var(--text-3);
+  margin-top: var(--s-2);
+}
+
+/* 特征工程面板（playground 教学法） */
+.lab__feature-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.lab__feature {
+  min-width: 42px;
+  height: 28px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  transition: border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.lab__feature:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.lab__feature.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--fw-medium);
+}

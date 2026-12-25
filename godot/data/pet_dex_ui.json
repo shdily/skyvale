@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "description": "宠物图鉴界面（PetDexOverlay）纯 UI 配置：网格布局 / 筛选排序 / 文案与配色覆盖。缺省时脚本内置回退，本文件缺失不影响运行。",
+  "grid": {
+    "columns": 6,
+    "cell_width": 96.0,
+    "cell_height": 100.0,
+    "separation": 8
+  },
+  "element_order": ["wind", "tide", "rock"],
+  "status_order": ["captured", "encountered", "unseen"],
+  "status_labels": {
+    "captured": "已捕获",
+    "encountered": "已遭遇",
+    "unseen": "未遇"
+  },
+  "category_labels": {
+    "starter": "初始伙伴",
+    "habitat": "栖息伙伴",
+    "wild": "旷野游灵",
+    "boss": "异象首领",
+    "secret": "秘境守护灵"
+  },
+  "rarity_labels": {
+    "starter": "初始",
+    "common": "常见",
+    "uncommon": "少见",
+    "rare": "稀有",
+    "epic": "史诗"
+  },
+  "reward_item_names": {
+    "refined_net": "精炼捕能网",
+    "astral_ball": "星辉捕能球",
+    "resonance_ball": "共鸣捕能球",
+    "golden_record": "金谱图鉴纪念"
+  },
+  "color_overrides": {
+    "state_unseen_border": "#5a4632",
+    "state_encountered_border": "#ffbf66",
+    "state_captured_border": "#ffde9e",
+    "silhouette_tint": "#241610"
+  }
+}

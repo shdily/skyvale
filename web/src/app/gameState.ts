@@ -1,0 +1,1075 @@
+import { playtest } from './playtest';
+import { useSyncExternalStore } from 'react';
+import { readSaveRecord, writeSaveRecord } from './appSave';
+import { evaluateTrial, FORGETTING_TRIAL, KNOWLEDGE_NODES, KNOWLEDGE_REQUIREMENTS, knowledgeById, missingKnowledge, type KnowledgeId, type KnowledgeProgress, type TrialValues } from '@/world/learning/knowledge';
+import { isTrainingQuality, qualifiesForCompetition, simulateCompanionTraining, TRAINING_ECONOMY, type TrainingInput, type TrainingResult, type TrainingSummary } from '@/world/learning/companionTraining';
+import { FIELD_STUDIES, studyById, weeklyStudy } from '@/world/learning/fieldStudies';
+import { getProgress, markChapterCompleted } from './progress';
+import { ATLAS_CHAPTERS } from '@/features/atlas/atlasData';
+import { readParty, PARTY_SIZE } from '@/world/rpg/battleParty';
+import { type CompanionId, MODEL_COMPANIONS, FOUNDATION_ID, COMPANION_MAX_RANK, companionById, companionTrainCost } from '@/world/rpg/modelCompanions';
+import { checkEvolution, getEvolutionChain, maxEvolutionStage, runEvolutionEffect } from '@/world/rpg/evolution';
+import { isWildCaptureReady, WILD_HABITATS, type HabitatId, type WildCaptureProof } from '@/world/rpg/wildHabitats';
+import { readVisitRank, validateVisit, VISIT_REWARDS, type VisitRequest, type VisitScore } from '@/world/rpg/habitatVisits';
+import { readParkState, type ParkState } from '@/world/rpg/petPark';
+import { claimMilestone, emptyDexState, markCaught, markSeen, readDexState, type DexState } from '@/world/rpg/petDex';
+import { expandedSpeciesById } from '@/world/rpg/petStats';
+import { readWind, windStep, type WindAction } from '@/world/graph/windReach';
+import { HALL_REWARD, moveDial, readHallProgress, type HallKey, type HallProgress, type SwitchSide } from '@/world/rpg/hallStudies';
+import { FIELD_TRIALS, type FieldTrialId } from '@/world/rpg/fieldTrials';
+import {
+  SANCTUARIES,
+  computeRelicBonuses,
+  sanctuaryById,
+  type SanctuaryId,
+} from '@/world/rpg/sanctuaries';
+import { type GymProgressBook } from '@/world/rpg/gymChallenge';
+import { addItem, countItem, createStartingInventory, isItemId, itemById, readHeldItems, readInventory, removeItem } from '@/world/state/items';
+import { ACHIEVEMENT_DEFS, BOND_MAX, checkAchievements, type AchievementDef } from '@/world/state/achievements';
+import { advanceDaily, normalizeDaily, todayKey, type DailyEventKind, type DailyQuestDef, type DailyState } from '@/world/state/dailyQuests';
+// ── 自持久化 rpg 模块的状态类型（gameState 只声明类型 + 原样透传，不迁移、不改写）──
+// 这 5 个模块自己 writeSaveRecord('game', ...) 直写存档；gameState 必须保留它们写入的字段，
+// 否则任何一次 readGame() → writeGame() 都会把它们的进度静默回滚（见 readGame 的 passthrough）。
+import type { StatusState } from '@/world/rpg/petStatus';
+import type { InteractionState } from '@/world/rpg/petInteraction';
+import type { QuestState } from '@/world/rpg/petQuest';
+import type { TrainingState } from '@/world/rpg/petTraining';
+import type { BondMeta } from '@/world/rpg/bondSystem';
+import type { RosterSave } from '@/world/state/rosterState';
+
+/**
+ * NEURAL ODYSSEY · Unified Action-RPG Progression & Ship Upgrade Engine.
+ *
+ * Local adventure state shared across the 3D RPG World, TopBar,
+ * Home Command Deck, Atlas, and 3D Chapter Labs:
+ * - Pilot Level & Rank (LV.1 → LV.10)
+ * - Neural Cores currency dropped by monsters, bosses, NPC lessons & challenges
+ * - Defeated Monsters & Sector Bosses registry
+ * - Consulted NPC Mentors registry
+ * - 4 Upgradeable Starship Tech Modules (Cannon, Thruster, Shield, Radar)
+ */
+
+export type UpgradeKey = 'cannon' | 'thruster' | 'shield' | 'radar';
+
+export interface ShipUpgrades {
+  cannon: number;
+  thruster: number;
+  shield: number;
+  radar: number;
+}
+
+export interface SanctuaryProgress {
+  cleared: boolean;
+  clears: number;
+  bestTimeSec?: number;
+}
+
+export interface CompanionTrainingRecord {
+  input: TrainingInput;
+  summary: TrainingSummary;
+}
+
+export interface GamePersist {
+  xp: number;
+  cores: number;
+  discovered: Record<string, boolean>;
+  quizSolved: Record<string, boolean>;
+  defeatedEnemies: Record<string, boolean>;
+  talkedNpcs: Record<string, boolean>;
+  upgrades: ShipUpgrades;
+  companions: Record<string, number>;
+  activeCompanion: string | null;
+  battleOrder?: readonly CompanionId[];
+  fieldTrials: Partial<Record<FieldTrialId, true>>;
+  habitatVisits: VisitScore;
+  hallSeals: HallProgress;
+  windSignals: number;
+  sanctuaries: Partial<Record<SanctuaryId, SanctuaryProgress>>;
+  relics: Record<string, boolean>;
+  knowledge: KnowledgeProgress;
+  legacyLearningPath: boolean;
+  companionTraining: Record<string, CompanionTrainingRecord>;
+  /** 伙伴形态进化阶（0=初始形态）。可选字段，旧存档缺省视为 0。 */
+  evolutionStages?: Record<string, number>;
+  studies: Record<string, true>;
+  forgettingTrialPassed: boolean;
+  weekly: { key: string; completed: KnowledgeProgress } | null;
+  competitionBest: number;
+  /** 道具背包（道具 id → 数量）。可选，旧存档缺省视为空，保证迁移兼容。 */
+  inventory?: Record<string, number>;
+  /** 伙伴随身持有道具（companionId → itemId）。可选。 */
+  heldItems?: Record<string, string>;
+  /** 日常任务状态（东八区每日 0 点刷新）。可选，旧存档缺省视为全新当日。 */
+  daily?: DailyState;
+  /** 成就解锁记录（成就 id → 解锁时间戳），防重复发奖。可选。 */
+  achievements?: Record<string, number>;
+  /** 伙伴亲密度（companionId → 0..BOND_MAX）。可选，喂养/训练提升。 */
+  bond?: Record<string, number>;
+  /** 当前连胜场次。可选。 */
+  winStreak?: number;
+  /** 历史最佳连胜。可选。 */
+  bestWinStreak?: number;
+  /** 宠物公园状态（park-dev）。可选，旧存档缺省由 readParkState 回落默认值。 */
+  petPark?: ParkState;
+  /** 道馆徽章（trainer id → true）。可选，旧存档缺省视为空。 */
+  gymBadges?: Record<string, boolean>;
+  /** 道馆挑战进度簿（道馆 id → 首通/最佳记录/胜败场次）。可选，旧存档缺省视为空。 */
+  gymProgress?: GymProgressBook;
+  /** 晴岚图鉴状态（dex-dev）。可选，旧存档缺省视为空图鉴。 */
+  petDex?: DexState;
+
+  /* ── 以下 6 个字段由 rpg 模块自持久化（自己 writeSaveRecord('game', ...)） ──
+   * gameState 侧只做两件事：① 在此声明类型（否则透传后是 unknown，strict 下无法消费）；
+   * ② 在 readGame() 里原样保留（不做迁移、不做规范化、不重复写入），避免双写冲突。
+   * 规范化读取请走各模块自己的 readXxx（getStatusState / getQuestState / getRoster …）。 */
+
+  /** 宠物四维生活状态（petStatus.ts 自持久化；键为 CompanionId）。 */
+  petStatus?: StatusState;
+  /** 互动每日限额（petInteraction.ts 自持久化；键为 CompanionId）。 */
+  petInteraction?: InteractionState;
+  /** 宠物任务进度与日记（petQuest.ts 自持久化）。 */
+  petQuest?: QuestState;
+  /** 特训元数据（petTraining.ts 自持久化；键为 PetInstance.uid，与 roster 共享 id 空间）。 */
+  petTraining?: TrainingState;
+  /** 亲密度元数据（bondSystem；由 petInteraction 代写；键为 CompanionId）。 */
+  bondSystem?: Record<string, BondMeta>;
+  /** 扩展宠物仓库（rosterState.ts 是唯一写入通道；gameState 仅保留原值）。 */
+  roster?: RosterSave;
+}
+
+/**
+ * GamePersist 的全部已知顶层键。
+ *
+ * readGame() 用它把「已声明字段」与「未知字段」分开：已知字段走各自的迁移逻辑，
+ * 未知字段原样透传（passthrough），保证 rpg 模块直写的字段不会被 gameState 抹掉。
+ *
+ * ⚠️ 维护约定：本集合里的每个键都必须在 readGame() 的 return 里显式出现，
+ * 否则该字段会在下一次写入时丢失。新增 GamePersist 字段时同步追加。
+ */
+const KNOWN_GAME_KEYS: ReadonlySet<string> = new Set<string>([
+  'xp', 'cores', 'discovered', 'quizSolved', 'defeatedEnemies', 'talkedNpcs', 'upgrades',
+  'companions', 'activeCompanion', 'battleOrder', 'fieldTrials', 'habitatVisits', 'hallSeals',
+  'windSignals', 'sanctuaries', 'relics', 'knowledge', 'legacyLearningPath', 'companionTraining',
+  'evolutionStages', 'studies', 'forgettingTrialPassed', 'weekly', 'competitionBest',
+  'inventory', 'heldItems', 'daily', 'achievements', 'bond', 'winStreak', 'bestWinStreak',
+  'petPark', 'gymBadges', 'gymProgress', 'petDex',
+  // 自持久化模块字段（只透传，不迁移）
+  'petStatus', 'petInteraction', 'petQuest', 'petTraining', 'bondSystem', 'roster',
+]);
+
+/** 透传时必须跳过的键：赋值到普通对象上会污染原型链。 */
+const UNSAFE_PASSTHROUGH_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * 收集存档里 gameState 不认识的顶层键（原样带过，避免抹掉其他模块直写的数据）。
+ *
+ * 为什么不用 `...parsed`：`parsed` 可能带 `undefined` / 脏数据 / 攻击者构造的 `__proto__`。
+ * 这里用 `Object.entries` 白名单式遍历，天然跳过 `parsed` 为 undefined 的情况。
+ */
+function collectPassthrough(parsed: Partial<GamePersist>): Record<string, unknown> {
+  const passthrough: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (KNOWN_GAME_KEYS.has(key) || UNSAFE_PASSTHROUGH_KEYS.has(key)) continue;
+    passthrough[key] = value;
+  }
+  return passthrough;
+}
+
+export interface GameSnapshot extends GamePersist {
+  /** Trial partners can be equipped without removing their capture encounters. */
+  capturedCompanions: Record<string, number>;
+  completed: Record<string, boolean>;
+  completedCount: number;
+  totalCount: number;
+  discoveredCount: number;
+  defeatedCount: number;
+  talkedNpcCount: number;
+  level: number;
+  rankTitle: string;
+  levelXp: number;
+  nextLevelXp: number;
+  levelProgress: number;
+  // Derived live combat & flight stats
+  maxShield: number;
+  cannonDamage: number;
+  fireRateMs: number;
+  speedMultiplier: number;
+  lockRange: number;
+  combatPower: number;
+  companionCooldownScale: number;
+  sanctuariesClearedCount: number;
+}
+
+const RANKS: { minXp: number; level: number; title: string }[] = [
+  { minXp: 0, level: 1, title: '见习驯灵师' },
+  { minXp: 220, level: 2, title: '梯度探索者' },
+  { minXp: 520, level: 3, title: '张量猎手' },
+  { minXp: 900, level: 4, title: '反传指挥官' },
+  { minXp: 1380, level: 5, title: '架构裁决者' },
+  { minXp: 1950, level: 6, title: '特征炼金师' },
+  { minXp: 2600, level: 7, title: '银叶领路人' },
+  { minXp: 3350, level: 8, title: '暮潮调律师' },
+  { minXp: 4200, level: 9, title: '余响守望者' },
+  { minXp: 5200, level: 10, title: '群岛架构之神' },
+];
+
+export const MAX_UPGRADE_LEVEL = 5;
+
+export function upgradeCost(currentLevel: number): number {
+  return 40 + currentLevel * 45;
+}
+
+const DEFAULT_UPGRADES: ShipUpgrades = { cannon: 0, thruster: 0, shield: 0, radar: 0 };
+
+/* ------------------------------------------- 日常任务 / 成就 / 养成 helpers */
+
+/** 当日（东八区）日常状态；新档/翻篇后从当日任务组开始。 */
+function emptyDailyState(): DailyState {
+  return normalizeDaily(undefined, todayKey());
+}
+
+function readStreak(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/** 亲密度迁移：仅保留已知伙伴，夹取 0..BOND_MAX；旧存档缺省为空。 */
+function readBond(raw: unknown): Record<string, number> {
+  const bond: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return bond;
+  for (const pet of MODEL_COMPANIONS) {
+    const value = (raw as Record<string, unknown>)[pet.id];
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      bond[pet.id] = Math.min(BOND_MAX, Math.floor(value));
+    }
+  }
+  return bond;
+}
+
+/** 成就记录迁移：仅保留已知成就 id 与合法时间戳；旧存档缺省为空。 */
+function readAchievementMarks(raw: unknown): Record<string, number> {
+  const marks: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return marks;
+  for (const def of ACHIEVEMENT_DEFS) {
+    const value = (raw as Record<string, unknown>)[def.id];
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) marks[def.id] = Math.round(value);
+  }
+  return marks;
+}
+
+/**
+ * 推进一次日常事件并结算：完成的任务自动入账碎片奖励（claimed 防重复）。
+ * 返回本次完成的任务，供调用方提示。
+ */
+function settleDailyEvent(game: GamePersist, kind: DailyEventKind, amount = 1): DailyQuestDef[] {
+  const daily = normalizeDaily(game.daily, todayKey());
+  const { state, completed } = advanceDaily(daily, kind, amount);
+  game.daily = state;
+  for (const quest of completed) game.cores += quest.reward;
+  return completed;
+}
+
+/**
+ * 扫描成就：新达成且未入账的写入 game.achievements 并发放碎片奖励。
+ * 称号数据由 achievements.ts 导出，UI 侧自行读取展示。
+ */
+function settleAchievements(game: GamePersist): AchievementDef[] {
+  const marks = game.achievements ?? {};
+  const unlocked: AchievementDef[] = [];
+  for (const progress of checkAchievements(game)) {
+    if (progress.complete && marks[progress.def.id] === undefined) {
+      marks[progress.def.id] = Date.now();
+      game.cores += progress.def.reward;
+      unlocked.push(progress.def);
+    }
+  }
+  game.achievements = marks;
+  return unlocked;
+}
+
+/** 进度变更后的统一结算入口：先日常事件（可选），再成就扫描。 */
+function settleProgress(game: GamePersist, event?: DailyEventKind): void {
+  if (event) settleDailyEvent(game, event);
+  settleAchievements(game);
+}
+
+const listeners = new Set<() => void>();
+
+function notify(): void {
+  cached = buildSnapshot();
+  listeners.forEach((fn) => fn());
+}
+
+function emptyGamePersist(): GamePersist {
+  return {
+    xp: 0,
+    cores: 0,
+    discovered: {},
+    quizSolved: {},
+    defeatedEnemies: {},
+    talkedNpcs: {},
+    upgrades: { ...DEFAULT_UPGRADES },
+    companions: { [FOUNDATION_ID]: 1 },
+    activeCompanion: FOUNDATION_ID,
+    fieldTrials: {},
+    habitatVisits: {},
+    hallSeals: {},
+    windSignals: 0,
+    sanctuaries: {},
+    relics: {},
+    knowledge: {},
+    legacyLearningPath: false,
+    companionTraining: {},
+    studies: {},
+    forgettingTrialPassed: false,
+    weekly: null,
+    competitionBest: 0,
+    inventory: createStartingInventory(),
+    heldItems: {},
+    daily: emptyDailyState(),
+    achievements: {},
+    bond: {},
+    winStreak: 0,
+    bestWinStreak: 0,
+    gymBadges: {},
+    gymProgress: {},
+  };
+}
+
+function readGame(): GamePersist {
+  try {
+    const parsed = readSaveRecord('game') as Partial<GamePersist> | undefined;
+    if (!parsed) return emptyGamePersist();
+    const knowledge: KnowledgeProgress = {};
+    for (const node of KNOWLEDGE_NODES) {
+      if (parsed.knowledge?.[node.id] === true && !missingKnowledge(node.prerequisites, knowledge)) knowledge[node.id] = true;
+    }
+    const legacyLearningPath = parsed.legacyLearningPath ?? (parsed.knowledge === undefined && Boolean(
+      parsed.talkedNpcs?.['npc-turing'] || Object.keys(parsed.defeatedEnemies ?? {}).length || Object.keys(parsed.sanctuaries ?? {}).length,
+    ));
+    const up = parsed.upgrades ?? DEFAULT_UPGRADES;
+    const companions: Record<string, number> = { [FOUNDATION_ID]: 1 };
+    for (const [id, rank] of Object.entries(parsed.companions ?? {})) {
+      if (companionById(id) && Number.isFinite(rank) && rank >= 1) {
+        companions[id] = Math.min(COMPANION_MAX_RANK, Math.floor(rank));
+      }
+    }
+    const companionTraining: GamePersist['companionTraining'] = {};
+    for (const [id, record] of Object.entries(parsed.companionTraining ?? {})) {
+      const summary = record?.summary;
+      if ((companions[id] || (playtest && companionById(id))) && record?.input && isTrainingQuality(summary?.quality) &&
+        [summary.accuracy, summary.robustness, summary.generalization, summary.assistScale, summary.guardScale, summary.cooldownScale]
+          .every(value => Number.isFinite(value) && value >= 0 && value <= 2)) {
+        companionTraining[id] = record;
+      }
+    }
+    // 进化阶迁移：旧存档无此字段时为空表（全部初始形态）；越界阶收敛到该链末阶。
+    const evolutionStages: Record<string, number> = {};
+    for (const [id, stage] of Object.entries(parsed.evolutionStages ?? {})) {
+      const maxStage = maxEvolutionStage(id);
+      if (companions[id] && maxStage > 0 && Number.isFinite(stage) && stage >= 0) {
+        evolutionStages[id] = Math.min(maxStage, Math.floor(stage));
+      }
+    }
+    const fieldTrials: GamePersist['fieldTrials'] = {};
+    const habitatVisits: VisitScore = {};
+    for (const {id} of WILD_HABITATS) {
+      const rank = readVisitRank(parsed.habitatVisits?.[id]);
+      if (rank) habitatVisits[id] = rank;
+    }
+    for (const trial of FIELD_TRIALS) {
+      if (parsed.fieldTrials?.[trial.id] === true) fieldTrials[trial.id] = true;
+    }
+    const sanctuaries: GamePersist['sanctuaries'] = {};
+    for (const def of SANCTUARIES) {
+      const entry = parsed.sanctuaries?.[def.id];
+      if (entry && typeof entry === 'object' && entry.cleared === true) {
+        const clears = Number.isFinite(entry.clears) && entry.clears >= 1 ? Math.floor(entry.clears) : 1;
+        const bestTimeSec = typeof entry.bestTimeSec === 'number' && Number.isFinite(entry.bestTimeSec) && entry.bestTimeSec > 0
+          ? Math.round(entry.bestTimeSec) : undefined;
+        sanctuaries[def.id] = { cleared: true, clears, ...(bestTimeSec !== undefined ? { bestTimeSec } : {}) };
+      }
+    }
+    const relics: Record<string, boolean> = {};
+    for (const def of SANCTUARIES) {
+      if (parsed.relics?.[def.relic.id] === true || sanctuaries[def.id]?.cleared) {
+        relics[def.relic.id] = true;
+      }
+    }
+    // 未知顶层键原样带过（放在最前，后面的显式字段永远覆盖它 —— 安全方向）。
+    const passthrough = collectPassthrough(parsed);
+    return {
+      ...passthrough,
+      xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? parsed.xp : 0,
+      cores: typeof parsed.cores === 'number' && Number.isFinite(parsed.cores) ? parsed.cores : 0,
+      // Mutations must not change an earlier snapshot still used to determine
+      // which quest was active immediately before the reward was written.
+      discovered: parsed.discovered && typeof parsed.discovered === 'object' ? { ...parsed.discovered } : {},
+      quizSolved: parsed.quizSolved && typeof parsed.quizSolved === 'object' ? { ...parsed.quizSolved } : {},
+      defeatedEnemies:
+        parsed.defeatedEnemies && typeof parsed.defeatedEnemies === 'object' ? { ...parsed.defeatedEnemies } : {},
+      talkedNpcs: parsed.talkedNpcs && typeof parsed.talkedNpcs === 'object' ? { ...parsed.talkedNpcs } : {},
+      companions,
+      evolutionStages,
+      fieldTrials,
+      habitatVisits,
+      hallSeals: readHallProgress(parsed.hallSeals),
+      windSignals: readWind(parsed.windSignals),
+      sanctuaries,
+      relics,
+      knowledge,
+      legacyLearningPath: legacyLearningPath === true,
+      companionTraining,
+      studies: Object.fromEntries(FIELD_STUDIES.filter(study => parsed.studies?.[study.id] === true).map(study => [study.id, true as const])),
+      forgettingTrialPassed: parsed.forgettingTrialPassed === true,
+      weekly: parsed.weekly?.key === weeklyStudy().key && parsed.weekly.completed ? parsed.weekly : null,
+      competitionBest: Number.isFinite(parsed.competitionBest) ? Math.max(0, Math.min(100, parsed.competitionBest!)) : 0,
+      // 道具背包：旧存档无该字段时默认为空（新档在 emptyGamePersist 里发放初始道具）。
+      inventory: readInventory(parsed.inventory),
+      heldItems: readHeldItems(parsed.heldItems),
+      // 日常任务/成就/养成：旧存档缺省即迁移为当日全新状态或空记录。
+      daily: normalizeDaily(parsed.daily, todayKey()),
+      achievements: readAchievementMarks(parsed.achievements),
+      bond: readBond(parsed.bond),
+      winStreak: readStreak(parsed.winStreak),
+      bestWinStreak: readStreak(parsed.bestWinStreak),
+      // 宠物公园（park-dev）：旧存档缺省回落默认值；读写细节封装在 world/rpg/petPark.ts。
+      petPark: parsed.petPark ? readParkState(parsed.petPark) : undefined,
+      // 晴岚图鉴（dex-dev）：旧存档缺省迁移为空图鉴；读写细节封装在 world/rpg/petDex.ts。
+      petDex: readDexState(parsed.petDex),
+      // 道馆徽章：旧存档缺省视为空。
+      gymBadges: parsed.gymBadges && typeof parsed.gymBadges === 'object' ? { ...parsed.gymBadges } : {},
+      // 道馆进度簿：旧存档缺省视为空（读写封装在 world/rpg/gymChallenge.ts）。
+      gymProgress: parsed.gymProgress && typeof parsed.gymProgress === 'object'
+        ? (parsed.gymProgress as GymProgressBook)
+        : {},
+      battleOrder: readParty(parsed.battleOrder, companions, playtest),
+      activeCompanion: parsed.activeCompanion && (companions[parsed.activeCompanion] || (playtest && companionById(parsed.activeCompanion))) ? parsed.activeCompanion : FOUNDATION_ID,
+      upgrades: {
+        cannon: typeof up.cannon === 'number' ? Math.min(MAX_UPGRADE_LEVEL, Math.max(0, up.cannon)) : 0,
+        thruster: typeof up.thruster === 'number' ? Math.min(MAX_UPGRADE_LEVEL, Math.max(0, up.thruster)) : 0,
+        shield: typeof up.shield === 'number' ? Math.min(MAX_UPGRADE_LEVEL, Math.max(0, up.shield)) : 0,
+        radar: typeof up.radar === 'number' ? Math.min(MAX_UPGRADE_LEVEL, Math.max(0, up.radar)) : 0,
+      },
+      // ── 自持久化模块字段：原样保留（不做迁移/规范化，避免与模块自己的写入冲突）──
+      // 这些字段的权威读取入口在各模块（getStatusState / getQuestState / getRoster …）。
+      petStatus: parsed.petStatus,
+      petInteraction: parsed.petInteraction,
+      petQuest: parsed.petQuest,
+      petTraining: parsed.petTraining,
+      bondSystem: parsed.bondSystem,
+      roster: parsed.roster,
+    };
+  } catch {
+    return emptyGamePersist();
+  }
+}
+
+function writeGame(data: GamePersist, immediate = true): void {
+  writeSaveRecord('game', data, immediate);
+}
+
+export function masterKnowledge(id: KnowledgeId, values: TrialValues, mentor?: {
+  id: string;
+  chapters: readonly string[];
+  rewardXp: number;
+  rewardCores: number;
+}): boolean {
+  const game = readGame();
+  const node = knowledgeById(id);
+  if (!node || missingKnowledge(node.prerequisites, game.knowledge) || !evaluateTrial(id, values).passed) return false;
+  if (game.knowledge[id]) return true;
+  game.knowledge[id] = true;
+  game.discovered[node.stationChapter] = true;
+  game.quizSolved[node.stationChapter] = true;
+  game.xp += 32;
+  game.cores += 8;
+  if (mentor && mentor.id === node.mentorId && !game.talkedNpcs[mentor.id]) {
+    game.talkedNpcs[mentor.id] = true;
+    for (const chapterId of mentor.chapters) game.discovered[chapterId] = true;
+    game.xp += mentor.rewardXp;
+    game.cores += mentor.rewardCores;
+  }
+  settleProgress(game, 'knowledge');
+  writeGame(game);
+  notify();
+  return true;
+}
+
+export function claimFieldStudy(id: string, values?: TrialValues): boolean {
+  const game = readGame();
+  const study = studyById(id);
+  if (!study || game.studies[id]) return false;
+  if (study.kind === 'application' && (!values || !game.knowledge[study.source] || !evaluateTrial(study.source, values).passed)) return false;
+  if (study.kind === 'habitat' && !game.companions[study.source]) return false;
+  if (study.kind === 'route' && !game.fieldTrials[study.source]) return false;
+  game.studies[id] = true;
+  game.cores += study.reward;
+  game.xp += 20;
+  settleProgress(game);
+  writeGame(game);
+  notify();
+  return true;
+}
+
+export function claimWeeklyStudy(id: KnowledgeId, values: TrialValues): boolean {
+  const game = readGame();
+  const round = weeklyStudy();
+  if (!round.nodes.some(node => node.id === id) || (!playtest && !game.knowledge[id]) || !evaluateTrial(id, values).passed) return false;
+  const marks = game.weekly?.key === round.key ? { ...game.weekly.completed } : {};
+  if (marks[id]) return false;
+  marks[id] = true;
+  game.weekly = { key: round.key, completed: marks };
+  if (round.nodes.every(node => marks[node.id])) game.cores += 42;
+  writeGame(game);
+  notify();
+  return true;
+}
+
+export function submitKnowledgeCompetition(id: string, input: TrainingInput): TrainingResult | null {
+  const game = readGame();
+  const pet = companionById(id);
+  if (!pet || (!playtest && (!game.companions[id] || !game.defeatedEnemies['boss-entropy-overlord']))
+    || missingKnowledge(KNOWLEDGE_REQUIREMENTS.competition, game.knowledge)) return null;
+  const result = simulateCompanionTraining(input, game.knowledge, pet.shape);
+  if (!qualifiesForCompetition(result)) return null;
+  const { accuracy, robustness, validationLoss, convergence } = result.summary;
+  const score = Math.round(100 * (accuracy * 0.31 + robustness * 0.31 + (1 - validationLoss) * 0.24 + convergence * 0.14));
+  if (game.competitionBest === 0) game.cores += TRAINING_ECONOMY.competitionReward;
+  game.competitionBest = Math.max(score, game.competitionBest);
+  game.companionTraining[id] = { input: result.input, summary: result.summary };
+  writeGame(game);
+  notify();
+  return result;
+}
+
+function buildSnapshot(): GameSnapshot {
+  const game = readGame();
+  const progress = getProgress();
+  const completed: Record<string, boolean> = { ...progress.completed };
+  for (const [k, v] of Object.entries(game.quizSolved)) {
+    if (v) completed[k] = true;
+  }
+
+  const totalCount = ATLAS_CHAPTERS.length;
+  const completedCount = ATLAS_CHAPTERS.filter((c) => completed[c.id]).length;
+  const discoveredCount = ATLAS_CHAPTERS.filter((c) => game.discovered[c.id] || completed[c.id]).length;
+  const defeatedCount = Object.values(game.defeatedEnemies).filter(Boolean).length;
+  const talkedNpcCount = Object.values(game.talkedNpcs).filter(Boolean).length;
+
+  const floorXp = completedCount * 100 + discoveredCount * 20;
+  const effectiveXp = Math.max(game.xp, floorXp);
+
+  let rankIdx = 0;
+  for (let i = 0; i < RANKS.length; i += 1) {
+    if (effectiveXp >= RANKS[i].minXp) rankIdx = i;
+  }
+  const currentRank = RANKS[rankIdx];
+  const nextRank = RANKS[rankIdx + 1];
+  const levelXp = effectiveXp - currentRank.minXp;
+  const nextLevelXp = nextRank ? nextRank.minXp - currentRank.minXp : 1000;
+  const levelProgress = nextRank ? Math.min(1, levelXp / nextLevelXp) : 1;
+
+  const relicBonuses = computeRelicBonuses(game.relics);
+  const sanctuariesClearedCount = SANCTUARIES.filter((s) => game.sanctuaries[s.id]?.cleared).length;
+  const maxShield = 100 + game.upgrades.shield * 30 + (currentRank.level - 1) * 10 + relicBonuses.bonusShield;
+  const cannonDamage = 20 + game.upgrades.cannon * 9 + (currentRank.level - 1) * 2 + relicBonuses.bonusDamage;
+  const fireRateMs = Math.max(110, 210 - game.upgrades.cannon * 18);
+  const speedMultiplier = 1 + game.upgrades.thruster * 0.14 + relicBonuses.bonusSpeed + (game.knowledge.data ? 0.08 : 0);
+  const lockRange = 105 + game.upgrades.radar * 22;
+  const combatPower =
+    currentRank.level * 120 +
+    (game.upgrades.cannon + game.upgrades.thruster + game.upgrades.shield + game.upgrades.radar) * 95 +
+    completedCount * 35 +
+    defeatedCount * 40 +
+    sanctuariesClearedCount * 90;
+
+  return {
+    ...game,
+    capturedCompanions: game.companions,
+    companions: playtest ? Object.fromEntries(MODEL_COMPANIONS.map(pet =>
+      [pet.id, game.companions[pet.id] ?? 1])) : game.companions,
+    cores: playtest ? Math.max(99999, game.cores) : game.cores,
+    xp: effectiveXp,
+    completed,
+    completedCount,
+    totalCount,
+    discoveredCount,
+    defeatedCount,
+    talkedNpcCount,
+    level: currentRank.level,
+    rankTitle: currentRank.title,
+    levelXp,
+    nextLevelXp,
+    levelProgress,
+    maxShield,
+    cannonDamage,
+    fireRateMs,
+    speedMultiplier,
+    lockRange,
+    combatPower,
+    companionCooldownScale: relicBonuses.cooldownScale,
+    sanctuariesClearedCount,
+  };
+}
+
+let cached: GameSnapshot = buildSnapshot();
+
+export function getGameSnapshot(): GameSnapshot {
+  return cached;
+}
+
+/** Called when the player approaches / scans a 3D monument for the first time. */
+export function recordDiscovery(chapterId: string): { isNew: boolean; xpGained: number; coresGained: number } {
+  const game = readGame();
+  if (game.discovered[chapterId]) return { isNew: false, xpGained: 0, coresGained: 0 };
+  game.discovered[chapterId] = true;
+  game.xp += 30;
+  game.cores += 10;
+  writeGame(game, false);
+  notify();
+  return { isNew: true, xpGained: 30, coresGained: 10 };
+}
+
+/** Called when the player masters a chapter via in-world challenge, codex check, or 3D lab. */
+export function recordChapterMastered(
+  chapterId: string,
+  bonusXp = 120,
+  bonusCores = 35,
+): { isNew: boolean; xpGained: number; coresGained: number } {
+  const game = readGame();
+  const prev = Boolean(game.quizSolved[chapterId] || getProgress().completed[chapterId]);
+  markChapterCompleted(chapterId);
+  game.discovered[chapterId] = true;
+  game.quizSolved[chapterId] = true;
+  const xpGained = prev ? 0 : bonusXp;
+  const coresGained = prev ? 0 : bonusCores;
+  if (xpGained > 0) game.xp += xpGained;
+  if (coresGained > 0) game.cores += coresGained;
+  writeGame(game);
+  notify();
+  return { isNew: !prev, xpGained, coresGained };
+}
+
+export function recordForgettingTrialPassed(): void {
+  const game = readGame();
+  if (game.forgettingTrialPassed || missingKnowledge([FORGETTING_TRIAL.prerequisite], game.knowledge)) return;
+  game.forgettingTrialPassed = true;
+  game.discovered[FORGETTING_TRIAL.chapter] = true;
+  game.quizSolved[FORGETTING_TRIAL.chapter] = true;
+  writeGame(game);
+  markChapterCompleted(FORGETTING_TRIAL.chapter);
+  notify();
+}
+
+/** Called when the player shatters an anomaly monster or sector Boss with a Knowledge Finisher! */
+export function recordEnemyDefeated(
+  enemyId: string,
+  chapterId: string | null,
+  xpReward: number,
+  coreReward: number,
+): { firstKill: boolean; xpGained: number; coresGained: number; leveledUp: boolean } {
+  const prevLevel = cached.level;
+  const game = readGame();
+  const firstKill = !game.defeatedEnemies[enemyId];
+  game.defeatedEnemies[enemyId] = true;
+
+  // Repeat kills still reward partial combat XP & cores for grinding upgrades!
+  const xpGained = firstKill ? xpReward : Math.round(xpReward * 0.35);
+  const coresGained = firstKill ? coreReward : Math.round(coreReward * 0.4);
+  game.xp += xpGained;
+  game.cores += coresGained;
+
+  if (chapterId) {
+    markChapterCompleted(chapterId);
+    game.discovered[chapterId] = true;
+    game.quizSolved[chapterId] = true;
+  }
+
+  // 胜利计入连胜（败北由 recordBattleLoss 清零）并推进日常「对战」事件。
+  game.winStreak = (game.winStreak ?? 0) + 1;
+  game.bestWinStreak = Math.max(game.bestWinStreak ?? 0, game.winStreak);
+  settleProgress(game, 'battle');
+
+  writeGame(game);
+  notify();
+  return {
+    firstKill,
+    xpGained,
+    coresGained,
+    leveledUp: cached.level > prevLevel,
+  };
+}
+
+/** 对战败北：清零连胜。UI 的 defeat 路径可接线调用。 */
+export function recordBattleLoss(): void {
+  const game = readGame();
+  if (!game.winStreak) return;
+  game.winStreak = 0;
+  writeGame(game);
+  notify();
+}
+
+/** Called when the player completes a teaching conversation with a 3D NPC Mentor. */
+export function recordNpcLesson(
+  npcId: string,
+  chapterIds: string[],
+  xpReward: number,
+  coreReward: number,
+): { firstTalk: boolean; xpGained: number; coresGained: number } {
+  const game = readGame();
+  const firstTalk = !game.talkedNpcs[npcId];
+  game.talkedNpcs[npcId] = true;
+  for (const cid of chapterIds) game.discovered[cid] = true;
+
+  const xpGained = firstTalk ? xpReward : 0;
+  const coresGained = firstTalk ? coreReward : 0;
+  game.xp += xpGained;
+  game.cores += coresGained;
+  writeGame(game);
+  notify();
+  return { firstTalk, xpGained, coresGained };
+}
+
+/** Spend 回响碎片 to upgrade one of the four equipment slots. */
+export function upgradeShipModule(key: UpgradeKey): { ok: boolean; newLevel: number; reason?: string } {
+  const game = readGame();
+  const cur = game.upgrades[key];
+  if (cur >= MAX_UPGRADE_LEVEL) {
+    return { ok: false, newLevel: cur, reason: '该模块已满级（MAX）' };
+  }
+  const cost = upgradeCost(cur);
+  if (!playtest && game.cores < cost) {
+    return { ok: false, newLevel: cur, reason: `回响碎片不足（需要 ${cost}，当前 ${game.cores}）` };
+  }
+  if (!playtest) game.cores -= cost;
+  game.upgrades[key] = cur + 1;
+  game.xp += 45;
+  writeGame(game);
+  notify();
+  return { ok: true, newLevel: cur + 1 };
+}
+
+export function refreshGameState(): void {
+  notify();
+}
+
+export function captureCompanion(id: string, tuning: number): boolean {
+  const game = readGame();
+  const pet = companionById(id);
+  if (!pet || pet.id === FOUNDATION_ID || WILD_HABITATS.some((habitat) => habitat.petId === id) || game.companions[id] || !game.defeatedEnemies[pet.source] ||
+    !Number.isFinite(tuning) || Math.abs(tuning - pet.tuning) > 10) return false;
+  return recruitCompanion(game, id);
+}
+
+function recruitCompanion(game: GamePersist, id: string, travelTogether = false): boolean {
+  game.companions[id] = 1;
+  if (travelTogether || !game.activeCompanion || game.activeCompanion === FOUNDATION_ID) game.activeCompanion = id;
+  // 收服伙伴：推进日常「收服」事件并扫描收集/栖地/三元成就。
+  settleProgress(game, 'capture');
+  writeGame(game);
+  notify();
+  return true;
+}
+
+export function captureWildCompanion(id: HabitatId, proof: WildCaptureProof): boolean {
+  const habitat = WILD_HABITATS.find((site) => site.id === id);
+  if (!habitat || !isWildCaptureReady(habitat.id, proof)) return false;
+  const game = readGame();
+  if (game.companions[habitat.petId]) return false;
+  return recruitCompanion(game, habitat.petId, true);
+}
+
+/* ------------------------------------------- 晴岚图鉴（dex-dev） */
+
+/**
+ * 记录一次野外遭遇：图鉴点亮「已遇到」并累计次数。
+ * 遭遇生成逻辑在 world/rpg/wildEncounter.ts，本函数只负责持久化。
+ * @returns isNew 是否首次遇到（UI 可弹「新条目」提示）。
+ */
+export function recordWildSighting(speciesId: string): { ok: boolean; isNew: boolean } {
+  const game = readGame();
+  const result = markSeen(game.petDex ?? emptyDexState(), speciesId);
+  if (result.state === game.petDex) return { ok: false, isNew: false };
+  game.petDex = result.state;
+  writeGame(game);
+  notify();
+  return { ok: true, isNew: result.isNew };
+}
+
+/**
+ * 记录一次捕捉成功：消耗捕捉道具（可选）并点亮图鉴「已捕获」。
+ * 成功率判定已由 world/rpg/petCapture.ts 的 resolveCapture 完成，
+ * 这里只落地结果；日常/成就扫描由调用方按需触发（避免与 recruit 重复计数）。
+ */
+export function recordPetCapture(
+  speciesId: string,
+  itemId?: string,
+): { ok: boolean; reason?: string; isNew?: boolean } {
+  if (!expandedSpeciesById(speciesId)) return { ok: false, reason: '未知的物种' };
+  const game = readGame();
+  if (itemId) {
+    if (!isItemId(itemId)) return { ok: false, reason: '道具不存在' };
+    const def = itemById(itemId);
+    if (!def || def.effect.kind !== 'capture') return { ok: false, reason: '不是捕捉道具' };
+    if (countItem(game.inventory, itemId) < 1) return { ok: false, reason: '道具已用完' };
+    game.inventory = removeItem(game.inventory, itemId, 1);
+  }
+  const result = markCaught(game.petDex ?? emptyDexState(), speciesId);
+  game.petDex = result.state;
+  writeGame(game);
+  notify();
+  return { ok: true, isNew: result.isNew };
+}
+
+/**
+ * 领取图鉴里程碑奖励：标记已领取并发放回响碎片/道具。
+ * 进度与领取规则封装在 world/rpg/petDex.ts（claimMilestone 纯函数）。
+ */
+export function claimDexMilestone(milestoneId: string): {
+  ok: boolean; reason?: string; coresGained?: number; grantedItem?: string;
+} {
+  const game = readGame();
+  const claimed = claimMilestone(game.petDex ?? emptyDexState(), milestoneId);
+  if (!claimed) return { ok: false, reason: '里程碑不存在、未达成或已领取' };
+  game.petDex = claimed.state;
+  game.cores += claimed.reward.cores;
+  let grantedItem: string | undefined;
+  if (claimed.reward.itemId && claimed.reward.itemCount) {
+    game.inventory = addItem(game.inventory, claimed.reward.itemId, claimed.reward.itemCount);
+    grantedItem = itemById(claimed.reward.itemId)?.name;
+  }
+  writeGame(game);
+  notify();
+  return { ok: true, coresGained: claimed.reward.cores, grantedItem };
+}
+
+export function finishHabitatVisit(request: VisitRequest, answers: readonly number[]): number | null {
+  const site = WILD_HABITATS.find(h => h.id === request.site);
+  if (!site || !validateVisit(request, answers)) return null;
+  const game = readGame();
+  if (!playtest && !game.companions[site.petId]) return null;
+  const best = game.habitatVisits[site.id] ?? 0;
+  if (request.rank <= best) return 0;
+  if (request.rank !== best + 1) return null;
+  const reward = VISIT_REWARDS[request.rank-1];
+  game.habitatVisits[site.id] = request.rank;
+  game.cores += reward;
+  game.xp += 20;
+  writeGame(game);
+  notify();
+  return reward;
+}
+
+export function sampleWind(action:WindAction) {
+  const game=readGame();
+  const {next,feedback}=windStep(game.windSignals,action);
+  if(next===game.windSignals)return feedback;
+  game.windSignals=next;
+  if(next===7)game.cores+=HALL_REWARD;
+  writeGame(game);
+  notify();
+  return next===7?feedback+' 获得 '+HALL_REWARD+' 枚晶核。':feedback;
+}
+
+export function turnHallDial(key:HallKey,stage:number,side:SwitchSide) {
+  const game=readGame();
+  const result=moveDial(key,stage,side,game.hallSeals);
+  if(result && result.progress>(game.hallSeals[key]??0)) {
+    game.hallSeals[key]=result.progress;
+    if(result.first)game.cores+=HALL_REWARD;
+    writeGame(game);
+    notify();
+  }
+  return result;
+}
+
+export const FIELD_TRIAL_REWARD = 20;
+
+export function recordFieldTrial(id: FieldTrialId): boolean {
+  const trial = FIELD_TRIALS.find((entry) => entry.id === id);
+  const game = readGame();
+  if (!trial || game.fieldTrials[id] || companionById(game.activeCompanion)?.ability !== trial.ability) return false;
+  game.fieldTrials[id] = true;
+  game.cores += FIELD_TRIAL_REWARD;
+  writeGame(game);
+  notify();
+  return true;
+}
+
+/** Record clearing a Sanctuary realm (first clear awards shards + exclusive companion + relic; replay farms shards). */
+export function recordSanctuaryClear(
+  id: SanctuaryId,
+  elapsedSec?: number,
+): {
+  firstClear: boolean;
+  shardsGained: number;
+  xpGained: number;
+  companionGranted: string | null;
+  relicGranted: string | null;
+} {
+  const def = sanctuaryById(id);
+  if (!def) {
+    return { firstClear: false, shardsGained: 0, xpGained: 0, companionGranted: null, relicGranted: null };
+  }
+  const game = readGame();
+  const prev = game.sanctuaries[id];
+  const firstClear = !prev?.cleared;
+  const duration = elapsedSec !== undefined && Number.isFinite(elapsedSec) && elapsedSec > 0 ? Math.round(elapsedSec) : undefined;
+  const bestTimeSec = duration !== undefined
+    ? (prev?.bestTimeSec !== undefined ? Math.min(prev.bestTimeSec, duration) : duration)
+    : prev?.bestTimeSec;
+  game.sanctuaries[id] = {
+    cleared: true,
+    clears: (prev?.clears ?? 0) + 1,
+    ...(bestTimeSec !== undefined ? { bestTimeSec } : {}),
+  };
+
+  const shardsGained = firstClear ? def.firstClearShards : def.replayShards;
+  const xpGained = firstClear ? def.firstClearXp : Math.round(def.firstClearXp * 0.25);
+  game.cores += shardsGained;
+  game.xp += xpGained;
+
+  let companionGranted: string | null = null;
+  let relicGranted: string | null = null;
+  if (!game.companions[def.exclusiveCompanionId]) {
+    game.companions[def.exclusiveCompanionId] = 1;
+    if (!game.activeCompanion || game.activeCompanion === FOUNDATION_ID) game.activeCompanion = def.exclusiveCompanionId;
+    companionGranted = def.exclusiveCompanionId;
+  }
+  if (!game.relics[def.relic.id]) {
+    game.relics[def.relic.id] = true;
+    relicGranted = def.relic.name;
+  }
+
+  // 秘境通关：扫描秘境/收集/栖地成就（专属伙伴可能补齐收集进度）。
+  settleProgress(game);
+  writeGame(game);
+  notify();
+  return { firstClear, shardsGained, xpGained, companionGranted, relicGranted };
+}
+
+export function arrangeParty(order: readonly CompanionId[] | null): void {
+  const game = readGame();
+  if (order === null) {
+    delete game.battleOrder;
+  } else {
+    const clean = readParty(order, game.companions, playtest);
+    const count = playtest ? MODEL_COMPANIONS.length : Object.keys(game.companions).length;
+    if (!clean || clean.length !== order.length || clean.length !== Math.min(PARTY_SIZE, count)) return;
+    game.battleOrder = clean;
+  }
+  writeGame(game);
+  notify();
+}
+
+export function equipCompanion(id: string): void {
+  const game = readGame();
+  if (!companionById(id) || (!playtest && !game.companions[id]) || game.activeCompanion === id) return;
+  game.activeCompanion = id;
+  writeGame(game);
+  notify();
+}
+
+export function trainCompanion(id: string, input: TrainingInput): TrainingResult | null {
+  const game = readGame();
+  const rank = game.companions[id] ?? (playtest ? 1 : 0);
+  const pet = companionById(id);
+  if (!pet || !rank || (!playtest && !game.knowledge.data)) return null;
+  const cost = companionTrainCost(rank, id);
+  if (!playtest && game.cores < cost) return null;
+  const result = simulateCompanionTraining(input, game.knowledge, pet.shape);
+  if (!playtest) game.cores -= cost;
+  game.companionTraining[id] = { input: result.input, summary: result.summary };
+  if (result.summary.quality === 'converged') game.companions[id] = Math.min(COMPANION_MAX_RANK, rank + 1);
+  // 训练完成：推进日常「训练」事件，并扫描进化/满阶/收集成就。
+  settleProgress(game, 'train');
+  writeGame(game);
+  notify();
+  return result;
+}
+
+/**
+ * 喂养伙伴：亲密度 +1（上限 BOND_MAX），计入日常「暖心喂养」。
+ * 喂养本身不给碎片（防刷），奖励来自日常任务；UI 侧可接线。
+ */
+export function recordFeeding(id: string): { ok: boolean; bond: number } {
+  const game = readGame();
+  const pet = companionById(id);
+  if (!pet || (!playtest && !game.companions[id])) return { ok: false, bond: game.bond?.[id] ?? 0 };
+  const bond = Math.min(BOND_MAX, (game.bond?.[id] ?? 0) + 1);
+  game.bond = { ...game.bond, [id]: bond };
+  settleProgress(game, 'feed');
+  writeGame(game);
+  notify();
+  return { ok: true, bond };
+}
+
+/**
+ * 确认宠物进化：只提升形态阶（evolutionStages），保留阶位与训练记录，不消耗宠物。
+ * 条件不满足时返回 ok=false 与中文原因；成功后触发已注册的进化特效接口。
+ */
+export function evolveCompanion(id: string): { ok: boolean; reason: string; stage?: number; formName?: string } {
+  const game = readGame();
+  const rank = game.companions[id];
+  if (!rank) return { ok: false, reason: '尚未拥有该伙伴。' };
+  const currentStage = Math.max(0, Math.floor(game.evolutionStages?.[id] ?? 0));
+  // 集成说明：item-dev 的 inventory 落地后，此处可传入 game.inventory 以支持道具条件。
+  const check = checkEvolution(id, rank, currentStage, game.knowledge);
+  if (!check.ok) return { ok: false, reason: check.reason };
+  const chain = getEvolutionChain(id);
+  const from = chain[currentStage]!;
+  const to = chain[currentStage + 1]!;
+  game.evolutionStages = { ...(game.evolutionStages ?? {}), [id]: currentStage + 1 };
+  // 进化即时扫描「初次进化」等养成成就（quest-dev 钩子）。
+  settleAchievements(game);
+  writeGame(game);
+  notify();
+  runEvolutionEffect({ petId: id, from, to });
+  return { ok: true, reason: check.reason, stage: currentStage + 1, formName: to.formName };
+}
+
+/**
+ * 记录训练师 / 道馆挑战胜利：击败写入 defeatedEnemies 注册表（复用现有进度），
+ * 道馆馆主额外发放徽章（gymBadges）与回响碎片。首胜发全额，重复挑战折算。
+ */
+export function recordTrainerVictory(trainerId: string, isGym: boolean, coresReward: number, badgeId?: string): {
+  firstWin: boolean; coresGained: number; badgeGranted: string | null;
+} {
+  const game = readGame();
+  const firstWin = !game.defeatedEnemies[trainerId];
+  game.defeatedEnemies[trainerId] = true;
+  const coresGained = firstWin ? coresReward : Math.round(coresReward * 0.35);
+  game.cores += coresGained;
+  game.xp += firstWin ? 40 : 12;
+  let badgeGranted: string | null = null;
+  if (isGym && badgeId && !game.gymBadges![badgeId]) {
+    game.gymBadges![badgeId] = true;
+    badgeGranted = badgeId;
+  }
+  writeGame(game);
+  notify();
+  return { firstWin, coresGained, badgeGranted };
+}
+
+/**
+ * 启动/读档后调用：补发旧存档中已满足但尚未入账的成就（幂等，防重复）。
+ * UI 可在应用初始化时接线一次。
+ */
+export function syncAchievements(): AchievementDef[] {
+  const game = readGame();
+  const unlocked = settleAchievements(game);
+  if (unlocked.length > 0) {
+    writeGame(game);
+    notify();
+  }
+  return unlocked;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useGameState(): GameSnapshot {
+  return useSyncExternalStore(subscribe, getGameSnapshot, getGameSnapshot);
+}

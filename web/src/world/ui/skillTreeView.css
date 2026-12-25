@@ -1,0 +1,358 @@
+/* ============================================================================
+   技能树面板（SkillTreeView）样式
+   —— 依赖 rpg-ui.css 的 .rpg-backdrop / .rpg-dialog / .rpg-kicker / .rpg-close
+   —— 触控优先：节点 64px 触控目标、画布横向滚动、底部详情面板大按钮
+   ========================================================================== */
+
+.stv {
+  width: min(720px, 100%);
+  max-height: min(90dvh, 820px);
+}
+
+/* ------------------------------------------------------------ 头部 */
+
+.stv__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line, #2c4a5e);
+  background: var(--plate, #142639);
+}
+
+.stv__head h2 {
+  font: 700 22px/1.2 var(--font-display, system-ui);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stv__head p {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-2, #9db8c4);
+}
+
+.stv__head-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.stv__progress {
+  font: 600 13px var(--font-mono, monospace);
+  color: var(--accent-strong, #7fe7d2);
+  white-space: nowrap;
+}
+
+.stv__progress b {
+  font-size: 16px;
+  color: #fff2c7;
+}
+
+/* ------------------------------------------------------------ 主体（层级标签 + 画布） */
+
+.stv__body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.stv__tiers {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding-top: 20px;
+  border-right: 1px solid var(--line, #2c4a5e);
+}
+
+.stv__tiers span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  writing-mode: vertical-rl;
+  letter-spacing: 0.28em;
+  font: 700 12px var(--font-sans, system-ui);
+  color: var(--text-2, #9db8c4);
+}
+
+.stv__scroll {
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.stv__canvas {
+  position: relative;
+}
+
+/* ------------------------------------------------------------ 连线 */
+
+.stv__edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.stv__edge {
+  fill: none;
+  stroke: var(--line-strong, #3d6478);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+  opacity: 0.65;
+}
+
+.stv__edge.is-lit {
+  stroke: #8ff5db;
+  stroke-dasharray: none;
+  opacity: 0.95;
+}
+
+/* ------------------------------------------------------------ 节点 */
+
+.stv__node {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--stv-color, #7fe7d2) 65%, #0b1622);
+  background:
+    radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--stv-color, #7fe7d2) 42%, transparent), transparent 62%),
+    var(--surface-2, #182c3d);
+  color: #f4fbf8;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: scale 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.stv__node-name {
+  font: 700 11px/1.15 var(--font-sans, system-ui);
+  text-align: center;
+  text-shadow: 0 1px 3px #0009;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* 已点亮：实色光环 */
+.stv__node--unlocked {
+  border-color: var(--stv-color, #7fe7d2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stv-color, #7fe7d2) 26%, transparent),
+    0 4px 14px #0006;
+}
+
+.stv__node--unlocked .stv__node-mark {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  font-size: 13px;
+  color: #ffe2a6;
+  text-shadow: 0 0 6px #ffce77aa;
+}
+
+/* 可点亮：呼吸提示 */
+.stv__node--available {
+  border-color: #ffe2a6;
+  animation: stv-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes stv-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 #ffde9155; }
+  50% { box-shadow: 0 0 0 7px #ffde9100; }
+}
+
+/* 未解锁：置灰 */
+.stv__node--locked {
+  opacity: 0.55;
+  filter: saturate(0.35);
+}
+
+.stv__node-lock {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #0e1c2ae6;
+  border: 1px solid var(--line, #2c4a5e);
+  font: 700 9.5px var(--font-mono, monospace);
+  color: #ffce77;
+  white-space: nowrap;
+}
+
+.stv__node.is-selected {
+  scale: 1.1;
+  z-index: 2;
+  box-shadow: 0 0 0 3px #81fff2aa, 0 6px 18px #0008;
+}
+
+.stv__node:focus-visible {
+  outline: 3px solid #81fff2;
+  outline-offset: 2px;
+}
+
+.stv__node:active {
+  scale: 0.96;
+}
+
+/* ------------------------------------------------------------ 详情面板 */
+
+.stv__detail {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line-strong, #3d6478);
+  background: var(--surface-1, #101e30);
+}
+
+.stv__detail-info {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.stv__detail-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.stv__detail-title strong {
+  font: 750 17px var(--font-display, system-ui);
+}
+
+.stv__type-badge {
+  padding: 1.5px 8px;
+  border-radius: 9px;
+  font: 700 11px var(--font-sans, system-ui);
+  color: #10202c;
+}
+
+.stv__cat {
+  font-size: 11.5px;
+  color: var(--text-2, #9db8c4);
+}
+
+.stv__detail-stats {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-2, #9db8c4);
+}
+
+.stv__detail-stats b {
+  color: #fff2c7;
+  font-family: var(--font-mono, monospace);
+}
+
+.stv__detail-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2, #9db8c4);
+}
+
+.stv__reqs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stv__reqs li {
+  padding: 2.5px 9px;
+  border-radius: 9px;
+  border: 1px solid #b3543f66;
+  background: #40201554;
+  font: 600 11.5px var(--font-sans, system-ui);
+  color: #ffb59e;
+}
+
+.stv__reqs li.is-ok {
+  border-color: #3f8f5f66;
+  background: #14351f54;
+  color: #9fe8b8;
+}
+
+.stv__detail-actions {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  justify-items: stretch;
+  min-width: 118px;
+}
+
+.stv__detail-actions .btn {
+  min-height: 44px;
+}
+
+.stv__unlocked-tip {
+  align-self: center;
+  font: 600 12.5px var(--font-sans, system-ui);
+  color: #8ff5db;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ 移动端 */
+
+@media (max-width: 560px) {
+  .stv__head {
+    padding: 12px 14px;
+  }
+
+  .stv__head h2 {
+    font-size: 18px;
+  }
+
+  .stv__head p {
+    display: none;
+  }
+
+  .stv__tiers span {
+    width: 34px;
+    font-size: 11px;
+  }
+
+  .stv__detail {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .stv__detail-actions {
+    grid-auto-flow: column;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stv__node--available {
+    animation: none;
+    box-shadow: 0 0 0 3px #ffde9155;
+  }
+
+  .stv__node {
+    transition: none;
+  }
+}

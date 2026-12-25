@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "晴岚图鉴物种元数据：分类 / 图鉴编号 / 栖息地引用 / 稀有度。仅为图鉴与捕捉系统提供索引，不覆盖 companions.json 已有字段。",
+  "categories": {
+    "starter": "初始伙伴",
+    "habitat": "栖息伙伴",
+    "wild": "旷野游灵",
+    "boss": "异象首领",
+    "secret": "秘境守护灵"
+  },
+  "rarities": ["starter", "common", "uncommon", "rare", "epic"],
+  "species": {
+    "foundation": { "dex_no": 1, "category": "starter", "habitat": "", "rarity": "starter" },
+    "echo": { "dex_no": 2, "category": "wild", "habitat": "", "rarity": "common" },
+    "moss": { "dex_no": 3, "category": "wild", "habitat": "", "rarity": "common" },
+    "kite": { "dex_no": 4, "category": "boss", "habitat": "", "rarity": "rare" },
+    "mirror": { "dex_no": 5, "category": "boss", "habitat": "", "rarity": "rare" },
+    "tide": { "dex_no": 6, "category": "boss", "habitat": "", "rarity": "epic" },
+    "seedbell": { "dex_no": 7, "category": "habitat", "habitat": "seed-hollow", "rarity": "common" },
+    "shale": { "dex_no": 8, "category": "habitat", "habitat": "shale-creek", "rarity": "common" },
+    "swift": { "dex_no": 9, "category": "habitat", "habitat": "wind-perch", "rarity": "uncommon" },
+    "cavern-spark": { "dex_no": 10, "category": "secret", "habitat": "dawn-cavern", "rarity": "rare" },
+    "foam-fin": { "dex_no": 11, "category": "secret", "habitat": "waterfall-grotto", "rarity": "rare" },
+    "prism-moth": { "dex_no": 12, "category": "secret", "habitat": "mirror-illusion", "rarity": "uncommon" },
+    "astral-echo": { "dex_no": 13, "category": "secret", "habitat": "tide-echo-ruins", "rarity": "epic" },
+    "petal-sprite": { "dex_no": 14, "category": "secret", "habitat": "amber-greenhouse", "rarity": "uncommon" },
+    "comet-owl": { "dex_no": 15, "category": "secret", "habitat": "starlight-observatory", "rarity": "rare" },
+    "sun-fawn": { "dex_no": 16, "category": "habitat", "habitat": "amber-meadow", "rarity": "uncommon" },
+    "mist-kitsune": { "dex_no": 17, "category": "habitat", "habitat": "lantern-grove", "rarity": "rare" },
+    "star-griffin": { "dex_no": 18, "category": "habitat", "habitat": "astral-cliff", "rarity": "epic" }
+  }
+}

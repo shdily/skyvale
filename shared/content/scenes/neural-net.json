@@ -1,0 +1,241 @@
+{
+  "id": "neuron-flow",
+  "version": 1,
+  "title": "神经网络 · 前向与反向",
+  "duration": 36,
+  "subtitles": [
+    {
+      "t": 0,
+      "dur": 3,
+      "text": {
+        "zh": "这是三层神经网络：输入、隐藏、输出。每个圆是一个神经元。"
+      },
+      "shot": "overview",
+      "beat": "setup"
+    },
+    {
+      "t": 3,
+      "dur": 3,
+      "text": {
+        "zh": "圆与圆之间的每一根线，都是一个权重。模型要学的，就是这些数。"
+      },
+      "shot": "overview",
+      "beat": "setup"
+    },
+    {
+      "t": 6,
+      "dur": 3,
+      "text": {
+        "zh": "你可以点任意一个神经元：只留下和它相连的线，看清楚它的「关节」。"
+      },
+      "shot": "overview",
+      "beat": "setup"
+    },
+    {
+      "t": 9,
+      "dur": 3,
+      "text": {
+        "zh": "前向传播开始：数据从左边进入，一层层被加权、求和、激活。"
+      },
+      "shot": "forward",
+      "beat": "suspense"
+    },
+    {
+      "t": 12,
+      "dur": 3,
+      "text": {
+        "zh": "信号一路向右，最后输出层给出三个类别的分数。分数最高的就是预测。"
+      },
+      "shot": "forward",
+      "beat": "suspense",
+      "predictionCardId": "p-backprop-order"
+    },
+    {
+      "t": 15,
+      "dur": 3,
+      "text": {
+        "zh": "分数和正确答案一比，得到损失：这一次，模型错得有多离谱。"
+      },
+      "shot": "back",
+      "beat": "reveal"
+    },
+    {
+      "t": 18,
+      "dur": 3,
+      "text": {
+        "zh": "反向传播：误差信号从右往左传回来，红色就是它的路径。"
+      },
+      "shot": "back",
+      "beat": "reveal"
+    },
+    {
+      "t": 21,
+      "dur": 3,
+      "text": {
+        "zh": "每根线按「自己贡献了多少误差」分到一份修正量——这叫梯度。"
+      },
+      "shot": "back",
+      "beat": "reveal"
+    },
+    {
+      "t": 24,
+      "dur": 3,
+      "text": {
+        "zh": "权重被更新：偏暖的线在变强，偏冷的线在变弱。颜色就是此刻的权重。"
+      },
+      "shot": "weights",
+      "beat": "mastery"
+    },
+    {
+      "t": 27,
+      "dur": 3,
+      "text": {
+        "zh": "一轮结束，再喂一批数据，重复「前向 → 损失 → 反传 → 更新」。"
+      },
+      "shot": "weights",
+      "beat": "mastery"
+    },
+    {
+      "t": 30,
+      "dur": 3,
+      "text": {
+        "zh": "训练几千轮后，这些线的颜色分布，就是模型「学到的东西」。"
+      },
+      "shot": "overview",
+      "beat": "mastery"
+    },
+    {
+      "t": 33,
+      "dur": 3,
+      "text": {
+        "zh": "注意：推理只跑前向，不会再改权重。改权重这件事只发生在训练里。"
+      },
+      "shot": "outro",
+      "beat": "mastery"
+    }
+  ],
+  "shots": [
+    {
+      "id": "overview",
+      "t": 0,
+      "duration": 9,
+      "target": [
+        2.2,
+        2.4,
+        0
+      ],
+      "offset": [
+        8.5,
+        6.2,
+        12.5
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "forward",
+      "t": 9,
+      "duration": 6,
+      "target": [
+        2.7,
+        2.4,
+        0
+      ],
+      "offset": [
+        6.2,
+        4.0,
+        10.5
+      ],
+      "fov": 33,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "back",
+      "t": 15,
+      "duration": 9,
+      "target": [
+        2.6,
+        2.4,
+        0
+      ],
+      "offset": [
+        7.2,
+        4.6,
+        10.2
+      ],
+      "fov": 33,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "weights",
+      "t": 24,
+      "duration": 6,
+      "target": [
+        2.2,
+        2.3,
+        0
+      ],
+      "offset": [
+        5.4,
+        3.6,
+        10.2
+      ],
+      "fov": 32,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "outro",
+      "t": 30,
+      "duration": 6,
+      "target": [
+        2.2,
+        2.6,
+        0
+      ],
+      "offset": [
+        10,
+        7.5,
+        14.5
+      ],
+      "fov": 37,
+      "easing": "easeInOutCubic"
+    }
+  ],
+  "interactables": [
+    {
+      "id": "neuron",
+      "label": {
+        "zh": "点一个神经元，只看它的连线"
+      },
+      "action": "click",
+      "bind": {
+        "node": "hidden"
+      },
+      "minLevel": "L1"
+    }
+  ],
+  "params": [],
+  "metrics": [
+    {
+      "key": "step"
+    },
+    {
+      "key": "grad_norm",
+      "transform": "movingAverage"
+    }
+  ],
+  "describe": [
+    {
+      "when": "phase=forward",
+      "text": "信号从左往右穿过输入层、隐藏层、输出层。"
+    },
+    {
+      "when": "phase=backward",
+      "text": "误差从右往左返回，每根线分到一份梯度。"
+    },
+    {
+      "when": "phase=update",
+      "text": "权重更新：线色变暖表示增强，变冷表示减弱。"
+    }
+  ]
+}

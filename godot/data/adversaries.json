@@ -1,0 +1,628 @@
+[
+  {
+    "id": "mob-noise-slime",
+    "name": "杂音团子",
+    "codename": "DATA-CORRUPTOR",
+    "sectorId": "sector-start",
+    "chapterId": "1.1",
+    "isBoss": false,
+    "level": 1,
+    "maxHp": 60,
+    "accent": "#ff5d73",
+    "archetype": "slime",
+    "patrolCenter": [
+      24,
+      9.5,
+      22
+    ],
+    "patrolRadius": 14,
+    "rewardXp": 90,
+    "rewardCores": 35,
+    "lore": "专门篡改原始训练批数据的畸变体，会打断前向与更新闭环。",
+    "breakPhases": [
+      {
+        "prompt": "杂音团子正在干扰训练循环！以下哪一步真正修改了模型内部参数权重 θ？",
+        "options": [
+          "前向计算输出预测值 ŷ",
+          "优化器依据反向梯度更新参数 θ",
+          "计算测试集准确率"
+        ],
+        "correct": 1,
+        "explain": "前向与算 Loss 只负责度量误差，唯有优化器更新步骤才会真正改变权重！"
+      }
+    ]
+  },
+  {
+    "id": "mob-flat-wraith",
+    "name": "迷路灯灵",
+    "codename": "STEP-LOSS-GHOST",
+    "sectorId": "sector-start",
+    "chapterId": "1.2",
+    "isBoss": false,
+    "level": 2,
+    "maxHp": 75,
+    "accent": "#fb7185",
+    "archetype": "wraith",
+    "patrolCenter": [
+      -44,
+      10.5,
+      -18
+    ],
+    "patrolRadius": 15,
+    "rewardXp": 100,
+    "rewardCores": 40,
+    "lore": "试图把平滑损失曲面冻成不可微阶梯的深空幽灵，令梯度处处为零。",
+    "breakPhases": [
+      {
+        "prompt": "迷路灯灵抹平了地形坡度！为什么我们必须用「交叉熵/MSE 等可微损失函数」而不是直接优化「分类准确率」？",
+        "options": [
+          "准确率是离散跳变的，梯度几乎处处为 0 无法指引下坡方向",
+          "准确率不能用 GPU 计算",
+          "交叉熵永远等于 0"
+        ],
+        "correct": 0,
+        "explain": "可微损失函数构建了光滑连续的能量山谷，让梯度下降明确知道往哪边走。"
+      }
+    ]
+  },
+  {
+    "id": "mob-leak-drone",
+    "name": "窥星甲虫",
+    "codename": "TEST-LEAKER",
+    "sectorId": "sector-start",
+    "chapterId": "1.4",
+    "isBoss": false,
+    "level": 2,
+    "maxHp": 80,
+    "accent": "#f97316",
+    "archetype": "sentinel",
+    "patrolCenter": [
+      62,
+      9.5,
+      12
+    ],
+    "patrolRadius": 12,
+    "rewardXp": 105,
+    "rewardCores": 40,
+    "lore": "偷偷把测试集数据搬运进训练舱的数据走私者，制造 99% 的虚假高分。",
+    "breakPhases": [
+      {
+        "prompt": "窥星甲虫把测试集混进了调参流程！正确的数据隔离铁律是什么？",
+        "options": [
+          "把所有数据合起来反复训练",
+          "测试集全程锁死，只在最终模型定稿时做一次期末评测",
+          "用测试集每轮挑选最佳学习率"
+        ],
+        "correct": 1,
+        "explain": "一旦拿测试集调参，测试集就退化为验证集，再也无法衡量真实泛化能力！"
+      }
+    ]
+  },
+  {
+    "id": "mob-overfit-mimic",
+    "name": "拟形狸",
+    "codename": "MEMORIZER-X",
+    "sectorId": "sector-start",
+    "chapterId": "1.5",
+    "isBoss": false,
+    "level": 3,
+    "maxHp": 95,
+    "accent": "#f43f5e",
+    "archetype": "mimic",
+    "summonsEcho": true,
+    "patrolCenter": [
+      -46,
+      11,
+      44
+    ],
+    "patrolRadius": 16,
+    "rewardXp": 120,
+    "rewardCores": 45,
+    "lore": "把训练样本刻进镜壳的异象。它能复现旧影，遇到新样本就容易露出破绽。",
+    "breakPhases": [
+      {
+        "prompt": "拟态兽的训练 Loss 已逼近 0，但验证 Loss 正在飙升！此时发生了什么，如何克制？",
+        "options": [
+          "欠拟合，应立即把模型加大 10 倍",
+          "过拟合。先试用验证集早停，或比较正则化能否改善验证表现",
+          "优化器损坏"
+        ],
+        "correct": 1,
+        "explain": "训练损失继续下降而验证损失持续回升，是过拟合的典型信号。早停可保留验证损失最低的检查点，再用独立测试集评价效果。"
+      }
+    ]
+  },
+  {
+    "id": "boss-nan-hydra",
+    "name": "赤焰三首兽",
+    "codename": "SECTOR I BOSS · DIVERGENCE HYDRA",
+    "sectorId": "sector-start",
+    "chapterId": "1.3",
+    "isBoss": true,
+    "level": 4,
+    "maxHp": 210,
+    "accent": "#ff385c",
+    "archetype": "hydra-boss",
+    "patrolCenter": [
+      -6,
+      15.5,
+      -52
+    ],
+    "patrolRadius": 18,
+    "rewardXp": 280,
+    "rewardCores": 110,
+    "lore": "由失控步长与爆炸梯度孕育的三首深红巨兽，伏在铃风原野的步幅峡谷。",
+    "breakPhases": [
+      {
+        "prompt": "【BOSS 破防 · 阶段 1】赤焰三首兽在狭窄陡峭的损失峡谷里引发剧烈震荡！首要镇压手段是什么？",
+        "options": [
+          "立刻把学习率 η 调大 10 倍冲过去",
+          "调小学习率 η 并施加梯度裁剪（Gradient Clipping）",
+          "清空验证集"
+        ],
+        "correct": 1,
+        "explain": "缩小学习率可减小单步位移。梯度裁剪限制极端更新，再用损失曲线检查是否稳定。"
+      },
+      {
+        "prompt": "【BOSS 终结 · 阶段 2】赤焰三首兽放大了开局的更新！学习率预热如何缓解这种风险？",
+        "options": [
+          "从较小学习率开始并逐渐提高，让训练初期的参数更新更温和",
+          "Warmup 会永久冻结权重",
+          "Warmup 用来减少显存占用"
+        ],
+        "correct": 0,
+        "explain": "预热控制早期步幅。持续发散时，还要核对目标学习率、梯度、数值精度和数据。"
+      }
+    ]
+  },
+  {
+    "id": "mob-vanish-wraith",
+    "name": "雾隐灯灵",
+    "codename": "SIGMOID-DECAY",
+    "sectorId": "sector-arch",
+    "chapterId": "2.1",
+    "isBoss": false,
+    "level": 4,
+    "maxHp": 110,
+    "accent": "#f97316",
+    "archetype": "wraith",
+    "patrolCenter": [
+      182,
+      11,
+      -48
+    ],
+    "patrolRadius": 15,
+    "rewardXp": 135,
+    "rewardCores": 50,
+    "lore": "潜伏在深层网络中的能量黑洞，每经过一层就把反向梯度衰减到趋近于零。",
+    "breakPhases": [
+      {
+        "prompt": "浅层的更新信号变弱了。反向传播依靠哪条法则？哪些激活和结构设计可以缓解衰减？",
+        "options": [
+          "链式法则；比较 ReLU 激活与残差连接的效果",
+          "随机漫步 + 全零初始化",
+          "只训练最后一层"
+        ],
+        "correct": 0,
+        "explain": "多层都乘上小导数时，梯度容易变弱。ReLU 在正半轴导数为 1，残差连接提供额外的反传路径。"
+      }
+    ]
+  },
+  {
+    "id": "mob-hallucination-drone",
+    "name": "飞镜哨卫",
+    "codename": "MISALIGNED-HEAD",
+    "sectorId": "sector-arch",
+    "chapterId": "2.3",
+    "isBoss": false,
+    "level": 5,
+    "maxHp": 125,
+    "accent": "#a855f7",
+    "archetype": "sentinel",
+    "patrolCenter": [
+      238,
+      12,
+      28
+    ],
+    "patrolRadius": 16,
+    "rewardXp": 150,
+    "rewardCores": 55,
+    "lore": "注意力权重彻底错乱的 Rogue 无人机，把句子的焦点全都锁在无关标点上。",
+    "breakPhases": [
+      {
+        "prompt": "飞镜哨卫的 Softmax 饱和成了硬跳变！Transformer 计算注意力时为何要除以 √d_k？",
+        "options": [
+          "防止高维点积数值过大导致 Softmax 进入梯度几乎为 0 的饱和区",
+          "为了把矩阵变成正方形",
+          "单纯减少加法次数"
+        ],
+        "correct": 0,
+        "explain": "若 Q、K 各维近似独立、零均值且方差为 1，点积方差约随维数增长。除以 √d_k 可缓解大分数引起的 Softmax 饱和。"
+      }
+    ]
+  },
+  {
+    "id": "mob-anchor-glitch",
+    "name": "方糖怪",
+    "codename": "BBOX-DRIFTER",
+    "sectorId": "sector-arch",
+    "chapterId": "2.4",
+    "isBoss": false,
+    "level": 5,
+    "maxHp": 130,
+    "accent": "#fb923c",
+    "archetype": "mimic",
+    "summonsEcho": true,
+    "patrolCenter": [
+      263,
+      11.5,
+      -14
+    ],
+    "patrolRadius": 15,
+    "rewardXp": 155,
+    "rewardCores": 55,
+    "lore": "在同一个目标周围复制出几十个重叠残影框的雷达干扰兽。",
+    "breakPhases": [
+      {
+        "prompt": "方糖怪在同一目标上刷出了 30 个重叠检测框！用哪种经典后处理清除冗余框？",
+        "options": [
+          "非极大值抑制（NMS）：保留最高置信度框，剔除与它 IoU 过高的重叠框",
+          "把所有框坐标求平均",
+          "随机删掉一半"
+        ],
+        "correct": 0,
+        "explain": "NMS 配合 IoU 阈值精准去重，同时训练期联合优化定位回归损失与类别分类损失！"
+      }
+    ]
+  },
+  {
+    "id": "mob-chrono-bug",
+    "name": "逆时萤",
+    "codename": "FUTURE-PEEKER",
+    "sectorId": "sector-arch",
+    "chapterId": "2.5",
+    "isBoss": false,
+    "level": 6,
+    "maxHp": 140,
+    "accent": "#38bdf8",
+    "archetype": "slime",
+    "patrolCenter": [
+      188,
+      10.5,
+      58
+    ],
+    "patrolRadius": 15,
+    "rewardXp": 165,
+    "rewardCores": 60,
+    "lore": "逆着时间轴钻洞的蠕虫，偷用明天的均值和方差来标准化今天的数据。",
+    "breakPhases": [
+      {
+        "prompt": "逆时萤用未来数据作弊！做时间序列预测划分训练/验证集时必须遵守哪条规则？",
+        "options": [
+          "随机打乱所有日期再按 8:2 划分",
+          "严格按时间先后切分（过去训、未来验），且归一化参数只从训练集统计",
+          "只保留最新一天"
+        ],
+        "correct": 1,
+        "explain": "任何跨越时间边界的随机洗牌或全量归一化都会把未来答案泄密给模型！"
+      }
+    ]
+  },
+  {
+    "id": "boss-blind-titan",
+    "name": "古木巨像",
+    "codename": "SECTOR II BOSS · BLIND ARCHITECT",
+    "sectorId": "sector-arch",
+    "chapterId": "2.2",
+    "isBoss": true,
+    "level": 7,
+    "maxHp": 300,
+    "accent": "#f59e0b",
+    "archetype": "titan-boss",
+    "patrolCenter": [
+      304,
+      16.5,
+      58
+    ],
+    "patrolRadius": 18,
+    "rewardXp": 360,
+    "rewardCores": 145,
+    "lore": "银叶林海苏醒的巨像，试图用臃肿的全连接铁壁压垮视觉、表格和序列任务。",
+    "breakPhases": [
+      {
+        "prompt": "【BOSS 破防 · 阶段 1】泰坦展开全连接护盾吞噬整张图像！CNN 凭哪两大核心设计击穿参数爆炸？",
+        "options": [
+          "局部感受野 + 卷积核权重共享（同一把 3×3 特征扫描仪滑过全图）",
+          "把图片压缩成 1 个像素",
+          "去掉所有非线性激活函数"
+        ],
+        "correct": 0,
+        "explain": "局部连接和共享卷积核减少参数。步长为 1 时，远离边界的平移通常使特征一起移动。分类是否对平移稳定，还取决于后续结构和数据。"
+      },
+      {
+        "prompt": "【BOSS 终结 · 阶段 2】泰坦换成中小规模表格任务。哪种方案能测试不同模型的效果？",
+        "options": [
+          "把梯度提升树作为非线性基线，与线性模型在同一验证集上比较",
+          "必须堆 100 层 CNN",
+          "纯线性回归"
+        ],
+        "correct": 0,
+        "explain": "树的阈值与分枝适合表达不少表格关系。用匹配任务的验证划分比较模型，再按效果与成本取舍。"
+      }
+    ]
+  },
+  {
+    "id": "mob-imbalance-swarm",
+    "name": "失序蜂群",
+    "codename": "MAJORITY-BIAS",
+    "sectorId": "sector-deep",
+    "chapterId": "3.2",
+    "isBoss": false,
+    "level": 7,
+    "maxHp": 155,
+    "accent": "#f43f5e",
+    "archetype": "slime",
+    "patrolCenter": [
+      414,
+      11.5,
+      -42
+    ],
+    "patrolRadius": 16,
+    "rewardXp": 185,
+    "rewardCores": 65,
+    "lore": "由 99% 简单负样本组成的蜂群，诱骗模型全猜「正常」就能骗到 99% 准确率。",
+    "breakPhases": [
+      {
+        "prompt": "失衡蜂群里只有 1% 是罕见故障样本！此时盯「准确率」会被欺骗，应该重点看什么指标与损失？",
+        "options": [
+          "PR 曲线 / F1 / 召回率，配合类别加权或 Focal Loss 聚焦难样本",
+          "只看准确率是否达到 99%",
+          "把少数类删光"
+        ],
+        "correct": 0,
+        "explain": "极度不平衡场景下全猜多数类也能拿 99% 准确率；Focal Loss 压低易分样本权重，逼模型攻克难样本！"
+      }
+    ]
+  },
+  {
+    "id": "mob-forget-golem",
+    "name": "遗忘石像",
+    "codename": "WEIGHT-ERASER",
+    "sectorId": "sector-deep",
+    "chapterId": "3.5",
+    "isBoss": false,
+    "level": 8,
+    "maxHp": 175,
+    "accent": "#c084fc",
+    "archetype": "mimic",
+    "patrolCenter": [
+      472,
+      12.5,
+      -26
+    ],
+    "patrolRadius": 16,
+    "rewardXp": 210,
+    "rewardCores": 75,
+    "lore": "在微调新任务时肆意改写预训练大模型主干权重的毁灭魔像，学了新技能就忘光旧常识。",
+    "breakPhases": [
+      {
+        "prompt": "遗忘魔像正在冲毁预训练主干！LoRA（低秩适配）如何用极少参数安全微调大模型？",
+        "options": [
+          "冻结主干权重 W，仅训练低秩增量 ΔW = B·A。兼容的线性层可以预先合并增量。",
+          "删掉原模型前一半网络",
+          "把学习率调大 100 倍"
+        ],
+        "correct": 0,
+        "explain": "低秩更新减少可训练参数与优化器状态。适配器仍可能改变旧任务的表现，需要做回归评估。"
+      }
+    ]
+  },
+  {
+    "id": "mob-modality-rift",
+    "name": "裂隙游灵",
+    "codename": "ALIGN-BREAKER",
+    "sectorId": "sector-deep",
+    "chapterId": "3.6",
+    "isBoss": false,
+    "level": 8,
+    "maxHp": 180,
+    "accent": "#2dd4bf",
+    "archetype": "wraith",
+    "patrolCenter": [
+      444,
+      12,
+      74
+    ],
+    "patrolRadius": 16,
+    "rewardXp": 215,
+    "rewardCores": 75,
+    "lore": "撕裂视觉与文本语义空间的维度裂隙兽，让图片与对应文字彼此失联。",
+    "breakPhases": [
+      {
+        "prompt": "模态裂隙把图与文割裂在两个宇宙！CLIP 等多模态模型靠什么目标把图文拉进同一个语义空间？",
+        "options": [
+          "对比学习（Contrastive Loss）：拉近配对图文嵌入的余弦相似度，推远错误配对",
+          "把图片像素直接拼在文本末尾",
+          "只训练文本编码器"
+        ],
+        "correct": 0,
+        "explain": "对称对比学习让「猫的照片」与「a photo of a cat」在高维超球面上精准对齐！"
+      }
+    ]
+  },
+  {
+    "id": "mob-oom-leviathan",
+    "name": "吞星甲兽",
+    "codename": "CUDA-OOM-BEAST",
+    "sectorId": "sector-deep",
+    "chapterId": "3.8",
+    "isBoss": false,
+    "level": 9,
+    "maxHp": 195,
+    "accent": "#ef4444",
+    "archetype": "sentinel",
+    "patrolCenter": [
+      506,
+      12,
+      91
+    ],
+    "patrolRadius": 16,
+    "rewardXp": 230,
+    "rewardCores": 80,
+    "lore": "专门吞噬显存并令训练进程当场崩溃的深空巨兽。",
+    "breakPhases": [
+      {
+        "prompt": "吞噬者引爆了显存 OOM 警报！想保住等效大 Batch 效果又不爆显存，最实用的工程组合是什么？",
+        "options": [
+          "减小单步 micro-batch + 梯度累积（Gradient Accumulation）+ 混合精度（BF16/FP16）",
+          "直接关掉反向传播",
+          "把数据删到只剩 10 条"
+        ],
+        "correct": 0,
+        "explain": "小批次可降低激活峰值。按有效批量正确缩放并累积梯度。混合精度的节省程度取决于激活、主权重与优化器状态。"
+      }
+    ]
+  },
+  {
+    "id": "boss-entropy-overlord",
+    "name": "长夜领主",
+    "codename": "FINAL BOSS · ENTROPY OVERLORD",
+    "sectorId": "sector-deep",
+    "chapterId": "3.9",
+    "isBoss": true,
+    "level": 10,
+    "maxHp": 420,
+    "accent": "#e879f9",
+    "archetype": "overlord-boss",
+    "patrolCenter": [
+      506,
+      19,
+      -4
+    ],
+    "patrolRadius": 20,
+    "rewardXp": 600,
+    "rewardCores": 240,
+    "lore": "归潮庭深处汇聚了积年的错误回响。数据泄漏、梯度爆炸和灾难性遗忘都成为它的护势。",
+    "breakPhases": [
+      {
+        "prompt": "【终极破防 · 阶段 1】长夜领主伪造了随机波动来迷惑实验结论！如何开展真正科学的消融实验（Ablation Study）？",
+        "options": [
+          "一次同时改 5 个超参看哪个分高",
+          "固定随机种子与数据划分，每次只改变单一变量并记录完整指标对照",
+          "只挑最好看的那次跑分截图"
+        ],
+        "correct": 1,
+        "explain": "单变量控制 + 固定种子 + 完整日志，才能剥离随机噪声定位真正起效的改进！"
+      },
+      {
+        "prompt": "【终极灭杀 · 阶段 2】长夜领主发动「静默 Bug 诅咒」——代码没报错但 Loss 纹丝不动！最快的黄金定位第一步是什么？",
+        "options": [
+          "立刻换更大的集群",
+          "固定极小批样本，检验管线能否显著降低训练损失",
+          "不断随机换学习率"
+        ],
+        "correct": 1,
+        "explain": "小批拟合失败时，优先排查标签、梯度与损失的连接。成功时可缩小排查范围，仍需用留出样本评估模型。"
+      }
+    ]
+  },
+  {
+    "id": "mob-drift-bloom",
+    "name": "花粉噪灵",
+    "codename": "AUGMENT-LEAK",
+    "sectorId": "sector-start",
+    "chapterId": "1.4",
+    "isBoss": false,
+    "level": 3,
+    "maxHp": 90,
+    "accent": "#f48fb1",
+    "archetype": "slime",
+    "patrolCenter": [
+      76,
+      10,
+      56
+    ],
+    "patrolRadius": 13,
+    "rewardXp": 115,
+    "rewardCores": 45,
+    "lore": "在晴穗花坪外围飘荡的异变花团，会把先增强后的镜像副本混进验证集里。",
+    "breakPhases": [
+      {
+        "prompt": "花粉噪灵在切分数据集之前就做了全局数据增强，导致同一原图的增强副本同时落入训练集与验证集！正确顺序是？",
+        "options": [
+          "先严格切分训练/验证/测试集，再仅对训练集执行数据增强",
+          "把测试集也做 10 倍增强后塞进训练集",
+          "直接取消验证集"
+        ],
+        "correct": 0,
+        "explain": "必须先切分再仅对训练集增强，否则验证集里混入原图变体会造成虚高分数。"
+      }
+    ]
+  },
+  {
+    "id": "mob-echo-wisp",
+    "name": "樱雾残影",
+    "codename": "DECAY-DRIFTER",
+    "sectorId": "sector-arch",
+    "chapterId": "2.7",
+    "isBoss": false,
+    "level": 6,
+    "maxHp": 145,
+    "accent": "#6ee7b7",
+    "archetype": "wraith",
+    "patrolCenter": [
+      284,
+      11.5,
+      86
+    ],
+    "patrolRadius": 14,
+    "rewardXp": 170,
+    "rewardCores": 62,
+    "lore": "游荡在萤灯樱涧边缘的雾影，会放大狭长山谷里的横向梯度震荡。",
+    "breakPhases": [
+      {
+        "prompt": "樱雾残影把损失曲面扭成了狭长陡谷！AdamW 相比经典 L2-Adam 做了哪项关键改进？",
+        "options": [
+          "将权重衰减与自适应梯度更新解耦，直接按比例衰减参数",
+          "完全移除动量项",
+          "每一步随机重置权重"
+        ],
+        "correct": 0,
+        "explain": "AdamW 解耦了权重衰减，避免自适应分母扭曲正则强度，泛化更稳健。"
+      }
+    ]
+  },
+  {
+    "id": "mob-tempest-sentinel",
+    "name": "星崖风暴卫",
+    "codename": "FORGET-WARDEN",
+    "sectorId": "sector-deep",
+    "chapterId": "3.7",
+    "isBoss": false,
+    "level": 9,
+    "maxHp": 205,
+    "accent": "#a78bfa",
+    "archetype": "sentinel",
+    "patrolCenter": [
+      544,
+      13,
+      38
+    ],
+    "patrolRadius": 15,
+    "rewardXp": 240,
+    "rewardCores": 85,
+    "lore": "盘踞在星落风崖南坡的风暴构装体，会在新任务风暴中冲刷掉旧知识的记忆锚点。",
+    "breakPhases": [
+      {
+        "prompt": "星崖风暴卫引发了灾难性遗忘！在持续学习新任务时，哪项策略能有效保住旧任务能力？",
+        "options": [
+          "引入旧任务经验回放（Replay）或 EWC 重要参数锚定惩罚",
+          "不断增大新任务学习率覆盖旧权重",
+          "只评估新任务且忽略旧任务回归"
+        ],
+        "correct": 0,
+        "explain": "经验回放与 EWC 二次惩罚可显著减缓旧任务权重漂移，同时应并行监测新旧任务指标。"
+      }
+    ]
+  }
+]

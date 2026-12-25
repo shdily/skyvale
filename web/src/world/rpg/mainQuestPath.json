@@ -1,0 +1,141 @@
+[
+  {
+    "id": "q1-meet-turing",
+    "title": "初到铃风镇 · 数据与标注",
+    "desc": "跟苔灯校正标签，按地点封存测试集。",
+    "target": {
+      "type": "npc",
+      "id": "npc-turing",
+      "label": "拜访 苔灯"
+    },
+    "requiresKnowledge": "data",
+    "theme": "data",
+    "trialChapter": "1.4"
+  },
+  {
+    "id": "q2-first-kill",
+    "title": "原野的杂音 · 样本与噪声",
+    "desc": "击破杂音团子，再到数据试炼里核对错标样本与划分。",
+    "target": {
+      "type": "enemy",
+      "id": "mob-noise-slime",
+      "label": "前往 杂音团子"
+    },
+    "theme": "data",
+    "trialChapter": "1.4"
+  },
+  {
+    "id": "q3-upgrade-ship",
+    "title": "山径的行装 · 训练目标与损失",
+    "desc": "炼成第一件行装，然后比较三种分类损失对同一验证集的影响。",
+    "target": {
+      "type": "upgrade",
+      "id": "gear",
+      "label": "打开行装工坊"
+    },
+    "theme": "training",
+    "trialChapter": "1.2"
+  },
+  {
+    "knowledge": "training",
+    "theme": "training",
+    "title": "择步下谷 · 学习率与损失",
+    "desc": "调整学习率，在限定步数内让损失稳定下降。",
+    "trialChapter": "1.3"
+  },
+  {
+    "id": "q4-boss-hydra",
+    "title": "步幅峡谷的三首守灵 · 学习率与预热",
+    "desc": "用学习率和预热试炼化解赤焰三首兽的两重护势。",
+    "target": {
+      "type": "enemy",
+      "id": "boss-nan-hydra",
+      "label": "迎战 赤焰三首兽"
+    },
+    "theme": "training",
+    "trialChapter": "1.3"
+  },
+  {
+    "knowledge": "evaluation",
+    "theme": "evaluation",
+    "title": "双谷验真 · 验证与过拟合",
+    "desc": "比较训练和验证曲线，找出过拟合开始前的检查点。",
+    "trialChapter": "1.5"
+  },
+  {
+    "id": "q5-meet-hebb",
+    "title": "银叶林的来信 · 网络归纳偏置",
+    "desc": "请槐声演示反向传播、卷积共享与注意力，观察各自保留的信息。",
+    "target": {
+      "type": "npc",
+      "id": "npc-hebb",
+      "label": "拜访 槐声"
+    },
+    "theme": "architecture",
+    "trialChapter": "2.1"
+  },
+  {
+    "id": "q6-boss-titan",
+    "title": "林心巨像 · 视觉与表格模型",
+    "desc": "按数据特征选择模型，在古木巨像的破防试炼中验证判断。",
+    "target": {
+      "type": "enemy",
+      "id": "boss-blind-titan",
+      "label": "迎战 古木巨像"
+    },
+    "theme": "architecture",
+    "trialChapter": "2.6"
+  },
+  {
+    "id": "q7-meet-ada",
+    "title": "岸边的萤火 · 微调与难样本",
+    "desc": "请烛鸢演示冻结层和 LoRA，判断适合更新的参数。",
+    "target": {
+      "type": "npc",
+      "id": "npc-ada",
+      "label": "拜访 烛鸢"
+    },
+    "theme": "finetuning",
+    "trialChapter": "3.5"
+  },
+  {
+    "knowledge": "regularization",
+    "theme": "regularization",
+    "title": "风暴回测 · 正则与泛化",
+    "desc": "在同一训练集和验证集上比较正则强度，减小泛化差距。",
+    "trialChapter": "3.3"
+  },
+  {
+    "knowledge": "finetuning",
+    "theme": "finetuning",
+    "title": "晶脉修复 · 冻结和低秩微调",
+    "desc": "限定可训练参数，在保留基座能力的同时适应新任务。",
+    "trialChapter": "3.5"
+  },
+  {
+    "knowledge": "alignment",
+    "theme": "alignment",
+    "title": "镜像归位 · 多模态对齐",
+    "desc": "用正确的正负配对，让图像与文本在表示空间对应。",
+    "trialChapter": "3.6"
+  },
+  {
+    "knowledge": "architecture",
+    "theme": "architecture",
+    "title": "回廊观星 · 自回归注意力",
+    "desc": "调整因果掩码，保留历史线索，并屏蔽未来位置。",
+    "trialChapter": "2.3"
+  },
+  {
+    "id": "q8-final-overlord",
+    "title": "灯塔重明 · 排障与消融",
+    "desc": "控制变量做消融，按实测表现修正长夜领主的故障。",
+    "target": {
+      "type": "enemy",
+      "id": "boss-entropy-overlord",
+      "label": "决战 长夜领主"
+    },
+    "theme": "architecture",
+    "trialChapter": "3.9"
+  }
+]

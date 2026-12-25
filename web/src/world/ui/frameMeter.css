@@ -1,0 +1,26 @@
+/* Off by default. Keep input away from the pet rail and compass. */
+:root .world .frame-meter {
+  position:absolute; z-index:13; top:max(53px,calc(55px + env(safe-area-inset-top)));
+  left:50%; transform:translateX(-50%); pointer-events:none;
+  display:flex; flex-direction:column; align-items:center;
+  font:650 12px/1.38 system-ui; font-variant-numeric:tabular-nums; color:#fff5d6;
+  & button {min-height:44px; pointer-events:auto; padding:0; background:none; border:0; color:inherit; cursor:pointer; font:inherit;}
+  & .frame-meter__key span {
+    display:flex;align-items:center;gap:6px; padding:4px 11px;
+    background:linear-gradient(113deg,#4e3424ed,#272034ed); border:1px solid #e6bc72aa;
+    border-radius:22px; box-shadow:0 2px 6px #24182833; font-weight:780;
+  }
+  & i {height:6px;width:6px;background:#8debb0;border-radius:50%}
+  & section {
+    pointer-events:auto; width:213px; padding:9px 13px 3px;
+    background:linear-gradient(125deg,#553725f2,#262137f7 87%);border:1px solid #ffd59c87;
+    border-radius:16px;box-shadow:0 5px 18px #14142240;
+  }
+  & :is(header,div,footer){display:flex;justify-content:space-between;align-items:center;gap:6px}
+  & :is(header,div){min-height:22px;}
+  & :is(b,header span){color:#a2e6dc}
+  & p {font-size:11px;line-height:1.35;color:#ebd8bb;margin:4px 0;}
+  & footer {border-top:1px solid #ffdd9b38}
+  & footer button{flex:1;color:#ffe1a0;}
+}
+:root .world:has(.world__travel-toggle[aria-expanded=true],.field-guide,.room-nav[aria-expanded=true],.room-choice[aria-expanded=true],.world__log,.world__crossing) .frame-meter {display:none}

@@ -1,0 +1,99 @@
+{
+  "id": "1.3",
+  "stage": 1,
+  "knowledgeNode": "training",
+  "title": "学习率：步子大了会扯着",
+  "goal": "建立学习率直觉：太小走不动，太大震荡，再大直接发散。",
+  "intro": "小车要走到谷底。往哪边走，它自己知道；每步迈多大，由你决定。",
+  "scene": {
+    "id": "loss-terrain",
+    "scriptId": "loss-terrain-1.3"
+  },
+  "predictionCards": [
+    {
+      "id": "p-canyon",
+      "triggerCue": 42,
+      "prompt": "换成一个又窄又陡的峡谷，小车会怎样？",
+      "options": [
+        "很快滑到谷底",
+        "在两壁间剧烈弹跳",
+        "原地不动"
+      ],
+      "answer": 1,
+      "counterIntuitive": true,
+      "revealText": "峡谷两壁陡、谷底窄：步子稍大就会越过谷底、撞上另一壁。真实训练里常用学习率预热与衰减来对付这种地形。"
+    }
+  ],
+  "selfCheck": [
+    {
+      "id": "q1",
+      "prompt": "学习率过大，最典型的症状是？",
+      "options": [
+        "损失稳定下降",
+        "损失震荡，严重时变成 NaN",
+        "训练变慢但更稳"
+      ],
+      "answer": 1,
+      "explain": "步子大到越过谷底，参数会在谷底两侧来回跳；再大就会 |1−ηk|>1，参数发散，损失变成 NaN。"
+    },
+    {
+      "id": "q2",
+      "prompt": "在峡谷这种地形里，哪个做法更合理？",
+      "options": [
+        "继续加大学习率，冲过窄谷",
+        "对陡方向减小有效步长（如自适应优化器），并配合学习率衰减",
+        "把训练集删到只剩一条样本"
+      ],
+      "answer": 1,
+      "explain": "峡谷的问题是不同方向曲率差异很大。自适应方法按参数缩放步长，衰减让后期步子变小；两者能缓解病态曲率，但不是万能解，Adam 也可能震荡。"
+    },
+    {
+      "id": "q3",
+      "prompt": "为什么不能把这里的 0.86 直接当作真实网络的学习率？",
+      "options": [
+        "因为浏览器算力不够",
+        "因为这里的曲面经过归一化，量纲与真实损失面不同",
+        "因为真实网络不需要学习率"
+      ],
+      "answer": 1,
+      "explain": "本页是二维参数切片，曲面高度与坐标都做了归一化。真实网络的学习率取决于模型、初始化、批大小与优化器，必须实测。"
+    }
+  ],
+  "expertNotes": {
+    "formula": {
+      "title": "梯度下降与动量",
+      "lines": [
+        "θₜ₊₁ = θₜ − η ∇L(θₜ)",
+        "vₜ₊₁ = β vₜ − η ∇L(θₜ)",
+        "θₜ₊₁ = θₜ + vₜ₊₁"
+      ],
+      "note": "θ 为参数，η 为学习率，β 为动量系数。本页曲面只取两个参数方向的切片，η 已归一化，不对应真实网络的绝对学习率。"
+    },
+    "details": [
+      "曲面的高度是损失，位置是参数；小车每一步沿负梯度方向移动，步长由 η 决定。",
+      "对二次损失 L(θ)=½kθ²，梯度下降的更新是 θ←(1−ηk)θ。η>2/k 时开始震荡，|1−ηk|>1 时发散——这只是局部二次近似下的稳定性条件。真实网络常在被稳定性边缘（η·λ_max≈2）训练，不能把 2/k 当作调参公式（Cohen et al., ICLR 2021）。",
+      "动量把历史梯度累积起来。恒定梯度下，稳态等效步长约放大 1/(1−β) 倍；梯度方向变化时这只是直觉，不是严格放大倍数。开启动量时应同步调小 η。",
+      "峡谷体现了病态曲率：一个方向陡、一个方向平。同一个 η 在陡方向过大、在平方向过小，所以需要衰减、warmup 或自适应优化器。",
+      "本页所有曲线均为预计算的教学回放，不是浏览器内实时训练；真实训练链路由 TensorFlow.js 在后续实验页承担。NaN 也可能来自 log(0)、除零、混合精度溢出或脏数据，学习率过大只是常见原因之一。"
+    ],
+    "references": [
+      {
+        "label": "PyTorch · torch.optim.SGD 官方文档（动量更新式）",
+        "url": "https://pytorch.org/docs/stable/generated/torch.optim.SGD.html"
+      },
+      {
+        "label": "Goodfellow, Bengio, Courville · Deep Learning, Ch. 8 Optimization",
+        "url": "https://www.deeplearningbook.org/contents/optimization.html"
+      },
+      {
+        "label": "Li et al. · Visualizing the Loss Landscape of Neural Nets (NeurIPS 2018)",
+        "url": "https://arxiv.org/abs/1712.09913"
+      },
+      {
+        "label": "Loshchilov & Hutter · SGDR: Cosine Annealing with Warm Restarts",
+        "url": "https://arxiv.org/abs/1608.03983"
+      }
+    ]
+  },
+  "nextChapter": "1.4"
+}

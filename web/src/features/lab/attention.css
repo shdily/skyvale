@@ -1,0 +1,382 @@
+/* 注意力透视（AttentionLab）—— 视觉走平台 tokens，弧线/热图编码
+ * 语义移植自 bertviz（opacity=权重、tanh(|x|/4) 色映射）。 */
+
+.at {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: var(--s-8);
+  align-items: start;
+  padding: var(--s-8) var(--gutter) var(--s-13);
+}
+
+.at__main {
+  min-width: 0;
+  display: grid;
+  gap: var(--s-6);
+}
+
+.at__panel {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-6) var(--s-7);
+}
+
+.at__panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  flex-wrap: wrap;
+}
+
+.at__panel-head h2 {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.at__spacer {
+  flex: 1;
+}
+
+.at__formula {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--text-3);
+}
+
+.at__lead {
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-base);
+  color: var(--text-2);
+}
+
+.at__lead-note {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+/* ----------------------------------------------------------------- 弧线 */
+
+.at__svg-wrap {
+  margin-top: var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  overflow-x: auto;
+}
+
+.at__svg {
+  display: block;
+  min-width: 480px;
+  max-height: 270px;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.at__arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transition: opacity var(--dur-2) var(--ease);
+}
+
+.at__arc.is-dim {
+  opacity: 0.05 !important;
+}
+
+.at__arc-label {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  fill: var(--accent);
+  text-anchor: middle;
+}
+
+.at__baseline {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.at__token rect {
+  fill: var(--surface-2);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  transition: fill var(--dur-1) var(--ease);
+}
+
+.at__token text {
+  font-size: 13px;
+  font-family: var(--font-mono);
+  fill: var(--text);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.at__token {
+  cursor: pointer;
+}
+
+.at__token:hover rect,
+.at__token.is-focus rect {
+  fill: var(--accent-soft);
+  stroke: var(--accent-line);
+}
+
+/* ------------------------------------------------------------------ 头 */
+
+.at__heads {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin-top: var(--s-5);
+}
+
+.at__head {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+}
+
+.at__head strong {
+  font-size: var(--t-xs);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.at__head span {
+  font-size: var(--t-2xs);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.at__head.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.at__head:not(.is-on) {
+  opacity: 0.55;
+}
+
+.at__head:not(.is-on) span {
+  visibility: hidden;
+}
+
+.at__heads-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------------------------ 行 */
+
+.at__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--s-6);
+}
+
+/* ---------------------------------------------------------------- 热图 */
+
+.at__heat h3 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--t-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.at__heat h3 span {
+  font-weight: var(--fw-normal);
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+  margin-left: 6px;
+}
+
+.at__grid {
+  display: grid;
+  grid-template-columns: 44px repeat(6, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.at__grid-h {
+  font-size: var(--t-2xs);
+  font-family: var(--font-mono);
+  color: var(--text-3);
+  text-align: center;
+  align-self: center;
+}
+
+.at__grid-h.is-pick {
+  color: var(--accent);
+}
+
+.at__cell {
+  aspect-ratio: 1.5;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text);
+  transition: border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+
+.at__cell:hover {
+  border-color: var(--line-strong);
+  transform: scale(1.04);
+}
+
+.at__cell.is-pick {
+  border-color: var(--accent);
+  border-width: 1.5px;
+}
+
+/* --------------------------------------------------------------- 实时计算 */
+
+.at__calc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.at__calc-head h3 {
+  margin: 0;
+  font-size: var(--t-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.at__calc-head-picker {
+  display: flex;
+  gap: 4px;
+}
+
+.at__chipbtn {
+  padding: 3px 9px;
+  font-size: var(--t-2xs);
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  cursor: pointer;
+}
+
+.at__chipbtn.is-on {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.at__calc-q {
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-md);
+  color: var(--text);
+}
+
+.at__calc-q strong {
+  color: var(--accent);
+}
+
+.at__calc-sub {
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+  margin-left: 4px;
+}
+
+.at__steps {
+  list-style: none;
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.at__steps li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  background: var(--surface-sunken);
+  border-radius: var(--r-xs);
+}
+
+.at__step-k {
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+.at__step-v {
+  font-size: var(--t-md);
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.at__step-v em {
+  font-style: normal;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+.at__table {
+  width: 100%;
+  margin-top: var(--s-4);
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: var(--t-2xs);
+}
+
+.at__table th {
+  text-align: left;
+  color: var(--text-3);
+  font-weight: var(--fw-normal);
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.at__table td {
+  padding: 3px 6px;
+  color: var(--text-2);
+}
+
+.at__table tr.is-pick td {
+  color: var(--accent);
+}
+
+.at__calc-note {
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-2xs);
+  line-height: var(--lh-base);
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------- 响应式 */
+
+@media (max-width: 1100px) {
+  .at__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .at {
+    grid-template-columns: 1fr;
+  }
+
+  .at__heads {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

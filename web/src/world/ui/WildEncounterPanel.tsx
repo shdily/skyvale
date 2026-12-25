@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Button } from '@/ui/components';
+import {
+  advanceCaptureFlow, beginCaptureFlow, BARE_HAND_ID, CAPTURE_PHASE_MS,
+  captureChanceForSpecies, captureItemOptions, captureOddsTier, captureOutcomeFrom,
+  IDLE_CAPTURE_FLOW, resolveCapture,
+  type CaptureFlow, type CaptureOutcome,
+} from '@/world/rpg/petCapture';
+import { regionById, TIME_SLOT_LABELS, type WildEncounter } from '@/world/rpg/wildEncounter';
+import { expandedSpeciesById } from '@/world/rpg/petStats';
+import { ivStars, ivTotal, RARITY_LABELS } from '@/world/rpg/petIV';
+import type { Inventory } from '@/world/state/items';
+import { cx } from '@/shared/utils';
+import './wild-encounter.css';
+
+/**
+ * 晴岚物语 · 野外遭遇面板（WildEncounterPanel）。
+ *
+ * 受控展示组件：遭遇对象（WildEncounter）与背包由父组件注入，
+ * 捕捉判定走 petCapture 纯函数（同 seed 可复现），动画按
+ * CAPTURE_PHASE_MS 逐阶段播放，终态通过 onOutcome 回调交父组件持久化
+ * （图鉴点亮 / 扣道具 / 发奖励），本组件不直接读写存档。
+ */
+
+export interface WildEncounterPanelProps {
+  /** 当前遭遇（rollEncounter 的产出）。 */
+  encounter: WildEncounter;
+  /** 背包（用于显示捕捉道具余量）。 */
+  inventory: Readonly<Inventory> | undefined;
+  /** 野生个体当前体力；缺省视为满血（残血更易收服，由战斗/遭遇系统传入）。 */
+  currentHp?: number;
+  maxHp?: number;
+  /** 捕捉终态回调：caught=收服成功 / fled=逃跑 / failed=挣脱（可继续尝试）。 */
+  onOutcome: (outcome: CaptureOutcome) => void;
+  onClose: () => void;
+  /** 收服成功或对方逃跑后，父组件可提供「再探索一只」。 */
+  onExplore?: () => void;
+}
+
+/** 形态 → 剪影字符（与 PetDexModal 同一套，保持两处 UI 一致）。 */
+const SHAPE_GLYPHS: Record<string, string> = {
+  bird: '🐦', fox: '🦊', sprout: '🌱', wisp: '✨', bug: '🦋',
+  frog: '🐸', fish: '🐟', jelly: '🪼', shell: '🐚', shark: '🦈',
+  snail: '🐌', golem: '🗿', mouse: '🐭', crystal: '💎', crab: '🦀',
+};
+
+const RARITY_COLORS: Record<string, string> = {
+  common: '#9db4c6', rare: '#7fd8c8', epic: '#c8a5f7', legendary: '#f2cd88',
+};
+
+function starText(stars: number): string {
+  return '★'.repeat(stars) + '☆'.repeat(6 - stars);
+}
+
+export function WildEncounterPanel({
+  encounter, inventory, currentHp, maxHp, onOutcome, onClose, onExplore,
+}: WildEncounterPanelProps) {
+  const species = expandedSpeciesById(encounter.speciesId);
+  const region = regionById(encounter.regionId);
+
+  const items = useMemo(() => captureItemOptions(inventory), [inventory]);
+  const [itemId, setItemId] = useState<string>(() => items[0]?.id ?? BARE_HAND_ID);
+  const [flow, setFlow] = useState<CaptureFlow>(IDLE_CAPTURE_FLOW);
+  const [message, setMessage] = useState<string | null>(null);
+  const resolveRef = useRef<ReturnType<typeof resolveCapture> | null>(null);
+  const reportedRef = useRef(false);
+  // 动画驱动器只依赖 flow：回调用 ref 透传，避免父组件重渲染时重启计时器。
+  const onOutcomeRef = useRef(onOutcome);
+  onOutcomeRef.current = onOutcome;
+  const encounterRef = useRef(encounter);
+  encounterRef.current = encounter;
+  const itemIdRef = useRef(itemId);
+  itemIdRef.current = itemId;
+
+  // 遭遇切换时重置动画；若原选道具已用尽则回落第一个可用道具。
+  useEffect(() => {
+    setFlow(IDLE_CAPTURE_FLOW);
+    setMessage(null);
+    resolveRef.current = null;
+    reportedRef.current = false;
+    setItemId(prev => {
+      if (prev === BARE_HAND_ID) return prev;
+      const available = captureItemOptions(inventory);
+      return available.some(option => option.id === prev) ? prev : available[0]?.id ?? BARE_HAND_ID;
+    });
+  }, [encounter, inventory]);
+
+  const hp = Math.max(0, Math.min(currentHp ?? maxHp ?? 1, maxHp ?? 1));
+  const hpMax = Math.max(1, maxHp ?? 1);
+
+  const chance = useMemo(
+    () => captureChanceForSpecies(encounter.speciesId, {
+      hp, maxHp: hpMax, level: encounter.level, itemId,
+    }),
+    [encounter, hp, hpMax, itemId],
+  );
+  const tier = captureOddsTier(chance);
+
+  // 动画驱动器：按阶段时长逐步推进状态机；终态只上报一次。
+  useEffect(() => {
+    if (flow.phase === 'idle') return;
+    const resolve = resolveRef.current;
+    if (!resolve) return;
+    const timer = window.setTimeout(() => {
+      const next = advanceCaptureFlow(flow, resolve);
+      if (next === flow) return; // 终态停住（broken 未逃跑等待下一次投掷）
+      setFlow(next);
+      if ((next.outcome === 'caught' || next.outcome === 'fled') && !reportedRef.current) {
+        reportedRef.current = true;
+        const current = encounterRef.current;
+        const name = expandedSpeciesById(current.speciesId)?.name ?? '它';
+        const outcome = captureOutcomeFrom(next, current.speciesId, current.level, itemIdRef.current);
+        if (outcome) {
+          setMessage(outcome.result === 'caught'
+            ? `收服了 ${name}！图鉴已记录。`
+            : `${name}挣脱后逃走了……下次准备好更好的捕捉道具。`);
+          onOutcomeRef.current(outcome);
+        }
+      }
+    }, CAPTURE_PHASE_MS[flow.phase]);
+    return () => window.clearTimeout(timer);
+  }, [flow]);
+
+  function handleThrow() {
+    if (!species) return;
+    // 动画进行中禁止再次投掷；broken（未逃跑）允许重新投掷。
+    if (flow.phase !== 'idle' && flow.phase !== 'broken') return;
+    const option = items.find(entry => entry.id === itemId);
+    if (option && option.id !== BARE_HAND_ID && option.count <= 0) return;
+    const seed = (Date.now() ^ Math.imul(encounter.seed, 2654435761)) >>> 0;
+    resolveRef.current = resolveCapture(chance, seed, { rarity: species.rarity, level: encounter.level });
+    reportedRef.current = false;
+    setMessage(null);
+    setFlow(beginCaptureFlow());
+  }
+
+  const terminal = flow.outcome === 'caught' || flow.outcome === 'fled';
+  const busy = flow.phase === 'throw' || flow.phase === 'wobble';
+
+  return (
+    <section className="wild-encounter" data-phase={flow.phase} aria-label={`野外遭遇 ${species?.name ?? ''}`}>
+      <header className="wild-encounter__head">
+        <div className="wild-encounter__title">
+          <span className="wild-encounter__region">{region?.name ?? '野外'} · {TIME_SLOT_LABELS[encounter.timeSlot]}</span>
+          <h3>野生的 {species?.name ?? '？？？'} 出现了！</h3>
+        </div>
+        <Button size="sm" variant="quiet" onClick={onClose}>离开</Button>
+      </header>
+
+      <div className="wild-encounter__stage">
+        <div
+          className={cx('wild-encounter__foe', busy && 'is-hidden', terminal && flow.outcome === 'fled' && 'is-fled')}
+          style={{ '--pet-accent': species?.accent ?? '#4a6378' } as CSSProperties}
+        >
+          <span className="wild-encounter__foe-glyph" aria-hidden="true">
+            {SHAPE_GLYPHS[species?.shape ?? ''] ?? '✦'}
+          </span>
+          <span className="wild-encounter__foe-name">
+            {species?.name} <b>Lv.{encounter.level}</b>
+          </span>
+          <span className="wild-encounter__foe-badges">
+            <span className="we-badge" style={{ color: RARITY_COLORS[species?.rarity ?? 'common'] }}>
+              {RARITY_LABELS[species?.rarity ?? 'common']}
+            </span>
+            <span className="we-badge">{species?.element}系</span>
+            <span className="we-badge we-badge--iv" title={`个体总和 ${ivTotal(encounter.ivs)}/186`}>
+              {starText(ivStars(encounter.ivs))}
+            </span>
+          </span>
+        </div>
+
+        {/* 捕捉道具动画：投掷 → 摇晃 → 收服/弹开 */}
+        <div className="wild-encounter__ball-zone" aria-hidden={flow.phase === 'idle'}>
+          {flow.phase !== 'idle' && (
+            <span
+              className={cx(
+                'wild-encounter__ball',
+                flow.phase === 'throw' && 'is-thrown',
+                flow.phase === 'wobble' && 'is-wobbling',
+                flow.phase === 'caught' && 'is-caught',
+                flow.phase === 'broken' && 'is-broken',
+                flow.phase === 'fled' && 'is-fled',
+              )}
+              data-wobbles={flow.wobbles}
+            >
+              {flow.phase === 'caught' ? (SHAPE_GLYPHS[species?.shape ?? ''] ?? '✦') : '◉'}
+            </span>
+          )}
+        </div>
+
+        {maxHp !== undefined && (
+          <div className="wild-encounter__hp" role="meter" aria-label="野生个体体力"
+            aria-valuemin={0} aria-valuemax={hpMax} aria-valuenow={hp}>
+            <i style={{ width: `${(hp / hpMax) * 100}%` }} />
+          </div>
+        )}
+      </div>
+
+      {message && <p className={cx('wild-encounter__message', flow.outcome === 'caught' && 'is-good', flow.outcome === 'fled' && 'is-bad')} role="status">
+        {message}
+      </p>}
+
+      {!terminal && (
+        <>
+          <div className="wild-encounter__odds" aria-live="polite">
+            收服把握：<b data-tone={tier.tone}>{tier.label}</b>
+            <span className="wild-encounter__odds-hint">
+              先削弱它、或换更高级的捕捉道具，成功率会更高。
+            </span>
+          </div>
+
+          <div className="wild-encounter__items" role="group" aria-label="选择捕捉道具">
+            {items.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                className="wild-encounter__item"
+                aria-pressed={itemId === option.id}
+                disabled={busy || option.count <= 0}
+                onClick={() => setItemId(option.id)}
+              >
+                <span className="wild-encounter__item-name">{option.name}</span>
+                <span className="wild-encounter__item-count">
+                  {option.id === BARE_HAND_ID ? '∞' : `×${option.count}`}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <footer className="wild-encounter__actions">
+            <Button variant="primary" disabled={busy} onClick={handleThrow}>
+              {itemId === BARE_HAND_ID ? '徒手捕捉' : `投掷${items.find(o => o.id === itemId)?.name ?? '道具'}`}
+            </Button>
+          </footer>
+        </>
+      )}
+
+      {terminal && (
+        <footer className="wild-encounter__actions">
+          {onExplore && (
+            <Button variant="primary" onClick={onExplore}>
+              {flow.outcome === 'caught' ? '继续探索' : '再试一次'}
+            </Button>
+          )}
+          <Button variant="subtle" onClick={onClose}>关闭</Button>
+        </footer>
+      )}
+    </section>
+  );
+}

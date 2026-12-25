@@ -1,0 +1,74 @@
+[
+  {
+    "id": "resonant-cairn",
+    "sectorId": "sector-start",
+    "name": "碎岩拾种",
+    "ability": "assist",
+    "x": -7,
+    "z": 43,
+    "endX": 0,
+    "endZ": 47,
+    "hint": "协击震开碎岩，沿石径拾取光种",
+    "routeHint": "路通了，沿石径走到光种旁"
+  },
+  {
+    "id": "ward-crossing",
+    "sectorId": "sector-arch",
+    "name": "穿棘护芽",
+    "ability": "guard",
+    "x": 197,
+    "z": 11,
+    "endX": 192,
+    "endZ": 1,
+    "hint": "开盾穿过棘纹，到彼端接回新芽",
+    "routeHint": "趁护罩亮着向前走，穿过棘纹"
+  },
+  {
+    "id": "wind-span",
+    "sectorId": "sector-deep",
+    "name": "穿环送羽",
+    "ability": "flight",
+    "x": 425,
+    "z": 46,
+    "endX": 449,
+    "endZ": 57,
+    "hint": "让飞行伙伴载你穿环，落在羽灯旁",
+    "routeHint": "随伙伴穿环，在羽灯旁降落"
+  },
+  {
+    "id": "sunbeam-dash",
+    "sectorId": "sector-start",
+    "name": "晴穗碎岩",
+    "ability": "assist",
+    "x": 44,
+    "z": 66,
+    "endX": 58,
+    "endZ": 76,
+    "hint": "协击震开晴穗坪石堆，沿花径采回暖金麦种",
+    "routeHint": "花径通畅，沿金穗石阶拾取麦种"
+  },
+  {
+    "id": "mirror-glide",
+    "sectorId": "sector-arch",
+    "name": "樱涧护灯",
+    "ability": "guard",
+    "x": 234,
+    "z": 84,
+    "endX": 248,
+    "endZ": 76,
+    "hint": "展开雾灯护罩穿过樱雾棘阵，点亮彼岸萤灯",
+    "routeHint": "趁护罩亮起稳步穿过棘纹，触碰彼岸萤灯"
+  },
+  {
+    "id": "tempest-ward",
+    "sectorId": "sector-deep",
+    "name": "星崖穿环",
+    "ability": "flight",
+    "x": 528,
+    "z": -46,
+    "endX": 552,
+    "endZ": -56,
+    "hint": "借星羽滑翔穿过海岸风环，稳落星落风崖石台",
+    "routeHint": "乘着上升侧风穿环滑翔至星落风崖"
+  }
+]

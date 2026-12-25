@@ -1,0 +1,43 @@
+{
+  "size": 4096,
+  "sideMeters": 8.192,
+  "texelMeters": 0.002,
+  "heightRangeMeters": 0.012,
+  "slopeRange": 0.39,
+  "roughnessMin": 0.003,
+  "roughnessMax": 0.015,
+  "heightRmsMeters": 0.0013627294180199737,
+  "slopeRmsXZ": [
+    0.06013771643953031,
+    0.05275845962119193
+  ],
+  "roughnessP05P50P95": [
+    0.003,
+    0.0038743768392330005,
+    0.008378616368988205
+  ],
+  "heightClipped": 0,
+  "slopeClippedXZ": [
+    1517,
+    697
+  ],
+  "roughnessClipped": 0,
+  "slopeFiniteDifferenceRmsErrorXZ": [
+    0.00042110586100548014,
+    0.00034028899412273157
+  ],
+  "heightSeamToInteriorStepRmsXZ": [
+    1.0094400655524525,
+    1.110062368279478
+  ],
+  "heightAutocorrelationAtHalfMeterXZ": [
+    0.015940100143510237,
+    -0.005173356821367331
+  ],
+  "seed": 2026120940,
+  "packets": 820,
+  "sha256": {
+    "harbor-crest-faces-height-4k.png": "6dbb67b48b5553c6351cf35b2d739b6c219ed2e309be170a1647d50fe8691c4c",
+    "harbor-crest-faces-normal-roughness-4k.png": "8cf0a8d232d831e852e39830a4ab0ee831b8bd7dc2fc7c5e7006e3270465ab4a"
+  }
+}

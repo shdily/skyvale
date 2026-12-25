@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "regions": [
+    {
+      "id": "secret-forest",
+      "name": "秘境森林",
+      "element": "草",
+      "subtitle": "帘幕垂绿的深处，虫鸣与树影交换着古老的口令",
+      "unlockHint": "获得 2 枚道馆徽章后，森之语者会为你掀开翠帘",
+      "sectorId": "sector-arch",
+      "center": [268, 0, 96],
+      "radius": 70,
+      "ambience": {
+        "musicTheme": "forest-hymn",
+        "musicMood": "静谧·生机",
+        "ambientSounds": ["鸟鸣", "叶片摩擦", "远处鹿铃", "溪水"],
+        "palette": { "ground": "#3f6b3a", "fog": "#9fd8a0", "sky": "#bfe8c8", "accent": "#7ee08a" },
+        "timeHint": "永远的清晨，丁达尔光柱穿过林冠"
+      },
+      "interactions": [
+        { "id": "mushroom-chorus", "name": "蘑菇和鸣", "desc": "踩踏发光蘑菇圈会奏出和弦，吸引草系宠物", "scene": "mushroom-ring" },
+        { "id": "treehouse-knock", "name": "树屋敲门", "desc": "敲响树屋的木窗，林间邻里会送来树果", "scene": "treehouse-village" },
+        { "id": "firefly-rally", "name": "萤火集会", "desc": "夜晚举起提灯，萤火虫会列队引路", "scene": "firefly-trail" },
+        { "id": "hearttree-offering", "name": "心木献纳", "desc": "向心木祭坛放入一颗种子，森林会记住你的名字", "scene": "heart-tree" }
+      ],
+      "scenes": [
+        {
+          "id": "forest-gate", "name": "翠帘入口", "kind": "entrance",
+          "position": [232, 0, 120], "levelRange": [2, 5],
+          "desc": "垂落的藤蔓织成帘幕，身后是文明，身前是野性。",
+          "pets": ["sprout-fawn", "vine-snail"], "hazard": null,
+          "npcSpot": "npc-forest-guide"
+        },
+        {
+          "id": "mushroom-ring", "name": "蘑菇环圈", "kind": "wild",
+          "position": [252, 0, 84], "levelRange": [4, 8],
+          "desc": "夜间发出蓝绿微光的菌圈，草叶在圈里疯长。",
+          "pets": ["mushroom-turtle", "sprout-fawn", "petal-moth"], "hazard": "spore-daze"
+        },
+        {
+          "id": "treehouse-village", "name": "树屋村落", "kind": "townlet",
+          "position": [286, 0, 108], "levelRange": [1, 1],
+          "desc": "建在巨木腰部的木屋聚落，森林宠与之比邻而居。",
+          "pets": [], "hazard": null, "npcSpot": "npc-treehouse-elder",
+          "facilities": ["pet-center", "shop"]
+        },
+        {
+          "id": "firefly-trail", "name": "萤火小径", "kind": "wild",
+          "position": [240, 0, 56], "levelRange": [6, 10],
+          "desc": "夜幕小径被萤火点亮，虫系的领地。",
+          "pets": ["firefly-lamp", "petal-moth", "silk-weaver"], "hazard": null, "nightOnly": true
+        },
+        {
+          "id": "canopy-bridge", "name": "林冠索桥", "kind": "trail",
+          "position": [296, 0, 60], "levelRange": [7, 11],
+          "desc": "悬在三十米高空的藤桥，风系与虫系在此滑翔。",
+          "pets": ["leaf-fox", "petal-moth"], "hazard": "gust"
+        },
+        {
+          "id": "moss-ruins", "name": "苔痕遗迹", "kind": "dungeon",
+          "position": [312, 0, 92], "levelRange": [9, 13],
+          "desc": "被苔藓吞没的石阵，据说是森林最初守林人的居所。",
+          "pets": ["thorn-hedgehog", "beetle-knight", "bloom-bunny"], "hazard": "overgrown-snare"
+        },
+        {
+          "id": "heart-tree", "name": "心木祭坛", "kind": "shrine",
+          "position": [268, 0, 30], "levelRange": [12, 15],
+          "desc": "森林之心——一株需要三人合抱的古树，祭坛在其脚下。",
+          "pets": ["dryas-fairy", "moss-bear"], "hazard": null, "boss": "forest-warden"
+        }
+      ],
+      "pets": [
+        { "id": "sprout-fawn", "name": "萌芽鹿", "element": "草", "rarity": "common", "level": [2, 6], "baseStats": { "hp": 42, "atk": 10, "def": 8, "spd": 9 }, "catchRate": 0.55, "desc": "角上顶着两片嫩叶的小鹿，受到威胁时会把叶子缩进脖颈。", "evolvesTo": { "at": 16, "into": "leaf-fox" } },
+        { "id": "vine-snail", "name": "藤壳蜗牛", "element": "草", "rarity": "common", "level": [2, 5], "baseStats": { "hp": 48, "atk": 7, "def": 12, "spd": 4 }, "catchRate": 0.6, "desc": "壳上寄生着活体藤蔓，慢吞吞却刀枪不入。", "evolvesTo": { "at": 18, "into": "moss-bear" } },
+        { "id": "mushroom-turtle", "name": "菌盖龟", "element": "草", "rarity": "common", "level": [3, 7], "baseStats": { "hp": 50, "atk": 8, "def": 11, "spd": 5 }, "catchRate": 0.55, "desc": "背着一朵发光蘑菇的乌龟，蘑菇会替它预警天敌。", "evolvesTo": { "at": 20, "into": "moss-bear" } },
+        { "id": "petal-moth", "name": "花瓣蛾", "element": "虫", "rarity": "common", "level": [3, 7], "baseStats": { "hp": 34, "atk": 9, "def": 6, "spd": 11 }, "catchRate": 0.6, "desc": "翅膀是一层压扁的花瓣，受惊时撒出催眠花粉。", "evolvesTo": { "at": 18, "into": "silk-weaver" } },
+        { "id": "leaf-fox", "name": "叶尾狐", "element": "草", "rarity": "uncommon", "level": [6, 10], "baseStats": { "hp": 46, "atk": 13, "def": 8, "spd": 13 }, "catchRate": 0.4, "desc": "尾巴是一束会在风中翻飞的柳条，跑起来像一道绿光。", "evolvesTo": { "at": 24, "into": "dryas-fairy" } },
+        { "id": "bloom-bunny", "name": "花冠兔", "element": "草", "rarity": "uncommon", "level": [7, 11], "baseStats": { "hp": 44, "atk": 11, "def": 9, "spd": 14 }, "catchRate": 0.4, "desc": "头顶花冠随季节变色，是树屋村落最受欢迎的宠物。" },
+        { "id": "thorn-hedgehog", "name": "荆棘刺猬", "element": "草", "rarity": "uncommon", "level": [8, 12], "baseStats": { "hp": 48, "atk": 12, "def": 13, "spd": 7 }, "catchRate": 0.38, "desc": "刺是硬化的藤刺，缩成一团时连岩石系都无从下口。" },
+        { "id": "firefly-lamp", "name": "萤灯", "element": "虫", "rarity": "uncommon", "level": [6, 10], "baseStats": { "hp": 38, "atk": 10, "def": 8, "spd": 12 }, "catchRate": 0.42, "desc": "尾部的灯笼里住着发光幼虫，迷路时它是唯一的向导。", "evolvesTo": { "at": 22, "into": "silk-weaver" } },
+        { "id": "beetle-knight", "name": "甲壳骑士", "element": "虫", "rarity": "rare", "level": [9, 13], "baseStats": { "hp": 55, "atk": 14, "def": 16, "spd": 8 }, "catchRate": 0.25, "desc": "举着树叶盾牌巡行的甲虫，有着不可动摇的骑士道。", "evolvesTo": { "at": 26, "into": "moss-bear" } },
+        { "id": "silk-weaver", "name": "织丝娘", "element": "虫", "rarity": "rare", "level": [10, 14], "baseStats": { "hp": 46, "atk": 13, "def": 10, "spd": 13 }, "catchRate": 0.22, "desc": "能在一夜之间织出捕住流星网的蜘蛛型宠，丝比钢缆还韧。" },
+        { "id": "moss-bear", "name": "苔藓熊", "element": "草", "rarity": "epic", "level": [14, 18], "baseStats": { "hp": 78, "atk": 16, "def": 18, "spd": 6 }, "catchRate": 0.12, "desc": "背上长着一整片苔原的巨熊，沉睡一个季节才醒来。" },
+        { "id": "dryas-fairy", "name": "德律阿德斯", "element": "草", "rarity": "legendary", "level": [16, 20], "baseStats": { "hp": 70, "atk": 18, "def": 14, "spd": 15 }, "catchRate": 0.06, "desc": "寄居于千年古树中的森林精灵，传说是秘境森林本身的化身。", "boss": true }
+      ]
+    },
+    {
+      "id": "ruins-desert",
+      "name": "遗迹沙漠",
+      "element": "地面",
+      "subtitle": "流沙之下，神庙的钟声被埋了一千年",
+      "unlockHint": "获得 4 枚道馆徽章后，考古队会邀请你穿越遗迹沙漠",
+      "sectorId": "sector-deep",
+      "center": [430, 0, 118],
+      "radius": 74,
+      "ambience": {
+        "musicTheme": "dune-organ",
+        "musicMood": "苍凉·神秘",
+        "ambientSounds": ["风蚀声", "流沙滑落", "远方驼铃", "石板鼓动"],
+        "palette": { "ground": "#c9a86a", "fog": "#e8d5a0", "sky": "#f5c98a", "accent": "#e08a3c" },
+        "timeHint": "永恒的黄昏，双日西沉前的最后金光"
+      },
+      "interactions": [
+        { "id": "sand-sift", "name": "流沙淘洗", "desc": "在指定沙层挖掘，可能挖出化石或古金币", "scene": "fossil-field" },
+        { "id": "ruin-puzzle", "name": "神庙石门谜题", "desc": "按星图顺序按压石板，开启封印的偏殿", "scene": "sunken-temple" },
+        { "id": "oasis-rest", "name": "绿洲小憩", "desc": "在绿洲泡池恢复全部体力，宠物亲密度+5", "scene": "mirage-oasis" },
+        { "id": "fossil-polish", "name": "化石打磨", "desc": "把挖出的化石交给考古队，可能复活出岩系幼宠", "scene": "dune-sea" }
+      ],
+      "scenes": [
+        {
+          "id": "dune-gate", "name": "沙丘门", "kind": "entrance",
+          "position": [380, 0, 130], "levelRange": [5, 8],
+          "desc": "两排风化石柱构成的天然大门，门上刻着警告与祝福两种文字。",
+          "pets": ["sand-scorpion", "dune-lizard"], "hazard": "sandstorm",
+          "npcSpot": "npc-caravan-master"
+        },
+        {
+          "id": "fossil-field", "name": "化石荒原", "kind": "wild",
+          "position": [404, 0, 96], "levelRange": [7, 11],
+          "desc": "半埋在沙里的巨兽骨架荒原，考古学家的天堂。",
+          "pets": ["rock-tortoise", "sand-scorpion", "amber-bee"], "hazard": "quicksand"
+        },
+        {
+          "id": "mirage-oasis", "name": "幻影绿洲", "kind": "townlet",
+          "position": [430, 0, 132], "levelRange": [1, 1],
+          "desc": "只在正午显形的绿洲集市，商队与沙漠宠做买卖。",
+          "pets": [], "hazard": null, "npcSpot": "npc-oasis-merchant",
+          "facilities": ["pet-center", "item-shop", "save-point"]
+        },
+        {
+          "id": "dune-sea", "name": "流沙海", "kind": "wild",
+          "position": [458, 0, 92], "levelRange": [10, 14],
+          "desc": "永远在移动的沙海，沙丘下藏着古代运河的遗迹。",
+          "pets": ["dune-lizard", "amber-bee", "clay-golem"], "hazard": "moving-dunes"
+        },
+        {
+          "id": "sunken-temple", "name": "沉没神庙", "kind": "dungeon",
+          "position": [472, 0, 128], "levelRange": [12, 16],
+          "desc": "只有塔尖露出沙面的神庙，内部的壁画记载着沙漠宠的起源。",
+          "pets": ["stone-jackal", "clay-golem", "amber-bee"], "hazard": "collapse"
+        },
+        {
+          "id": "pharaoh-tomb", "name": "法老陵寝", "kind": "shrine",
+          "position": [446, 0, 66], "levelRange": [15, 19],
+          "desc": "沙漠深处最大的金字塔，陵寝主人是岩石系的古老王。",
+          "pets": ["obsidian-roc", "golem-king"], "hazard": "curse", "boss": "desert-pharaoh"
+        }
+      ],
+      "pets": [
+        { "id": "sand-scorpion", "name": "沙蝎", "element": "地面", "rarity": "common", "level": [4, 8], "baseStats": { "hp": 40, "atk": 12, "def": 10, "spd": 8 }, "catchRate": 0.55, "desc": "尾钩淬着麻醉毒液的沙漠清道夫，钳子能夹碎陶罐。", "evolvesTo": { "at": 20, "into": "clay-golem" } },
+        { "id": "dune-lizard", "name": "沙丘蜥", "element": "地面", "rarity": "common", "level": [4, 8], "baseStats": { "hp": 38, "atk": 11, "def": 8, "spd": 12 }, "catchRate": 0.55, "desc": "能瞬间潜入沙下只露鼻尖，是沙漠最好的猎手。" },
+        { "id": "rock-tortoise", "name": "岩龟", "element": "岩石", "rarity": "common", "level": [5, 9], "baseStats": { "hp": 52, "atk": 8, "def": 14, "spd": 4 }, "catchRate": 0.5, "desc": "壳上天然生长着岩层纹路，据说是年轮的石头版本。", "evolvesTo": { "at": 22, "into": "golem-king" } },
+        { "id": "amber-bee", "name": "琥珀蜂", "element": "岩石", "rarity": "uncommon", "level": [7, 11], "baseStats": { "hp": 36, "atk": 12, "def": 9, "spd": 13 }, "catchRate": 0.42, "desc": "酿的蜜凝固成琥珀，里面偶有千年前花粉的气泡。" },
+        { "id": "stone-jackal", "name": "石豺", "element": "岩石", "rarity": "uncommon", "level": [9, 13], "baseStats": { "hp": 48, "atk": 14, "def": 11, "spd": 12 }, "catchRate": 0.35, "desc": "神庙的守门豺，牙齿是黑曜石，叫声像两块石头敲击。", "evolvesTo": { "at": 24, "into": "obsidian-roc" } },
+        { "id": "clay-golem", "name": "陶偶魔", "element": "岩石", "rarity": "rare", "level": [10, 14], "baseStats": { "hp": 62, "atk": 13, "def": 18, "spd": 5 }, "catchRate": 0.22, "desc": "古代工匠烧制的守墓陶人，夜里会活过来巡岗。", "evolvesTo": { "at": 28, "into": "golem-king" } },
+        { "id": "desert-lynx", "name": "荒漠猁", "element": "地面", "rarity": "uncommon", "level": [8, 12], "baseStats": { "hp": 46, "atk": 14, "def": 9, "spd": 15 }, "catchRate": 0.35, "desc": "耳簇能听见十米下蚂蚁的心跳，是沙海的游牧民。" },
+        { "id": "sand-wraith", "name": "沙灵", "element": "地面", "rarity": "rare", "level": [12, 16], "baseStats": { "hp": 50, "atk": 15, "def": 10, "spd": 14 }, "catchRate": 0.2, "desc": "沙暴凝聚的人形，据说是迷失商队的执念所化。" },
+        { "id": "obsidian-roc", "name": "黑曜岩鹰", "element": "岩石", "rarity": "epic", "level": [15, 19], "baseStats": { "hp": 66, "atk": 18, "def": 14, "spd": 16 }, "catchRate": 0.1, "desc": "羽毛是锋利黑曜石片的巨鹰，巢穴铺满古董钱币。" },
+        { "id": "dune-serpent", "name": "沙丘蟒", "element": "地面", "rarity": "epic", "level": [16, 20], "baseStats": { "hp": 72, "atk": 17, "def": 13, "spd": 13 }, "catchRate": 0.09, "desc": "体长二十米的沙下巨蟒，翻身就能改变商队的路线。" },
+        { "id": "golem-king", "name": "岩巨王", "element": "岩石", "rarity": "epic", "level": [18, 22], "baseStats": { "hp": 90, "atk": 16, "def": 22, "spd": 4 }, "catchRate": 0.08, "desc": "由整块风蚀岩构成的巨像，王冠是半埋的沙丘。" },
+        { "id": "pharaoh-sphinx", "name": "陵寝斯芬克斯", "element": "岩石", "rarity": "legendary", "level": [20, 24], "baseStats": { "hp": 85, "atk": 20, "def": 18, "spd": 12 }, "catchRate": 0.05, "desc": "法老陵寝的守望者，谜语是它唯一的语言。", "boss": true }
+      ]
+    },
+    {
+      "id": "frostfield",
+      "name": "冰封雪原",
+      "element": "冰",
+      "subtitle": "极光垂落的白色荒原，冰川记得所有冬天的名字",
+      "unlockHint": "获得 6 枚道馆徽章后，雪原猎才会为你破冰引路",
+      "sectorId": "sector-deep",
+      "center": [520, 0, 40],
+      "radius": 72,
+      "ambience": {
+        "musicTheme": "aurora-choir",
+        "musicMood": "空灵·凛冽",
+        "ambientSounds": ["风雪呼啸", "冰层开裂", "极光低吟", "雪屋风铃"],
+        "palette": { "ground": "#dfe9f2", "fog": "#cfe0ee", "sky": "#8fb8d8", "accent": "#7cd4f8" },
+        "timeHint": "极夜与极光交替，天空常年挂着绿色光带"
+      },
+      "interactions": [
+        { "id": "ice-fishing", "name": "冰钓", "desc": "在冰洞垂线，钓上的可能是冰系宠最爱的雪盲鱼", "scene": "frozen-lake" },
+        { "id": "snowman-build", "name": "堆雪人", "desc": "和宠物一起堆雪人，亲密度+8，雪人有时会变成雪偶宠", "scene": "snowhouse-village" },
+        { "id": "aurora-vigil", "name": "极光守望", "desc": "在极光下静坐一分钟后，冰系宠 captureRate 提升", "scene": "aurora-cliff" },
+        { "id": "glacier-carve", "name": "冰川雕刻", "desc": "用冰镐在冰川刻下名字，刻痕会发出蓝光", "scene": "glacier-pass" }
+      ],
+      "scenes": [
+        {
+          "id": "snowgate", "name": "雪门关", "kind": "entrance",
+          "position": [486, 0, 52], "levelRange": [8, 12],
+          "desc": "两堵冰墙夹关，门楼上挂着历代猎人的雪铃。",
+          "pets": ["snow-bunny", "frost-fox"], "hazard": "blizzard",
+          "npcSpot": "npc-frost-hunter"
+        },
+        {
+          "id": "snowhouse-village", "name": "雪屋村", "kind": "townlet",
+          "position": [508, 0, 76], "levelRange": [1, 1],
+          "desc": "圆顶雪砖屋聚落，屋檐挂着冰棱风铃，温泉从屋底穿过。",
+          "pets": [], "hazard": null, "npcSpot": "npc-village-mother",
+          "facilities": ["pet-center", "shop", "inn"]
+        },
+        {
+          "id": "frozen-lake", "name": "镜冰湖", "kind": "wild",
+          "position": [528, 0, 44], "levelRange": [10, 14],
+          "desc": "完全冻结的湖面像一面黑镜，冰下隐约游动着巨影。",
+          "pets": ["ice-seal", "snow-bunny", "frost-fox"], "hazard": "thin-ice"
+        },
+        {
+          "id": "glacier-pass", "name": "冰川隘口", "kind": "trail",
+          "position": [544, 0, 18], "levelRange": [12, 16],
+          "desc": "万年冰川切出的蓝色隘口，冰壁里封着远古的猛犸长毛。",
+          "pets": ["ice-wisp", "frost-owl"], "hazard": "ice-fall"
+        },
+        {
+          "id": "aurora-cliff", "name": "极光崖", "kind": "shrine",
+          "position": [516, 0, 8], "levelRange": [14, 18],
+          "desc": "正对极光主带的悬崖祭坛，冰系宠在此冥想可领悟极光之力。",
+          "pets": ["aurora-deer", "ice-wisp"], "hazard": null
+        },
+        {
+          "id": "crystal-cave", "name": "冰晶洞窟", "kind": "dungeon",
+          "position": [552, 0, 58], "levelRange": [15, 19],
+          "desc": "洞窟垂满会唱歌的冰晶，回声能冻结时间三秒。",
+          "pets": ["frost-owl", "glacier-whelp", "ice-seal"], "hazard": "deep-freeze"
+        },
+        {
+          "id": "frost-throne", "name": "霜王座", "kind": "shrine",
+          "position": [536, 0, -6], "levelRange": [19, 23],
+          "desc": "雪原尽头的冰王座，历代霜王在此冬眠，再未醒来。",
+          "pets": ["frost-monarch"], "hazard": "eternal-winter", "boss": "frost-king"
+        }
+      ],
+      "pets": [
+        { "id": "snow-bunny", "name": "雪兔", "element": "冰", "rarity": "common", "level": [6, 10], "baseStats": { "hp": 38, "atk": 9, "def": 7, "spd": 13 }, "catchRate": 0.55, "desc": "耳朵内侧是淡蓝色血管的雪兔，跑过会留下一串霜花。", "evolvesTo": { "at": 18, "into": "frost-fox" } },
+        { "id": "ice-seal", "name": "冰海豹", "element": "冰", "rarity": "common", "level": [7, 11], "baseStats": { "hp": 50, "atk": 9, "def": 11, "spd": 7 }, "catchRate": 0.5, "desc": "能在冰面滑行一百米不减速，胡须能测出冰层厚度。" },
+        { "id": "frost-fox", "name": "霜狐", "element": "冰", "rarity": "uncommon", "level": [9, 13], "baseStats": { "hp": 46, "atk": 13, "def": 9, "spd": 14 }, "catchRate": 0.38, "desc": "呼吸凝成冰雾的狐狸，尾巴尖永远结着一朵冰花。", "evolvesTo": { "at": 24, "into": "aurora-deer" } },
+        { "id": "snow-otter", "name": "雪獭", "element": "冰", "rarity": "common", "level": [8, 12], "baseStats": { "hp": 44, "atk": 10, "def": 9, "spd": 11 }, "catchRate": 0.45, "desc": "抱着冰块睡觉的水獭，冰块是它从冰川核心采的心材。" },
+        { "id": "ice-wisp", "name": "冰灵", "element": "冰", "rarity": "uncommon", "level": [11, 15], "baseStats": { "hp": 40, "atk": 14, "def": 8, "spd": 13 }, "catchRate": 0.32, "desc": "冰川裂缝里升起的蓝色火苗，温度比空气还低。" },
+        { "id": "frost-owl", "name": "霜鸮", "element": "冰", "rarity": "uncommon", "level": [12, 16], "baseStats": { "hp": 48, "atk": 14, "def": 10, "spd": 12 }, "catchRate": 0.3, "desc": "羽毛从不沾雪的巨鸮，目光能让猎物睫毛结冰。" },
+        { "id": "glacier-whelp", "name": "冰川幼兽", "element": "冰", "rarity": "rare", "level": [14, 18], "baseStats": { "hp": 60, "atk": 15, "def": 14, "spd": 8 }, "catchRate": 0.18, "desc": "在冰川 core 出生的幼兽，一生只认得出生地的冰。", "evolvesTo": { "at": 28, "into": "frost-monarch" } },
+        { "id": "snow-leopard", "name": "雪豹", "element": "冰", "rarity": "rare", "level": [13, 17], "baseStats": { "hp": 54, "atk": 16, "def": 11, "spd": 16 }, "catchRate": 0.18, "desc": "雪原顶级猎手，脚垫厚得像雪鞋，跳跃无声。" },
+        { "id": "aurora-deer", "name": "极光鹿", "element": "冰", "rarity": "epic", "level": [16, 20], "baseStats": { "hp": 64, "atk": 16, "def": 13, "spd": 15 }, "catchRate": 0.1, "desc": "鹿角间流动着极光碎片的圣兽，只在极光最强夜现身。" },
+        { "id": "frost-titan", "name": "冰霜巨人", "element": "冰", "rarity": "epic", "level": [18, 22], "baseStats": { "hp": 88, "atk": 17, "def": 20, "spd": 5 }, "catchRate": 0.08, "desc": "由冻土与冰岩拼成的高大巨像，心跳间隔是一小时。" },
+        { "id": "blizzard-spirit", "name": "暴风灵", "element": "冰", "rarity": "epic", "level": [19, 23], "baseStats": { "hp": 62, "atk": 19, "def": 12, "spd": 18 }, "catchRate": 0.07, "desc": "白色风眼的人形，走到哪里，雪就下到哪里。" },
+        { "id": "frost-monarch", "name": "霜君主", "element": "冰", "rarity": "legendary", "level": [22, 26], "baseStats": { "hp": 92, "atk": 20, "def": 18, "spd": 14 }, "catchRate": 0.04, "desc": "戴冰冠的雪原霸主，一次眨眼就是一场初雪。", "boss": true }
+      ]
+    }
+  ]
+}

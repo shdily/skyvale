@@ -1,0 +1,97 @@
+/* Chapter instruments share the compass and brass palette with the field HUD. */
+.world--adventure .station-console {
+  --brass: var(--accent-strong);
+  --rule: color-mix(in srgb,var(--brass) 35%,transparent);
+  --ink: color-mix(in srgb,var(--cyber) 7%,transparent);
+  border: 1px solid var(--rule);
+  border-radius: 22px 8px 22px 8px;
+  width: min(494px,calc(100vw - 2 * var(--gutter)));
+  max-height: 70dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(ellipse at top left,var(--ink),transparent 64%),
+    linear-gradient(115deg,var(--ink),transparent 46%),var(--world-glass);
+  box-shadow: 0 5px 24px #020d1945,inset 0 0 0 4px var(--world-glass),inset 0 0 0 5px var(--rule);
+}
+.station-console .world__island-head {
+  gap: 11px;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid var(--rule);
+}
+.station-console__seal { width: 41px; height: 41px; color: var(--brass); flex: none; }
+.station-console .world__badge { margin-left:auto; }
+.station-console .world__island-head strong { font: 700 20px/1.3 var(--font-display); letter-spacing:.04em; }
+.station-console .world__model-caption { align-items:center; font-size:13px; }
+.station-console .world__model-caption output { line-height:1.55; }
+.station-console .world__model-metrics { gap:6px 14px; margin:5px 0 9px; }
+.station-console .world__metric-chip {
+  font-size:12px; background:transparent; border:0; padding:0;
+  color:var(--cyber-strong);
+}
+.station-console .world__metric-chip::before {
+  content:""; width:5px; height:5px; margin:0 7px 0 2px; transform:rotate(45deg);
+  background:var(--brass);
+}
+.station-console .world__model-inputs { display:grid; gap:6px; }
+.world--adventure .station-console .world__model-choices {
+  background:none;
+  box-shadow:none;
+  gap:5px;
+}
+.station-console .world__model-choices button {
+  flex: 1 0 auto;
+  font-weight:600;
+  border-radius:8px;
+  background:var(--ink);
+}
+.world--adventure .station-console .world__model-choices button[aria-pressed=true] {
+  color:#12393a;
+  border-color:#c5fff1;
+  background:linear-gradient(#adf3de,#7acfc8);
+  box-shadow:inset 0 -2px #24624f40;
+}
+.station-console .world__model-playback { display:flex; gap:12px; }
+.station-console .world__model-step { border:0; background:none; min-width:68px; padding:0 3px; color:var(--brass); font-weight:650; }
+.station-console .world__model-step:last-child { min-width:77px; text-align:right; }
+.station-console__track {
+  min-width:48px; flex:1; height:34px; margin:0; appearance:none; cursor:pointer; touch-action:pan-y;
+  color:var(--brass);
+  background:
+    repeating-linear-gradient(90deg,transparent 0 6px,currentColor 6px 10px, transparent 10px calc((100% - 16px) / 7)) center / 100% 5px no-repeat,
+    linear-gradient(var(--rule),var(--rule)) center / calc(100% - 16px) 2px no-repeat;
+}
+.station-console__track::-webkit-slider-thumb {
+  appearance:none; width:16px; height:16px; border:2px solid #ffe6a9; border-radius:50%;
+  background:#266966; box-shadow:inset 0 0 0 3px #173c42,0 0 0 1px #091e2e;
+}
+.station-console__track::-moz-range-thumb {
+  width:12px; height:12px; border:2px solid #ffe6a9; border-radius:50%; background:#266966;
+}
+.station-console :is(button,input):focus-visible { outline:2px solid var(--cyber-strong); outline-offset:2px; }
+.station-console .world__model-takeaway { margin:2px 0 0; padding:2px 0 2px 10px; font-size:12px; line-height:1.5; }
+.station-console .world__island-actions { gap:10px; }
+.station-console .world__island-actions button { flex:1; }
+.station-console .world__model-check { border-top:1px solid var(--rule); padding-top:8px; }
+.station-console .world__model-check legend { padding-right:8px; color:var(--brass); font-size:13px; }
+.station-console .world__model-check button[aria-pressed=true] { background:var(--ink); }
+@media (hover:hover) {
+  .station-console .world__model-step:hover { background:var(--ink); }
+  .station-console .world__model-choices button:hover { border-color:var(--cyber); }
+}
+@media (max-height:560px), (max-width:650px) {
+  .station-console .world__island-head { gap:7px; padding-bottom:6px; margin-bottom:6px; }
+  .station-console .world__island-head strong { font-size:16px; }
+  .station-console__seal { width:31px; height:31px; }
+  .station-console .world__model-playback { gap:6px; }
+  .station-console .world__model-inputs { gap:2px; }
+  .station-console .world__model-caption { font-size:12px; }
+  .station-console .world__model-metrics { margin:3px 0 6px; }
+  .station-console .world__model-choices button { padding-inline:6px; }
+}
+@media (max-width:650px) and (orientation:portrait) {
+  .world--adventure .station-console { max-height:46dvh; padding:12px 14px; }
+}

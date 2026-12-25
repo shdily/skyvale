@@ -1,0 +1,145 @@
+{
+  "trainers": [
+    {
+      "id": "npc-gym-wind",
+      "name": "风语者·凌",
+      "title": "晨汐道馆馆主",
+      "region": "sector-start",
+      "regionName": "晨汐原野",
+      "type": "gym",
+      "element": "风",
+      "knowledgeTheme": "data",
+      "position": [-18, 30],
+      "accent": "#65cfe1",
+      "dialogue": {
+        "greet": "风会记住每一个掠过它指尖的数据。让我看看，你读懂了多少。",
+        "preBattle": "我的伙伴们经受过真实训练的打磨。别小瞧它们。",
+        "defeat": "你的队伍……有真正理解数据的样子。这份谢礼拿走。",
+        "victory": "风还会再吹。下次，带更扎实的理解来。"
+      },
+      "team": [
+        { "speciesId": "kite", "rank": 2 },
+        { "speciesId": "swift", "rank": 2 },
+        { "speciesId": "seedbell", "rank": 1 }
+      ],
+      "rewards": { "cores": 40, "title": "风语 challenger" }
+    },
+    {
+      "id": "wanderer-start",
+      "name": "拾种人·禾",
+      "title": "流浪训练师",
+      "region": "sector-start",
+      "regionName": "晨汐原野",
+      "type": "wanderer",
+      "element": "岩",
+      "knowledgeTheme": "training",
+      "position": [-32, 44],
+      "accent": "#8dc6a1",
+      "dialogue": {
+        "greet": "我在原野收集训练的果实，也收集旅人的故事。要打一场吗？",
+        "preBattle": "训练不是一蹴而就的，我的伙伴们懂这个道理。",
+        "defeat": "哈，你比想象中的果实更饱满。这场我输了。",
+        "victory": "别急，慢慢练。原野一直在这里。"
+      },
+      "team": [
+        { "speciesId": "moss", "rank": 2 },
+        { "speciesId": "shale", "rank": 1 }
+      ],
+      "rewards": { "cores": 20, "title": "原野同行" }
+    },
+    {
+      "id": "npc-gym-eval",
+      "name": "鉴微者·沈",
+      "title": "镜枝道馆馆主",
+      "region": "sector-arch",
+      "regionName": "镜枝林海",
+      "type": "gym",
+      "element": "潮",
+      "knowledgeTheme": "evaluation",
+      "position": [188, 30],
+      "accent": "#adce83",
+      "dialogue": {
+        "greet": "林海如镜，照见的不是模样，而是评估的真伪。证明你的眼光。",
+        "preBattle": "我的伙伴能在镜象中辨出真假——你行吗？",
+        "defeat": "你分得清镜像与现实。这份谢礼，你当得。",
+        "victory": "镜会映出你的不足。再来打磨自己吧。"
+      },
+      "team": [
+        { "speciesId": "mirror", "rank": 2 },
+        { "speciesId": "echo", "rank": 2 },
+        { "speciesId": "foam-fin", "rank": 1 }
+      ],
+      "rewards": { "cores": 45, "title": "鉴微 challenger" }
+    },
+    {
+      "id": "wanderer-arch",
+      "name": "林间药师·蘅",
+      "title": "流浪训练师",
+      "region": "sector-arch",
+      "regionName": "镜枝林海",
+      "type": "wanderer",
+      "element": "岩",
+      "knowledgeTheme": "regularization",
+      "position": [200, 46],
+      "accent": "#74bba8",
+      "dialogue": {
+        "greet": "过强的伙伴会『过拟合』林海。我学会适可而止。要来试试吗？",
+        "preBattle": "我的伙伴懂得收敛，不贪每一分力量。",
+        "defeat": "你找到了平衡。这份克制，很难得。",
+        "victory": "别忘了给成长留些余地。"
+      },
+      "team": [
+        { "speciesId": "shale", "rank": 2 },
+        { "speciesId": "cavern-spark", "rank": 1 }
+      ],
+      "rewards": { "cores": 22, "title": "林海访客" }
+    },
+    {
+      "id": "npc-gym-tide",
+      "name": "潮汐宗师·溟",
+      "title": "星落道馆馆主",
+      "region": "sector-deep",
+      "regionName": "星落海岸",
+      "type": "gym",
+      "element": "潮",
+      "knowledgeTheme": "finetuning",
+      "position": [408, 26],
+      "accent": "#c5a5ed",
+      "dialogue": {
+        "greet": "星落之潮，把旧知的河床引向新的海。你准备好微调自己了吗？",
+        "preBattle": "我的伙伴站在旧模型的肩上，望得更远。",
+        "defeat": "你让旧知开了新花。星落的谢礼归你。",
+        "victory": "潮水退去时，记得你曾抵达那里。"
+      },
+      "team": [
+        { "speciesId": "tide", "rank": 3 },
+        { "speciesId": "foam-fin", "rank": 2 },
+        { "speciesId": "astral-echo", "rank": 1 }
+      ],
+      "rewards": { "cores": 55, "title": "潮汐 challenger" }
+    },
+    {
+      "id": "wanderer-deep",
+      "name": "观星人·陌",
+      "title": "流浪训练师",
+      "region": "sector-deep",
+      "regionName": "星落海岸",
+      "type": "wanderer",
+      "element": "风",
+      "knowledgeTheme": "alignment",
+      "position": [424, 40],
+      "accent": "#a5cbe3",
+      "dialogue": {
+        "greet": "我观测星轨，也观测伙伴与训练者是否同心。你想试试默契吗？",
+        "preBattle": "对齐心意，比对齐参数更难。",
+        "defeat": "你与伙伴同心。我看见了。",
+        "victory": "方向对了，慢一点也无妨。"
+      },
+      "team": [
+        { "speciesId": "prism-moth", "rank": 2 },
+        { "speciesId": "kite", "rank": 1 }
+      ],
+      "rewards": { "cores": 25, "title": "星落observer" }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+name: Web CI (Three.js)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'shared/**'
+      - '.github/workflows/web-ci.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'shared/**'
+      - '.github/workflows/web-ci.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build (standard)
+        run: npm run build
+
+      - name: Build (playtest)
+        run: npm run build:playtest
+
+      - name: Forbid model weights
+        working-directory: .
+        run: |
+          if git ls-files | grep -Ei '\.(pt|pth|onnx|safetensors|bin|h5|ckpt)$'; then
+            echo "::error::Model weights must never be committed."
+            exit 1
+          fi
+
+      - name: Guard against unexpected oversized files (> 8 MiB)
+        working-directory: .
+        run: |
+          limit=$((8 * 1024 * 1024))
+          found=0
+          while IFS= read -r file; do
+            if [ -f "$file" ]; then
+              size=$(stat -c%s "$file")
+              if [ "$size" -gt "$limit" ]; then
+                echo "::error file=$file::File exceeds 8 MiB ($size bytes)"
+                found=1
+              fi
+            fi
+          done < <(git ls-files)
+          exit $found

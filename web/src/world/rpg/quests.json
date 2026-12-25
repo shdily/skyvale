@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "main": [
+    {
+      "id": "mq-01-forest",
+      "title": "翠帘之后",
+      "desc": "前往秘境森林的翠帘入口，向森林引导者证明你的来意。",
+      "chapter": "exploration",
+      "prereq": null,
+      "objective": { "type": "visit-region", "target": "secret-forest", "label": "进入秘境森林" },
+      "reward": { "cores": 50, "xp": 120, "items": [{ "itemId": "herb-poultice", "count": 2 }] }
+    },
+    {
+      "id": "mq-02-leaf",
+      "title": "新芽的试炼",
+      "desc": "回到初风镇，战胜灵叶道馆馆主药语师·芊，赢得新芽徽章。",
+      "chapter": "gym",
+      "prereq": "mq-01-forest",
+      "objective": { "type": "defeat-gym", "target": "gym-leaf", "label": "击败药语师·芊" },
+      "reward": { "cores": 80, "xp": 200, "items": [{ "itemId": "net-basic", "count": 3 }] }
+    },
+    {
+      "id": "mq-03-hearttree",
+      "title": "心木的呼唤",
+      "desc": "深入森林腹地，抵达心木祭坛，见证森林守护者的真容。",
+      "chapter": "exploration",
+      "prereq": "mq-02-leaf",
+      "objective": { "type": "visit-scene", "target": "heart-tree", "label": "抵达心木祭坛" },
+      "reward": { "cores": 100, "xp": 260, "items": [{ "itemId": "leaf-stone", "count": 1 }] }
+    },
+    {
+      "id": "mq-04-desert",
+      "title": "流沙之下",
+      "desc": "穿越遗迹沙漠的沙丘门，跟随驼队的铃声响向化石荒原。",
+      "chapter": "exploration",
+      "prereq": "mq-03-hearttree",
+      "objective": { "type": "visit-region", "target": "ruins-desert", "label": "进入遗迹沙漠" },
+      "reward": { "cores": 120, "xp": 300, "items": [{ "itemId": "water-skin", "count": 2 }] }
+    },
+    {
+      "id": "mq-05-temple",
+      "title": "沉没的神庙",
+      "desc": "解开神庙石门的星图谜题，在沉没神庙中击败守门者。",
+      "chapter": "dungeon",
+      "prereq": "mq-04-desert",
+      "objective": { "type": "clear-scene", "target": "sunken-temple", "label": "通关沉没神庙" },
+      "reward": { "cores": 150, "xp": 380, "items": [{ "itemId": "sand-stone", "count": 1 }] }
+    },
+    {
+      "id": "mq-06-frost",
+      "title": "白色荒原",
+      "desc": "越过雪门关，进入冰封雪原，在雪屋村喝一碗热汤再出发。",
+      "chapter": "exploration",
+      "prereq": "mq-05-temple",
+      "objective": { "type": "visit-region", "target": "frostfield", "label": "进入冰封雪原" },
+      "reward": { "cores": 160, "xp": 420, "items": [{ "itemId": "warm-charm", "count": 1 }] }
+    },
+    {
+      "id": "mq-07-throne",
+      "title": "霜王的长眠",
+      "desc": "抵达雪原尽头的霜王座，唤醒（或说服）沉睡的霜君主。",
+      "chapter": "boss",
+      "prereq": "mq-06-frost",
+      "objective": { "type": "defeat-boss", "target": "frost-king", "label": "挑战霜君主" },
+      "reward": { "cores": 260, "xp": 600, "items": [{ "itemId": "ice-stone", "count": 1 }] }
+    },
+    {
+      "id": "mq-08-grandmaster",
+      "title": "八徽之路",
+      "desc": "集齐八枚属性徽章，成为受冻港航线承认的驯兽大师。",
+      "chapter": "gym",
+      "prereq": "mq-07-throne",
+      "objective": { "type": "collect-badges", "target": "all", "label": "集齐 8 枚徽章" },
+      "reward": { "cores": 500, "xp": 1000, "items": [{ "itemId": "master-cloak", "count": 1 }] }
+    }
+  ],
+  "side": [
+    {
+      "id": "sq-forest-medicine",
+      "title": "树屋的急药",
+      "desc": "树屋村落的长者们扭伤了脚。把舒筋草膏送到望树镇长者的手中。",
+      "giver": "npc-treehouse-elder",
+      "regionId": "secret-forest",
+      "objectives": [{ "type": "deliver-item", "target": "herb-poultice", "count": 1, "label": "送达舒筋草膏" }],
+      "reward": { "cores": 40, "xp": 90, "items": [{ "itemId": "sweet-berry", "count": 3 }] }
+    },
+    {
+      "id": "sq-forest-photo",
+      "title": "萤火之夜",
+      "desc": "摄影师委托：在夜晚的萤火小径拍下萤火虫集会的照片。",
+      "giver": "npc-photographer",
+      "regionId": "secret-forest",
+      "objectives": [{ "type": "photo-scene", "target": "firefly-trail", "count": 1, "label": "拍摄萤火集会", "night": true }],
+      "reward": { "cores": 60, "xp": 110, "items": [{ "itemId": "firefly-lantern", "count": 1 }] }
+    },
+    {
+      "id": "sq-forest-bloom",
+      "title": "花冠兔的信",
+      "desc": "一只花冠兔托付你给望树镇的花店送一封花粉信——别拆开看。",
+      "giver": "npc-bloom-bunny",
+      "regionId": "secret-forest",
+      "objectives": [{ "type": "talk-npc", "target": "npc-florist", "count": 1, "label": "把花粉信送到花店" }],
+      "reward": { "cores": 35, "xp": 80, "items": [{ "itemId": "honey-cake", "count": 1 }] }
+    },
+    {
+      "id": "sq-desert-fossil",
+      "title": "考古队的委托",
+      "desc": "金沙镇考古队需要三块完整化石作为研究样本，化石荒原的流沙层里也许有答案。",
+      "giver": "npc-archaeologist",
+      "regionId": "ruins-desert",
+      "objectives": [{ "type": "collect-item", "target": "fossil-piece", "count": 3, "label": "收集化石碎片" }],
+      "reward": { "cores": 120, "xp": 240, "items": [{ "itemId": "stone-shard", "count": 2 }] }
+    },
+    {
+      "id": "sq-desert-caravan",
+      "title": "迷途的驼队",
+      "desc": "一支驼队在流沙海失联了。循着铃铛残响找到他们，并把消息带回绿洲。",
+      "giver": "npc-caravan-master",
+      "regionId": "ruins-desert",
+      "objectives": [{ "type": "visit-scene", "target": "dune-sea", "count": 1, "label": "在流沙海找到驼队" }],
+      "reward": { "cores": 100, "xp": 200, "items": [{ "itemId": "water-skin", "count": 2 }] }
+    },
+    {
+      "id": "sq-ice-rescue",
+      "title": "冰川下的呼救",
+      "desc": "一只霜狐幼崽被塌方封在冰川隘口。带上冰镐和保暖护符去救它。",
+      "giver": "npc-village-mother",
+      "regionId": "frostfield",
+      "objectives": [{ "type": "rescue-pet", "target": "frost-fox", "count": 1, "label": "救出霜狐幼崽" }],
+      "reward": { "cores": 110, "xp": 220, "items": [{ "itemId": "frost-lantern", "count": 1 }] }
+    },
+    {
+      "id": "sq-ice-fishing",
+      "title": "冰钓协会的挑战",
+      "desc": "在镜冰湖钓上三条雪盲鱼，证明你有资格加入冰钓协会。",
+      "giver": "npc-fishing-club",
+      "regionId": "frostfield",
+      "objectives": [{ "type": "mini-game", "target": "ice-fishing", "count": 3, "label": "钓上雪盲鱼" }],
+      "reward": { "cores": 90, "xp": 180, "items": [{ "itemId": "snow-worm", "count": 5 }] }
+    },
+    {
+      "id": "sq-hidden-tracker",
+      "title": "稀有宠物追踪手册",
+      "desc": "手册记载着三位隐居于世界角落的稀有宠物训练师。找到他们，并赢下三场隐秘对战。",
+      "giver": null,
+      "regionId": null,
+      "objectives": [{ "type": "defeat-hidden-trainer", "target": "all", "count": 3, "label": "击败隐藏训练师" }],
+      "reward": { "cores": 300, "xp": 500, "items": [{ "itemId": "tracker-compass", "count": 1 }] }
+    }
+  ],
+  "daily": [
+    {
+      "id": "dq-hunt",
+      "title": "日常 · 野外巡猎",
+      "desc": "今天击败 5 只野生宠物，保持世界的平衡。",
+      "reset": "daily",
+      "objectives": [{ "type": "defeat-wild", "target": "any", "count": 5, "label": "击败野生宠物" }],
+      "reward": { "cores": 20, "xp": 40, "items": [] }
+    },
+    {
+      "id": "dq-feed",
+      "title": "日常 · 喂养时光",
+      "desc": "喂你的伙伴 3 次。亲密是打出来的，更是喂出来的。",
+      "reset": "daily",
+      "objectives": [{ "type": "feed-pet", "target": "any", "count": 3, "label": "喂养宠物" }],
+      "reward": { "cores": 15, "xp": 30, "items": [{ "itemId": "sweet-berry", "count": 1 }] }
+    },
+    {
+      "id": "dq-visit",
+      "title": "日常 · 栖地回访",
+      "desc": "完成 1 次栖息地拜访，老朋友会记得你。",
+      "reset": "daily",
+      "objectives": [{ "type": "habitat-visit", "target": "any", "count": 1, "label": "拜访栖地" }],
+      "reward": { "cores": 18, "xp": 35, "items": [] }
+    },
+    {
+      "id": "dq-trainer",
+      "title": "日常 · 以战会友",
+      "desc": "与 3 位训练师对战。输赢不重要，拳头要热身。",
+      "reset": "daily",
+      "objectives": [{ "type": "defeat-trainer", "target": "any", "count": 3, "label": "完成训练师对战" }],
+      "reward": { "cores": 25, "xp": 50, "items": [] }
+    },
+    {
+      "id": "dq-collect",
+      "title": "日常 · 行囊整理",
+      "desc": "在野外拾取或购买 2 件道具，补给永远不嫌多。",
+      "reset": "daily",
+      "objectives": [{ "type": "collect-item", "target": "any", "count": 2, "label": "获取道具" }],
+      "reward": { "cores": 12, "xp": 25, "items": [{ "itemId": "net-basic", "count": 1 }] }
+    },
+    {
+      "id": "dq-center",
+      "title": "日常 · 宠物中心",
+      "desc": "带伙伴去宠物中心做一次体检。健康是冒险的本钱。",
+      "reset": "daily",
+      "objectives": [{ "type": "visit-facility", "target": "pet-center", "count": 1, "label": "造访宠物中心" }],
+      "reward": { "cores": 10, "xp": 20, "items": [{ "itemId": "herb-poultice", "count": 1 }] }
+    }
+  ],
+  "achievements": [
+    {
+      "id": "ach-first-catch",
+      "name": "初次相遇",
+      "desc": "捕获你的第一只野生宠物。",
+      "tier": "bronze",
+      "condition": { "type": "capture-count", "target": "any", "count": 1 },
+      "reward": { "cores": 30, "title": "新手猎人" }
+    },
+    {
+      "id": "ach-catch-10",
+      "name": "十友同行",
+      "desc": "同时拥有 10 只不同的宠物伙伴。",
+      "tier": "silver",
+      "condition": { "type": "own-distinct", "target": "any", "count": 10 },
+      "reward": { "cores": 80, "title": "伙伴收集者" }
+    },
+    {
+      "id": "ach-catch-25",
+      "name": "新域图鉴",
+      "desc": "捕获 25 只来自三大新区域的宠物。",
+      "tier": "gold",
+      "condition": { "type": "capture-region", "target": "new-regions", "count": 25 },
+      "reward": { "cores": 200, "title": "新域图鉴学者" }
+    },
+    {
+      "id": "ach-first-badge",
+      "name": "第一枚徽章",
+      "desc": "赢得你的第一枚道馆徽章。",
+      "tier": "bronze",
+      "condition": { "type": "badge-count", "target": "any", "count": 1 },
+      "reward": { "cores": 40, "title": "入门挑战者" }
+    },
+    {
+      "id": "ach-eight-badges",
+      "name": "八徽加身",
+      "desc": "集齐八枚属性道馆徽章。",
+      "tier": "gold",
+      "condition": { "type": "badge-count", "target": "all", "count": 8 },
+      "reward": { "cores": 400, "title": "八徽驯兽大师" }
+    },
+    {
+      "id": "ach-three-regions",
+      "name": "域行万里",
+      "desc": "解锁秘境森林、遗迹沙漠、冰封雪原全部三个新区域。",
+      "tier": "silver",
+      "condition": { "type": "region-unlock", "target": "new-regions", "count": 3 },
+      "reward": { "cores": 150, "title": "大陆旅者" }
+    },
+    {
+      "id": "ach-side-all",
+      "name": "有求必应",
+      "desc": "完成全部 8 个支线委托。",
+      "tier": "silver",
+      "condition": { "type": "side-complete", "target": "all", "count": 8 },
+      "reward": { "cores": 180, "title": "旅人朋友" }
+    },
+    {
+      "id": "ach-daily-7",
+      "name": "七日之约",
+      "desc": "连续 7 天完成全部日常任务。",
+      "tier": "gold",
+      "condition": { "type": "daily-streak", "target": "all-daily", "count": 7 },
+      "reward": { "cores": 250, "title": "自律训练师" }
+    },
+    {
+      "id": "ach-legend",
+      "name": "传说猎人",
+      "desc": "击败任意一只传说级区域霸主。",
+      "tier": "gold",
+      "condition": { "type": "defeat-legend", "target": "any", "count": 1 },
+      "reward": { "cores": 300, "title": "传说猎人" }
+    },
+    {
+      "id": "ach-bond-max",
+      "name": "心意相通",
+      "desc": "将任意一只宠物的亲密度培养至满值。",
+      "tier": "silver",
+      "condition": { "type": "bond-max", "target": "any", "count": 1 },
+      "reward": { "cores": 120, "title": "羁绊见证者" }
+    },
+    {
+      "id": "ach-hidden-all",
+      "name": "无所不知",
+      "desc": "遇见全部隐藏 NPC 训练师。",
+      "tier": "gold",
+      "condition": { "type": "hidden-meet", "target": "all", "count": 3 },
+      "reward": { "cores": 260, "title": "世界探秘者" }
+    }
+  ]
+}

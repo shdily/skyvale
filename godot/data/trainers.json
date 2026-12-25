@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "note": "晴岚物语 · 训练师对战数据表（移植自 Three.js 版 trainerContent.json）。3 名道馆馆主式训练师（gym，绑定知识主题、掉落徽章碎片）+ 3 名流浪训练师（wanderer，只掉碎片）。物种使用 companions.json 的 18 物种。",
+  "trainers": [
+    {
+      "id": "trainer-wind",
+      "name": "风语者·凌",
+      "title": "晨汐风语师",
+      "region": "sector-start",
+      "regionName": "铃风原野",
+      "type": "gym",
+      "element": "风",
+      "knowledgeTheme": "data",
+      "position": [-18, 30],
+      "accent": "#65cfe1",
+      "dialogue": {
+        "greet": "风会记住每一个掠过它指尖的数据。让我看看，你读懂了多少。",
+        "preBattle": "我的伙伴们经受过真实训练的打磨。别小瞧它们。",
+        "defeat": "你的队伍……有真正理解数据的样子。碎片拿走。",
+        "victory": "风还会再吹。下次，带更扎实的理解来。"
+      },
+      "team": [
+        { "speciesId": "kite", "rank": 2 },
+        { "speciesId": "swift", "rank": 2 },
+        { "speciesId": "seedbell", "rank": 1 }
+      ],
+      "rewards": { "cores": 40, "badge": "trainer-wind", "title": "风语挑战者" }
+    },
+    {
+      "id": "trainer-start",
+      "name": "拾种人·禾",
+      "title": "原野拾种人",
+      "region": "sector-start",
+      "regionName": "铃风原野",
+      "type": "wanderer",
+      "element": "岩",
+      "knowledgeTheme": "training",
+      "position": [24, -12],
+      "accent": "#e6b86a",
+      "dialogue": {
+        "greet": "每一颗种子都记得它落下的地方。你的伙伴呢？",
+        "preBattle": "让我看看你是怎么照顾它们的。",
+        "defeat": "种子会记得你蹲下来看它的那一眼。",
+        "victory": "去吧，别让你的伙伴等太久。"
+      },
+      "team": [
+        { "speciesId": "moss", "rank": 1 },
+        { "speciesId": "shale", "rank": 1 }
+      ],
+      "rewards": { "cores": 20, "title": "原野同行" }
+    },
+    {
+      "id": "trainer-eval",
+      "name": "鉴微者·沈",
+      "title": "银叶鉴微者",
+      "region": "sector-arch",
+      "regionName": "银叶林海",
+      "type": "gym",
+      "element": "潮",
+      "knowledgeTheme": "evaluation",
+      "position": [250, 120],
+      "accent": "#63b8ff",
+      "dialogue": {
+        "greet": "评估不是审判，是帮你找到还没学会的那一步。",
+        "preBattle": "我的伙伴会在战斗里给你一份诚实的报告。",
+        "defeat": "报告写完了：你比上一份好。",
+        "victory": "数据不会说谎，但会等你准备好。"
+      },
+      "team": [
+        { "speciesId": "mirror", "rank": 2 },
+        { "speciesId": "echo", "rank": 2 },
+        { "speciesId": "foam-fin", "rank": 2 }
+      ],
+      "rewards": { "cores": 45, "badge": "trainer-eval", "title": "鉴微挑战者" }
+    },
+    {
+      "id": "trainer-arch",
+      "name": "林间药师·蘅",
+      "title": "林海药师",
+      "region": "sector-arch",
+      "regionName": "银叶林海",
+      "type": "wanderer",
+      "element": "岩",
+      "knowledgeTheme": "regularization",
+      "position": [210, 60],
+      "accent": "#7ee08a",
+      "dialogue": {
+        "greet": "林子太大，伙伴会走神。我帮它们把心收回来。",
+        "preBattle": "正则化就是给野性修个边。你的伙伴修过了吗？",
+        "victory": "药不能停，但可以减量。去吧。",
+        "defeat": "收着点，别把伙伴逼太紧。"
+      },
+      "team": [
+        { "speciesId": "shale", "rank": 2 },
+        { "speciesId": "cavern-spark", "rank": 2 }
+      ],
+      "rewards": { "cores": 22, "title": "林海访客" }
+    },
+    {
+      "id": "trainer-tide",
+      "name": "潮汐宗师·溟",
+      "title": "星落潮汐宗师",
+      "region": "sector-deep",
+      "regionName": "星落海岸",
+      "type": "gym",
+      "element": "潮",
+      "knowledgeTheme": "finetuning",
+      "position": [440, 20],
+      "accent": "#4a90d9",
+      "dialogue": {
+        "greet": "微调用好了，基座才不会白训。你的伙伴呢？",
+        "preBattle": "潮汐会把你冲回原形。准备好再下来。",
+        "defeat": "微调完成。你的队伍现在更像一个整体了。",
+        "victory": "海面的课就到这里。深处见。"
+      },
+      "team": [
+        { "speciesId": "tide", "rank": 3 },
+        { "speciesId": "foam-fin", "rank": 3 },
+        { "speciesId": "astral-echo", "rank": 3 }
+      ],
+      "rewards": { "cores": 55, "badge": "trainer-tide", "title": "潮汐挑战者" }
+    },
+    {
+      "id": "trainer-deep",
+      "name": "观星人·陌",
+      "title": "星落观星人",
+      "region": "sector-deep",
+      "regionName": "星落海岸",
+      "type": "wanderer",
+      "element": "风",
+      "knowledgeTheme": "alignment",
+      "position": [480, 60],
+      "accent": "#a78bfa",
+      "dialogue": {
+        "greet": "星星从不强迫谁发光。你的伙伴也是。",
+        "preBattle": "对齐不是驯服。让我看看你懂不懂。",
+        "victory": "星轨还会转。别急。",
+        "defeat": "偏离一点没关系，记得回来就好。"
+      },
+      "team": [
+        { "speciesId": "prism-moth", "rank": 2 },
+        { "speciesId": "kite", "rank": 2 }
+      ],
+      "rewards": { "cores": 25, "title": "星落观测者" }
+    }
+  ]
+}

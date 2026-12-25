@@ -1,0 +1,189 @@
+.dialog:has(.companion-roster) {
+  max-width: min(720px, 100%);
+  max-height: calc(100dvh - 32px);
+}
+
+.dialog:has(.companion-roster) .dialog__head .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.companion-roster {
+  display: grid;
+  gap: 14px;
+  color: var(--text);
+}
+
+.companion-roster__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-2);
+  font-size: var(--t-base);
+}
+
+.companion-roster__summary p,
+.companion-roster__bio h3,
+.companion-roster__bio p,
+.companion-roster__ability p,
+.companion-roster__actions p,
+.companion-roster__empty p {
+  margin: 0;
+}
+
+.companion-roster__summary b,
+.companion-roster__ability strong {
+  color: var(--accent-strong);
+}
+
+.companion-roster__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.companion-roster__grid > li {
+  display: grid;
+  min-width: 0;
+}
+
+.companion-roster__card {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+
+.companion-roster__card[data-active='true'] {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--surface-1) 93%, var(--accent));
+}
+
+.companion-roster__portrait {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--companion-accent) 24%, transparent), transparent 76%),
+    var(--surface-sunken);
+}
+
+.companion-portrait {
+  color: var(--companion-accent);
+  filter: drop-shadow(0 2px 3px rgb(3 16 27 / .25));
+}
+
+.companion-roster__bio h3 {
+  font-size: 1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.companion-roster__bio p,
+.companion-roster__ability p,
+.companion-roster__empty p {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.companion-roster__ability {
+  grid-column: 1 / -1;
+  display: grid;
+  align-content: start;
+  align-self: stretch;
+  gap: 3px;
+  min-width: 0;
+}
+
+.companion-roster__ability strong {
+  font-size: 0.875rem;
+}
+
+.companion-roster__ability .companion-roster__unlock {
+  color: var(--text-3);
+}
+
+.companion-roster__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.companion-roster__actions .btn {
+  min-height: 44px;
+}
+
+.companion-roster__actions [aria-disabled='true'] {
+  color: var(--text-3);
+  border-color: var(--line);
+  background: var(--surface-sunken);
+  cursor: default;
+  transform: none;
+}
+
+.companion-roster__actions .companion-roster__shortfall {
+  flex-basis: 100%;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.companion-roster__empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 100px;
+  padding: 16px;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--r-md);
+}
+
+.companion-roster__empty-seal {
+  flex: 0 0 21px;
+  height: 21px;
+  margin-inline: 8px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  transform: rotate(45deg);
+}
+
+@media (max-width: 580px) {
+  .companion-roster__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On the solid UI tier, paint the list directly over the retained world frame. */
+:root[data-ui-effects='solid'] .overlay:has(.companion-roster),
+:root[data-ui-effects='solid'] .dialog:has(.companion-roster) {
+  animation: none;
+}
+
+:root[data-ui-effects='solid'] .overlay:has(.companion-roster) {
+  contain: strict;
+}
+
+:root[data-ui-effects='solid'] .dialog:has(.companion-roster) {
+  contain: layout style;
+  background: var(--surface-1);
+  box-shadow: var(--shadow-1);
+}
+
+:root[data-ui-effects='solid'] .dialog:has(.companion-roster) .dialog__body {
+  mask-image: none;
+}

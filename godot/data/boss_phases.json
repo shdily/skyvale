@@ -1,0 +1,296 @@
+{
+  "boss-nan-hydra": {
+    "name": "赤焰三首兽",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "三首狂澜",
+        "intro": "赤焰三首兽的三颗头颅同时昂起，峡谷里的梯度开始震荡！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["tide_lash", "draining_wave"]
+      },
+      {
+        "trigger_ratio": 0.66,
+        "name": "断首重生的低语",
+        "intro": "被镇压的头颅没入火雾——它竟以杂音为食，断首重生！",
+        "mechanics": ["summon", "phase_skill"],
+        "intent_pattern": "random",
+        "move_ids": ["tide_lash", "mirror_veil"],
+        "summon": {
+          "ids": ["mob-noise-slime", "mob-flat-wraith"],
+          "limit": 1,
+          "hint": "断首落入火雾，化作杂音首级参战"
+        }
+      },
+      {
+        "trigger_ratio": 0.33,
+        "name": "梯度爆炸·狂炎",
+        "intro": "三首齐齐吞噬失控的步长，火焰进入不可收敛的狂暴状态！",
+        "mechanics": ["enrage", "phase_skill"],
+        "intent_pattern": "combo",
+        "move_ids": ["draining_wave"],
+        "combo_hits": 3,
+        "combo_power_mult": 0.62,
+        "enrage": { "power_mult": 1.35, "speed_bonus": 4, "defense_mult": 0.8 }
+      }
+    ],
+    "rewards": { "xp": 280, "shards": 110, "item": "stone_tide", "unlock_species": "tide" }
+  },
+  "boss-blind-titan": {
+    "name": "古木巨像",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "全连接铁壁",
+        "intro": "古木巨像展开臃肿的全连接铁壁，参数如藤蔓般层层压下！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["stone_fang", "granite_wall"]
+      },
+      {
+        "trigger_ratio": 0.66,
+        "name": "磐壁囚笼·潮位之门",
+        "intro": "铁壁合拢成磁场囚笼，唯有潮位之力能从低处侵蚀盾门！",
+        "mechanics": ["shield_gate", "terrain_shift"],
+        "intent_pattern": "random",
+        "move_ids": ["stone_fang", "earth_lock"],
+        "shield_gate": { "kind": "element", "element": "tide", "desc": "岩壁盾门受潮系招式侵蚀（潮克岩）" },
+        "terrain": { "id": "electric_terrain", "note": "磁场铁壁" }
+      },
+      {
+        "trigger_ratio": 0.33,
+        "name": "巨像·野蛮生长",
+        "intro": "巨像丢弃了多余的参数层，后场残影增殖——它以过量生长进入狂暴！",
+        "mechanics": ["enrage", "summon", "phase_skill"],
+        "intent_pattern": "combo",
+        "move_ids": ["boulder_fall"],
+        "combo_hits": 2,
+        "combo_power_mult": 0.7,
+        "summon": {
+          "ids": ["mob-anchor-glitch"],
+          "limit": 1,
+          "hint": "巨像抖落重叠残影框，方糖怪般的冗余体入场"
+        },
+        "enrage": { "power_mult": 1.4, "speed_bonus": 3, "defense_mult": 0.85 }
+      }
+    ],
+    "rewards": { "xp": 360, "shards": 145, "item": "stone_rock", "unlock_species": "shale" }
+  },
+  "boss-entropy-overlord": {
+    "name": "长夜领主",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "长夜蔽星",
+        "intro": "归潮庭深处的长夜领主睁开眼，积年的错误回响化作夜风！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["gale_cut", "feather_dive"]
+      },
+      {
+        "trigger_ratio": 0.66,
+        "name": "熵蚀回响·群影",
+        "intro": "数据泄漏、梯度爆炸、灾难性遗忘——三段旧败亡回响应召成形！",
+        "mechanics": ["summon", "terrain_shift"],
+        "intent_pattern": "random",
+        "move_ids": ["updraft", "mirror_veil"],
+        "summon": {
+          "ids": ["mob-forget-golem", "mob-vanish-wraith"],
+          "limit": 2,
+          "hint": "旧日败亡的回响实体入场"
+        },
+        "terrain": { "id": "psychic_terrain", "note": "扰心场域" }
+      },
+      {
+        "trigger_ratio": 0.33,
+        "name": "静默诅咒·终焉",
+        "intro": "代码没报错，Loss 纹丝不动——领主织出静默诅咒，进入终焉狂暴！",
+        "mechanics": ["shield_gate", "enrage", "phase_skill"],
+        "intent_pattern": "combo",
+        "move_ids": ["boulder_fall"],
+        "combo_hits": 3,
+        "combo_power_mult": 0.6,
+        "shield_gate": { "kind": "quiz", "desc": "答对「静默 Bug 黄金定位」阶段题破盾" },
+        "enrage": { "power_mult": 1.45, "speed_bonus": 5, "defense_mult": 0.75 }
+      }
+    ],
+    "rewards": { "xp": 600, "shards": 240, "item": "max_elixir", "unlock_species": "astral-echo" }
+  },
+  "sanctuary-elite-cavern": {
+    "name": "晶背岩熊",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "晶背冲撞",
+        "intro": "晶背岩熊驮着一背晶刺轰然逼近，步幅大得夸张！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["stone_fang"]
+      },
+      {
+        "trigger_ratio": 0.5,
+        "name": "过冲·狂性",
+        "intro": "岩熊的冲撞步频彻底过冲，晶刺根根倒竖——它狂暴了！",
+        "mechanics": ["enrage", "phase_skill"],
+        "intent_pattern": "combo",
+        "move_ids": ["boulder_fall"],
+        "combo_hits": 2,
+        "combo_power_mult": 0.68,
+        "enrage": { "power_mult": 1.3, "speed_bonus": 3, "defense_mult": 0.85 }
+      }
+    ],
+    "rewards": { "xp": 140, "shards": 55, "item": "potion_mid", "unlock_species": "cavern-spark" }
+  },
+  "sanctuary-elite-grotto": {
+    "name": "铃潮飞鳐",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "铃潮滑翔",
+        "intro": "铃潮飞鳐拖着铃音尾迹掠进水帘，潮声里藏着假名！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["tide_lash", "draining_wave"]
+      },
+      {
+        "trigger_ratio": 0.55,
+        "name": "雾铃·隐身纱",
+        "intro": "飞鳐振翅洒出薄雾，铃音错乱——雾隐场域张开！",
+        "mechanics": ["terrain_shift", "phase_skill"],
+        "intent_pattern": "random",
+        "move_ids": ["tide_lash", "spring_mend"],
+        "terrain": { "id": "misty_terrain", "note": "雾铃场域" }
+      }
+    ],
+    "rewards": { "xp": 170, "shards": 65, "item": "potion_mid", "unlock_species": "foam-fin" }
+  },
+  "sanctuary-elite-illusion": {
+    "name": "月镜灵狐",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "月镜惑心",
+        "intro": "月镜灵狐踏水而来，镜面里映出的上下文已经开始漂移！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["tide_lash", "mirror_veil"]
+      },
+      {
+        "trigger_ratio": 0.6,
+        "name": "幻镜门",
+        "intro": "灵狐身后竖起九面幻镜——答对镜题，方能看到真身！",
+        "mechanics": ["shield_gate"],
+        "intent_pattern": "random",
+        "move_ids": ["mirror_veil", "draining_wave"],
+        "shield_gate": { "kind": "quiz", "desc": "答对「上下文漂移」阶段题破镜" }
+      },
+      {
+        "trigger_ratio": 0.3,
+        "name": "狐火·退影",
+        "intro": "灵狐的倒影开始淡化——它打算带着奖励从镜路溜走！",
+        "mechanics": ["retreat", "phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["tide_lash"],
+        "retreat": { "hp_threshold": 0.22, "note": "月镜灵狐试图带奖励遁入镜路" }
+      }
+    ],
+    "rewards": { "xp": 190, "shards": 75, "item": "ether", "unlock_species": "mist-kitsune" }
+  },
+  "sanctuary-elite-ruins": {
+    "name": "曜冠狮鹫",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "曜翼巡天",
+        "intro": "曜冠狮鹫自星盘封印后俯冲，羽尖旋着熵的回声！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["feather_dive", "gale_cut"]
+      },
+      {
+        "trigger_ratio": 0.5,
+        "name": "曜冠增辉",
+        "intro": "狮鹫的曜冠燃起赤金日冕——速度与威力同步攀升！",
+        "mechanics": ["enrage", "phase_skill"],
+        "intent_pattern": "random",
+        "move_ids": ["feather_dive", "sun_fawn_blessing"],
+        "enrage": { "power_mult": 1.25, "speed_bonus": 4, "defense_mult": 0.9 }
+      },
+      {
+        "trigger_ratio": 0.25,
+        "name": "熵振·坠击",
+        "intro": "狮鹫收翼蓄力，要把所有熵一次坠落！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "combo",
+        "move_ids": ["boulder_fall"],
+        "combo_hits": 2,
+        "combo_power_mult": 0.66
+      }
+    ],
+    "rewards": { "xp": 320, "shards": 130, "item": "pp_up", "unlock_species": "star-griffin" }
+  },
+  "sanctuary-elite-greenhouse": {
+    "name": "琥珀花冠兽",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "琥珀假寐",
+        "intro": "琥珀花冠兽蜷在玻璃拱顶下假寐，花冠里蜜光流转！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["tide_lash", "sun_fawn_blessing"]
+      },
+      {
+        "trigger_ratio": 0.5,
+        "name": "琥珀封印·藤场",
+        "intro": "花冠兽震碎睡意，青草地场与琥珀封印同时展开！",
+        "mechanics": ["terrain_shift", "shield_gate"],
+        "intent_pattern": "random",
+        "move_ids": ["tide_lash", "spring_mend"],
+        "terrain": { "id": "grassy_terrain", "note": "花冠地场" },
+        "shield_gate": { "kind": "damage", "amount": 60, "desc": "琥珀封印需累计 60 伤害方可击碎" }
+      }
+    ],
+    "rewards": { "xp": 150, "shards": 60, "item": "candy_large", "unlock_species": "petal-sprite" }
+  },
+  "sanctuary-elite-observatory": {
+    "name": "星冕观测者",
+    "phases": [
+      {
+        "trigger_ratio": 1.0,
+        "name": "星轨均衡",
+        "intro": "星冕观测者拨动黄铜星环，T=0.8 的均衡轨道锁定了你！",
+        "mechanics": ["phase_skill"],
+        "intent_pattern": "regular",
+        "move_ids": ["gale_cut", "updraft"]
+      },
+      {
+        "trigger_ratio": 0.6,
+        "name": "星环悖论",
+        "intro": "三重星环逆向旋转，镜卫残影自极光中剥离入场！",
+        "mechanics": ["summon", "terrain_shift"],
+        "intent_pattern": "random",
+        "move_ids": ["feather_dive", "mirror_veil"],
+        "summon": {
+          "ids": ["mob-hallucination-drone"],
+          "limit": 1,
+          "hint": "星环悖论撕出一架错乱镜卫"
+        },
+        "terrain": { "id": "electric_terrain", "note": "星环磁轨" }
+      },
+      {
+        "trigger_ratio": 0.3,
+        "name": "高温·混沌发散",
+        "intro": "观测者把温度拧到 T=1.8——采样全面发散，进入狂暴！",
+        "mechanics": ["enrage", "phase_skill"],
+        "intent_pattern": "combo",
+        "move_ids": ["triple_gust"],
+        "combo_hits": 3,
+        "combo_power_mult": 0.58,
+        "enrage": { "power_mult": 1.4, "speed_bonus": 5, "defense_mult": 0.75 }
+      }
+    ],
+    "rewards": { "xp": 260, "shards": 105, "item": "candy_large", "unlock_species": "comet-owl" }
+  }
+}

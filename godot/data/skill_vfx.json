@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "note": "技能演出参数数据契约（BattleActionVfx 的数据侧镜像；运行时以 BattleActionVfx.gd 内置 PLAYBOOK 为准，二者由 self_check 覆盖范围对齐）。配色遵循 PetBattleOverlay._element_accent 定论：风=#80eba8(COL_EMERALD) 潮=#94f0db(COL_TEAL) 岩=#ffbf66(COL_AMBER) 无属性=#ffde9e(COL_AMBER_BRIGHT)。",
+  "max_active_fx": 24,
+  "max_schedule_ms": 6500,
+  "elements": {
+    "wind": { "name": "风", "accent": "#80eba8" },
+    "tide": { "name": "潮", "accent": "#94f0db" },
+    "rock": { "name": "岩", "accent": "#ffbf66" },
+    "": { "name": "无", "accent": "#ffde9e" }
+  },
+  "damage_kinds": {
+    "normal":   { "font": 26, "color": "#ffbf66", "suffix": "",     "priority": 2 },
+    "crit":     { "font": 38, "color": "#ffde9e", "suffix": " 暴击!", "priority": 3, "scale": 1.35 },
+    "super":    { "font": 32, "color": "#ffde9e", "suffix": " 克制!", "priority": 3, "scale": 1.2 },
+    "resisted": { "font": 21, "color": "#a8a099", "suffix": " 受克", "priority": 1 },
+    "heal":     { "font": 26, "color": "#7fe8a6", "prefix": "+",    "priority": 2 },
+    "miss":     { "font": 24, "color": "#b8b2ad", "text": "MISS",   "priority": 1 },
+    "status":   { "font": 20, "color": "#94f0db", "text": "状态!",   "priority": 1 }
+  },
+  "playbooks": {
+    "guard_heal":       { "windup_ms": 220, "strike_ms": 320, "recover_ms": 200, "shake": 0, "flash": "#7fe8a6", "flash_alpha": 0.14, "particles": { "shape": "ring",   "count": 1, "color": "#7fe8a6", "spread": 90 },  "sound_hint": "sfx_guard_heal" },
+    "haste":            { "windup_ms": 180, "strike_ms": 260, "recover_ms": 160, "shake": 0, "flash": "#7fe8a6", "flash_alpha": 0.10, "particles": { "shape": "streak", "count": 6, "color": "#aef0c4", "spread": 120 }, "sound_hint": "sfx_haste" },
+    "heal_45":          { "windup_ms": 240, "strike_ms": 340, "recover_ms": 220, "shake": 0, "flash": "#7fe8a6", "flash_alpha": 0.16, "particles": { "shape": "bubble", "count": 7, "color": "#94f0db", "spread": 70 },  "sound_hint": "sfx_heal" },
+    "drain_50":         { "windup_ms": 200, "strike_ms": 300, "recover_ms": 240, "shake": 3, "flash": "#94f0db", "flash_alpha": 0.14, "particles": { "shape": "bubble", "count": 5, "color": "#94f0db", "spread": 80 },  "sound_hint": "sfx_drain" },
+    "cleanse":          { "windup_ms": 200, "strike_ms": 300, "recover_ms": 180, "shake": 0, "flash": "#94f0db", "flash_alpha": 0.12, "particles": { "shape": "ring",   "count": 2, "color": "#94f0db", "spread": 100 }, "sound_hint": "sfx_cleanse" },
+    "guard_60":         { "windup_ms": 220, "strike_ms": 300, "recover_ms": 200, "shake": 0, "flash": "#ffbf66", "flash_alpha": 0.12, "particles": { "shape": "dust",   "count": 6, "color": "#ffbf66", "spread": 60 },  "sound_hint": "sfx_guard_wall" },
+    "paralyze":         { "windup_ms": 260, "strike_ms": 280, "recover_ms": 220, "shake": 2, "flash": "#ffd76e", "flash_alpha": 0.12, "particles": { "shape": "streak", "count": 5, "color": "#ffe28a", "spread": 100 }, "sound_hint": "sfx_paralyze" },
+    "heal_30_cleanse":  { "windup_ms": 240, "strike_ms": 340, "recover_ms": 220, "shake": 0, "flash": "#7fe8a6", "flash_alpha": 0.15, "particles": { "shape": "bubble", "count": 6, "color": "#94f0db", "spread": 75 },  "sound_hint": "sfx_heal_cleanse" },
+    "offensive:wind":   { "windup_ms": 160, "strike_ms": 240, "recover_ms": 160, "shake": 3, "flash": "#80eba8", "flash_alpha": 0.13, "particles": { "shape": "streak", "count": 6, "color": "#80eba8", "spread": 130 }, "sound_hint": "sfx_hit_wind" },
+    "offensive:tide":   { "windup_ms": 180, "strike_ms": 260, "recover_ms": 170, "shake": 3, "flash": "#94f0db", "flash_alpha": 0.13, "particles": { "shape": "bubble", "count": 6, "color": "#94f0db", "spread": 90 },  "sound_hint": "sfx_hit_tide" },
+    "offensive:rock":   { "windup_ms": 220, "strike_ms": 300, "recover_ms": 200, "shake": 5, "flash": "#ffbf66", "flash_alpha": 0.15, "particles": { "shape": "shard",  "count": 7, "color": "#ffbf66", "spread": 110 }, "sound_hint": "sfx_hit_rock" },
+    "offensive:multi":  { "windup_ms": 140, "strike_ms": 180, "recover_ms": 120, "shake": 2, "flash": "#ffde9e", "flash_alpha": 0.10, "particles": { "shape": "streak", "count": 4, "color": "#ffde9e", "spread": 100 }, "sound_hint": "sfx_multihit" },
+    "offensive:default":{ "windup_ms": 170, "strike_ms": 250, "recover_ms": 160, "shake": 3, "flash": "#ffde9e", "flash_alpha": 0.12, "particles": { "shape": "streak", "count": 5, "color": "#ffde9e", "spread": 110 }, "sound_hint": "sfx_hit_generic" },
+    "status:default":   { "windup_ms": 200, "strike_ms": 280, "recover_ms": 180, "shake": 0, "flash": "#94f0db", "flash_alpha": 0.10, "particles": { "shape": "ring",   "count": 1, "color": "#94f0db", "spread": 90 },  "sound_hint": "sfx_status_generic" }
+  },
+  "moves": {
+    "pulse":              { "element": "",     "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:default",  "sound_hint": "sfx_hit_generic" },
+    "signature":          { "element": "",     "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:default",  "sound_hint": "sfx_hit_generic" },
+    "shelter":            { "element": "",     "category": "status",    "effect": "guard_heal",     "hits": 1, "playbook": "guard_heal",         "sound_hint": "sfx_guard_heal" },
+    "resonance":          { "element": "",     "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:default",  "sound_hint": "sfx_resonance", "extra": { "flash_alpha": 0.20, "shake": 6 } },
+    "gale_cut":           { "element": "wind", "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:wind",     "sound_hint": "sfx_hit_wind" },
+    "feather_dive":       { "element": "wind", "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:wind",     "sound_hint": "sfx_hit_wind", "extra": { "windup_ms": 120 } },
+    "updraft":            { "element": "wind", "category": "status",    "effect": "haste",          "hits": 1, "playbook": "haste",              "sound_hint": "sfx_haste" },
+    "triple_gust":        { "element": "wind", "category": "offensive", "effect": "",               "hits": 3, "playbook": "offensive:multi",    "sound_hint": "sfx_multihit" },
+    "tide_lash":          { "element": "tide", "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:tide",     "sound_hint": "sfx_hit_tide" },
+    "spring_mend":        { "element": "tide", "category": "status",    "effect": "heal_45",        "hits": 1, "playbook": "heal_45",            "sound_hint": "sfx_heal" },
+    "draining_wave":      { "element": "tide", "category": "offensive", "effect": "drain_50",       "hits": 1, "playbook": "drain_50",           "sound_hint": "sfx_drain" },
+    "mirror_veil":        { "element": "tide", "category": "status",    "effect": "cleanse",        "hits": 1, "playbook": "cleanse",            "sound_hint": "sfx_cleanse" },
+    "stone_fang":         { "element": "rock", "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:rock",     "sound_hint": "sfx_hit_rock" },
+    "granite_wall":       { "element": "rock", "category": "status",    "effect": "guard_60",       "hits": 1, "playbook": "guard_60",           "sound_hint": "sfx_guard_wall" },
+    "earth_lock":         { "element": "rock", "category": "status",    "effect": "paralyze",       "hits": 1, "playbook": "paralyze",           "sound_hint": "sfx_paralyze" },
+    "sun_fawn_blessing":  { "element": "tide", "category": "status",    "effect": "heal_30_cleanse","hits": 1, "playbook": "heal_30_cleanse",    "sound_hint": "sfx_heal_cleanse" },
+    "boulder_fall":       { "element": "rock", "category": "offensive", "effect": "",               "hits": 1, "playbook": "offensive:rock",     "sound_hint": "sfx_hit_rock", "extra": { "windup_ms": 280, "strike_ms": 340, "shake": 7 } }
+  },
+  "statuses": {
+    "poison":     { "label": "中毒", "color": "#b48ce8" },
+    "bad_poison": { "label": "剧毒", "color": "#8e5ec2" },
+    "paralyze":   { "label": "麻痹", "color": "#ffd76e" },
+    "sleep":      { "label": "睡眠", "color": "#7fa8d9" },
+    "freeze":     { "label": "冰冻", "color": "#aee6ff" },
+    "burn":       { "label": "灼伤", "color": "#ff8a70" },
+    "confusion":  { "label": "混乱", "color": "#d4a8f0" },
+    "entropy":    { "label": "熵蚀", "color": "#9a6ad0" },
+    "sunder":     { "label": "破甲", "color": "#ff9d6e" },
+    "shield":     { "label": "护盾", "color": "#94f0db" },
+    "speed_up":   { "label": "提速", "color": "#7fe8a6" },
+    "resonance":  { "label": "共鸣", "color": "#ffde9e" },
+    "sun_crest":  { "label": "曜冠", "color": "#ffde9e" },
+    "regen":      { "label": "再生", "color": "#7fe8a6" }
+  },
+  "weathers": {
+    "sunlight":  { "label": "灼阳普照", "tint": "#ffb45e" },
+    "rain":      { "label": "霖雨不绝", "tint": "#6fb7ff" },
+    "sandstorm": { "label": "沙暴漫卷", "tint": "#d9a05b" },
+    "hail":      { "label": "霜雹降至", "tint": "#bfe4ff" },
+    "mist":      { "label": "迷雾弥漫", "tint": "#aab6bd" }
+  }
+}

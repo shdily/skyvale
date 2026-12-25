@@ -1,0 +1,300 @@
+/* ============================================================================
+   宠物公园面板（PetParkPanel，任务 17）样式。
+   —— 配色一律走 tokens.css / partner-center.css 同源变量（--surface-2 /
+      --line-strong / --line-faint / --text / --text-2 / --text-3 /
+      --accent-strong / --cyber / --c-val / --c-train / --c-loss /
+      --world-glass-quiet），不硬编码主题色。
+   —— BEM：.park__*；与 .pc__*（伙伴中心容器）、.pet-care__*（互动面板）互不交叉。
+   ========================================================================== */
+
+.park {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.park__body {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.park__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: start;
+}
+
+/* ------------------------------------------------------------ 区块 */
+
+.park__section {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.park__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.park__head h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+}
+
+.park__head-note {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.park__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------------------ 伙伴选择 */
+
+.park__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.park__chip {
+  padding: 6px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--world-glass-quiet);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 130ms ease, color 130ms ease;
+}
+
+.park__chip:hover:enabled {
+  border-color: var(--accent-strong);
+}
+
+.park__chip.is-on {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+}
+
+.park__chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.park__chip em {
+  font-style: normal;
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------------------ 状态条 */
+
+.park__stats {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.park__stat {
+  display: grid;
+  gap: 4px;
+}
+
+.park__stat-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.park__stat-label em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.park__meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line-faint);
+  overflow: hidden;
+}
+
+.park__meter-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--c-val);
+  transition: width 240ms var(--ease-out);
+}
+
+.park__meter-fill.is-stamina {
+  background: var(--c-train);
+}
+
+.park__meter-fill.is-mood {
+  background: var(--accent);
+}
+
+.park__meter-fill.is-low {
+  background: var(--c-loss);
+}
+
+.park__daily {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------ 条目（食物/玩具/休息） */
+
+.park__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line-faint);
+  border-radius: 10px;
+  background: var(--world-glass-quiet);
+}
+
+.park__item-main {
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+}
+
+.park__item-name {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.park__item-name em {
+  font-style: normal;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.park__item-note {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.park__item-fx {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.park__item-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------ 接球小游戏 */
+
+.park__catch {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.park__catch-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.park__seq {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.park__seq-item {
+  padding: 5px 9px;
+  border: 1px solid var(--cyber-line);
+  border-radius: 8px;
+  background: var(--cyber-soft);
+  color: var(--cyber);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.park__dots {
+  display: flex;
+  gap: 5px;
+}
+
+.park__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.park__dot.is-done {
+  background: var(--c-val);
+}
+
+.park__lanes {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.park__lane {
+  flex: 1;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ 未解锁 / 反馈 */
+
+.park__locked {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 28px 12px;
+  text-align: center;
+}
+
+.park__locked-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.park__locked-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.park__status {
+  margin: 0;
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--text-2);
+}

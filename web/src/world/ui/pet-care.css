@@ -1,0 +1,38 @@
+/* ============================================================================
+   宠物互动 / 特训面板（PetInteractionPanel / PetTrainingPanel，T05 最小补齐）。
+   —— 面板表面复用 .card / .stat / .btn 基础样式（components.css），本文件只做
+      两件事：① 给悬空的 .pet-interaction-panel / .pet-training-panel 类名一个
+      最小落点；② 收纳原先内联硬编码的颜色钩子（亲密度衰减提示、训练体力条）。
+   —— 配色一律走 tokens.css / amber-surfaces.css 变量，不硬编码主题色。
+   ========================================================================== */
+
+.pet-interaction-panel,
+.pet-training-panel {
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* 训练体力条（PetTrainingPanel）：轨道 + 填充；体力 < 25 时转低量色。 */
+.pet-care__meter {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.pet-care__meter-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--c-val);
+}
+
+.pet-care__meter-fill.is-low {
+  background: var(--c-loss);
+}
+
+/* 亲密度衰减提示（PetInteractionPanel）。 */
+.pet-care__notice {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--c-loss);
+}

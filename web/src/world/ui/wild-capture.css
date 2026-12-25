@@ -1,0 +1,76 @@
+.wild-capture strong small { font-size: .75rem; font-weight: 500; }
+.wild-capture__bells,
+.wild-capture__shelter,
+.wild-capture__wind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 4px;
+}
+.wild-capture__bells button {
+  flex: 1;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+.wild-capture__bells [data-calling="true"] {
+  border-color: var(--wild-accent);
+  outline: 1px solid var(--wild-accent);
+}
+.wild-capture__seed {
+  display: inline-block;
+  width: 9px;
+  border-radius: 60% 20% 60% 40%;
+  background: var(--wild-accent);
+}
+.wild-capture__bells [data-calling="true"] .wild-capture__seed { animation: wild-bell .95s ease-in-out infinite alternate; }
+@keyframes wild-bell { to { transform: translateY(-3px) rotate(-12deg); } }
+.wild-capture__shelter button { flex: 1; }
+.wild-capture__rain {
+  position: relative;
+  flex: 1;
+  height: 32px;
+  overflow: hidden;
+  color: var(--wild-accent);
+}
+.wild-capture__rain i {
+  position: absolute;
+  top: 0;
+  left: 33%;
+  width: 2px;
+  height: 7px;
+  background: currentColor;
+  animation: wild-rain .8s linear infinite;
+}
+.wild-capture__rain i:nth-child(2) { left: 50%; animation-delay: -.3s; }
+.wild-capture__rain i:nth-child(3) { left: 65%; animation-delay: -.55s; }
+@keyframes wild-rain { to { transform: translate(-5px, 20px); opacity: .15; } }
+.wild-capture__rain b {
+  position: absolute;
+  bottom: 4px;
+  left: 28%;
+  width: 44%;
+  height: 10px;
+  border-radius: 100% 20% 90% 20%;
+  background: currentColor;
+  transform: scaleX(.25);
+  transition: transform .25s;
+}
+.wild-capture__shelter:not([data-state="closed"]) b { transform: scaleX(1); }
+.wild-capture__shelter[data-state="clear"] i { display: none; }
+.wild-capture__wind > span:first-child { font-size: 1.5rem; color: var(--wild-accent); }
+.wild-capture__wind .world__capture-slider { flex: 1; margin: 0; }
+.wild-capture__wind small { white-space: nowrap; }
+:root[data-theme='light'] .wild-capture__bells [data-calling="true"] {
+  border-color: var(--cyber-strong);
+  outline-color: var(--cyber-strong);
+}
+:root[data-motion='reduced'] .wild-capture__bells [data-calling="true"] .wild-capture__seed,
+:root[data-motion='reduced'] .wild-capture__rain i { animation: none; }
+:root[data-motion='reduced'] .wild-capture__rain b { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wild-capture__bells [data-calling="true"] .wild-capture__seed,
+  .wild-capture__rain i { animation: none; }
+  .wild-capture__rain b { transition: none; }
+}

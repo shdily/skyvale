@@ -1,0 +1,369 @@
+/* ============================================================
+   Concept animations — every knowledge card leads with a
+   self-explanatory 2D animation, text is secondary.
+   Colours come from theme tokens so both themes work.
+   ============================================================ */
+
+.ka {
+  width: 100%;
+  display: block;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.ka text {
+  font-family: var(--font-sans);
+  fill: var(--text-2);
+}
+
+.ka .ka-num {
+  font-family: var(--font-mono);
+  fill: var(--text-3);
+}
+
+.ka .ka-accent {
+  fill: var(--accent);
+  color: var(--accent);
+}
+
+.ka .ka-line {
+  stroke: var(--line-strong);
+  fill: none;
+}
+
+.ka .ka-path {
+  stroke: var(--accent);
+  fill: none;
+  stroke-linecap: round;
+}
+
+/* --- keyframes ------------------------------------------------ */
+
+@keyframes ka-dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes ka-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ka-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ka-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes ka-drop {
+  0% {
+    opacity: 0.9;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0.1;
+    transform: translateY(26px);
+  }
+}
+
+@keyframes ka-rise {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-16px);
+  }
+}
+
+@keyframes ka-slide-x {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(44px);
+  }
+}
+
+@keyframes ka-scan {
+  0% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(28px, 0);
+  }
+  66% {
+    transform: translate(0, 28px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes ka-swing {
+  0%,
+  100% {
+    transform: translateX(-14px);
+  }
+  50% {
+    transform: translateX(14px);
+  }
+}
+
+@keyframes ka-grow {
+  0% {
+    transform: scaleY(0.35);
+  }
+  60% {
+    transform: scaleY(1.05);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ka-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes ka-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- reusable classes ----------------------------------------- */
+
+.ka-flow {
+  stroke-dasharray: 5 9;
+  animation: ka-dash-flow 1.1s linear infinite;
+}
+
+.ka-flow-slow {
+  stroke-dasharray: 4 10;
+  animation: ka-dash-flow 2.4s linear infinite;
+}
+
+.ka-pulse {
+  animation: ka-pulse 1.8s ease-in-out infinite;
+}
+
+.ka-bob {
+  animation: ka-bob 2.2s ease-in-out infinite;
+}
+
+.ka-blink {
+  animation: ka-blink 1.6s ease-in-out infinite;
+}
+
+.ka-scan {
+  animation: ka-scan 3.6s ease-in-out infinite;
+}
+
+.ka-swing {
+  animation: ka-swing 2.6s ease-in-out infinite;
+}
+
+.ka-spin {
+  animation: ka-spin 6s linear infinite;
+  transform-origin: center;
+}
+
+.ka-grow {
+  animation: ka-grow 2.8s ease-in-out infinite;
+  transform-origin: bottom;
+  transform-box: fill-box;
+}
+
+.ka-shake {
+  animation: ka-shake 0.7s ease-in-out infinite;
+}
+
+.ka-drop-loop {
+  animation: ka-drop 2.2s linear infinite;
+}
+
+/* stagger helpers */
+.ka-d1 {
+  animation-delay: 0.2s;
+}
+.ka-d2 {
+  animation-delay: 0.55s;
+}
+.ka-d3 {
+  animation-delay: 0.9s;
+}
+.ka-d4 {
+  animation-delay: 1.25s;
+}
+
+/* thumbnail: pause unless hovered or focused */
+.ka-thumb .ka-flow,
+.ka-thumb .ka-pulse,
+.ka-thumb .ka-bob,
+.ka-thumb .ka-blink,
+.ka-thumb .ka-scan,
+.ka-thumb .ka-swing,
+.ka-thumb .ka-spin,
+.ka-thumb .ka-grow,
+.ka-thumb .ka-shake {
+  animation-play-state: paused;
+}
+
+.ka-thumb:hover .ka-flow,
+.ka-thumb:hover .ka-pulse,
+.ka-thumb:hover .ka-bob,
+.ka-thumb:hover .ka-blink,
+.ka-thumb:hover .ka-scan,
+.ka-thumb:hover .ka-swing,
+.ka-thumb:hover .ka-spin,
+.ka-thumb:hover .ka-grow,
+.ka-thumb:hover .ka-shake,
+.ka-live .ka-flow,
+.ka-live .ka-pulse,
+.ka-live .ka-bob,
+.ka-live .ka-blink,
+.ka-live .ka-scan,
+.ka-live .ka-swing,
+.ka-live .ka-spin,
+.ka-live .ka-grow,
+.ka-live .ka-shake {
+  animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ka-flow,
+  .ka-flow-slow,
+  .ka-pulse,
+  .ka-bob,
+  .ka-blink,
+  .ka-scan,
+  .ka-swing,
+  .ka-spin,
+  .ka-grow,
+  .ka-shake,
+  .ka-drop-loop {
+    animation: none !important;
+  }
+}
+
+/* --- step-by-step dissection ---------------------------------- */
+/* Elements carry ks-N (belongs to step N). When a step is active,
+   everything else dims — "take the machine apart, look at one part". */
+
+.ka-stepped[data-active] .ks {
+  /* !important: keyframe animations (ka-pulse etc.) would override static opacity */
+  opacity: .72 !important;
+  transition: opacity .24s ease;
+}
+
+/* Keep the neighbouring stages readable beside the chapter menu. Put
+   emphasis on the current labels and outlines, even with motion disabled. */
+.ka-stepped[data-active] .ks text {
+  fill: var(--text);
+}
+.ka-stepped:is([data-active='0']) .ks-0,
+.ka-stepped:is([data-active='1']) .ks-1,
+.ka-stepped:is([data-active='2']) .ks-2 {
+  & text {font-weight:730}
+  & .ka-num {fill:var(--accent)}
+  & rect[stroke="var(--line-strong)"] {
+    stroke:var(--accent);
+    fill:var(--accent-soft);
+  }
+}
+
+.ka-stepped[data-active='0'] .ks-0,
+.ka-stepped[data-active='1'] .ks-1,
+.ka-stepped[data-active='2'] .ks-2,
+.ka-stepped[data-active='3'] .ks-3,
+.ka-stepped[data-active='4'] .ks-4,
+.ka-stepped[data-active='5'] .ks-5 {
+  opacity: 1 !important;
+}
+
+.ka .ka-keep {
+  opacity: 1 !important;
+}
+
+.ka-player {
+  width: 100%;
+}
+
+.ka-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ka-stepper button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  transition: border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.ka-stepper button.is-active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ka-stepper .ka-stepnum {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  opacity: 0.75;
+}
+
+.ka-caption {
+  margin-top: 8px;
+  font-size: var(--t-md);
+  line-height: 1.7;
+  color: var(--text);
+  min-height: 2.2em;
+}
+
+@media (max-width: 600px) {
+  .ka-stepper button { min-height: 42px; }
+}

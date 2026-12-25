@@ -1,0 +1,124 @@
+/* 任务卡（TaskCardView）—— 平台原创组件；卡片语言与平台面板一致。 */
+
+.tc {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-5) var(--s-6);
+  display: grid;
+  gap: var(--s-3);
+  transition: border-color var(--dur-2) var(--ease);
+}
+
+.tc.is-done {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.tc__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  color: var(--accent);
+}
+
+.tc__head strong {
+  color: var(--text);
+  font-weight: var(--fw-semi);
+}
+
+.tc__badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: var(--t-2xs);
+  border-radius: var(--r-full);
+  border: 1px solid var(--line-strong);
+  color: var(--text-3);
+}
+
+.tc.is-done .tc__badge {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
+.tc__goal {
+  margin: 0;
+  font-size: var(--t-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-2);
+}
+
+.tc__pre {
+  margin: 0;
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+.tc__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.tc__steps label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--t-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.tc__steps input {
+  accent-color: var(--accent);
+  margin-top: 2px;
+}
+
+.tc__steps li.is-tick span {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+
+.tc__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.tc__check {
+  padding: 5px 12px;
+  font-size: var(--t-xs);
+  font-weight: var(--fw-medium);
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease);
+}
+
+.tc__check:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.tc__check:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tc__msg {
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+}
+
+.tc__reward {
+  margin: 0;
+  font-size: var(--t-xs);
+  color: var(--accent);
+  line-height: var(--lh-snug);
+}

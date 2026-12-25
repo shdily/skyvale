@@ -1,0 +1,225 @@
+/* The roster is a two-page field guide. The thumbnail strip and the move list
+   scroll independently. Both commands stay attached to the selected entry. */
+:root body:has(.world[data-field-ui]) .overlay:has([data-album]) {
+  --pad-x:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --pad-y:max(7px,env(safe-area-inset-top),env(safe-area-inset-bottom));
+  padding:var(--pad-y) var(--pad-x);
+  & .dialog:has([data-album]) {
+    --head:clamp(49px,12dvh,62px);
+    --phone-font:clamp(12px,3.15dvh,15px);
+    position:relative; display:grid; grid-template-rows:var(--head) minmax(0,1fr); gap:0;
+    width:min(960px,100%);max-width:100%;height:min(568px,calc(100dvh - 2 * var(--pad-y)));max-height:none;
+    padding:0;overflow:hidden;
+    & .dialog__head {min-height:0;height:var(--head);padding:0 9px 0 17px;}
+    & .dialog__title {font-size:clamp(18px,5dvh,24px);}
+    & .dialog__body {
+      display:block;overflow:hidden;scrollbar-gutter:auto;
+      padding:clamp(7px,2.8dvh,16px) clamp(9px,2.5vw,20px);
+    }
+    & .companion-roster {display:block;height:100%;}
+    & .companion-roster__summary {
+      position:absolute;display:flex;inset:0 61px auto 120px; height:var(--head);
+      flex-wrap:nowrap;justify-content:flex-end; gap:14px;
+      color:#d3fff4; font:600 var(--phone-font)/1.35 system-ui;
+      & b {color:#ffe195;font-variant-numeric:tabular-nums;}
+      & .party-toggle {font-size:var(--phone-font);padding:0 14px;min-height:44px; border:1px solid #ffe797ad; background:linear-gradient(165deg,#8d6143a6,#382931a6);}
+    }
+    & .album-actions button.btn {
+      font-size:var(--phone-font);padding:0 clamp(8px,2vw,22px);min-height:44px;
+      background:linear-gradient(128deg,#ffd68126,#97623630); border:1px solid #ffe2ae97;
+      white-space:nowrap;
+      &:last-child {background:linear-gradient(146deg,#fffbd6,#ffc86e); color:#412c2a;text-shadow:none; box-shadow:inset 0 -2px #9b542332;}
+      &[aria-disabled=true] {background:transparent; color:#a0ebd8;border-color:#71d6cd59;}
+    }
+  }
+}
+.partner-album {
+  --paper:#fffae3;
+  --ledge:#4979a8;
+  --basin:#285679;
+  --sky:linear-gradient(170deg,#3067b4,#6dc6e0 33%,#ffe599 65%,#fff7cf);
+  --brief:clamp(11px,3.2dvh,14px);
+  display:grid;grid-template-columns:minmax(0,29fr) minmax(0,71fr);
+  gap:clamp(8px,2vw,22px); height:100%; min-height:0;
+  font:500 var(--phone-font)/1.35 system-ui;
+  color:var(--paper);
+  &[data-element=潮] {
+    --sky:linear-gradient(162deg,#343f92,#935eac 35%,#ffab97 66%,#ffdb96);
+    --ledge:#585aa1;--basin:#3b447c;
+  }
+  &[data-element=岩] {
+    --sky:linear-gradient(151deg,#397591,#4cad9e 35%,#ffdea0 69%,#fba264);
+    --ledge:#925b51;--basin:#364f51;
+  }
+  & button {
+    min-height:44px;min-width:44px; touch-action:manipulation; cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    &:focus-visible {outline:2px solid #fff4ac;outline-offset:-3px;}
+  }
+}
+.album-roll {
+  display:grid; list-style:none; grid-template-columns:repeat(3,minmax(0,1fr));
+  align-content:start; gap:5px 4px; padding:1px 5px 5px 1px; margin:0;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  scrollbar-color:#ffdfa494 transparent; scrollbar-width:thin;
+  & li {min-width:0;}
+  & button {
+    width:100%; display:grid;position:relative;justify-items:center;justify-content:center;
+    align-content:center;gap:1px; padding:4px 0;
+    background:linear-gradient(147deg,#a5ede70f,#b9a7d42b);
+    border-radius:18px 7px; border:1px solid #deecec33;
+    color:var(--paper); font:700 var(--brief)/1.27 system-ui;
+    box-shadow:none;
+    &::before {
+      content:""; width:76%; height:46%; position:absolute; top:15%;border-radius:50%;
+      background:radial-gradient(ellipse at center,var(--hue),transparent 72%); opacity:.63;
+    }
+    & .companion-portrait {height:clamp(36px,11.2dvh,64px);width:100%;position:relative;}
+    &[data-travel=true]::after {
+      content:"";position:absolute;left:5px; top:7px;
+      height:9px;width:9px;border:1px solid #163948;
+      background:#52eed8;border-radius:50%;box-shadow:0 0 0 1px #fbffd1;
+    }
+    &[aria-pressed=true] {
+      color:#4b3235;border-color:#fff5c6;
+      background:linear-gradient(134deg,#fffcd4,#ffcd7e);
+      box-shadow:inset 0 -2px #b2794326;
+    }
+  }
+}
+.album-page {
+  display:grid; grid-template-rows:minmax(0,1fr) auto; grid-template-columns:36% minmax(0,1fr);
+  gap:clamp(6px,2.2dvh,14px) clamp(10px,2vw,22px);
+  min-height:0;min-width:0;
+}
+.album-figure {
+  background:var(--sky);isolation:isolate;
+  display:grid;place-items:center; position:relative; overflow:hidden;
+  border:1px solid #ffe6aead; border-radius:50% 50% 19px 9px / 29% 29% 16px 10px;
+  touch-action:pan-y;user-select:none;
+  & .album-view {position:absolute;inset:0;width:100%;height:100%;z-index:-1;}
+  & .companion-portrait {
+    position:absolute;top:13%; width:87%; height:63%; transform:rotate(-6deg);
+    filter:drop-shadow(0 5px 4px #14214472);
+  }
+  & b, & small {
+    position:absolute;bottom:11%;font-size:var(--brief);white-space:nowrap;
+    color:#fffdd9;text-shadow:0 1px 2px #16324c,0 1px 4px #102039;letter-spacing:0;
+  }
+  & small {bottom:2%;font-size:11px;font-weight:600;color:#d2e5e6;}
+}
+.album-notes {
+  display:grid;grid-template-rows:auto 44px minmax(0,1fr);
+  min-width:0; min-height:0; gap:clamp(2px,1.2dvh,10px);
+}
+.album-title {
+  display:flex; align-items:center;justify-content:space-between;
+  & h3 {margin:0;color:#fff6d8;font:800 clamp(17px,5.1dvh,28px)/1.3 system-ui;}
+  & span {display:flex;gap:6px;padding-inline:4px;}
+  & i {
+    display:block; background:#263555; border:1px solid #aeb8be;
+    transform:rotate(45deg); width:clamp(8px,2.5dvh,12px);aspect-ratio:1;border-radius:3px;
+    &[data-lit=true] {background:linear-gradient(135deg,#ffffc9,#ffbd5b);border-color:#ffe481;}
+  }
+}
+.album-tabs {
+  display:grid;grid-template-columns:1fr 1fr; border-radius:17px 7px; background:#07163266;
+  & button {
+    line-height:1.2;font-weight:700; color:#bde6ea;font-size:var(--phone-font);
+    padding:0 3px; border:0; background:none; border-radius:inherit;
+    &[aria-pressed=true] {
+      color:#fff8cf; background:linear-gradient(132deg,#57ccbd59,#26748959);
+      box-shadow:inset 0 -2px #70e8d4;
+    }
+  }
+}
+.album-detail {
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  font-size:var(--brief);color:#e1f3f4;line-height:1.48;
+  & > strong {color:#ffdc91;font-size:var(--phone-font);}
+  & p {margin:3px 0 0;}
+  & b {font-weight:700;color:#f9ffff;}
+  & .album-upgrade {color:#93ece1;}
+}
+.album-actions {
+  grid-column:1/-1;display:flex;gap:8px;align-items:center;justify-content:flex-end;
+  & small {font-size:11px;color:#ffdaa3;margin-right:auto;}
+}
+@media (max-width:780px) {
+  :root .dialog .companion-roster[data-album] .companion-roster__summary p {display:none;}
+  .album-page {grid-template-columns:33% minmax(0,1fr);}
+  .album-roll {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-height:360px) {
+  .album-notes {gap:2px;}
+  .album-detail {line-height:1.38;}
+  .album-detail p {margin-top:2px;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .album-figure .companion-portrait {animation:album-enter .24s both ease-out;}
+  @keyframes album-enter {
+    from {opacity:.5;scale:.86;translate:0 8%;}
+    to {opacity:1;scale:1;translate:0 0;}
+  }
+}
+
+/* Keep complete rows visible. Pins snap to the same vertical rhythm after
+   a swipe, on either side of the two / three column breakpoint. */
+.partner-album .album-roll {
+  --rows:4;
+  --slot:calc((100% - (var(--rows) - 1)*5px) / var(--rows));
+  grid-auto-rows:var(--slot); align-self:stretch; min-height:0;
+  padding-block:1px;scroll-snap-type:y mandatory;scroll-padding-top:1px;
+  & li {min-height:0;scroll-snap-align:start;}
+  & li button {height:100%;min-height:44px;align-content:center;padding:1px 0;}
+  & li button .companion-portrait {max-height:calc(100% - 1px);}
+  @media (max-height:352px) {--rows:3;}
+  @media (min-height:420px) and (min-width:781px) {--rows:5;}
+  @media (max-height:300px) {--rows:2;}
+}
+
+/* 图鉴收集度条 + 元素筛选（青岚式收集驱动）。 */
+.album-collection {
+  grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:2px 2px 6px;
+  & .album-collection__bar {
+    flex:1 1 120px;min-width:90px;height:8px;border-radius:6px;
+    background:#0c1c3a99;border:1px solid #ffe79740;overflow:hidden;
+    & i {display:block;height:100%;border-radius:6px;
+      background:linear-gradient(90deg,#57ccbd,#ffd681);transition:width .3s ease;}
+  }
+  & .album-collection__count {font:700 var(--brief)/1 system-ui;color:#ffe195;white-space:nowrap;
+    & b {color:#fff6d8;font-variant-numeric:tabular-nums;}}
+  & .album-collection__filters {display:flex;gap:4px;
+    & button {
+      min-height:30px;min-width:38px;padding:0 9px;border-radius:11px 5px;
+      border:1px solid #deecec33;background:#0c1c3a66;color:#bde6ea;
+      font:700 var(--brief)/1 system-ui;
+      &[aria-pressed=true] {color:#4b3235;border-color:#fff5c6;
+        background:linear-gradient(134deg,#fffcd4,#ffcd7e);}
+    }}
+}
+
+/* 进化预览与来源（详情卡内）。 */
+.album-detail {
+  & .album-evolution {color:#e9c7ff;}
+  & .album-source {color:#9fb7c9;font-size:11px;}
+}
+
+/* 尚未收服伙伴剪影区。 */
+.album-undiscovered {
+  grid-column:1/-1;margin-top:6px;padding-top:6px;border-top:1px dashed #ffe79733;
+  & h4 {margin:0 0 5px;font:700 var(--brief)/1.3 system-ui;color:#d3fff4;}
+  & ul {list-style:none;margin:0;padding:0;display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:5px;}
+  & li {display:flex;align-items:center;gap:7px;padding:4px 6px;
+    border-radius:12px 5px;background:#0c1c3a55;border:1px solid #deecec22;
+    & .album-undiscovered__mark {width:34px;height:34px;flex:none;opacity:.4;filter:grayscale(.9) brightness(.6);}
+    & b {display:block;color:#aebfc9;font:700 var(--brief)/1.2 system-ui;}
+    & small {display:block;color:#7f95a3;font-size:10.5px;line-height:1.3;}
+  }
+}
+@media (max-width:780px) {
+  .album-collection {gap:7px;}
+  .album-undiscovered ul {grid-template-columns:repeat(auto-fill,minmax(128px,1fr));}
+}

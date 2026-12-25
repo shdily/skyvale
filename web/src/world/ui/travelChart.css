@@ -1,0 +1,88 @@
+/* Chart coordinates and journal flow. Presentation lives in field-atlas.css. */
+.world--adventure:has(#travel-log) :is(.world__hud-bottom,.world__hud-top,.adventure-controls,.world__interact-prompt,.world__pin) { visibility: hidden; }
+.world__ledger {
+  min-width:0; overflow:auto; overscroll-behavior:contain;
+  padding: 0 6px 16px 0;
+  scrollbar-width:thin;
+  scrollbar-color:var(--accent-line) transparent;
+}
+.world__ledger .world__log-camps { margin-top: 0; }
+.world__ledger .world__log-main { min-width:0; overflow-wrap:anywhere; }
+.world__ledger .world__log-item:hover { background:color-mix(in srgb,var(--cyber) 10%,transparent); }
+.travel-chart__scroll {
+  overflow:auto; overscroll-behavior:contain; position:relative; display:flex; scrollbar-width:thin;
+  scrollbar-color:#f2c88480 transparent;
+  background:#1b5367;
+}
+.travel-chart__paper {
+  position:relative; width:100%; min-width:840px; aspect-ratio:800/630;
+  margin:auto; flex-shrink:0; isolation:isolate; user-select:none;
+}
+.travel-chart__paper:has([data-kind=ruin]) { min-width:1050px; }
+.travel-chart__paper.is-zoomed { min-width:1360px; width:165%; }
+.travel-chart__paper canvas,.travel-chart__ink {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+}
+.travel-chart__region {
+  position:absolute; transform:translate(-50%,-50%); pointer-events:none;
+  font:bold 18px/1.2 "STKaiti","KaiTi",serif; white-space:nowrap;
+  color:#fff6d5; letter-spacing:.17em;
+  text-shadow:0 1px 2px #2e261e,0 0 7px #223e42,1px -1px 3px #365051;
+}
+.travel-chart__player {
+  position:absolute;transform:translate(-50%,-50%);z-index:4;pointer-events:none;
+  width:12px;height:12px;border-radius:50%;background:#ff5845;border:2px solid #fff;
+  box-shadow:0 0 0 4px #ff754785,0 2px 6px #37261c;
+}
+.travel-chart__scroll {cursor:grab;}
+.travel-chart__scroll:active {cursor:grabbing;}
+#travel-log .world__log-main small {white-space:normal;line-height:1.55;overflow-wrap:anywhere;}
+#travel-log .world__ledger section {padding:8px 8px 10px;border:1px solid var(--line);border-radius:12px 5px;}
+#travel-log .world__ledger h3 {padding:2px 4px 6px;color:var(--accent);font-size:14px;letter-spacing:.07em;}
+#travel-log .world__ledger .world__log-item {line-height:1.55;min-height:44px;}
+#travel-log .world__ledger li+li {border-top:1px solid var(--line);}
+@media(max-width:900px) {
+  #travel-log .world__ledger section {padding:4px;}
+  #travel-log .world__ledger .world__log-item {padding:6px;gap:4px;}
+}
+
+/* The journal can have hundreds of entries. Reserve space for the sections
+   beyond the scrollport, then retain their measured sizes on the way back. */
+#travel-log .world__ledger > section {
+  content-visibility:auto;
+  contain-intrinsic-block-size:auto 280px;
+}
+#travel-log .world__ledger h3 {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+#travel-log .world__ledger h3::before {
+  content:"";
+  flex:none;
+  width:7px;
+  height:7px;
+  margin-left:3px;
+  transform:rotate(45deg);
+  background:var(--cyber);
+  border:1px solid var(--accent);
+  box-shadow:inset 0 0 0 1px var(--sheet);
+}
+#travel-log .world__ledger h3::after {
+  content:"";
+  flex:1;
+  height:1px;
+  background:linear-gradient(to right,var(--accent-line),transparent);
+}
+.world--adventure #travel-log[data-tab] {
+  grid-template-columns: minmax(0,1fr);
+}
+#travel-log[data-tab=chart] > .world__ledger,
+#travel-log[data-tab=journal] > .travel-chart { display: none; }
+#travel-log .explore-badge { color:var(--cyber); font-size:12px; }
+@media (min-width:820px) {
+  #travel-log .world__ledger { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-content:start; }
+  #travel-log .world__log-camps { grid-column: 1/-1; }
+  #travel-log .world__ledger section { min-width:0; margin:0; }
+}
+.travel-chart button {cursor:pointer;font-family:inherit;}

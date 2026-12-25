@@ -1,0 +1,38 @@
+[
+  {
+    "id": "resonant-cairn",
+    "sectorId": "sector-start",
+    "name": "碎岩拾种",
+    "ability": "assist",
+    "x": -7,
+    "z": 43,
+    "endX": 0,
+    "endZ": 47,
+    "hint": "协击震开碎岩，沿石径拾取光种",
+    "routeHint": "路通了，沿石径走到光种旁"
+  },
+  {
+    "id": "ward-crossing",
+    "sectorId": "sector-arch",
+    "name": "穿棘护芽",
+    "ability": "guard",
+    "x": 197,
+    "z": 11,
+    "endX": 192,
+    "endZ": 1,
+    "hint": "开盾穿过棘纹，到彼端接回新芽",
+    "routeHint": "趁护罩亮着向前走，穿过棘纹"
+  },
+  {
+    "id": "wind-span",
+    "sectorId": "sector-deep",
+    "name": "穿环送羽",
+    "ability": "flight",
+    "x": 425,
+    "z": 46,
+    "endX": 449,
+    "endZ": 57,
+    "hint": "让飞行伙伴载你穿环，落在羽灯旁",
+    "routeHint": "随伙伴穿环，在羽灯旁降落"
+  }
+]

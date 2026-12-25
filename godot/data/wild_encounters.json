@@ -1,0 +1,54 @@
+{
+	"version": 1,
+	"note": "WildEncounterSystem 区域配置（只读数据源）。不要覆盖 adversaries.json / companions.json / habitats.json。",
+	"defaults": {
+		"base_chance": 0.34,
+		"cooldown_seconds": 12.0,
+		"speed_reference": 8.0,
+		"speed_gain_per_unit": 0.055,
+		"min_speed_factor": 0.55,
+		"max_speed_factor": 1.6,
+		"danger_chance_gain": 0.3,
+		"suppression_per_level": 0.06,
+		"min_suppression": 0.35,
+		"boss_weight": 0.2,
+		"mob_weight": 1.0,
+		"detection_radius": 42.0,
+		"region_slack": 24.0
+	},
+	"regions": {
+		"sector-start": {
+			"name": "铃风原野",
+			"base_chance": 0.3,
+			"danger": 0.25,
+			"cooldown_seconds": 14.0,
+			"theme": {
+				"elements": ["wind"],
+				"label": "风",
+				"note": "风铃回荡的草野，风系畸变体在此结群筑巢。"
+			}
+		},
+		"sector-arch": {
+			"name": "银叶林海",
+			"base_chance": 0.38,
+			"danger": 0.55,
+			"cooldown_seconds": 12.0,
+			"theme": {
+				"elements": ["rock"],
+				"label": "岩",
+				"note": "银叶林海的古木与页岩，岩系畸变体最常见。"
+			}
+		},
+		"sector-deep": {
+			"name": "星落海岸",
+			"base_chance": 0.45,
+			"danger": 0.85,
+			"cooldown_seconds": 10.0,
+			"theme": {
+				"elements": ["tide"],
+				"label": "潮",
+				"note": "星光坠海的礁岩海岸，潮系畸变体频繁出没。"
+			}
+		}
+	}
+}

@@ -1,0 +1,318 @@
+/* 晴岚物语 · 道馆挑战面板与徽章墙样式（暗色主题，与 duel/pet-battle 一致）。 */
+
+.gym-panel,
+.badge-wall {
+  --deep: #092332f5;
+  --gold: #ffda8f;
+  --teal: #82ead7;
+  --gym-accent: #8fd8e8;
+  color: #f5f7ee;
+  background: linear-gradient(165deg, #0a2433f2, #061620f5);
+  border: 1px solid #b5e4e342;
+  border-radius: 18px;
+  box-shadow: inset 0 1px #ffffff12, 0 8px 28px #03182066;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.gym-panel__head,
+.badge-wall__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.gym-panel__head h2,
+.badge-wall__head h2 {
+  margin: 0;
+  font: 700 clamp(17px, 2vw, 22px)/1.3 var(--font-display, inherit);
+  color: var(--gold);
+}
+.gym-panel__head h2 small { font-size: 12px; color: #c0d9de; margin-inline-start: 6px; }
+.gym-panel__head p,
+.badge-wall__head p { margin: 2px 0 0; font-size: 12px; color: #c0d9de; }
+
+.gym-panel button,
+.badge-wall button {
+  padding: 7px 14px;
+  border: 1px solid #8fc7d04d;
+  border-radius: 10px;
+  color: #f7f7ee;
+  background: linear-gradient(160deg, #21475c, #142f41);
+  font-size: 13px;
+  cursor: pointer;
+}
+.gym-panel button:enabled:hover,
+.gym-panel button:enabled:focus-visible,
+.badge-wall button:enabled:hover { border-color: var(--gold); background: #24526a; }
+.gym-panel button:disabled { opacity: .5; cursor: default; }
+
+.gym-panel__error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #ff997455;
+  border-radius: 10px;
+  background: #3a1d1566;
+  color: #ffcfb8;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------- 道馆卡片 */
+
+.gym-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.gym-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #b5e4e32e;
+  border-inline-start: 3px solid var(--gym-accent);
+  border-radius: 14px;
+  background: var(--deep);
+}
+.gym-card[data-locked='true'] { opacity: .72; }
+.gym-card[data-owned='true'] { border-color: #ffd38272; }
+.gym-card header { display: flex; align-items: center; gap: 8px; }
+.gym-card header strong { font-size: 15px; color: var(--gold); }
+.gym-card__element {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gym-accent);
+  color: var(--gym-accent);
+}
+.gym-card__owned {
+  margin-inline-start: auto;
+  font-size: 11px;
+  color: var(--teal);
+  white-space: nowrap;
+}
+.gym-card__town { margin: 0; font-size: 12px; color: #c0d9de; }
+.gym-card__rule { margin: 0; font-size: 12px; color: #e8f2ee; }
+.gym-card__restrictions {
+  margin: 0;
+  padding-inline-start: 16px;
+  font-size: 11px;
+  color: #b9d2d8;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gym-card footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.gym-card__req { font-size: 11px; color: var(--gold); }
+.gym-card__record { font-size: 11px; color: var(--teal); }
+.gym-card footer button { margin-inline-start: auto; }
+.gym-card__reason { font-size: 11px; color: #ffae80; }
+
+/* ------------------------------------------------------------- 开场与战斗 */
+
+.gym-intro { display: flex; flex-direction: column; gap: 10px; }
+.gym-intro__dialogue {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #b5e4e342;
+  background: var(--deep);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.gym-intro__rule { margin: 0; font-size: 13px; color: var(--gold); }
+.gym-intro__restrictions {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 12px;
+  color: #b9d2d8;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gym-intro__start { align-self: flex-start; border-color: var(--gold) !important; }
+
+.gym-battle { display: flex; flex-direction: column; gap: 10px; }
+.gym-battle__side {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #b5e4e342;
+  background: var(--deep);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gym-battle__side--foe { border-inline-end: 3px solid #ff9974; }
+.gym-battle__side--ally { border-inline-start: 3px solid var(--teal); }
+.gym-battle__name { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.gym-battle__name strong { font-size: 14px; }
+.gym-battle__name span { color: #c0d9de; font-size: 12px; }
+.gym-battle__chip {
+  font-size: 11px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--teal);
+  color: var(--teal);
+}
+.gym-battle__chip--warn { border-color: #ffae80; color: #ffae80; }
+
+.gym-hp { height: 8px; border-radius: 6px; background: #031827; overflow: hidden; }
+.gym-hp i { display: block; height: 100%; border-radius: 6px; background: var(--teal); transition: width .24s ease; }
+.gym-hp--foe i { background: #ffae7a; }
+
+.gym-pips { display: flex; gap: 5px; }
+.gym-pips i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #8fc7d0;
+  background: transparent;
+}
+.gym-pips i[data-alive='true'] { background: var(--teal); }
+.gym-battle__side--foe .gym-pips i[data-alive='true'] { background: #ffae7a; }
+.gym-pips i[data-active='true'] { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+.gym-battle__log {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border-radius: 12px;
+  border: 1px solid #b5e4e32e;
+  background: #04121caa;
+  font-size: 12px;
+  color: #d0e8e4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 96px;
+}
+
+.gym-battle__skills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.gym-battle__skills button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+}
+.gym-battle__skills small { color: #b9d2d8; font-size: 11px; }
+
+.gym-outcome {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid #ffd38272;
+  background: var(--deep);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gym-outcome[data-outcome='defeat'] { border-color: #ff997455; }
+.gym-outcome__title { font: 700 18px/1.3 var(--font-display, inherit); color: var(--gold); }
+.gym-outcome[data-outcome='defeat'] .gym-outcome__title { color: #ffae80; }
+.gym-outcome__rewards {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  color: #e8f2ee;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.gym-outcome__first { color: var(--gold); font-weight: 700; }
+.gym-outcome__dialogue { margin: 0; font-size: 13px; color: #d0e8e4; }
+.gym-outcome__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ------------------------------------------------------------- 徽章墙 */
+
+.badge-wall__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.badge-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px solid #b5e4e32e;
+  background: var(--deep);
+}
+.badge-slot[data-owned='true'] { border-color: var(--badge-accent); box-shadow: 0 0 14px #00000055 inset; }
+.badge-slot[data-owned='false'] { opacity: .6; }
+.badge-slot__medal {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 700 18px/1 var(--font-display, inherit);
+  color: #061620;
+  background: var(--badge-accent);
+  border: 2px solid #ffffff2e;
+}
+.badge-slot[data-owned='false'] .badge-slot__medal { background: #21475c; color: #8fb2ba; }
+.badge-slot__name { font-size: 13px; color: var(--gold); }
+.badge-slot[data-owned='false'] .badge-slot__name { color: #8fb2ba; }
+.badge-slot__gym { font-size: 11px; color: #c0d9de; }
+.badge-slot__effect { font-size: 11px; color: #b9d2d8; line-height: 1.4; }
+
+.badge-wall__effects h3,
+.badge-wall__sets h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--gold);
+}
+.badge-wall__effects ul {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 12px;
+  color: #d0e8e4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.badge-wall__empty { margin: 0; font-size: 12px; color: #8fb2ba; }
+
+.badge-wall__sets ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.badge-wall__sets li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #b5e4e32e;
+  background: #04121caa;
+}
+.badge-wall__sets li[data-active='true'] { border-color: #ffd38272; }
+.badge-wall__set-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.badge-wall__set-head span { font-size: 11px; color: var(--teal); }
+.badge-wall__sets li[data-active='true'] .badge-wall__set-head span { color: var(--gold); }
+.badge-wall__sets p { margin: 3px 0 0; font-size: 11px; color: #b9d2d8; }
+
+@media (max-width: 640px) {
+  .gym-battle__skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .badge-wall__grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}

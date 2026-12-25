@@ -1,0 +1,31 @@
+/* ParamEffect — inline example picture for a training parameter. */
+
+.param-effect {
+  margin: var(--s-4) 0 0;
+  padding: var(--s-4) var(--s-5) var(--s-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--r-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.param-effect__art {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.param-effect__title {
+  margin-top: var(--s-2);
+  font-size: var(--t-2xs);
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* Compact variant used inside the chapter dock. */
+.param-effect--compact {
+  padding: var(--s-3) var(--s-4) var(--s-2);
+}

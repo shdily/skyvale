@@ -1,0 +1,112 @@
+// CPU construction trace. Build into a fresh directory so the release
+// performance test never runs an instrumented bundle. No render hooks.
+import {build} from 'vite';
+import {resolve,basename} from 'node:path';
+import {existsSync} from 'node:fs';
+import {writeFile,mkdir} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+
+const [target,out,runs='2']=process.argv.slice(2);
+if(target==='--build'){
+  assert(out&&/^dist-[\w-]+$/.test(out)&&!existsSync(out),'fresh dist-* required');
+  const checkpoints=[
+    ['const container = containerRef.current;','start'],
+    ['const canvas = document.createElement','context'],
+    ['const sky = new SciFiSkyDome','sky'],
+    ['const terrain = new MacroContinentTerrain','terrain'],
+    ['const meadow = preparePainterlyGrass','grass geometry'],
+    ['linkOutdoor(...opening)','compile terrain'],
+    ['yield releaseTerrain;','between paints'],
+    ['const grandLandmarks = new GrandWorldLandmarks','harbor and lake'],
+    ['const hallSignals = new HallSignals','halls'],
+    ['patchPainterlyAir(grandLandmarks.group','compile masonry'],
+    ['if (meadow.pending())','worker handoff'],
+    ['const escarpment = createSunlitEscarpment','escarpment'],
+    ['const expedition = new ExpeditionVistas','overlooks'],
+    ['const gorgeRock = new GorgeRockRims','gorges'],
+    ['const riparian = new RiparianDetails','banks'],
+    ['const cascades = new RiverCascades','waterfalls'],
+    ['const gorgeWater = new GorgeWater','gorge water'],
+    ['const ridgeWaterfalls = new RidgeWaterfalls','ridges'],
+    ['const dragon = new CelestialNeuralDragon','dragon'],
+    ['const roads = new GoldenKnowledgeRoads','roads'],
+    ['const gates = new SectorWarpGates','gates'],
+    ['const arenas = new BossCombatArenas','arenas'],
+    ['const islands = new Map','stations'],
+    ['linkOutdoor(escarpment.mesh','compile stations'],
+    ['const stationViews = new Map','station approaches'],
+    ['const groves = new PineAndCrystalGroves','groves'],
+    ['const heroLandmarks = new MacroHeroLandmarks','landmarks'],
+    ['const commons = new AdventureCommons','village'],
+    ['const motes = new CosmicDustMotes','traveler'],
+    ['const foundation = new FoundationCompanion','partner'],
+    ['const fieldSites = new CompanionFieldSites','habitats'],
+    ['const starfield = new DataStarfield','atmosphere'],
+    ['const sanctuaryPortals = new SanctuaryPortals','portals'],
+    ['linkOutdoor(groves.group','compile others'],
+    ['for (const staticObj of [','world matrices'],
+    ['manager.scene.add(\n      ...outdoorGroups','actors'],
+    ['const cruise = new GroundTravelController','controls'],
+    ['const perfTelemetry = {','attach controls'],
+    ['if (meadow.pending())','late worker handoff'],
+    ['meadow.bake({','grass fields'],
+    ['manager.setPaused(false);','shader preparation'],
+    ['manager.onNextFrameSubmitted(() => {','programs and draw'],
+    ['setReady(true);','submitted']
+  ];
+  let count=0;
+  await build({mode:'playtest',build:{outDir:out,emptyOutDir:false},
+    plugins:[{name:'construction-trace',enforce:'pre',transform(source,id){
+      if(!id.replaceAll('\\','/').endsWith('/src/world/WorldPage.tsx'))return;
+      let s=source.replaceAll('\r\n','\n');
+      let at=s.indexOf('startWorld(function*');
+      assert(at>=0,'world assembly not found');
+      for(const [needle,tag] of checkpoints){
+        at=s.indexOf(needle,at);
+        assert(at>=0,'missing checkpoint '+tag);
+        const mark='performance.mark('+JSON.stringify('assembly/'+tag)+');\n';
+        s=s.slice(0,at)+mark+s.slice(at);
+        at+=mark.length+needle.length;
+        count++;
+      }
+      return {code:s,map:null};
+    }}]});
+  assert.equal(count,checkpoints.length);
+  console.log('instrumented',count,basename(resolve(out)));
+}else{
+  const url=new URL(target);
+  assert(['127.0.0.1','localhost'].includes(url.hostname));
+  url.hash='/world';
+  await mkdir(out,{recursive:true});
+  for(let i=0;i<Number(runs);i++){
+    const browser=await chromium.launch({channel:'chrome'});
+    try{
+      const page=await browser.newPage({viewport:{width:1920,height:1080}});
+      const errors=[];
+      await page.addInitScript(()=>{
+        const marks=window.loadTasks=[];
+        new PerformanceObserver(list=>{for(const entry of list.getEntries())
+          marks.push([+entry.startTime.toFixed(2),+entry.duration.toFixed(2)]);
+        }).observe({type:'longtask'});
+      });
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.goto(url.href,{waitUntil:'commit'});
+      await page.waitForFunction(()=>performance.getEntriesByName('assembly/submitted').length>0,null,{timeout:90000});
+      const {measures,navigation,resources,tasks,paints}=await page.evaluate(()=>{
+        const steps=performance.getEntriesByType('mark').filter(p=>p.name.startsWith('assembly/'));
+        const measures=steps.map((p,j)=>({name:p.name.slice(9),at:+p.startTime.toFixed(1),
+          ms:j===steps.length-1?0:+(steps[j+1].startTime-p.startTime).toFixed(1)}));
+        const compact=p=>({name:new URL(p.name).pathname,initiator:p.initiatorType,
+          at:+p.startTime.toFixed(1),end:+p.responseEnd.toFixed(1),bytes:p.encodedBodySize});
+        return {measures,resources:performance.getEntriesByType('resource').map(compact),
+          navigation:performance.getEntriesByType('navigation').map(compact),tasks:window.loadTasks,
+          paints:performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])};
+      });
+      assert.deepEqual(errors,[]);
+      assert(measures.length>34);
+      console.log(i,measures.at(-1).at,measures.toSorted((a,b)=>b.ms-a.ms).slice(0,6));
+      await writeFile(resolve(out,'assembly-'+(i+1)+'.json'),JSON.stringify({errors,measures,navigation,resources,tasks,paints},null,2));
+    }finally{await browser.close()}
+  }
+}

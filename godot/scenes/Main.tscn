@@ -1,0 +1,43 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scenes/Main.gd" id="1_main"]
+[ext_resource type="Script" path="res://shaders/PainterlyAtmosphere.gd" id="2_atmo"]
+[ext_resource type="Script" path="res://world/PlanarReflectionRig.gd" id="3_refl"]
+[ext_resource type="Script" path="res://world/WorldStreamer.gd" id="4_stream"]
+[ext_resource type="Script" path="res://world/SanctuaryCavern.gd" id="5_cavern"]
+[ext_resource type="Script" path="res://world/SanctuaryManager.gd" id="6_sancmgr"]
+[ext_resource type="Script" path="res://world/InteriorCellManager.gd" id="7_interior"]
+[ext_resource type="Script" path="res://actors/PlayerController.gd" id="8_player"]
+[ext_resource type="Script" path="res://actors/CompanionFollower.gd" id="9_comp"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="PainterlyAtmosphere" type="Node3D" parent="."]
+script = ExtResource("2_atmo")
+
+[node name="PlanarReflectionRig" type="Node3D" parent="."]
+script = ExtResource("3_refl")
+
+[node name="WorldStreamer" type="Node3D" parent="."]
+script = ExtResource("4_stream")
+
+[node name="SanctuaryCavern" type="Node3D" parent="."]
+script = ExtResource("5_cavern")
+
+[node name="SanctuaryManager" type="Node3D" parent="."]
+script = ExtResource("6_sancmgr")
+
+[node name="InteriorCellManager" type="Node3D" parent="."]
+script = ExtResource("7_interior")
+
+[node name="PlayerController" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.2, 26)
+script = ExtResource("8_player")
+
+[node name="CompanionFollower" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 7.0, 27.4)
+script = ExtResource("9_comp")
+
+[node name="UiLayer" type="CanvasLayer" parent="."]
+layer = 10

@@ -1,0 +1,41 @@
+{
+	"max_slots": 6,
+	"max_carry_moves": 4,
+	"iv_max": 31,
+	"iv_total_max": 186,
+	"titles": {
+		"kicker": "晴岚物语 · 战前准备",
+		"title": "出战编队与技能配置",
+		"party_bar": "出战 6 槽（顺序即出战顺序，#1 为首发）",
+		"bench": "候补伙伴",
+		"detail_empty": "空槽位",
+		"skills_header": "携带技能（选 4 个）",
+		"ivs_header": "个体值（0..31）",
+		"stats_header": "六维预览（性格与个体的影响）"
+	},
+	"hints": {
+		"slot_selected": "已选中 #{slot} 号槽位：点击左侧伙伴填入 / 互换，或拖拽徽章到槽位",
+		"idle": "点击槽位查看详情并配置携带技能；左侧点击或拖拽伙伴加入编队",
+		"carry_full": "已携带 4/4：点击已携带的技能可取消",
+		"carry_pick": "还可再选 {n} 个技能",
+		"no_pet_in_slot": "此槽位为空：从左侧候补点击或拖入伙伴",
+		"confirm_need_pet": "编队为空：至少放入 1 只伙伴才能出战",
+		"confirm_ok": "出战编队已保存 · {n} 只伙伴就绪",
+		"carry_short": "「{name}」仅携带 {n}/4 个技能，出战时将自动补足"
+	},
+	"auto": {
+		"button": "✦ 自动推荐",
+		"note": "按六维总和取最强 6 只，并携带各自可学技能的前 4 个"
+	},
+	"clear": {
+		"button": "清空编队"
+	},
+	"confirm": {
+		"button": "确认出战"
+	},
+	"cancel": {
+		"button": "取消"
+	},
+	"evolution_prefix": "可进化 → ",
+	"evolution_suffix": "（满足条件后可在图鉴中进化，此处不执行）"
+}

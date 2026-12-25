@@ -1,0 +1,823 @@
+/* Shared game surfaces. Opaque and reduced-transparency preferences take
+   priority over the glass, including the menus mounted outside the world. */
+:root .world--adventure {
+  --world-glass:var(--ui-solid-surface,rgb(9 28 43 / .93));
+  --cyber:#86e1d6;
+  --cyber-strong:#b1ede7;
+}
+:root[data-theme=light] .world--adventure {
+  --world-glass:var(--ui-solid-surface,rgb(255 252 241 / .96));
+  --cyber:#146563;
+  --cyber-strong:#104b50;
+}
+.world--adventure :is(.world__pilot-deck,.world__quest-box,.world__radar-dock,
+  .world__main-objective,.world__island-card,.world__log,.world__target-bar,.world__companion-actions,
+  .world__hud-actions,.world__weather-strip,.world__sectors,
+  .world__model-choices,.world__photo-tools,.field-lesson,.station-lesson__console) {
+  background:var(--world-glass);
+  border-color:var(--line-strong);
+  box-shadow:var(--edge),0 4px 16px #0314202e;
+}
+.world--adventure :is(.world__main-objective,.world__quest-box,.world__island-card,.world__log) {
+  border-inline-start: 2px solid var(--accent);
+}
+.world--adventure :is(.world__pilot-deck,.world__companion-actions) {
+  border-inline-start: 2px solid var(--cyber);
+}
+.world--adventure :is(.world__weather-pill,.world__sector-pill) {
+  min-height:26px; color:var(--text-2);
+}
+.world--adventure :is(.world__weather-pill,.world__sector-pill):is(:hover,.is-active,.is-current) {
+  color:var(--cyber); background:var(--cyber-soft); border-color:var(--cyber-line);
+}
+.world--adventure .world__sector-pill em { color:inherit; }
+.world--adventure .world__hud-actions .btn {
+  background:transparent; box-shadow:none; border-color:transparent;
+}
+.world--adventure .world__hud-actions .btn:is(:hover,[aria-expanded=true],[aria-pressed=true]) {
+  background:var(--cyber-soft); border-color:var(--cyber-line); color:var(--cyber);
+}
+.world--adventure .world__hud-actions [data-station-lesson-opener] {
+  color:var(--accent-strong); background:var(--accent-soft); border-color:var(--accent-line);
+}
+.world--adventure .world__interact-prompt {
+  background:var(--world-glass); border-color:var(--accent); color:var(--accent-strong);
+  box-shadow:var(--edge),0 3px 14px #020f1e52;
+}
+.world--adventure .world__log { background:var(--sheet); overscroll-behavior:contain; }
+.world--adventure .world__log-head { gap:8px; }
+.world--adventure .world__log-head strong { font:700 19px var(--font-display); color:var(--text); }
+.world--adventure .world__log-head > span { margin-inline-start:auto; white-space:nowrap; }
+.world--adventure .world__log-camps .btn { border-color:var(--cyber-line); color:var(--cyber); }
+.world--adventure .world__target-bar.is-engaged { border-color:#f69071b0; }
+.world--adventure .world__target-bar.is-broken { border-color:var(--cyber); }
+.world--adventure :is(.world__model-choices button,.field-lesson__topics button)[aria-pressed=true] {
+  background:var(--cyber-soft); color:var(--cyber); border-color:var(--cyber-line);
+}
+.world--adventure .adventure-controls button {
+  color:#fff4d8; background:radial-gradient(circle at 36% 18%,#284d60,#0d2538e8 67%);
+  border-color:#c5e1dc9e; box-shadow:inset 0 0 0 3px #122c3e,inset 0 0 0 4px #f1dea729,0 3px 12px #04131f4d;
+}
+.world--adventure .adventure-controls .adventure-controls__strike {
+  background:radial-gradient(circle at 30% 20%,#ffe6ad,#e7ab5f);
+  color:#342311; border-color:#fff0bc; box-shadow:inset 0 0 0 3px #bf854b,inset 0 0 0 4px #fff1b6,0 3px 12px #04131f4d;
+}
+.world--adventure .adventure-controls button:active { filter:brightness(1.25); }
+/* Non-blocking field lessons stay anchored to the side of the live scene. */
+.world--adventure :is(.field-lesson,.knowledge-trial,.companion-training,.wild-capture,.station-lesson__console) {
+  background:var(--sheet); color:var(--text); border:1px solid var(--line-strong);
+  box-shadow:var(--edge),var(--e-3);
+}
+.world--adventure :is(.field-lesson,.knowledge-trial,.companion-training,.wild-capture) h2 {
+  font-family:var(--font-display); letter-spacing:.025em;
+}
+.world--adventure .field-lesson__topics button { padding-inline:10px; border-radius:var(--r-sm); }
+.world--adventure .field-lesson__topics button:enabled:hover { border-color:var(--cyber); }
+
+/* Workshop */
+.rpg-backdrop { background:rgb(3 13 24 / .64); }
+.rpg-backdrop .rpg-dialog {
+  color:var(--text); border:1px solid var(--accent-line); background:var(--surface-1);
+  box-shadow:0 24px 72px #01091299,var(--edge);
+}
+:root .rpg-close { min-width:40px; min-height:40px; border-radius:50%; }
+:root .rpg-dialog.rpg-forge { width:min(840px,100%); max-height:min(90dvh,800px); outline:none; }
+.rpg-dialog .rpg-forge__head {
+  align-items:flex-start; justify-content:space-between; flex:none;
+  padding:20px 24px; background:var(--plate); border-bottom:1px solid var(--accent-line);
+}
+.rpg-forge__head p { font-size:13px; color:var(--text-2); margin-top:6px; }
+.rpg-forge__head .rpg-kicker { color:var(--cyber); letter-spacing:.12em; }
+.rpg-dialog .rpg-forge__head h2 { font:700 25px var(--font-display); }
+.rpg-forge__head .rpg-cp { font-size:16px; color:var(--accent-strong); white-space:nowrap; }
+.rpg-power-label { font:500 12px var(--font-sans); margin-inline-start:8px; color:var(--text-2); }
+.rpg-forge__wallet > span { display:inline-flex; align-items:center; gap:5px; }
+.rpg-forge__scroll { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.rpg-forge__scroll .rpg-forge__grid { overflow:visible; padding:18px 22px; }
+.rpg-forge__scroll .rpg-forge__card { background:var(--plate); border:1px solid var(--line); box-shadow:var(--edge); }
+.rpg-forge__card:has(.btn--primary) { border-color:var(--accent-line); }
+.rpg-forge__card .rpg-forge__icon {
+  width:50px; height:50px; display:grid; place-items:center; flex:none;
+  background:var(--accent-soft); color:var(--accent-strong);
+  border:1px solid var(--accent-line); border-radius:12px;
+}
+.rpg-forge__card:nth-child(even) .rpg-forge__icon {
+  background:var(--cyber-soft); color:var(--cyber); border-color:var(--cyber-line);
+}
+.rpg-forge__card .rpg-forge__card-top strong { font-size:16px; }
+.rpg-forge__card .rpg-forge__card-foot { flex-wrap:wrap; gap:8px; }
+.rpg-forge__card .rpg-forge__pips i { background:var(--line-strong); height:5px; }
+.rpg-forge__card .rpg-forge__pips i.is-on { background:var(--cyber); }
+.rpg-forge__card-foot .btn { min-height:34px; }
+.rpg-forge__scroll .rpg-forge__relics {
+  margin:0 22px 20px; padding:14px; border-color:var(--cyber-line); background:var(--surface-sunken);
+}
+.rpg-forge__scroll .rpg-forge__relic-pill { background:var(--cyber-soft); opacity:1; }
+.rpg-forge__scroll .rpg-forge__relic-pill.is-owned { background:var(--accent-soft); border-color:var(--accent-line); }
+.rpg-forge .rpg-forge__summary { flex:none; background:var(--surface-sunken); gap:7px 16px; flex-wrap:wrap; }
+.rpg-forge__summary span { white-space:nowrap; }
+.dialog:has(.companion-roster__grid > :only-child) { max-width:min(100%,486px); }
+.companion-roster__grid > :only-child { grid-column:1/-1; }
+.companion-roster__grid .companion-roster__card[data-active=true] {
+  background:var(--plate); border-color:var(--cyber-line); box-shadow:var(--edge);
+}
+.companion-roster__card .companion-roster__portrait { border-radius:50%; border-color:var(--cyber-line); }
+@media (max-width:760px) {
+  .rpg-backdrop .rpg-forge__head { padding:14px; flex-wrap:wrap; gap:9px; }
+  .rpg-forge__head .rpg-forge__wallet { width:100%; justify-content:space-between; }
+  .rpg-forge__head .rpg-forge__wallet .rpg-close { position:absolute; top:14px; right:12px; }
+  .rpg-forge__head > div:first-child { padding-right:45px; }
+  .rpg-dialog.rpg-forge { position:relative; }
+  .rpg-dialog .rpg-forge__head h2 { font-size:21px; }
+  .rpg-forge__scroll .rpg-forge__grid { padding:12px; }
+  .rpg-forge__scroll .rpg-forge__relics { margin:0 12px 12px; }
+  .rpg-forge__card-foot .btn { min-height:44px; }
+  .rpg-forge__scroll .rpg-forge__card { padding:12px; }
+  .rpg-forge .rpg-forge__summary { padding:10px 14px; }
+}
+@media (max-height:540px) {
+  .rpg-backdrop .rpg-forge__head { padding:8px 14px; align-items:center; }
+  .rpg-forge__head p,.rpg-forge__head .rpg-kicker { display:none; }
+  .rpg-forge .rpg-forge__summary { padding:6px 14px; }
+  .rpg-forge__scroll .rpg-forge__grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; }
+}
+@media (max-width:760px) and (orientation:portrait) {
+  .world--adventure .world__hud-actions {
+    width:100%; display:flex; flex-wrap:nowrap; gap:3px; padding:3px; overflow-x:auto;
+    scrollbar-width:thin; scrollbar-color:var(--cyber-line) transparent;
+    overscroll-behavior-inline:contain;
+  }
+  .world--adventure .world__hud-actions .btn { flex:none; padding-inline:9px; font-size:12px; }
+  .world--adventure .world__hud-actions .world__key-hint { display:none; }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .world--adventure .world__weather-pill { white-space: nowrap; font-size: 10px; padding-inline: 3px; }
+}
+
+/* The three restored islands share one navigation star. Keep the
+   completion message part of the HUD so movement remains available. */
+.world--adventure .world__main-objective.world__homecoming {
+  --glint: color-mix(in srgb,var(--accent) 55%,transparent);
+  background: radial-gradient(ellipse at 0% 50%,color-mix(in srgb,var(--cyber) 14%,transparent),transparent 63%),
+    linear-gradient(115deg,transparent 66%,color-mix(in srgb,var(--accent) 8%,transparent) 66% 69%,transparent 69%),
+    var(--world-glass);
+  border: 1px solid var(--glint);
+  box-shadow: inset 0 1px color-mix(in srgb,var(--accent) 17%,transparent),0 5px 16px #03142033;
+  border-radius: 10px 18px 10px 18px;
+  padding: 5px 6px 5px 10px;
+}
+.world__homecoming-mark { width: 36px; flex: none; color: var(--accent); }
+.world__homecoming-mark path:first-of-type { fill: var(--cyber); }
+.world__homecoming strong {
+  font-family: "Noto Serif SC","Songti SC",SimSun,serif;
+  color: var(--text);
+  letter-spacing: .08em;
+  line-height: 1.5;
+}
+.world__homecoming small { color: var(--cyber-strong); line-height: 1.5; }
+.world--adventure .world__homecoming .btn { border-radius: 7px 13px 7px 13px; }
+.world--adventure .world__homecoming .btn:focus-visible {
+  outline: 2px solid var(--cyber-strong);
+  outline-offset: 2px;
+}
+@media (max-width: 380px) {
+  .world--adventure .world__main-objective.world__homecoming { gap: 5px; padding-inline: 6px; }
+  .world__homecoming-mark { width: 25px; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .world--adventure .world__main-objective.world__homecoming {
+    width: min(100%,342px);
+    gap: 7px;
+    padding: 3px 4px 3px 9px;
+  }
+  .world--adventure .world__homecoming-mark { width: 31px; }
+  .world--adventure .world__weather-strip { gap: 2px; }
+  .world--adventure .world__hud-actions {
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent-line) transparent;
+  }
+  .world--adventure .world__hud-actions .btn:focus-visible { outline-offset: -3px; }
+}
+
+/* A short desktop window has no stick or ability wheel. Dock the skill
+   under the weather picker and keep the map and camp in opposite corners. */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 761px) and (pointer: fine) {
+  .world--adventure .world__companion-actions {
+    inset: calc(var(--landscape-top) + 96px) auto auto var(--landscape-left);
+    max-width: 264px;
+    padding-inline-start: 10px;
+  }
+  .world--adventure .world__hud-bottom {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+  .world--adventure .world__sector-card {
+    width: min(38vw,310px);
+    padding: 8px 10px;
+    background: linear-gradient(110deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 56%),var(--world-glass);
+  }
+  .world--adventure .world__sector-card .world__station-code { display: none; }
+  .world--adventure .world__sector-card .world__island-head { margin-bottom: 5px; align-items: center; }
+  .world--adventure .world__sector-card .world__island-head strong { font-size: 15px; }
+  .world--adventure .world__sector-card .world__island-actions { gap: 4px; }
+  .world--adventure .world__sector-card .btn {
+    padding-inline: 7px;
+    min-height: 32px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .world--adventure .world__radar-dock {
+    display: block;
+    margin-inline-start: auto;
+    width: 202px;
+    padding: 6px 8px;
+    border-radius: 16px 8px;
+    border-color: var(--accent-line);
+  }
+  .world--adventure .world__radar-head { margin-bottom: 4px; }
+  .world--adventure .world__radar-svg { height: 94px; }
+  .world--adventure .world__controls-hint { margin: 4px 0 0; font-size: 10px; line-height: 1.35; }
+}
+
+@media (min-height: 541px), (orientation: portrait) {
+  .world--adventure .world__phase span + span::before { content: ' · '; }
+}
+.world--adventure .world__controls-hint {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.world--adventure .world__controls-hint span { white-space: nowrap; }
+.world--adventure .world__controls-hint kbd {
+  font: 600 10px/1.35 var(--font-mono);
+  color: var(--cyber-strong);
+  padding-inline: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: color-mix(in srgb,var(--cyber) 6%,transparent);
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .world--adventure .world__phase {
+    display: grid;
+    min-width: 0;
+    line-height: 1.21;
+  }
+  .world--adventure .world__phase span { overflow: hidden; text-overflow: ellipsis; }
+  .world--adventure .world__brand-meta strong { letter-spacing: .04em; }
+  .world--adventure .world__pilot-deck { padding-inline-start: 9px; }
+  .world--adventure .world__brand-mark { margin-inline-end: 3px; }
+  .world--adventure .world__hud-actions {
+    background-image: linear-gradient(to left,var(--accent-line),transparent 14px);
+    background-attachment: local;
+  }
+  .world--adventure .world__hud-actions .btn { scroll-margin-inline: 8px; }
+}
+
+/* Keep the approach and portal visible while the next room links. */
+/* Give the player and threshold a clear centre line. On touch screens
+   the entrance sits just above the movement stick, opposite the actions. */
+.world--adventure .world__interact-prompt[data-portal] {
+  left: max(var(--gutter), env(safe-area-inset-left));
+  bottom: max(170px, env(safe-area-inset-bottom));
+  transform: none;
+  border-radius: 18px 6px;
+  min-height: 50px;
+  text-align: left;
+}
+.world--adventure .world__interact-prompt[data-portal] {
+  padding: 10px 17px;
+  gap: 13px;
+  border-color: var(--accent-line);
+  border-inline-start: 3px solid var(--accent);
+  background: linear-gradient(110deg,var(--accent-soft),transparent 60%),var(--world-glass);
+}
+.world__interact-prompt[data-portal] strong {
+  display: grid;
+  font: 700 16px/1.4 var(--font-display);
+  color: var(--text);
+}
+.world__interact-prompt[data-portal] small {
+  font: 12px/1.5 var(--font-body, sans-serif);
+  color: var(--cyber);
+}
+.world--adventure .world__interact-prompt[data-portal]:is(:hover,:focus-visible) {
+  border-color: var(--accent);
+  background-color: var(--sheet);
+}
+@supports (bottom: anchor(top)) {
+  .world--adventure .world__sector-card { anchor-name: --sector-card; }
+  .world--adventure .world__interact-prompt[data-portal] {
+    bottom: calc(anchor(--sector-card top, 158px) + 12px);
+  }
+}
+@media (pointer: coarse), (max-width: 950px) {
+  .world--adventure:has(.adventure-controls) .world__interact-prompt[data-portal] {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(125px + env(safe-area-inset-bottom));
+    max-width: min(290px, calc(100% - 24px));
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .world--adventure:has(.adventure-controls) .world__interact-prompt[data-portal] {
+    bottom: calc(var(--landscape-bottom, 12px) + 106px);
+    gap: 8px;
+    min-height: 44px;
+    max-width: 44vw;
+    padding: 5px 9px;
+  }
+  .world__interact-prompt[data-portal] small { display: none; }
+  .world__interact-prompt[data-portal] strong { font-size: 14px; }
+}
+
+/* Mission compass. The objective has its own line budget even when training,
+   chapter and travel are all available at once. */
+.world--adventure .world__main-objective.world__mission {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:6px 10px;
+  padding:10px;
+  border-radius:18px 7px;
+  border-color:var(--accent-line);
+  background:linear-gradient(117deg,var(--accent-soft),transparent 58%),var(--world-glass);
+}
+.world__mission-bearing {
+  grid-area:1 / 1;
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap:3px;
+  color:var(--accent-strong);
+  font:700 12px/1.25 var(--font-display);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.world__mission .world__objective-arrow {
+  grid-area:1 / 1;
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  color:var(--accent-strong);
+  background:radial-gradient(circle,transparent 53%,var(--accent-soft) 55%);
+  border:1px solid var(--accent-line);
+  box-shadow:inset 0 0 0 3px var(--world-glass);
+}
+.world__mission-route { grid-area:1 / 2 / auto / -1; text-wrap:pretty; }
+.world__mission-route strong { font:700 15px/1.4 var(--font-display); color:var(--text); }
+.world__mission-route strong > span { display:inline-block; max-width:100%; }
+.world__mission-route strong > span + span { color:var(--accent-strong); }
+.world__mission-route small { font-size:12px; color:var(--cyber); }
+.world__mission-route small > span { white-space:nowrap; color:var(--accent-strong); }
+.world__mission-notes { grid-column:1 / -1; color:var(--text-2); }
+.world__mission-notes small { font-size:12px; line-height:1.55; }
+.world__mission-switch { display:none; }
+.world__mission > .world__objective-actions {
+  grid-column:1 / -1;
+  gap:6px;
+}
+.world__mission .world__objective-actions .btn {
+  flex:1 1 auto;
+  padding-inline:6px;
+  border-radius:10px 4px;
+}
+.world__mission .world__objective-actions .btn:last-child {
+  color:#302513;
+  border-color:#f7d69a;
+  background:linear-gradient(160deg,#ffe9b5,#e8b46b);
+  box-shadow:inset 0 0 0 2px #84592338,inset 0 1px #fff5d7;
+}
+.world__mission .world__objective-actions .btn:is(:hover,:focus-visible) {
+  background:var(--cyber-soft);
+  border-color:var(--cyber);
+  color:var(--cyber-strong);
+}
+
+@media (min-width: 701px) and (min-height: 541px) {
+  .world--adventure .world__hud-top:has(.world__mission,.world__field-route) {
+    display:grid;
+    grid-template-columns:clamp(310px,29vw,385px) minmax(0,1fr);
+    gap:8px 14px;
+    align-items:start;
+  }
+  .world--adventure .world__hud-top:has(.world__mission,.world__field-route) .world__pilot-deck {
+    grid-area:1 / 1;
+    justify-self:stretch;
+  }
+  .world--adventure .world__hud-top:has(.world__mission,.world__field-route) .world__hud-actions {
+    grid-area:1 / 2;
+    justify-self:end;
+    max-width:100%;
+    flex-wrap:wrap;
+  }
+  .world--adventure .world__center-stack:has(.world__mission,.world__field-route) {
+    grid-area:2 / 1;
+    align-items:stretch;
+    pointer-events:none;
+  }
+  .world--adventure .world__center-stack:has(.world__mission,.world__field-route) > * { pointer-events:auto; }
+  .world--adventure .world__center-stack:has(.world__mission,.world__field-route) .world__nav-bar {
+    align-items:flex-start;
+    flex-flow:row wrap;
+  }
+}
+
+@media (max-width:700px), (orientation: landscape) and (max-height:700px) {
+  .world--adventure .world__main-objective.world__mission {
+    width:min(100%,min(39vw,310px));
+    min-width:min(244px,100%);
+    gap:2px 4px;
+    padding:3px 5px;
+    border-radius:12px 5px;
+    margin-left:auto;
+  }
+  .world__mission-bearing { font-size:11px; gap:2px; }
+  .world__mission .world__objective-arrow { width:25px; height:25px; font-size:17px; }
+  .world__mission-route { grid-column:2; }
+  .world__mission-route strong { font-size:12px; line-height:1.3; }
+  .world__mission-route small { font-size:11px; line-height:1.3; }
+  .world__mission .world__mission-route { gap:1px; }
+  .world__mission-switch {
+    display:block;
+    touch-action:manipulation;
+    grid-area:1 / 3;
+    padding:0;
+    width:44px;
+    height:44px;
+    font:inherit;
+    font-size:12px;
+    cursor:pointer;
+    color:var(--cyber);
+    background:var(--cyber-soft);
+    border:1px solid var(--cyber-line);
+    border-radius:10px 4px;
+  }
+  .world__mission-switch:is(:active,[aria-expanded=true]) {
+    background:linear-gradient(145deg,#ffe4a2,#eeb673);
+    border-color:#ffdfa1;
+    color:#192a35;
+  }
+  .world__mission-switch:focus-visible {
+    outline:2px solid #fff1b9;
+    outline-offset:1px;
+  }
+  .world__mission-switch[aria-expanded=false] ~ .world__mission-notes,
+  .world__mission-switch[aria-expanded=true] ~ .world__objective-actions { display:none; }
+  .world__mission-notes { max-height:44px; overflow-y:auto; overscroll-behavior:contain; }
+  .world__mission-notes small { font-size:11px; line-height:1.32; }
+  .world__mission .world__objective-actions .btn { padding-inline:4px; }
+}
+/* Stack the counter at its space so route and distance stay together.
+   Leave both action rows and the movement pad at their full touch size. */
+@media (orientation:landscape) and (max-width:780px) and (max-height:540px),
+       (orientation:portrait) and (max-width:375px) {
+  .world__mission-bearing {
+    width:min-content;
+    min-width:28px;
+    white-space:normal;
+    word-break:keep-all;
+    text-align:center;
+    line-height:1.08;
+    gap:1px;
+  }
+  .world__mission .world__objective-arrow { width:20px; height:20px; font-size:14px; }
+}
+@media (orientation: landscape) and (max-height:356px) and (pointer:coarse) {
+  .world--adventure .world__main-objective.world__mission {
+    width:min(100%,490px);
+    grid-template-columns:auto minmax(0,1fr) auto minmax(198px,45%);
+  }
+  .world__mission-notes, .world__mission > .world__objective-actions { grid-area:1 / 4; }
+}
+
+@media (max-height:356px) and (min-width:761px) and (pointer:fine) {
+  .world--adventure:has(.world__mission) .world__radar-svg { height:54px; }
+}
+@media (max-width:700px) and (orientation:portrait) {
+  .world--adventure:has(.adventure-controls) .world__interact-prompt[data-portal] {
+    width:105px;
+    flex-direction:column;
+    gap:0;
+    padding:5px 8px;
+    bottom:calc(142px + env(safe-area-inset-bottom));
+  }
+  .world__interact-prompt[data-portal] small {display:none;}
+}
+
+/* Between the small landscape layout and a full-height window, reserve
+   the gap above the radar for the entrance. */
+@media (min-width:761px) and (min-height:541px) and (max-height:700px) and (pointer:fine) {
+  .world--adventure .world__interact-prompt[data-portal] {
+    left:auto;
+    right:var(--gutter);
+    bottom:220px;
+  }
+}
+@media (min-height:541px) and (max-height:700px) and (min-width:701px), (max-width:700px) and (orientation:portrait) {
+  .world--adventure .world__main-objective.world__mission {
+    width:100%;
+    margin:0;
+    min-width:0;
+  }
+}
+@media (min-height:541px) and (max-height:700px) and (min-width:701px) {
+  .world--adventure .world__hud-top:has(.world__mission,.world__field-route) .world__pilot-deck {
+    padding:6px 9px;
+    gap:4px;
+  }
+  .world--adventure .world__center-stack:has(.world__mission,.world__field-route) {
+    gap:4px;
+  }
+}
+
+/* Keep the experience and guard tracks in their row. The fill has its
+   own rounded ends, so the parent needs no extra rounded clip. */
+.world--adventure :is(.world__xp-bar,.world__shield-track) {
+  overflow:visible;
+}
+.world--adventure :is(.world__xp-bar,.world__shield-track) > span {
+  max-width:100%;
+}
+.world--adventure .world__cores-pill {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  gap:5px;
+  padding-inline:8px;
+  font-variant-numeric:tabular-nums;
+}
+.world--adventure .world__shield-hud svg,
+.world--adventure .world__cores-pill svg { flex:none; }
+.world--adventure .world__warp-tag { flex:none; white-space:nowrap; }
+.world--adventure .world__speed-readout { white-space:nowrap; min-width:3em; }
+.world--adventure .world__brand-mark {
+  flex:none;
+  width:35px;
+  height:35px;
+  transform:none;
+  color:var(--accent-strong);
+  background:none;
+  box-shadow:none;
+}
+@media (min-width:701px) and (min-height:541px) {
+  .world--adventure .world__hud-top:not([data-room]) .world__pilot-deck {
+    grid-template-columns:minmax(0,1fr);
+    padding:9px 12px;
+    gap:7px;
+    border-radius:18px 7px 18px 7px;
+  }
+  .world--adventure .world__pilot-stats {
+    min-width:0;
+    gap:6px;
+    flex-wrap:nowrap;
+    padding-top:7px;
+  }
+  .world--adventure .world__brand-meta { min-width:0; }
+  .world--adventure .world__brand-meta strong { line-height:1.3; }
+  .world--adventure .world__phase { display:flex; flex-wrap:wrap; column-gap:7px; }
+  .world--adventure .world__rank-chip { padding-inline:6px; }
+  .world--adventure .world__xp-bar { flex:1 1 58px; min-width:16px; }
+  .world--adventure .world__shield-hud { flex-shrink:1; min-width:0; gap:4px; }
+  .world--adventure .world__shield-track { min-width:15px; width:44px; }
+  .world--adventure .world__shield-hud em { white-space:nowrap; }
+}
+@media (min-width:701px) and (min-height:541px) and (max-width:1200px) {
+  .world--adventure .world__pilot-stats { gap:4px; }
+  .world--adventure .world__rank-chip,
+  .world--adventure .world__warp-tag { padding-inline:4px; }
+  .world--adventure .world__brand-mark { width:28px; height:28px; }
+  .world--adventure .world__shield-track { width:26px; }
+}
+@media (max-width:700px), (max-height:540px) {
+  .world--adventure .world__brand-mark { width:19px; height:19px; margin-inline-end:0; }
+  .world--adventure .world__cores-pill { gap:2px; min-height:44px; padding-inline:4px; }
+  .world--adventure .world__cores-pill svg { width:14px; }
+}
+
+@media (max-width:700px) and (orientation:portrait) {
+  .world--adventure .world__brand-row { min-width:0; gap:4px; }
+  .world--adventure .world__brand-meta { min-width:0; }
+  .world--adventure .world__brand-meta strong { line-height:1.15; }
+  .world--adventure .world__phase {
+    display:flex;
+    flex-wrap:wrap;
+    gap:1px 6px;
+    font-size:10.5px;
+    line-height:1.23;
+    overflow:visible;
+    white-space:normal;
+  }
+  .world--adventure .world__phase span { white-space:nowrap; }
+  .world--adventure .world__phase span + span::before { content:none; }
+  .world--adventure .world__phase span:last-child { color:var(--cyber); }
+}
+
+/* Keep the lock explanation in the free strip below the traveller. */
+body:has(.world--adventure .world__interact-prompt[data-portal]) .toast-stack {
+  pointer-events:none;
+  bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));
+}
+body:has(.world--adventure .world__interact-prompt[data-portal]) .toast {
+  max-width:100%;
+  min-width:0;
+  pointer-events:none;
+  align-items:center;
+  padding:8px 13px;
+  color:#fff4dd;
+  background:linear-gradient(105deg,#25313a,#10202df7 60%,#182c39);
+  border:1px solid #ae9060;
+  border-radius:14px 5px;
+  box-shadow:inset 0 1px #ffe2ac2b,0 3px 10px #06152645;
+}
+body:has(.world--adventure .world__interact-prompt[data-portal]) .toast__icon {
+  color:#ffce7b;
+  margin:0;
+}
+@media (orientation:landscape) and (max-height:520px) {
+  body:has(.world--adventure .adventure-controls):has(.world__interact-prompt[data-portal]) .toast-stack {
+    width:min(350px,calc(100vw - 300px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    bottom:calc(7px + env(safe-area-inset-bottom));
+    gap:4px;
+  }
+}
+
+/* Portrait exploration keeps the active route and pet beside one another.
+   Opening the map fold adds rows in normal flow, so pins track the new height. */
+.world__travel-toggle { display:none; }
+@media (pointer:coarse) {
+  .world--adventure .world__hud-top .world__key-hint,
+  .world--adventure .world__ability-status:has(> span:first-child[aria-hidden="false"]) { display:none; }
+}
+@media (pointer:coarse) and (max-width:700px) and (orientation:portrait) {
+  .world--adventure .world__hud-top:not([data-room]) .world__pilot-deck {
+    grid-template-columns:44px minmax(0,1fr) auto;
+    gap:6px;
+    padding-inline:4px 8px;
+  }
+  .world__hud-top:not([data-room]) .world__brand-mark { display:none; }
+  .world__travel-toggle {
+    display:grid;
+    place-content:center;
+    gap:2px;
+    width:44px;
+    height:44px;
+    padding:0;
+    color:#ffe4ac;
+    font:inherit;
+    font-size:12px;
+    line-height:1.15;
+    background:linear-gradient(145deg,#275f64,#11353f);
+    border:1px solid #c6ad78;
+    border-radius:12px 4px;
+    box-shadow:inset 0 0 0 2px #0b2c3e77;
+    touch-action:manipulation;
+  }
+  .world__travel-toggle[aria-expanded="true"] {
+    background:linear-gradient(145deg,#ffedb3,#e5ae63);
+    color:#172d39;
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]):not([data-room]) .world__center-stack:has(.world__mission) :is(.world__mission, .world__companion-actions) {
+    display:none;
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]) .world__weather-pill {
+    min-height:44px;
+  }
+  .world--adventure:has(.adventure-controls) .world__interact-prompt:not([data-portal]) {
+    width:max-content;
+    min-height:44px;
+    bottom:calc(140px + env(safe-area-inset-bottom));
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=false]):not([data-room]) :is(.world__nav-bar,.world__hud-actions) {
+    display:none;
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]):not([data-room]) .world__hud-actions {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    overflow:visible;
+    gap:3px;
+    justify-content:center;
+    width:100%;
+    padding:3px;
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]):not([data-room]) .world__hud-actions .btn {
+    padding-inline:2px;
+    border:1px solid #95b9ae40;
+    background-color:#9cdac410;
+    border-radius:8px 3px;
+    font-size:12px;
+    min-height:44px;
+  }
+  .world--adventure .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission):has(.world__companion-actions) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 84px;
+    align-items:stretch;
+    gap:5px;
+  }
+  .world__center-stack:has(.world__mission) > * { grid-column:1/-1; }
+  .world--adventure .world__center-stack:has(.world__mission):has(.world__companion-actions) .world__mission {
+    grid-column:1;
+    gap:3px;
+  }
+  .world--adventure .world__center-stack:has(.world__mission) .world__companion-actions {
+    grid-column:2;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:4px;
+    padding:4px;
+    min-width:0;
+    margin:0;
+    background:linear-gradient(160deg,#163c47,#112734);
+    border-color:#689496;
+    color:#fcf2d2;
+    text-align:center;
+  }
+  .world__center-stack:has(.world__mission) .world__companion-actions small {
+    font-size:11px;
+    white-space:normal;
+    line-height:1.4;
+    text-wrap:balance;
+    word-break:keep-all;
+    color:#bce7de;
+  }
+  .world--adventure .world__center-stack:has(.world__mission) .world__companion-ability {
+    width:100%;
+    flex-direction:column;
+    gap:0;
+    padding:2px;
+    font-size:12px;
+    color:#ffe4ac;
+    background:#244653;
+    border:1px solid #a39770;
+    border-radius:10px 4px;
+  }
+}
+
+@media (pointer:coarse) and (max-width:360px) and (orientation:portrait) {
+  .world__hud-top:has(.world__travel-toggle[aria-expanded=false]):not([data-room]) .world__phase span:nth-child(2) { display:none; }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-width:700px) and (max-height:356px) {
+  .world--adventure .world__main-objective.world__mission {
+    grid-template-columns:auto minmax(0,1fr) 44px;
+    width:min(100%,315px);
+  }
+  .world__mission-notes, .world__mission > .world__objective-actions { grid-area:2 / 1 / auto / -1; }
+  .world--adventure .world__hud-top:not([data-room]) .world__center-stack:has(.world__main-objective) .world__companion-actions {
+    inset-inline:var(--landscape-left) auto;
+  }
+}
+
+/* A roaming target can appear halfway across a bridge. Keep the objective
+   with the weather controls and leave the centre open for the next landing.
+   Portals already use the left column for their interaction prompt. */
+@media (orientation:landscape) and (max-height:540px) {
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission) {
+    display:grid;
+    grid-template-columns:clamp(244px,39vw,300px) minmax(0,1fr);
+    align-items:start;
+    gap:5px 8px;
+  }
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission) > .world__companion-actions {
+    inset-inline:auto var(--landscape-right);
+  }
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission) > .world__nav-bar {
+    grid-area:1 / 1;
+    justify-self:start;
+    max-width:100%;
+  }
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission) > .world__mission {
+    grid-area:2 / 1;
+    width:100%;
+    max-width:100%;
+    margin:0;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    max-height:calc(100dvh - var(--landscape-top) - var(--landscape-bottom) - 198px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission) .world__mission > :is(.world__mission-notes, .world__objective-actions) { grid-area:2 / 1 / auto / -1; }
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__center-stack:has(.world__mission) > .world__target-bar:not(.is-engaged,.is-broken) {
+    grid-area:1 / 2 / span 2;
+    justify-self:end;
+    width:min(43vw,304px,100%);
+  }
+}
+
+@media (orientation:landscape) and (max-height:356px) {
+  .world--adventure:not(:has(.world__interact-prompt,.world__crossing)) .world__hud-top:not([data-room]) .world__mission {
+    gap:2px;
+    padding:2px 3px;
+  }
+  .world__mission .world__objective-arrow { width:19px; height:19px; font-size:14px; }
+  .world__mission-route strong, .world__mission-route small {
+    font-size:11px;
+    line-height:1.25;
+  }
+  .world__mission-route { gap:1px; }
+}

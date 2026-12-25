@@ -1,0 +1,89 @@
+/* The scene remains the main target. Keep the score and the controls
+   together in the right safe inset instead of covering the animal. */
+.world:has(> .visit) :is(.world__hud-top,.world__hud-bottom,.world__travel-toggle,.world__interact-prompt,.world__companion-actions,.world__pilot-deck) {
+  display:none;
+}
+.world .visit {
+  --edge:#ffcf874a;
+  --sun:#ffdb90;
+  --dew:#a6f4dc;
+  position:absolute;
+  z-index:65;
+  right:max(3vw,env(safe-area-inset-right));
+  top:50%;
+  transform:translateY(-50%);
+  display:grid;
+  gap:13px;
+  width:min(350px,42vw);
+  max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding:clamp(12px,1.5vw,23px);
+  overflow:auto;
+  box-sizing:border-box;
+  border:1px solid #fcd9929e;
+  border-radius:24px 8px;
+  color:#fff6dc;
+  background:radial-gradient(ellipse at 92% -5%,#ffb45047,transparent 58%),linear-gradient(150deg,#48291cea,#231816e8 83%);
+  box-shadow:0 12px 34px #150a1352,inset 0 0 0 4px #27160848,inset 0 0 0 5px #ffce8021;
+  font:500 15px/1.48 var(--font-sans,system-ui);
+  pointer-events:auto;
+}
+.world .visit :is(header,footer,.visit__wind) {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.world .visit :is(strong,small,output){display:block}
+.world .visit header strong{font:700 1.4em/1.42 STKaiti,KaiTi,serif;letter-spacing:.09em}
+.world .visit p {margin:0}
+.world .visit small {color:var(--sun);font-size:.88em}
+.world .visit button {
+  min-height:44px;
+  min-width:44px;
+  border:1px solid var(--edge);
+  background:linear-gradient(#ba805840,#4e301c7d);
+  border-radius:12px 5px;
+  box-shadow:inset 0 1px 0 #fff1b217;
+  color:inherit;font:inherit;cursor:pointer;
+  padding:5px 10px;
+  touch-action:manipulation;
+}
+.world .visit button:enabled:is(:hover,:focus-visible) {border-color:var(--sun);background-color:#98633377}
+.world .visit button:focus-visible{outline:2px solid var(--dew);outline-offset:2px}
+.world .visit button:enabled:active {transform:translateY(1px);filter:brightness(1.25)}
+.world .visit .visit__gold {background:linear-gradient(120deg,#ffeca5,#e8a452);color:#382111;font-weight:700}
+.world .visit footer button{flex:1}
+.world .visit output {color:var(--dew);font-weight:600}
+.world .visit output[data-miss=true]{color:#ffcb9b}
+.visit__steps{display:flex;gap:6px}
+.visit__steps i{height:5px;flex:1;border-radius:4px;box-shadow:inset 0 0 0 1px #fff2bc29;background:#10090855}
+.visit__steps i[data-lit=true]{background:linear-gradient(90deg,#8cd7ba,#cefbd8)}
+.visit__steps i[data-next=true]{background:#ffc273}
+.visit__notes,.visit__rain{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.world .visit :is(.visit__rain,.visit__notes) button{display:grid;justify-items:center;align-content:center;gap:4px;padding:8px 0}
+.world .visit .visit__notes button{opacity:1}
+.visit__notes svg,.visit__rain svg{width:44px;height:43px;color:#ffc479}
+.visit__rain svg{color:#aae5ef}
+.world .visit__rain button[aria-pressed=true]{border-color:#99e3dc;background-color:#2475786b}
+.world .visit button[data-note=true]{background:#8b552d;border-color:var(--sun);box-shadow:inset 0 0 0 2px #ffc6766e}
+.world .visit button[data-note=true] svg{color:#fff4b1}
+.visit__wind svg{width:55%;max-height:76px}
+.visit__wind button:disabled{opacity:.42}
+@media (max-height:450px),(max-width:780px){
+  .world .visit{gap:8px;padding:12px 14px;font-size:13px;right:max(10px,env(safe-area-inset-right));width:min(322px,45vw)}
+  .world .visit header strong{font-size:1.34em}
+  .world .visit button{padding:4px 7px}
+  .visit__notes svg,.visit__rain svg{height:34px}
+}
+@media (prefers-reduced-transparency:reduce){.world .visit{background:#342116}}
+@media (prefers-reduced-motion:no-preference){
+  .world .visit button[data-note=true] svg{animation:visit-chime .48s ease-out;transform-origin:50% 10%}
+  @keyframes visit-chime{0%{transform:rotate(-19deg)}45%{transform:rotate(10deg)}75%{transform:rotate(-4deg)}}
+}
+
+.world .visit.wild-capture .world__capture-head { display:flex;align-items:center;justify-content:space-between;gap:5px }
+.world .visit.wild-capture .world__capture-head small{display:inline-block}
+.world .visit.wild-capture .world__capture-head button{white-space:nowrap}
+.world .visit.wild-capture .wild-capture__bells {flex-wrap:wrap}
+.world .visit.wild-capture .wild-capture__bells button {padding-inline:4px;white-space:nowrap}
+.world .visit .world__capture-confirm:enabled {background:linear-gradient(120deg,#ffeca5,#e8a452);color:#382111}
+.world .visit .world__capture-confirm:disabled {opacity:.6}
+.world .visit.wild-capture input[type=range]{min-width:0;width:100%;height:44px;accent-color:#ffce72}
+.world .visit.wild-capture .world__capture-slider{min-width:0}
+:root[data-ui-effects=solid] .world .visit {background:#342116}
+:root[data-motion=reduced] .world .visit button[data-note=true] svg{animation:none}

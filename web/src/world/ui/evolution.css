@@ -1,0 +1,354 @@
+/* 晴岚物语 · 进化工坊（EvolutionPanel）样式 */
+
+.dialog:has(.evo-panel) {
+  max-width: min(760px, 100%);
+  max-height: calc(100dvh - 32px);
+}
+
+.evo-panel {
+  display: grid;
+  gap: 12px;
+  color: var(--text, #2c2a24);
+}
+
+.evo-panel p {
+  margin: 0;
+}
+
+/* ---- 结果横幅 ---- */
+
+.evo-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: var(--t-base, 14px);
+  border: 1px solid transparent;
+}
+
+.evo-result--ok {
+  background: rgba(74, 158, 96, 0.12);
+  border-color: rgba(74, 158, 96, 0.4);
+  color: #2c6e3f;
+}
+
+.evo-result--info {
+  background: rgba(120, 120, 130, 0.1);
+  border-color: rgba(120, 120, 130, 0.3);
+  color: var(--text-2, #6b675c);
+}
+
+/* ---- 进化确认区 ---- */
+
+.evo-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--accent-strong, #b98a3a);
+  background: rgba(255, 214, 140, 0.08);
+}
+
+.evo-confirm__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.evo-confirm__head div {
+  display: grid;
+  gap: 2px;
+}
+
+.evo-confirm__head small {
+  color: var(--text-2, #6b675c);
+  font-size: var(--t-sm, 12px);
+}
+
+.evo-confirm__dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25);
+}
+
+.evo-confirm__branches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.evo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: transparent;
+  font-size: var(--t-sm, 12px);
+  cursor: pointer;
+  color: inherit;
+}
+
+.evo-chip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.evo-chip em {
+  font-style: normal;
+  opacity: 0.65;
+}
+
+.evo-chip--on {
+  border-color: var(--accent-strong, #b98a3a);
+  background: rgba(255, 214, 140, 0.18);
+}
+
+.evo-confirm__reward {
+  font-size: var(--t-sm, 12px);
+  color: var(--text-2, #6b675c);
+}
+
+.evo-confirm__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ---- 条件清单 ---- */
+
+.evo-checks {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: var(--t-sm, 12px);
+}
+
+.evo-checks li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.evo-checks li i {
+  font-style: normal;
+  flex: none;
+}
+
+.evo-checks li[data-ok='true'] i {
+  color: #2c6e3f;
+}
+
+.evo-checks li[data-ok='false'] i {
+  color: #a4443c;
+}
+
+.evo-checks li em {
+  font-style: normal;
+  color: var(--text-2, #6b675c);
+  opacity: 0.85;
+}
+
+/* ---- 伙伴卡片 ---- */
+
+.evo-empty {
+  color: var(--text-2, #6b675c);
+  font-size: var(--t-base, 14px);
+  padding: 18px 0;
+  text-align: center;
+}
+
+.evo-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.evo-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.evo-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.evo-card__head div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.evo-card__head small {
+  color: var(--text-2, #6b675c);
+  font-size: var(--t-sm, 12px);
+}
+
+.evo-card__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--evo-accent, #8a8f98);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--evo-accent, #8a8f98) 25%, transparent);
+}
+
+.evo-card__badge {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: var(--t-sm, 12px);
+  background: rgba(74, 158, 96, 0.16);
+  color: #2c6e3f;
+  border: 1px solid rgba(74, 158, 96, 0.4);
+}
+
+.evo-card__none {
+  color: var(--text-2, #6b675c);
+  font-size: var(--t-sm, 12px);
+}
+
+/* ---- 分支块 ---- */
+
+.evo-branches {
+  display: grid;
+  gap: 8px;
+}
+
+.evo-branch {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(0, 0, 0, 0.16);
+}
+
+.evo-branch--ready {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--evo-accent, #b98a3a) 55%, transparent);
+  background: rgba(255, 214, 140, 0.07);
+}
+
+.evo-branch__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.evo-branch__to {
+  font-weight: 700;
+}
+
+.evo-branch__route {
+  color: var(--text-2, #6b675c);
+  font-size: var(--t-sm, 12px);
+  flex: 1;
+  min-width: 120px;
+}
+
+.evo-branch__blocker,
+.evo-branch__reward {
+  font-size: var(--t-sm, 12px);
+  color: var(--text-2, #6b675c);
+}
+
+.evo-branch__blocker {
+  color: #a4443c;
+}
+
+/* ---- 进化演出 ---- */
+
+.evo-stage {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.evo-stage__halo {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--evo-accent, #ffd479) 70%, white) 0%,
+    color-mix(in srgb, var(--evo-accent, #ffd479) 35%, transparent) 45%,
+    transparent 70%);
+  animation: evo-halo-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes evo-halo-pulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+.evo-stage__label {
+  font-size: var(--t-lg, 18px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.evo-stage__bar {
+  width: min(320px, 80%);
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.evo-stage__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd479, #ff9d5c);
+  transition: width 0.12s linear;
+}
+
+.evo-stage__steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: var(--t-sm, 12px);
+  color: var(--text-2, #6b675c);
+}
+
+.evo-stage__steps li[data-state='active'] {
+  color: var(--accent-strong, #b98a3a);
+  font-weight: 700;
+}
+
+.evo-stage__steps li[data-state='done'] {
+  opacity: 0.75;
+}
+
+.evo-stage__hint {
+  font-size: var(--t-sm, 12px);
+  color: var(--text-2, #6b675c);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evo-stage__halo {
+    animation: none;
+  }
+}

@@ -1,0 +1,148 @@
+/* ============================================================================
+   伙伴中心（PartnerCenterModal，T03）样式。
+   —— 配色一律走 tokens.css 变量（--world-glass / --line-strong / --text /
+      --text-2 / --surface-2 / --accent-strong / --cyber），不硬编码主题色。
+   —— T05 已移除 .pc-body--dark 深色底板例外：PVP/排行面板的内联硬编码主题色
+      已迁移至 pvp-ranking.css（全部走 CSS 变量），不再需要深色承托。
+   —— 本文件不得出现任何 .gym-* 选择器（§6.1 与道馆/徽章样式的交叉禁令）。
+   ========================================================================== */
+
+.pc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------ Tab 栏 */
+
+.pc__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pc__tab {
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 130ms ease, color 130ms ease;
+}
+
+.pc__tab:hover:enabled {
+  border-color: var(--cyber);
+  color: var(--text);
+}
+
+.pc__tab.is-on {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+  background: var(--world-glass);
+}
+
+.pc__tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 关闭按钮：外层 Dialog dismissible=false（Esc/背景点击分流给子面板），
+   关闭入口由这里提供；进化演出期间同样禁用（R16）。 */
+.pc__close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.pc__close:hover:enabled {
+  border-color: var(--cyber);
+  color: var(--text);
+}
+
+.pc__close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ 双轨选择器 */
+
+.pc__selector {
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.pc__selector h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+}
+
+.pc__selector h3 em {
+  font-style: normal;
+  color: var(--accent-strong);
+}
+
+.pc__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pc__chip {
+  padding: 6px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--world-glass);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.pc__chip em {
+  font-style: normal;
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.pc__chip:hover {
+  border-color: var(--accent-strong);
+}
+
+.pc__empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------------------ 内容区 */
+
+.pc__body {
+  min-height: 120px;
+}
+
+.pc__landing {
+  margin: 0;
+  padding: 26px 12px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-2);
+}

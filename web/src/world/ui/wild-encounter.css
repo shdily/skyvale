@@ -1,0 +1,177 @@
+/* 晴岚物语 · 野外遭遇面板（WildEncounterPanel）样式。作用域 .wild-encounter。 */
+
+.wild-encounter {
+  --we-bg: #101a26;
+  --we-panel: #16222f;
+  --we-line: #2c405480;
+  --we-text: #e8f1f8;
+  --we-dim: #9db4c6;
+  --we-gold: #f2cd88;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  color: var(--we-text);
+  background:
+    radial-gradient(120% 80% at 80% 0%, #1b3244 0%, transparent 55%),
+    linear-gradient(180deg, var(--we-bg), #0c141d);
+  border: 1px solid var(--we-line);
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- 头部 ---------- */
+
+.wild-encounter__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.wild-encounter__title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wild-encounter__region { color: var(--we-dim); font-size: 12px; letter-spacing: .08em; }
+.wild-encounter__title h3 { margin: 0; font-size: 16px; }
+
+/* ---------- 舞台 ---------- */
+
+.wild-encounter__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px 14px;
+  border-radius: 12px;
+  background: var(--we-panel);
+  border: 1px solid var(--we-line);
+  overflow: hidden;
+}
+
+.wild-encounter__foe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transition: opacity .25s ease, transform .25s ease;
+}
+.wild-encounter__foe.is-hidden { opacity: 0; transform: scale(.6); }
+.wild-encounter__foe.is-fled { opacity: 0; transform: translateX(46px) scale(.7); }
+
+.wild-encounter__foe-glyph {
+  width: 64px; height: 64px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 32px;
+  background: radial-gradient(circle at 35% 30%, #ffffff30, transparent 62%), var(--pet-accent, #4a6378);
+  box-shadow: inset 0 0 0 1px #ffffff26, 0 6px 18px #00000055;
+  animation: we-float 2.6s ease-in-out infinite;
+}
+@keyframes we-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.wild-encounter__foe-name { font-size: 14px; }
+.wild-encounter__foe-name b { color: var(--we-gold); font-variant-numeric: tabular-nums; }
+.wild-encounter__foe-badges { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+
+.we-badge {
+  padding: 1px 8px; border-radius: 999px; font-size: 11px;
+  border: 1px solid var(--we-line); background: #0e1822; color: var(--we-dim);
+}
+.we-badge--iv { color: var(--we-gold); letter-spacing: 1px; }
+
+/* ---------- 捕捉道具动画 ---------- */
+
+.wild-encounter__ball-zone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.wild-encounter__ball {
+  width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 22px;
+  color: #0c141d;
+  background: radial-gradient(circle at 35% 30%, #ffffffd0, transparent 55%), linear-gradient(180deg, #7fd8c8 48%, #e8f1f8 52%);
+  box-shadow: 0 4px 14px #00000066, inset 0 0 0 2px #ffffff40;
+}
+
+.wild-encounter__ball.is-thrown { animation: we-throw .48s cubic-bezier(.3, .7, .4, 1) forwards; }
+@keyframes we-throw {
+  0% { transform: translate(-120px, 60px) scale(.5) rotate(-90deg); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+.wild-encounter__ball.is-wobbling { animation: we-wobble .62s ease-in-out; }
+.wild-encounter__ball[data-wobbles="2"].is-wobbling { animation-delay: .02s; }
+@keyframes we-wobble {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-18deg) translateY(-2px); }
+  75% { transform: rotate(16deg) translateY(-1px); }
+}
+
+.wild-encounter__ball.is-caught {
+  background: radial-gradient(circle at 35% 30%, #fff8, transparent 55%), linear-gradient(180deg, #f2cd88 48%, #fff3d0 52%);
+  animation: we-caught .9s ease forwards;
+}
+@keyframes we-caught {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); box-shadow: 0 0 24px #f2cd8899, inset 0 0 0 2px #ffffff60; }
+}
+
+.wild-encounter__ball.is-broken,
+.wild-encounter__ball.is-fled { animation: we-break .5s ease forwards; }
+@keyframes we-break {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(.4) translateY(24px); opacity: 0; }
+}
+
+/* ---------- 体力条 ---------- */
+
+.wild-encounter__hp {
+  width: min(240px, 80%); height: 8px; border-radius: 5px;
+  background: #0b131c; border: 1px solid var(--we-line); overflow: hidden;
+}
+.wild-encounter__hp > i {
+  display: block; height: 100%; border-radius: 5px;
+  background: linear-gradient(90deg, #d86a5a, #e8a06a);
+  transition: width .3s ease;
+}
+
+/* ---------- 成功率 / 播报 ---------- */
+
+.wild-encounter__odds { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--we-dim); }
+.wild-encounter__odds b[data-tone="easy"] { color: #8fd8a0; }
+.wild-encounter__odds b[data-tone="good"] { color: #a8d8b0; }
+.wild-encounter__odds b[data-tone="normal"] { color: var(--we-text); }
+.wild-encounter__odds b[data-tone="hard"] { color: #e8c07a; }
+.wild-encounter__odds b[data-tone="veryhard"] { color: #e89a6a; }
+.wild-encounter__odds b[data-tone="extreme"] { color: #d86a5a; }
+.wild-encounter__odds-hint { font-size: 11px; }
+
+.wild-encounter__message { margin: 0; padding: 8px 10px; border-radius: 9px; background: #0e1822; border: 1px solid var(--we-line); }
+.wild-encounter__message.is-good { color: #8fd8a0; border-color: #2f6f46; }
+.wild-encounter__message.is-bad { color: #e89a8a; border-color: #6f3a2f; }
+
+/* ---------- 道具选择 / 操作 ---------- */
+
+.wild-encounter__items { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.wild-encounter__item {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--we-line); background: transparent; color: var(--we-dim);
+  font-size: 12px; transition: all .15s ease;
+}
+.wild-encounter__item[aria-pressed="true"] { background: #2c4a63; color: var(--we-text); border-color: #4a7396; }
+.wild-encounter__item:disabled { opacity: .45; cursor: not-allowed; }
+.wild-encounter__item:focus-visible { outline: 2px solid var(--we-gold); outline-offset: 1px; }
+.wild-encounter__item-count { font-variant-numeric: tabular-nums; color: var(--we-gold); }
+
+.wild-encounter__actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+@media (max-width: 560px) {
+  .wild-encounter { padding: 10px; }
+  .wild-encounter__actions { justify-content: stretch; }
+  .wild-encounter__actions .btn { flex: 1; }
+}

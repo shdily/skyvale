@@ -1,0 +1,72 @@
+.chapter__body:has(.flat-lesson) {
+  background:radial-gradient(ellipse at 35% 44%,#1b4855,#102c43 61%,#0b192d);
+}
+.chapter__body:has(.flat-lesson)::after,
+.chapter__body:has(.flat-lesson) .stage-head__tags { display:none }
+.flat-lesson {
+  position:absolute;
+  inset:16% 30% 37% 5%;
+  display:grid;
+  place-items:center;
+  color:#fff3cd;
+  touch-action:manipulation;
+}
+.flat-lesson > svg {
+  position:absolute;
+  width:100%;
+  height:100%;
+  text-anchor:middle;
+  font:600 16px var(--font-body,sans-serif);
+  user-select:none;
+}
+.flat-basin {
+  position:absolute;
+  width:100%;
+  height:100%;
+  max-width:690px;
+  overflow:hidden;
+  border:1px solid #86d5cb;
+  border-radius:16px;
+  cursor:crosshair;
+}
+.flat-basin :is(canvas,svg) {position:absolute;inset:0;width:100%;height:100%}
+.flat-basin span {position:absolute;top:5px;left:6px;font-size:12px;background:#133542eb;color:#fff2d1;padding:3px 8px;border-radius:8px;pointer-events:none}
+@media(max-width:980px) {
+  .flat-lesson {inset:18% 4% 47%}
+}
+@media(max-height:540px) and (orientation:landscape) {
+  .flat-lesson {inset:20% 37% 28% 3%}
+  .chapter__body:has(.flat-lesson) .stage-head__tools:not(.stage-head__inspector) {display:flex;flex-wrap:wrap;gap:4px}
+}
+
+@media(max-height:540px) and (orientation:landscape) {
+  .chapter .chapter__body:has(.flat-lesson) .stage-head {
+    display:grid;
+    grid-template-columns:minmax(130px,23vw) 1fr;
+    grid-template-rows:auto auto;
+    align-items:center;
+    width:calc(100% - 20px);
+    max-width:none;
+  }
+  .chapter .chapter__body:has(.flat-lesson) .stage-head__tools {
+    grid-column:2;
+    grid-row:1 / span 2;
+    display:flex;
+    margin:0;
+    gap:5px;
+  }
+}
+.chapter .chapter__body:has(.flat-lesson) .stage-head__goal {display:none}
+
+@media(max-height:540px) and (orientation:landscape) {
+  .chapter:has(> .chapter-inline) .chapter__body:has(.flat-lesson) .stage-head {
+    max-width:calc(100% - var(--question-width) - 24px);
+    grid-template-columns:clamp(118px,19vw,155px) minmax(0,1fr);
+  }
+  .chapter:has(> .chapter-inline) .chapter__body:has(.flat-lesson) .stage-head__tools {
+    min-width:0;
+    flex-wrap:wrap;
+    max-height:70px;
+    overflow-y:auto;
+  }
+}

@@ -1,0 +1,569 @@
+import { createJoinery, markJoinery } from './painterly/joinery';
+import { createCutStone } from './painterly/cutStone';
+import { relicPaint } from './painterly/relic';
+import { figurePaint } from './painterly/figure';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { HeightAt } from './renderedGround';
+import type { FrustumScheduler } from './FrustumScheduler';
+import { sampleContinentHeight } from './macroTerrain';
+import { CAMP_HOMES, LAKE_HOME, LODGE_DOOR, type LodgeSite } from './lodgeSites';
+import { lodgePaint } from './painterly/lodgePaint';
+import { furnishLodge } from './lodgeRoom';
+import { ADVENTURE_CAMPS } from './adventureLocations';
+import { CampPaving } from './CampPaving';
+import profiles from './campSurfaceProfiles.json';
+
+function surfaceProfile(profile: (typeof profiles)[keyof typeof profiles]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(profile.positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(profile.normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(profile.uvs, 2));
+  return geometry;
+}
+
+const FULL_RIM = [0, 1, 2, 3];
+const OPEN_BASE_RIM = [1, 2, 3];
+const SIDE_RIM = [1, 3];
+const WEST_EAVE = [3];
+const EAST_EAVE = [1];
+
+function beveledPanel(
+  width: number, height: number, depth: number, bevel: number, rim = FULL_RIM, topHeights?: readonly [number, number],
+): THREE.BufferGeometry {
+  const edge = Math.min(bevel, width * 0.23, height * 0.23);
+  const capLeft = topHeights ? topHeights[0] - height / 2 : height / 2;
+  const capRight = topHeights ? topHeights[1] - height / 2 : height / 2;
+  const position = [
+    -width / 2, -height / 2, -depth / 2, width / 2, -height / 2, -depth / 2,
+    width / 2, capRight, -depth / 2, -width / 2, capLeft, -depth / 2,
+    -width / 2 + edge, -height / 2 + edge, depth / 2, width / 2 - edge, -height / 2 + edge, depth / 2,
+    width / 2 - edge, capRight - edge, depth / 2, -width / 2 + edge, capLeft - edge, depth / 2,
+  ];
+  const uv = [];
+  const indices = [4, 5, 6, 4, 6, 7];
+  for (let i = 0; i < 8; i++) uv.push(position[i * 3] / width + 0.5, position[i * 3 + 1] / height + 0.5);
+  for (const i of rim) {
+    const next = (i + 1) % 4;
+    indices.push(i, next, next + 4, i, next + 4, i + 4);
+  }
+  const indexed = new THREE.BufferGeometry();
+  indexed.setIndex(indices);
+  indexed.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  indexed.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const geometry = indexed.toNonIndexed();
+  indexed.dispose();
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Use one of eight boards and a crop inside it, with space for the last useful mip levels. */
+function gableBacking(width: number, height: number): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -width * 0.5, 0, 0, width * 0.5, 0, 0, 0, height, 0,
+  ], 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function cutTimber(radius: number, seed: number, detailed: boolean): THREE.BufferGeometry {
+  const colors: number[] = [];
+  const leanX = Math.sin(seed * 3.9) * radius * 0.29;
+  const leanY = Math.cos(seed * 2.7) * radius * 0.16;
+  const positions = [leanX, leanY, 0.013];
+  const uvs = [0.48, 0.56];
+  const indices: number[] = [];
+  const segments = detailed ? 11 : 6;
+  const rings = detailed ? [0.28, 0.42, 0.68, 0.79, 1] : [0.34, 0.57, 0.79, 1];
+  const shades = detailed ? [1.30, 0.59, 1.21, 0.73, 1.12] : [1.30, 0.65, 1.17, 0.84];
+  colors.push(1.29, 1.10, 0.85);
+  for (let ring = 0; ring < rings.length; ring++) {
+    const scale = rings[ring] + (1 - rings[ring]) * 0.12 * Math.sin(seed * 1.63 + ring * 1.63);
+    const shade = shades[ring];
+    for (let i = 0; i < segments; i++) {
+      const angle = i * Math.PI * 2 / segments + seed * 0.67;
+      const reach = radius * scale * (0.95 + Math.sin(angle * 3 + seed) * 0.072 + Math.sin(angle * 5 - seed) * 0.027);
+      const x = Math.cos(angle) * reach + (1 - scale) * leanX;
+      const y = Math.sin(angle) * reach * (0.82 + 0.10 * Math.cos(seed)) + (1 - scale) * leanY;
+      const check = Math.max(0, Math.cos(angle - seed * 1.93)) ** 14 * scale * 0.34;
+      positions.push(x, y, (ring % 2 === 0 ? 0.009 : 0.001) - check * 0.018);
+      colors.push(shade - check, shade * 0.91 - check * 0.85, shade * 0.78 - check * 0.63);
+      uvs.push(0.48 + x * 0.12, 0.56 + y * 0.12);
+      const start = ring * segments + 1;
+      const a = start + i;
+      const b = start + (i + 1) % segments;
+      if (ring === 0) indices.push(0, a, b);
+      else indices.push(a - segments, a, b, a - segments, b, b - segments);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+type Finish = 'timber' | 'stone' | 'paving' | 'tile';
+
+/** Keep dressed edges and joints legible when small relief is lost to texture filtering. */
+function shadeProfile(geometry: THREE.BufferGeometry, finish: Finish, x: number, z: number, tint?: THREE.Color): void {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox!;
+  const height = Math.max(0.01, bounds.max.y - bounds.min.y);
+  const positions = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const colors = new Float32Array(positions.count * 3);
+  const variation = finish === 'paving' || finish === 'tile'
+    ? 0.89 + 0.10 * Math.sin(x * 8.2 + z * 5.7)
+    : 0.95 + 0.052 * Math.sin(x * 13.4 + z * 9.6);
+
+  for (let i = 0; i < positions.count; i++) {
+    const up = normals.getY(i);
+    const vertical = (positions.getY(i) - bounds.min.y) / height;
+    let value: number;
+    if (finish === 'timber') {
+      const corner = Math.abs(normals.getX(i) * normals.getZ(i));
+      const heel = THREE.MathUtils.lerp(0.69, 1.0, THREE.MathUtils.smoothstep(vertical, 0, 0.23));
+      const overhang = 1 - THREE.MathUtils.smoothstep(vertical, 0.82, 1.0) * 0.072;
+      value = heel * overhang * (0.96 + corner * 0.39 + Math.max(0, up) * 0.13);
+    } else if (finish === 'tile') {
+      value = 0.78 + 0.26 * Math.max(0, up);
+    } else {
+      const course = THREE.MathUtils.lerp(0.67, 1.0, THREE.MathUtils.smoothstep(vertical, 0, 0.78));
+      const bevel = THREE.MathUtils.smoothstep(up, 0.02, 0.31) * (1 - THREE.MathUtils.smoothstep(up, 0.74, 0.99));
+      value = course * (1.0 + bevel * 0.18);
+    }
+    const light = value * variation;
+    colors[i * 3] = light * (tint?.r ?? 1);
+    colors[i * 3 + 1] = light * (tint?.g ?? 1);
+    colors[i * 3 + 2] = light * (tint?.b ?? 1);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+/** Terrain-seated settlements with per-camp frustum-cullable batches. */
+export class AdventureCommons {
+  readonly group = new THREE.Group();
+  readonly obstacles: {
+    x: number; z: number; radius: number;
+    lodge: { half: number; depth: number; floor: number };
+  }[] = [];
+  readonly lane = new CampPaving();
+  readonly paving: { x: number; z: number; radius: number }[] = [];
+  private readonly clusters: Array<{ group: THREE.Group; center: THREE.Vector3; radius: number }> = [];
+  private readonly materials: THREE.Material[] = [];
+  private disposed = false;
+
+  constructor(visibleGround: HeightAt = sampleContinentHeight, softwareRendering = false) {
+    this.group.name = 'echo-isles-settlements';
+    const interior = lodgePaint();
+    const timber = createJoinery('#8e633f', 'timber');
+    const board = createJoinery('#a4aeca', 'boards');
+    const stone = createCutStone('#eadfc4', 'wall');
+    const stoneDark = createCutStone('#ab947b', 'wall');
+    const paving = createCutStone('#d9ccb1', 'flags');
+    for (const surface of [timber, board, stone, stoneDark, paving]) surface.vertexColors = true;
+    const detailedMaterials = !softwareRendering;
+    const brass = relicPaint('bronze', '#826342');
+    const paper = relicPaint('enamel', '#f6cf95', '#d06a35', 0.72);
+    const grass = figurePaint('#4a775c');
+    const petals = figurePaint('#bdc9df');
+    this.materials.push(interior, timber, board, stone, stoneDark, paving, brass, paper, grass, petals);
+    let patches = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const flushCluster = (name: string, cx: number, cz: number, radius: number) => {
+      const cluster = new THREE.Group();
+      cluster.name = name;
+      for (const [material, parts] of patches) {
+        const geometry = mergeGeometries(parts);
+        for (const part of parts) part.dispose();
+        if (!geometry) continue;
+        geometry.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.castShadow = !softwareRendering && material !== petals && material !== grass;
+        mesh.receiveShadow = !softwareRendering;
+        if(material===paving) mesh.name='camp-walkway';
+        cluster.add(mesh);
+      }
+      patches = new Map<THREE.Material, THREE.BufferGeometry[]>();
+      this.group.add(cluster);
+      this.clusters.push({
+        group: cluster,
+        center: new THREE.Vector3(cx, sampleContinentHeight(cx, cz) + 4, cz),
+        radius,
+      });
+    };
+    const finishes = new Map<THREE.Material, Finish>([
+      [timber, 'timber'], [board, 'timber'], [stone, 'stone'], [stoneDark, 'stone'], [paving, 'paving'],
+    ]);
+    const timberProfile = surfaceProfile(profiles.timber);
+    const stoneProfile = surfaceProfile(profiles.stone);
+    const paverProfile = surfaceProfile(profiles.paver);
+    const topFaces:number[]=[];
+    const normals=paverProfile.getAttribute('normal');
+    for(let i=0;i<normals.count;i+=3)if(normals.getY(i)>.9)topFaces.push(i);
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, roll = 0, yaw = 0, tint?: THREE.Color) => {
+      const finish = finishes.get(material);
+      if (finish === 'timber' || finish === 'tile') {
+        markJoinery(geometry, x * 17 + y * 31 + z * 7);
+      }
+      if (finish && !geometry.hasAttribute('color')) shadeProfile(geometry, finish, x, z, tint);
+      if (roll) geometry.rotateZ(roll);
+      if (yaw) geometry.rotateY(yaw);
+      geometry.translate(x, y, z);
+      const ready = geometry.index ? geometry.toNonIndexed() : geometry;
+      if (ready !== geometry) geometry.dispose();
+      const others = patches.get(material);
+      if (others) others.push(ready);
+      else patches.set(material, [ready]);
+    };
+    const box = (mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, roll = 0, yaw = 0) => {
+      const geometry = new THREE.BoxGeometry(w, h, d);
+      add(geometry, mat, x, y, z, roll, yaw);
+    };
+    const post = (x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) =>
+      add(timberProfile.clone().scale(w, h, d), timber, x, y, z, 0, yaw);
+    const dressed = (mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) =>
+      add(stoneProfile.clone().scale(w, h, d), mat, x, y, z, 0, yaw);
+
+    const sawnBoard = (x: number, y: number, z: number, w: number, h: number, seed: number, yaw = 0, compact = false,
+      topHeights?: readonly [number, number]) => {
+      const cup = 0.084 + Math.sin(seed * 4.17) * 0.027;
+      const face = beveledPanel(w, h, cup, 0.014 + (Math.sin(seed * 2.7) + 1) * 0.011,
+        compact ? SIDE_RIM : FULL_RIM, topHeights);
+      const warm = Math.sin(seed * 4.1) * 0.14;
+      const tint = new THREE.Color().setRGB(1.03 + warm, 1.02 + warm * 0.59, 0.98 + warm * 0.22);
+      add(face, timber, x, y, z, 0, yaw, tint);
+    };
+
+    const limestone = (x: number, y: number, z: number, w: number, h: number, seed: number, yaw: number) => {
+      const tone = Math.sin(seed * 2.19) * 0.045;
+      const tint = new THREE.Color().setRGB(1.03 + tone, 1.01 + tone * 0.77, 0.96 + tone * 0.48);
+      const block = beveledPanel(w, h, 0.12 + (Math.sin(seed * 1.39) + 1) * 0.026, 0.027,
+        detailedMaterials ? FULL_RIM : OPEN_BASE_RIM);
+      add(block, stone, x, y, z, 0, yaw, tint);
+    };
+
+    const lantern = (x: number, z: number) => {
+      const y = sampleContinentHeight(x, z);
+      dressed(stoneDark, x, y + 0.10, z, 0.80, 0.34, 0.79);
+      dressed(stone, x, y + 0.34, z, 0.70, 0.31, 0.68, Math.PI);
+      post(x, y + 1.42, z, 0.19, 2.70, 0.19);
+      box(brass, x, y + 2.69, z, 0.68, 0.09, 0.66);
+      box(paper, x, y + 2.90, z, 0.39, 0.38, 0.39);
+      add(new THREE.ConeGeometry(0.50, 0.34, 4), brass, x, y + 3.23, z, 0, Math.PI / 4);
+    };
+    const room = (home:LodgeSite) => {
+      const parts=patches.get(interior) ?? [];
+      parts.push(furnishLodge(home));
+      patches.set(interior,parts);
+      const {x,z,half,depth,floor}=home;
+      this.obstacles.push({x,z,radius:half+.6,lodge:{half,depth,floor}});
+      // Keep shoots out of the floor and just the width of the front steps.
+      for(let v=-home.d+.5;v<=home.d;v+=1.6)for(let u=-half+.5;u<=half;u+=1.45){
+        const [px,pz]=home.at(u,v);
+        this.paving.push({x:px,z:pz,radius:1.2});
+      }
+      for(let v=home.d;v<home.foot+.6;v+=1.04){
+        const [px,pz]=home.at(0,v);
+        this.paving.push({x:px,z:pz,radius:1.57});
+      }
+    };
+    const lodge = (home:LodgeSite, roof:THREE.Material, fabric:THREE.Material) => {
+      const {x,z,half,depth}=home;
+      const y = home.floor-.67;
+      const width = half*2;
+      const wallTop = home.top;
+      const front = z + depth * 0.5;
+      const pitch = 0.50;
+      dressed(stoneDark, x, y + 0.02, z, width + 0.78, 0.69, depth + 0.65);
+      dressed(stoneDark, x, y + 0.34, z, width + 0.30, 0.49, depth + 0.25, Math.PI);
+      room(home);
+
+      const course = (cx: number, cz: number, span: number, angle: number, side: 'front' | 'side' | 'rear') => {
+        const dx = Math.cos(angle);
+        const dz = -Math.sin(angle);
+        const rowCount = !detailedMaterials && side === 'rear' ? 2 : 3;
+        const height = 0.966 / rowCount;
+        const first = y + 0.317 + height / 2;
+        const courseWidth = detailedMaterials || side === 'front' ? 1.24 : side === 'side' ? 1.64 : 2.52;
+        for (let row = 0; row < rowCount; row++) {
+          const pieces = Math.ceil(span / (courseWidth * (row === 1 ? 0.83 : 1)));
+          const weights = Array.from({ length: pieces }, (_, i) => 1 + 0.23 * Math.sin(i * 2.85 + row * 1.58 + x));
+          const unit = span / weights.reduce((a, b) => a + b, 0);
+          let edge = -span / 2;
+          for (let i = 0; i < pieces; i++) {
+            const w = weights[i] * unit;
+            const along = edge + w / 2;
+            limestone(cx + dx * along, first + row * height, cz + dz * along,
+              w - 0.020, height - 0.014, x + row + i * 1.54, angle);
+            edge += w;
+          }
+        }
+        add(beveledPanel(span + 0.05, 0.14, 0.21, 0.023), stone, cx, y + 1.34, cz, 0, angle);
+      };
+
+      const leftSpan = half - LODGE_DOOR;
+      for (const side of [-1, 1]) {
+        course(x + side * (LODGE_DOOR+.03 + leftSpan * 0.5), front + 0.09, leftSpan, 0, 'front');
+        course(x + side * (half + 0.09), z, depth + 0.03, side * Math.PI / 2, 'side');
+        const wallY = y + 1.74;
+        const sideBoards = detailedMaterials ? 12 : 6;
+        const sideLength = (depth - 0.58) / sideBoards;
+        for (let i = 0; i < sideBoards; i++) {
+          const along = (i - (sideBoards - 1) / 2) * sideLength + Math.sin(i * 2.3 + x) * 0.041;
+          sawnBoard(x + side * (half + 0.034), wallY, z + along,
+            sideLength - 0.032 - Math.sin(i * 1.77) * 0.033, 0.68 + Math.sin(i * 4.6) * 0.042,
+            x + i * 0.7, side * Math.PI / 2, !detailedMaterials);
+        }
+        box(timber, x + side * (half + 0.05), y + 2.09, z, 0.16, 0.10, depth - 0.34);
+      }
+      course(x, z - depth / 2 - 0.09, width + 0.08, Math.PI, 'rear');
+
+      for(const s of [-1,1])box(timber,x+s*(half-.024),y+3.33,z,.15,.16,depth+.10);
+      for (const side of [-1, 1]) {
+        const corner = x + side * (half - 0.09);
+        post(corner, y + 2.68, front + 0.06, 0.32, 3.51, 0.34, side < 0 ? 0 : Math.PI);
+        box(timber, corner, y + 3.27, front + 0.164, 0.35, 0.25, 0.18);
+        add(cutTimber(0.095, x + side, detailedMaterials), timber, corner, y + 3.27, front + 0.26);
+
+        const tilt = -side * pitch;
+        const cs = Math.cos(tilt);
+        const sn = Math.sin(tilt);
+        const roofX = x + side * (half / 2 + 0.21);
+        const roofY = wallTop + 0.80;
+        const run = (half + 0.56) / cs;
+        const span = depth + 0.85;
+        box(roof, roofX, roofY, z, run, 0.23, span, tilt);
+
+        const rows = detailedMaterials ? 6 : 4;
+        const across = detailedMaterials ? 9 : 6;
+        const courseWidth = run / rows;
+        const tileWidth = span / across;
+        const tileRim = detailedMaterials ? FULL_RIM : side > 0 ? EAST_EAVE : WEST_EAVE;
+        for (let row = 0; row < rows; row++) {
+          const along = (row + 0.5) * courseWidth - run / 2;
+          const raised = 0.128 + (side > 0 ? row : rows - 1 - row) * 0.006;
+          const joints = row % 2 ? across + 1 : across;
+          for (let col = 0; col < joints; col++) {
+            const start = row % 2 ? Math.max(0, (col - 0.5) * tileWidth) : col * tileWidth;
+            const end = row % 2 ? Math.min(span, (col + 0.5) * tileWidth) : (col + 1) * tileWidth;
+            const tile = beveledPanel(courseWidth * 1.05, end - start - 0.020, 0.072, 0.024, tileRim).rotateX(-Math.PI / 2);
+            add(tile, roof, roofX + along * cs - raised * sn, roofY + along * sn + raised * cs,
+              z - span / 2 + (start + end) / 2, tilt);
+          }
+        }
+        const eave = side * (run / 2 - 0.045);
+        box(timber, roofX + eave * cs, roofY + eave * sn - 0.08, z, 0.18, 0.21, span + 0.06, tilt);
+        box(timber, roofX, roofY - 0.047, front + 0.455, run + 0.07, 0.16, 0.15, tilt);
+        if (detailedMaterials) {
+          add(cutTimber(0.071, z + side, true), timber, roofX + eave * cs, roofY + eave * sn - 0.08, front + 0.46);
+        }
+      }
+
+      const gableWidth = width - 0.19;
+      const cladding = (count: number, cz: number, side: number) => {
+        const slope = Math.tan(pitch);
+        const pitchTop = 0.85 + (half / 2 + 0.21) * slope;
+        const boardHeight = (offset: number) => Math.max(0.070, pitchTop - slope * Math.abs(offset));
+        const angle = side > 0 ? 0 : Math.PI;
+        const shadow = new THREE.Color(0.47, 0.41, 0.36);
+        add(gableBacking(gableWidth + 0.08, pitchTop + 0.03), timber,
+          x, wallTop - 0.065, cz - side * 0.047, 0, angle, shadow);
+        let boardEdge = -gableWidth / 2;
+        const widths = Array.from({ length: count }, (_, i) => 1 + Math.sin(i * 2.75 + x) * 0.24 + Math.sin(i * 4.03 - x) * 0.11);
+        const step = gableWidth / widths.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < count; i++) {
+          const w = widths[i] * step;
+          const offset = boardEdge + w * 0.5;
+          const leftHeight = boardHeight(boardEdge);
+          const rightHeight = boardHeight(boardEdge + w);
+          const h = Math.max(leftHeight, rightHeight);
+          const seam = 0.022 + Math.sin(x * 1.8 + i * 3.8) * 0.011;
+          const seat = Math.sin(i * 5.3 + x) * 0.020;
+          sawnBoard(x + offset, wallTop + h * 0.5 - 0.055, cz + seat * side, w - seam, h, x + side * i * 0.73,
+            angle, !detailedMaterials && side < 0, side > 0 ? [leftHeight, rightHeight] : [rightHeight, leftHeight]);
+          boardEdge += w;
+        }
+      };
+      cladding(detailedMaterials ? 15 : 9, front + 0.049, 1);
+      cladding(detailedMaterials ? 15 : 6, z - depth / 2 - 0.049, -1);
+      box(timber, x, wallTop - 0.04, front + 0.10, width + 0.19, 0.18, 0.20);
+      for (const side of [-1, 1]) {
+        const diagonal = beveledPanel(1.08, 0.17, 0.14, 0.018, SIDE_RIM).rotateZ(side * 0.56);
+        add(diagonal, timber, x + side * (half - 0.54), y + 3.96, front + 0.11);
+        const lowerRail = beveledPanel(1.19, 0.11, 0.11, 0.017, SIDE_RIM);
+        add(lowerRail, timber, x + side * (half - 0.69), y + 1.48, front + 0.10);
+      }
+      box(timber, x, wallTop + 1.75, z, 0.24, 0.23, depth + 1.00);
+      const ridgeTiles = detailedMaterials ? 11 : 7;
+      const ridgeStep = (depth + 0.85) / ridgeTiles;
+      for (let i = 0; i < ridgeTiles; i++) {
+        const cap = beveledPanel(0.40, ridgeStep - 0.020, 0.095, 0.052,
+          detailedMaterials ? FULL_RIM : SIDE_RIM).rotateX(-Math.PI / 2);
+        add(cap, roof, x, wallTop + 1.89, z + (i - (ridgeTiles - 1) / 2) * ridgeStep);
+      }
+
+      for (const dx of [-1.87, 1.87]) {
+        box(timber, x + dx, y + 2.67, front + 0.06, 0.98, 1.04, 0.19);
+        box(paper, x + dx, y + 2.69, front + 0.18, 0.68, 0.76, 0.055);
+        box(timber, x + dx, y + 2.69, front + 0.23, 0.10, 0.80, 0.04);
+        box(timber, x + dx, y + 2.69, front + 0.24, 0.72, 0.067, 0.055);
+        for (const side of [-1, 1]) {
+          sawnBoard(x + dx + side * 0.61, y + 2.68, front + 0.121, 0.25, 0.84, x + dx + side);
+        }
+        add(beveledPanel(1.48, 0.115, 0.24, 0.022), stone, x + dx, y + 2.12, front + 0.10);
+      }
+      box(timber, x, y + 3.43, z + 4.76, 3.75, 0.105, 0.14);
+      const canvas = beveledPanel(3.68, 1.70, 0.062, 0.024).rotateX(-Math.PI / 2 + 0.19);
+      add(canvas, fabric, x, y + 3.52, z + 4.08);
+      box(fabric, x, y + 3.23, z + 4.94, 3.68, 0.29, 0.09);
+      for (const side of [-1, 1]) {
+        const bracket = beveledPanel(0.12, 0.79, 0.11, 0.011, SIDE_RIM).rotateX(-0.89);
+        add(bracket, timber, x + side * 1.58, y + 3.20, front + 0.44);
+      }
+    };
+
+    for (const [sectorId, camp] of Object.entries(ADVENTURE_CAMPS)) {
+      const { x, z } = camp;
+      const roofColor = new THREE.Color(camp.roof).lerp(new THREE.Color('#b78b69'), 0.34);
+      const roof = createJoinery('#' + roofColor.getHexString(), 'tile');
+      roof.vertexColors = true;
+      finishes.set(roof, 'tile');
+      const cloth = figurePaint(camp.cloth);
+      this.materials.push(roof, cloth);
+      for (const home of CAMP_HOMES) if(home.sector===sectorId)lodge(home,roof,cloth);
+
+      const centerHeight = visibleGround(x, z);
+      // Leave the staggered margins and the seams in the lane free of stems.
+      for (let dz=-14;dz<=14;dz+=2) this.paving.push({x,z:z+dz,radius:2.25});
+      const laneBed = new THREE.PlaneGeometry(4.58, 30.5, 4, 24).rotateX(-Math.PI / 2);
+      const lanePositions = laneBed.getAttribute('position');
+      for (let i = 0; i < lanePositions.count; i++) {
+        lanePositions.setY(i, visibleGround(x + lanePositions.getX(i), z + lanePositions.getZ(i)) - centerHeight + 0.014);
+      }
+      laneBed.computeVertexNormals();
+      add(laneBed, paving, x, centerHeight, z, 0, 0, new THREE.Color().setRGB(0.63, 0.53, 0.41));
+
+      for (let row = -8; row <= 8; row++) {
+        const left = 1.56 + Math.sin(row * 1.70) * 0.22;
+        const middle = 1.57 + Math.sin(row * 2.38 + 0.9) * 0.20;
+        const widths = [left, middle, 4.72 - left - middle];
+        let edge = -2.36 + Math.sin(row * 2.09) * 0.09;
+        for (let col = 0; col < widths.length; col++) {
+          const width = widths[col];
+          const tx = x + edge + width / 2;
+          const tz = z + row * 1.81;
+          const ty = visibleGround(tx, tz);
+          const seed = row * 19.31 + col * 7.56 + x * 0.71;
+          const yaw = (row + col) % 2 === 0 ? 0 : Math.PI;
+          const thickness = 0.125 + (Math.sin(seed * 1.89) + 1) * 0.017;
+          const slab = paverProfile.clone().scale(width - 0.060, thickness, 1.72 + Math.sin(seed) * 0.044);
+          slab.rotateY(yaw + Math.cos(seed) * 0.019);
+          const points = slab.getAttribute('position');
+          for (let i = 0; i < points.count; i++) {
+            const wx = tx + points.getX(i);
+            const wz = tz + points.getZ(i);
+            points.setY(i, points.getY(i) + visibleGround(wx, wz) - ty);
+          }
+          slab.computeVertexNormals();
+          const warm = Math.sin(seed * 3.29) * 0.11;
+          const plateTint = new THREE.Color().setRGB(1.02 + warm, 1.00 + warm * 0.77, 0.95 + warm * 0.35);
+          add(slab, paving, tx, ty + 0.033, tz, 0, 0, plateTint);
+          this.lane.lay(slab,topFaces);
+          edge += width;
+        }
+      }
+
+      for (const side of [-1, 1]) {
+        lantern(x + side * 4.0, z + 3.0);
+        lantern(x + side * 6.9, z - 15.0);
+        const px = x + side * 6.05;
+        const pz = z + 2;
+        const py = sampleContinentHeight(px, pz);
+        dressed(stoneDark, px, py + 0.17, pz, 1.33, 0.44, 1.29);
+        dressed(stone, px, py + 0.42, pz, 1.18, 0.25, 1.16, side * Math.PI / 12);
+        dressed(stone, px, py + 0.59, pz, 1.07, 0.16, 1.07);
+        post(px, py + 2.62, pz, 0.40, 4.95, 0.37, side * Math.PI / 9);
+        box(timber, px, py + 0.75, pz, 0.48, 0.15, 0.46, 0, side * Math.PI / 9);
+        box(brass, px, py + 1.06, pz, 0.42, 0.073, 0.40, 0, side * Math.PI / 9);
+        box(timber, px, py + 3.25, pz + 0.161, 0.29, 0.27, 0.23);
+        add(cutTimber(0.094, px, detailedMaterials), timber, px, py + 3.25, pz + 0.279);
+        box(brass, px, py + 5.10, pz, 0.88, 0.16, 0.44);
+        box(cloth, px - side * 0.66, py + 4.06, pz, 0.94, 1.81, 0.08);
+        box(brass, px - side * 0.66, py + 3.20, pz, 0.94, 0.09, 0.12);
+      }
+
+      for (let i = 0; i < 30; i++) {
+        const side = i % 2 ? 1 : -1;
+        const tx = x + side * (4.0 + (i * 17 % 13) * 0.82);
+        const tz = z - 20 + (i * 23 % 47) * 0.83;
+        const ty = sampleContinentHeight(tx, tz);
+        const height = 0.28 + (i % 4) * 0.095;
+        box(grass, tx, ty + height * 0.5, tz, 0.055, height, 0.055, side * 0.12);
+        const flower = new THREE.IcosahedronGeometry(0.125, 0);
+        flower.scale(1.0, 0.64, 1.0);
+        add(flower, petals, tx, ty + height + 0.04, tz);
+      }
+      flushCluster(`camp-${sectorId}`, x, z - 8, 42);
+    }
+
+    room(LAKE_HOME);
+    flushCluster('mirror-lodge',LAKE_HOME.x,LAKE_HOME.z,12);
+
+    // A short bank-side landing follows the existing dry path. Offset end joints and open seams
+    // carry the timber detail in a single batch, including at phone resolution.
+    for (let row = 0; row < 13; row++) {
+      const z = 98.98 + row * 0.40;
+      const split = 10.96 + 0.77 * Math.sin(row * 2.29);
+      const endWear = 0.24 * Math.sin(row * 1.43);
+      for (const [startX, endX] of [[6.05 + endWear, split - 0.039], [split + 0.039, 15.92 + endWear]]) {
+        const x = (startX + endX) / 2;
+        const width = endX - startX;
+        const height = 0.17;
+        const depth = 0.348 + 0.016 * Math.sin(row * 3.1);
+        const plank = new THREE.BoxGeometry(width, height, depth, 4, 1, 1);
+        const positions = plank.getAttribute('position');
+        const bankY = visibleGround(x, z);
+        for (let i = 0; i < positions.count; i++) {
+          const wx = x + positions.getX(i);
+          const wz = z + positions.getZ(i);
+          positions.setY(i, positions.getY(i) + visibleGround(wx, wz) - bankY);
+        }
+        plank.computeVertexNormals();
+        add(plank, board, x, bankY - 0.016, z);
+      }
+    }
+
+    timberProfile.dispose();
+    stoneProfile.dispose();
+    paverProfile.dispose();
+    flushCluster('camp-river-landing', 11, 101.5, 14);
+  }
+
+  update(scheduler?: FrustumScheduler, softwareRendering = false): void {
+    if (!scheduler) return;
+    const maxDist = softwareRendering ? 165 : 420;
+    for (const cluster of this.clusters) {
+      cluster.group.visible = scheduler.isSphereVisible(
+        cluster.center.x, cluster.center.y, cluster.center.z, cluster.radius, maxDist,
+      );
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.group.traverse((child) => {
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
+    });
+    for (const material of this.materials) material.dispose();
+    this.materials.length = 0;
+    this.clusters.length = 0;
+    this.group.clear();
+    this.group.removeFromParent();
+  }
+}

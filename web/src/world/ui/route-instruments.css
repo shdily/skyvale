@@ -1,0 +1,307 @@
+/* Keep the horizon clear. Only deliberate actions open the charts. */
+.turn-phone,.voyage-book {
+  position:fixed;
+  inset:0;
+  padding:0;
+  margin:auto;
+  color:#fff4d9;
+  border:none;
+  font:14px/1.55 var(--font-ui, sans-serif);
+  color-scheme:dark;
+}
+.turn-phone {
+  width:100%;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  text-align:center;
+  background:
+    radial-gradient(ellipse at 50% 45%,#3f898350 1%,transparent 57%),
+    linear-gradient(165deg,#091e37,#0c424f 66%,#0e2436);
+}
+.turn-phone[open] { display:grid; justify-items:center; align-content:center; gap:10px; }
+.turn-phone::backdrop { background:#0e2436; }
+.turn-phone svg { width:min(56vw,28dvh); }
+.turn-phone h1 { margin:10px 0; font:700 26px var(--font-display); letter-spacing:.1em; }
+.turn-phone p { margin:0; color:#dcfdf2; }
+.turn-phone small { color:#b2d7dc; }
+@media (prefers-reduced-motion:no-preference) {
+  .turn-phone g { transform-origin:center; animation:show-turn 3.6s ease-in-out infinite; }
+  @keyframes show-turn { 0%,18% { transform:rotate(-90deg); } 52%,90% {transform:rotate(0deg);} }
+}
+
+.world--adventure .route-fold,.world--adventure .voyage-mail {
+  background:transparent;
+  padding:0;
+  cursor:pointer;
+  touch-action:manipulation;
+  border:none;
+  color:#ffdf9c;
+}
+.world--adventure :is(.route-fold,.world__travel-toggle,.voyage-mail,.voyage-book button):focus-visible {
+  outline:2px solid #ffda83;
+  outline-offset:-2px;
+}
+.route-fold:hover,.voyage-mail:hover { filter:brightness(1.18); }
+.route-chevron { flex:none; color:#eec47a; }
+.route-fold[aria-expanded=true] .route-chevron { transform:rotate(180deg); }
+.world--adventure .world__mission .world__mission-bearing {
+  position:relative;
+  min-width:44px;
+  min-height:44px;
+  border-radius:16px;
+  padding:0 2px;
+}
+.world__mission .world__mission-bearing .route-chevron { display:none; }
+.world__mission .world__objective-arrow svg { display:block; }
+.world--adventure .world__mission .world__objective-arrow {
+  color:#fff0b3;
+  background:linear-gradient(135deg,#206069,#0e3043);
+  border:1px solid #e9c07a;
+  box-shadow:inset 0 0 0 2px #0e2539,0 0 0 1px #c8924b55;
+}
+.world--adventure .world__hud-top:not([data-room]) .world__center-stack .world__main-objective.world__mission:has(>.route-fold[aria-expanded=false]) {
+  position:relative;
+  width:max-content;
+  min-width:0;
+  max-width:100%;
+  grid-template-columns:auto auto;
+  grid-template-rows:auto;
+  align-self:flex-start;
+  justify-self:start;
+  gap:0;
+  padding:0;
+  border-radius:26px 12px 24px 26px;
+  border:1px solid #d5b77a;
+  background:linear-gradient(105deg,#123849f2,#0b2739ec);
+  box-shadow:0 3px 10px #081a2d38,inset 0 1px #e2fffa2e;
+}
+.world--adventure .world__mission:has(>.route-fold[aria-expanded=false]) > :is(.world__mission-switch,.world__mission-notes,.world__objective-actions),
+.world__mission > .route-fold[aria-expanded=false] + .world__mission-route strong { display:none; }
+.world--adventure .world__mission .route-fold[aria-expanded=false] {
+  position:static;
+  display:flex;
+  gap:6px;
+  width:auto;
+  align-items:center;
+  white-space:nowrap;
+  padding-inline:5px 6px;
+}
+.world__mission .route-fold[aria-expanded=false]::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+}
+.world__mission-route small .route-target { white-space:normal; color:inherit; }
+.world__mission .route-fold[aria-expanded=false] + .world__mission-route .route-target:has(+.route-distance) { display:none; }
+.world__mission .route-fold[aria-expanded=false] + .world__mission-route .route-distance {
+  font-weight:700;
+  color:#ffe1a4;
+  font-variant-numeric:tabular-nums;
+}
+.world__mission .route-fold[aria-expanded=false] .route-chevron { display:block; width:10px; }
+.world--adventure .world__mission .route-fold[aria-expanded=false] .world__objective-arrow {
+  width:32px;
+  height:32px;
+  flex:none;
+}
+.world--adventure .world__mission .route-fold[aria-expanded=false] + .world__mission-route {
+  grid-area:1 / 2;
+  padding-right:10px;
+  gap:1px;
+  max-width:10em;
+}
+.world__mission .route-fold[aria-expanded=false] + .world__mission-route small {
+  font-size:12px;
+  line-height:1.3;
+  color:#a8ede4;
+}
+.world--adventure .world__mission:has(>.route-fold[aria-expanded=true]),.world--adventure .world__quest-box,
+.world--adventure .world__radar-dock {
+  background:linear-gradient(124deg,#204855fa,#112b40fa 68%,#142636fa);
+  border:1px solid #ccb17a;
+  box-shadow:inset 0 0 0 3px #10253588,inset 0 0 0 4px #8de9de22,0 5px 16px #05142c40;
+}
+.world--adventure :is(.world__quest-head,.world__radar-head).route-fold {
+  display:flex;
+  width:100%;
+  align-items:center;
+  justify-content:space-between;
+  gap:9px;
+  min-height:26px;
+  margin:0;
+  font:600 13px/1.3 var(--font-display);
+}
+.world--adventure .world__quest-box:has(>.route-fold[aria-expanded=false]),
+.world--adventure .world__radar-dock:has(>.route-fold[aria-expanded=false]) {
+  width:max-content;
+  padding:5px 12px;
+  border-radius:20px 8px;
+}
+.world--adventure :is(.world__quest-head,.world__radar-head)[aria-expanded=false] ~ *,
+.world--adventure .world__quest-head[aria-expanded=false] b { display:none; }
+.world--adventure .world__radar-head[aria-expanded=false] .route-chevron { transform:rotate(180deg); }
+.world--adventure .world__radar-head[aria-expanded=true] .route-chevron { transform:none; }
+.world--adventure .world__hud-actions .voyage-mail {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  font:600 12px/1.1 var(--font-display);
+  position:relative;
+  gap:4px;
+  padding:3px 7px;
+  min-height:32px;
+  border-radius:12px;
+}
+.voyage-mail b {
+  position:absolute;
+  right:0;
+  top:0;
+  border-radius:9px;
+  color:#fff;
+  background:#a03928;
+  border:1px solid #ffd392;
+  min-width:16px;
+  font:700 11px/14px sans-serif;
+}
+.voyage-book {
+  width:min(404px,88vw);
+  max-height:76dvh;
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:linear-gradient(147deg,#174456,#102b3d 76%);
+  border:1px solid #edca86;
+  border-radius:22px 8px;
+  box-shadow:0 16px 42px #07142566;
+}
+.voyage-book::backdrop { background:#04192a66; }
+.voyage-book header {
+  position:sticky;
+  top:0;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:10px 16px;
+  border-bottom:1px solid #dcb87566;
+  background:linear-gradient(105deg,#21585d,#11293c);
+}
+.voyage-book strong { font:700 19px var(--font-display); color:#ffe5ad; }
+.voyage-book small { display:block; color:#b2e4df; }
+.voyage-book button {
+  width:44px;
+  height:44px;
+  background:#123343;
+  border:1px solid #deb876;
+  border-radius:50%;
+  color:#ffe5ad;
+  cursor:pointer;
+  font-size:24px;
+}
+.voyage-book ol { margin:0; padding:6px 18px 12px; white-space:normal; }
+.voyage-book li { display:flex; gap:14px; padding-block:12px; overflow-wrap:anywhere; text-align:left; }
+.voyage-book li + li { border-top:1px solid #a5ece42c; }
+.voyage-book b { color:#91e8de; flex:none; }
+.voyage-book [data-tone=warning] b { color:#ffb294; }
+.voyage-book [data-tone=success] b { color:#ffda86; }
+@media (max-width:1140px) {
+  .world--adventure .world__hud-actions .world__key-hint { display:none; }
+  .world--adventure .world__hud-actions .btn { padding-inline:6px; }
+}
+
+@media (pointer:coarse) {
+  .world--adventure .world__hud-top .world__hud-actions :is(.world__travel-toggle,.voyage-mail) {
+    display:flex;
+    flex-direction:column;
+    flex:none;
+    justify-content:center;
+    align-items:center;
+    gap:2px;
+    width:46px;
+    height:44px;
+    padding:0;
+    font:600 12px/1.1 var(--font-display);
+    background:linear-gradient(145deg,#245b61,#123448);
+    border:1px solid #c9b276;
+    border-radius:14px 6px;
+    color:#ffe5ad;
+    touch-action:manipulation;
+  }
+  .world--adventure .world__hud-top .world__hud-actions .world__travel-toggle[aria-expanded=true] {
+    color:#132d39;
+    background:linear-gradient(145deg,#ffedb3,#e5ae63);
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=false]):not([data-room]) .world__hud-actions {
+    display:flex;
+    justify-self:end;
+    width:max-content;
+    gap:6px;
+    background:none;
+    border:none;
+    box-shadow:none;
+    padding:0;
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=false]):not([data-room]) :is(.world__nav-bar,.world__hud-actions>.btn) { display:none; }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]):not([data-room]) .world__travel-toggle { position:sticky; left:0; z-index:1; }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]):not([data-room]) .world__hud-actions {
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    width:min(480px,100%);
+    gap:3px;
+    padding:3px;
+    align-self:start;
+    border:1px solid #c9b276;
+    border-radius:16px 7px;
+    background:linear-gradient(145deg,#1c4958fa,#0c273afa);
+  }
+  .world--adventure .world__hud-actions:has(.world__travel-toggle[aria-expanded=true]) > :is(button.btn,.world__travel-toggle,.voyage-mail) {
+    width:100%;
+    padding:0 2px;
+    min-height:44px;
+    line-height:1.2;
+    white-space:normal;
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]) .world__mission { display:none; }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]) .world__center-stack .world__nav-bar {
+    position:fixed;
+    inset:calc(var(--landscape-top) + 60px) auto auto var(--landscape-left);
+  }
+  .world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]) .world__weather-pill {
+    min-height:44px;
+    min-width:44px;
+  }
+}
+#travel-feedback:not(:has(.toast)) { display:none; }
+#travel-feedback { flex:1; min-width:0; }
+#travel-feedback .toast-stack {
+  position:static;
+  width:100%;
+  max-width:none;
+  transform:none;
+  padding:0;
+}
+#travel-feedback .toast-stack .toast {
+  width:100%;
+  max-width:none;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin:0;
+  padding:4px 9px;
+  background:linear-gradient(105deg,#75482f80,#47352d40);
+  color:#ffe3ae;
+  border:1px solid #d8ae6d80;
+  border-radius:10px 4px;
+  font:600 12px/1.38 var(--font-display);
+  box-shadow:none;
+  animation:none;
+}
+#travel-log .world__log-head:has(#travel-feedback .toast) > span,
+#travel-log .world__log-head:has(#travel-feedback .toast) .world__log-sub { display:none; }
+@media(max-width:700px){
+  #travel-log .world__log-head:has(#travel-feedback .toast) > div:first-child { display:none; }
+}

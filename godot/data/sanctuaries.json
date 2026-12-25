@@ -1,0 +1,409 @@
+[
+  {
+    "id": "dawn-cavern",
+    "name": "萤晶洞窟",
+    "subtitle": "山洞秘境 · 滴水回响",
+    "sectorId": "sector-start",
+    "form": "cavern",
+    "entryX": -62,
+    "entryZ": -96,
+    "entryYaw": 0,
+    "requiredAbility": "assist",
+    "accent": "#42e3d8",
+    "secondaryAccent": "#f5b041",
+    "firstClearShards": 65,
+    "replayShards": 25,
+    "firstClearXp": 180,
+    "exclusiveCompanionId": "cavern-spark",
+    "relic": {
+      "id": "relic-cavern-core",
+      "name": "晶窟共鸣核",
+      "summary": "护势上限 +25",
+      "bonusShield": 25
+    },
+    "knowledgeLabel": "梯度下坡晶轨",
+    "knowledgeModes": [
+      "η 过小 · 停滞",
+      "η 适中 · 稳降",
+      "η 过大 · 震荡"
+    ],
+    "discoveryCue": "北崖碎石阵后透出青金晶光，顺着石堆火炬与滴水声可寻得洞口。",
+    "gateLinkLabel": "通关后助力开启第一渡门（铃风→银叶）",
+    "eliteEnemy": {
+      "id": "sanctuary-elite-cavern",
+      "name": "晶背岩熊",
+      "codename": "LR-OVERSHOOT",
+      "sectorId": "sector-start",
+      "chapterId": "1.3",
+      "level": 3,
+      "isBoss": false,
+      "archetype": "mimic",
+      "accent": "#42e3d8",
+      "maxHp": 115,
+      "patrolCenter": [
+        0,
+        0,
+        -44
+      ],
+      "patrolRadius": 3.5,
+      "rewardXp": 85,
+      "rewardCores": 20,
+      "lore": "背上长着萤晶的岩熊。它常在狭谷里一跃过头，前爪落地时会震亮身后的晶簇。",
+      "breakPhases": [
+        {
+          "prompt": "观察晶轨：哪一档步长让晶球稳稳滑入谷底而非反复弹飞？",
+          "options": [
+            "过小步长",
+            "适中学习率",
+            "超大步长"
+          ],
+          "correct": 1,
+          "explain": "适中学习率能沿负梯度稳定下降至谷底。"
+        }
+      ]
+    }
+  },
+  {
+    "id": "waterfall-grotto",
+    "name": "飞瀑花庭",
+    "subtitle": "瀑后秘境 · 潮光礁谷",
+    "sectorId": "sector-arch",
+    "form": "waterfall",
+    "entryX": 194,
+    "entryZ": 188,
+    "entryYaw": -1.0995574287564276,
+    "hiddenTrigger": {
+      "x": 224,
+      "z": 197,
+      "radius": 14
+    },
+    "requiredAbility": "flight",
+    "accent": "#30d5f2",
+    "secondaryAccent": "#8ff5d4",
+    "firstClearShards": 80,
+    "replayShards": 30,
+    "firstClearXp": 230,
+    "exclusiveCompanionId": "foam-fin",
+    "relic": {
+      "id": "relic-foam-wings",
+      "name": "水帘流光翼",
+      "summary": "行进速度 +12%",
+      "bonusSpeed": 0.12
+    },
+    "knowledgeLabel": "卷积焦散礁池",
+    "knowledgeModes": [
+      "1×1 孤立点测",
+      "3×3 局部边缘核",
+      "2×2 池化降采样"
+    ],
+    "discoveryCue": "镜泉叠崖南行途中，白沫飞溅的湿岩小径旁藏着通往瀑后的水帘入口。",
+    "gateLinkLabel": "通关可与月镜水廊任选其一解锁第二渡门",
+    "eliteEnemy": {
+      "id": "sanctuary-elite-grotto",
+      "name": "铃潮飞鳐",
+      "codename": "ALIAS-VORTEX",
+      "sectorId": "sector-arch",
+      "chapterId": "2.2",
+      "level": 5,
+      "isBoss": false,
+      "archetype": "wraith",
+      "accent": "#30d5f2",
+      "maxHp": 145,
+      "patrolCenter": [
+        0,
+        0,
+        -42
+      ],
+      "patrolRadius": 4,
+      "rewardXp": 110,
+      "rewardCores": 25,
+      "lore": "它乘着瀑布升起的气流滑翔。颔下的晶铃一响，水面上的光斑就会交叠。",
+      "breakPhases": [
+        {
+          "prompt": "水底礁阵中，3×3 卷积核滑过全图为何能提炼统一轮廓？",
+          "options": [
+            "每格参数独立乱猜",
+            "权重共享并提取局部相邻边缘",
+            "直接丢弃全部边缘"
+          ],
+          "correct": 1,
+          "explain": "同一 3×3 核跨位置共享权重，对局部轮廓保持平移等变。"
+        }
+      ]
+    }
+  },
+  {
+    "id": "mirror-illusion",
+    "name": "月镜水廊",
+    "subtitle": "幻境秘境 · 低重镜湖",
+    "sectorId": "sector-arch",
+    "form": "illusion",
+    "entryX": 148,
+    "entryZ": -42,
+    "entryYaw": 0,
+    "requiredAbility": "guard",
+    "accent": "#c084fc",
+    "secondaryAccent": "#67e8f9",
+    "firstClearShards": 90,
+    "replayShards": 35,
+    "firstClearXp": 260,
+    "exclusiveCompanionId": "prism-moth",
+    "relic": {
+      "id": "relic-prism-charm",
+      "name": "幻镜折光佩",
+      "summary": "伙伴技能冷却 -18%",
+      "cooldownReduction": 0.18
+    },
+    "knowledgeLabel": "自注意力折光阵",
+    "knowledgeModes": [
+      "仅邻近盲连",
+      "跨距自注意力",
+      "多头并行折光"
+    ],
+    "discoveryCue": "银叶林海深处的浮空水镜拱门随两座遗迹亮起而泛起紫青涟漪。",
+    "gateLinkLabel": "通关后助力开启第二渡门（银叶→暮潮）",
+    "requiresMirrorRuins": 2,
+    "eliteEnemy": {
+      "id": "sanctuary-elite-illusion",
+      "name": "月镜灵狐",
+      "codename": "CONTEXT-DRIFT",
+      "sectorId": "sector-arch",
+      "chapterId": "2.3",
+      "level": 6,
+      "isBoss": false,
+      "archetype": "wraith",
+      "accent": "#c084fc",
+      "maxHp": 165,
+      "patrolCenter": [
+        0,
+        0,
+        -44
+      ],
+      "patrolRadius": 4.2,
+      "rewardXp": 130,
+      "rewardCores": 30,
+      "lore": "常藏在月镜下的白尾灵狐。三尾同时摇动时，倒影会偏离它站立的石阶。",
+      "breakPhases": [
+        {
+          "prompt": "镜面折光阵显示：自注意力为何能直接连结相隔遥远的两座石柱？",
+          "options": [
+            "只看相邻一格",
+            "通过 Q·K 点积权重任意跨距直连",
+            "随机切断远距离边"
+          ],
+          "correct": 1,
+          "explain": "在这个全局注意力示例中，掩码允许的远近位置都能参与加权。位置编码和掩码仍会改变关联。"
+        }
+      ]
+    }
+  },
+  {
+    "id": "tide-echo-ruins",
+    "name": "潮汐圣殿",
+    "subtitle": "遗迹残响 · 终焉演武",
+    "sectorId": "sector-deep",
+    "form": "echo-ruins",
+    "entryX": 432,
+    "entryZ": -64,
+    "entryYaw": 0,
+    "requiredAbility": "assist",
+    "requiredAbilitiesAll": [
+      "assist",
+      "guard",
+      "flight"
+    ],
+    "accent": "#fbbf24",
+    "secondaryAccent": "#a78bfa",
+    "firstClearShards": 140,
+    "replayShards": 50,
+    "firstClearXp": 380,
+    "exclusiveCompanionId": "astral-echo",
+    "relic": {
+      "id": "relic-astrolabe-seal",
+      "name": "残响星盘印",
+      "summary": "精灵灵力 +10",
+      "bonusDamage": 10
+    },
+    "knowledgeLabel": "三幕训练残响回廊",
+    "knowledgeModes": [
+      "正则化平顺",
+      "LoRA 低秩旁路",
+      "收敛稳定态"
+    ],
+    "discoveryCue": "击败暮潮首领「长夜领主」后，巨城遗址前庭的古老星盘封印将重燃金紫光芒。",
+    "requiresBossId": "boss-entropy-overlord",
+    "eliteEnemy": {
+      "id": "sanctuary-elite-ruins",
+      "name": "曜冠狮鹫",
+      "codename": "ENTROPY-ECHO",
+      "sectorId": "sector-deep",
+      "chapterId": "3.9",
+      "level": 9,
+      "isBoss": false,
+      "archetype": "sentinel",
+      "accent": "#fbbf24",
+      "maxHp": 210,
+      "patrolCenter": [
+        0,
+        0,
+        -48
+      ],
+      "patrolRadius": 4.5,
+      "rewardXp": 200,
+      "rewardCores": 45,
+      "lore": "守在第三座残响台上的狮鹫。它用赤金羽翼收拢回廊中的风，守护最后一枚星盘印。",
+      "breakPhases": [
+        {
+          "prompt": "回顾三座残响台：稳定微调大模型的正确组合是？",
+          "options": [
+            "放大噪声并全量乱改",
+            "正则防过拟合 + 低秩 LoRA 旁路 + 稳态收敛验证",
+            "跳过验证集只看训练误差"
+          ],
+          "correct": 1,
+          "explain": "正则约束、冻结主干配 LoRA 旁路与严格验证收敛构成完整工程闭环。"
+        }
+      ]
+    }
+  },
+  {
+    "id": "amber-greenhouse",
+    "name": "晴岚花房",
+    "subtitle": "玻璃温室 · 暖阳花坛",
+    "sectorId": "sector-start",
+    "form": "greenhouse",
+    "entryX": 24,
+    "entryZ": 56,
+    "entryYaw": -0.52,
+    "cellOrigin": [
+      0,
+      -1220,
+      0
+    ],
+    "requiredAbility": "assist",
+    "accent": "#f59e0b",
+    "secondaryAccent": "#34d399",
+    "firstClearShards": 75,
+    "replayShards": 28,
+    "firstClearXp": 210,
+    "exclusiveCompanionId": "petal-sprite",
+    "relic": {
+      "id": "relic-amber-dew",
+      "name": "花房暖阳露",
+      "summary": "护势上限 +20 · 移速 +6%",
+      "bonusShield": 20,
+      "bonusSpeed": 0.06
+    },
+    "knowledgeLabel": "数据增广温床",
+    "knowledgeModes": [
+      "原始单样本 · 过拟合",
+      "轻量旋转与色温增广 · 稳健泛化",
+      "过度扭曲破坏语义 · 标签漂移"
+    ],
+    "discoveryCue": "铃风原野东侧的暖阳花坡深处，淡金玻璃拱顶在微风中折射出蜂蜜般的琥珀光。",
+    "gateLinkLabel": "通关后结缘「晴花灵」并获颁花房暖阳露",
+    "eliteEnemy": {
+      "id": "sanctuary-elite-greenhouse",
+      "name": "琥珀花冠兽",
+      "codename": "AUG-DRIFT",
+      "sectorId": "sector-start",
+      "chapterId": "3.1",
+      "level": 4,
+      "isBoss": true,
+      "archetype": "sentinel",
+      "accent": "#f59e0b",
+      "maxHp": 130,
+      "patrolCenter": [
+        0,
+        0,
+        -44
+      ],
+      "patrolRadius": 3.4,
+      "rewardXp": 100,
+      "rewardCores": 24,
+      "lore": "栖息在玻璃温室穹顶下的琥珀花冠守卫。每当阳光穿过水渠，它头顶的花冠就会投影出多角度的光影样本。",
+      "breakPhases": [
+        {
+          "prompt": "观察数据增广温床：哪种增广组合既提升模型泛化，又不会破坏样本原本语义标签？",
+          "options": [
+            "完全不做增广，死记单一角度",
+            "小角度旋转与温和色温抖动（保语义增广）",
+            "大幅倒置扭曲导致类别标签错乱"
+          ],
+          "correct": 1,
+          "explain": "数据增广的核心前提是保持标签不变性：适度旋转与光照扰动可丰富分布，破坏语义的变换反而引入噪声。"
+        }
+      ]
+    }
+  },
+  {
+    "id": "starlight-observatory",
+    "name": "星穹天象台",
+    "subtitle": "浮空星台 · 极光星仪",
+    "sectorId": "sector-deep",
+    "form": "observatory",
+    "entryX": -486,
+    "entryZ": -467,
+    "entryYaw": -2.35,
+    "cellOrigin": [
+      0,
+      -1420,
+      0
+    ],
+    "requiredAbility": "flight",
+    "accent": "#818cf8",
+    "secondaryAccent": "#38bdf8",
+    "firstClearShards": 120,
+    "replayShards": 42,
+    "firstClearXp": 320,
+    "exclusiveCompanionId": "comet-owl",
+    "relic": {
+      "id": "relic-star-orrery",
+      "name": "天象星轨仪",
+      "summary": "精灵灵力 +12 · 冷却 -10%",
+      "bonusDamage": 12,
+      "cooldownReduction": 0.1
+    },
+    "knowledgeLabel": "温度采样星仪",
+    "knowledgeModes": [
+      "T = 0.2 · 低温贪心塌缩",
+      "T = 0.8 · 平衡创造分布",
+      "T = 1.8 · 高温混沌发散"
+    ],
+    "discoveryCue": "暮潮高崖与浮空天城交界处，三道缓缓转动的黄铜星环正倒映着极光银河。",
+    "gateLinkLabel": "通关后结缘「星轨鸮」并获颁天象星轨仪",
+    "eliteEnemy": {
+      "id": "sanctuary-elite-observatory",
+      "name": "星冕观测者",
+      "codename": "TEMP-ENTROPY",
+      "sectorId": "sector-deep",
+      "chapterId": "3.6",
+      "level": 8,
+      "isBoss": true,
+      "archetype": "wraith",
+      "accent": "#818cf8",
+      "maxHp": 185,
+      "patrolCenter": [
+        0,
+        0,
+        -48
+      ],
+      "patrolRadius": 4.0,
+      "rewardXp": 175,
+      "rewardCores": 38,
+      "lore": "悬停于极光穹顶下的星冕守望者。它拨动三层黄铜星环，用温度系数调控万千概率星珠的聚散。",
+      "breakPhases": [
+        {
+          "prompt": "观察温度采样星仪：Softmax(z / T) 中，为何适中温度 T = 0.8 优于极端低温或极端高温？",
+          "options": [
+            "T 越大所有候选越确定",
+            "低温易塌缩重复、高温趋近随机噪声，适中 T 兼顾连贯与多样性",
+            "温度 T 不会改变概率分布的熵"
+          ],
+          "correct": 1,
+          "explain": "除以温度 T 缩放 logits：T→0 概率集中于单一最大值，T→∞ 趋于均匀混沌，适中 T=0.8 实现质量与创造力平衡。"
+        }
+      ]
+    }
+  }
+]

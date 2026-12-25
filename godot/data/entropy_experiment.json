@@ -1,0 +1,28 @@
+{
+  "enemy": "boss-entropy-overlord",
+  "comparison": {
+    "title": "稳定回响",
+    "prompt": "基线损失越跑越大。固定素材与批次，只调学习率，验证回响在新地点能否稳定。",
+    "baseRate": 1.6,
+    "rates": [
+      1.6,
+      0.02,
+      0.28
+    ],
+    "baseBatch": 8,
+    "changedBatch": 16,
+    "maxValidationLoss": 0.24
+  },
+  "probe": {
+    "title": "接回训练回路",
+    "prompt": "训练改成固定小批后，损失和权重都不动。运行探针，修好更新回路。",
+    "initialRate": 0.28,
+    "steps": 12,
+    "maxLossRatio": 0.35,
+    "paths": [
+      "保持当前回路",
+      "减半学习率",
+      "接回梯度"
+    ]
+  }
+}

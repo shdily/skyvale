@@ -1,0 +1,34 @@
+{
+  "id": "2.3",
+  "stage": 2,
+  "title": "Transformer 的因果注意力",
+  "goal": "构造不会泄漏未来词元的注意力掩码。",
+  "knowledgeNode": "architecture",
+  "sections": [
+    {
+      "heading": "确定可见范围",
+      "body": "预测下一词元时，当前位置只能使用已知前缀。历史中的远距离词元可以参与。"
+    },
+    {
+      "heading": "观察权重",
+      "body": "将未来位置的 logit 设成负无穷，再做 softmax。对应概率恰为零。"
+    },
+    {
+      "heading": "应用目标",
+      "body": "让模型找到较早的指路词，并把尚未出现的词遮住。"
+    }
+  ],
+  "selfCheck": [
+    {
+      "id": "architecture-apply",
+      "prompt": "从第 3 个位置预测下一词元，允许看哪些位置？",
+      "options": [
+        "1、2、3",
+        "只看 2、3",
+        "1、2、3、4"
+      ],
+      "answer": 0,
+      "explain": "因果掩码保持自回归训练与生成时的可见性一致。"
+    }
+  ]
+}

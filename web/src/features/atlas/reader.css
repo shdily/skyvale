@@ -1,0 +1,338 @@
+/* =========================================================================
+   知识阅读器（参考设计图 image_3–15）：左栏课程树 + 右栏长文。
+   白底黑字灰导语、绿强调、代码卡三圆点；深色主题由 token 自动适配。
+   ========================================================================= */
+
+.reader-shell { min-height: 100vh; }
+
+.reader {
+  display: grid;
+  grid-template-columns: var(--reader-rail,clamp(274px,23vw,326px)) minmax(0, 1fr);
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  max-width: var(--page-max);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: 0 auto;
+  gap: var(--s-9);
+  padding: 0 var(--gutter);
+  align-items: start;
+}
+
+/* Reader header & 3D station jump */
+.reader__head-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
+
+.reader__warp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.reader__warp-pill:hover {
+  background: var(--accent-soft-2);
+  transform: translateY(-1px);
+}
+
+.reader__meta-btn {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.reader__meta-btn:hover {
+  text-decoration: underline;
+}
+
+/* Interactive Mastery Challenge Card inside Reader */
+.reader__challenge {
+  padding: var(--s-7);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(circle at 92% 10%, var(--cyber-soft), transparent 45%),
+    var(--surface-1);
+  border: 1px solid var(--cyber-line);
+  box-shadow: var(--shadow-1);
+}
+
+.reader__challenge-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: var(--s-4);
+}
+
+.reader__challenge-head h2 {
+  margin: 4px 0 0 !important;
+  font-size: var(--t-lg) !important;
+}
+
+.reader__challenge-q {
+  margin: 0 0 var(--s-5) !important;
+  font-size: var(--t-md) !important;
+  font-weight: 600;
+  color: var(--text) !important;
+}
+
+.reader__challenge-opts {
+  display: grid;
+  gap: 8px;
+}
+
+.reader__challenge-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.reader__challenge-opt:hover {
+  border-color: var(--cyber);
+  color: var(--text);
+  background: var(--cyber-soft);
+}
+
+.reader__challenge-opt.is-right {
+  border-color: var(--c-val);
+  background: var(--success-soft);
+  color: var(--text);
+}
+
+.reader__challenge-opt.is-wrong {
+  border-color: var(--c-error);
+  background: rgba(242, 95, 92, 0.14);
+  color: var(--text);
+}
+
+.reader__challenge-key {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cyber);
+}
+
+.reader__challenge-explain {
+  margin: var(--s-5) 0 0 !important;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--success-soft);
+  color: var(--c-val) !important;
+  font-size: 13px !important;
+}
+
+.reader__challenge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: var(--s-5);
+}
+
+/* ------------------------------------------------------------------ doc */
+.reader__main {
+  min-width: 0;
+  padding: var(--s-8) 0 var(--s-13);
+}
+
+.reader__doc { max-width: 860px; }
+
+.reader__head h1 {
+  margin: 0;
+  font-size: var(--t-3xl);
+  letter-spacing: -0.02em;
+  line-height: var(--lh-snug);
+  font-weight: var(--fw-bold);
+}
+
+.reader__lede {
+  margin: var(--s-5) 0 0;
+  color: var(--text-2);
+  font-size: var(--t-md);
+  line-height: var(--lh-relaxed);
+}
+
+.reader__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+  color: var(--text-3);
+  font-size: var(--t-xs);
+}
+
+.reader__section { margin-top: var(--s-10); }
+
+.reader__demo {
+  padding: clamp(14px, 2.3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--glass-soft);
+}
+
+.reader__demo .ka {
+  max-height: 305px;
+  background: var(--surface-sunken);
+}
+
+.reader__section > h2 {
+  margin: 0 0 var(--s-6);
+  font-size: var(--t-xl);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+}
+
+.reader__sub { margin-top: var(--s-7); }
+
+.reader__sub h3 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--t-lg);
+  font-weight: var(--fw-semi);
+}
+
+.reader__sub p,
+.reader__section > p {
+  margin: 0 0 var(--s-5);
+  font-size: var(--t-md);
+  line-height: var(--lh-relaxed);
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+.reader__goal {
+  font-size: var(--t-md);
+  line-height: var(--lh-relaxed);
+  color: var(--text);
+}
+
+.reader__pitfalls {
+  margin: var(--s-5) 0 0;
+  padding-left: var(--s-8);
+  display: grid;
+  gap: var(--s-3);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  line-height: var(--lh-base);
+}
+
+.reader__sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.reader__sources li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: var(--t-sm);
+}
+
+.reader__sources a { color: var(--c-val); word-break: break-all; }
+
+.reader__related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
+
+.reader__related button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--c-val) 32%, transparent);
+  background: color-mix(in srgb, var(--c-val) 8%, transparent);
+  color: var(--c-val);
+  border-radius: var(--r-full);
+  padding: var(--s-3) var(--s-6);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+
+.reader__related button:hover {
+  background: color-mix(in srgb, var(--c-val) 16%, transparent);
+}
+
+.reader__inline-link {
+  border: 0;
+  background: none;
+  color: var(--c-val);
+  cursor: pointer;
+  font-size: inherit;
+  padding: 0 0 0 var(--s-3);
+  text-decoration: underline;
+}
+
+.reader__pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-5);
+  margin-top: var(--s-10);
+  padding-top: var(--s-6);
+  border-top: 1px solid var(--line);
+}
+
+.reader__pager > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  cursor: pointer;
+  padding: var(--s-3) 0;
+  max-width: 40%;
+  text-align: left;
+}
+
+.reader__pager > button:hover { color: var(--accent); }
+
+@media (max-width: 960px) {
+  .reader { display: block; }
+}
+
+@media (max-width: 600px) {
+  .reader__main { padding-top: var(--s-6); }
+  .reader__head h1 { font-size: 27px; }
+  .reader__section { margin-top: var(--s-8); }
+  .reader__meta { gap: var(--s-3) var(--s-5); }
+}

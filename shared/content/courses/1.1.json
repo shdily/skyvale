@@ -1,0 +1,65 @@
+{
+  "id": "1.1",
+  "stage": 1,
+  "title": "模型是怎么「学」的",
+  "goal": "用一个场景看懂所有模型共用的训练五步：数据 → 特征 → 损失 → 反传 → 更新。",
+  "intro": "五个站点，转一圈。点任意站点，看它这一步在做什么。",
+  "scene": { "id": "train-pipeline", "scriptId": "train-pipeline-1.1" },
+  "predictionCards": [
+    {
+      "id": "p-pipeline-step",
+      "triggerCue": 6,
+      "prompt": "五步里，真正「修改参数」的是哪一步？",
+      "options": ["特征提取", "计算损失", "反向传播 + 更新"],
+      "answer": 2,
+      "counterIntuitive": true,
+      "revealText": "前向和损失只负责「诊断」，反传算出每个参数的梯度，更新站才真正动权重。没有梯度，更新无从谈起。"
+    }
+  ],
+  "selfCheck": [
+    {
+      "id": "q1",
+      "prompt": "训练一圈（一个 step）的正确顺序是？",
+      "options": ["更新 → 前向 → 损失", "前向 → 损失 → 反传 → 更新", "损失 → 数据 → 更新"],
+      "answer": 1,
+      "explain": "批数据前向得到预测 → 和答案比得到损失 → 反向算梯度 → 更新参数，然后下一批。"
+    },
+    {
+      "id": "q2",
+      "prompt": "如果跳过「反向传播」，会发生什么？",
+      "options": ["模型会学得更快", "参数永远不更新，模型不会变", "损失会自动归零"],
+      "answer": 1,
+      "explain": "没有梯度就没有更新方向；参数保持初始化，模型只能靠运气。"
+    },
+    {
+      "id": "q3",
+      "prompt": "流水线里最容易被忽视、却最影响结果的是？",
+      "options": ["数据质量与划分", "站点颜色", "传送带速度"],
+      "answer": 0,
+      "explain": "错标、重复、泄漏、失衡会让再好的模型也学错。先修数据，再调模型。"
+    }
+  ],
+  "expertNotes": {
+    "formula": {
+      "title": "一个 step 的数学形式",
+      "lines": [
+        "ŷ = f_θ(x_batch)              # 前向",
+        "L = ℓ(ŷ, y_batch)             # 损失",
+        "g = ∇_θ L                     # 反向（自动微分）",
+        "θ ← θ − η · g                 # 更新"
+      ],
+      "note": "这是最小闭环。真实训练还要加：数据增强、正则、学习率日程、梯度裁剪、混合精度与检查点。"
+    },
+    "details": [
+      "一个 epoch = 把训练集完整过一遍；一个 step = 更新一次参数。batch 越大，同样 epoch 的 step 越少。",
+      "前向与损失不改变参数；只有反向传播 + 优化器更新会改变。",
+      "梯度消失/爆炸、学习率过大、脏数据，都会让这条流水线「转但不前进」。",
+      "本页站点与粒子是教学示意，数值不是真实训练；真实流水线在实验区（TF.js）运行。"
+    ],
+    "references": [
+      { "label": "Goodfellow et al. · Deep Learning, Ch.6–8", "url": "https://www.deeplearningbook.org/" },
+      { "label": "PyTorch · Training a classifier (official tutorial)", "url": "https://pytorch.org/tutorials/beginner/blitz/cifar10_tutorial.html" }
+    ]
+  },
+  "nextChapter": "1.2"
+}

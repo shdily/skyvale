@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "npcs": [
+    {
+      "id": "npc-healer-chufeng", "name": "护理员·苗", "kind": "healer",
+      "townId": "chufeng-town", "position": [6, 0, -2], "accent": "#8fe0a0",
+      "desc": "初风镇宠物中心的年轻护理员，擅长安抚受惊的野生宠物。",
+      "service": "full-heal",
+      "dialogue": { "greet": "伙伴们的伤就交给我吧，一分钟满血复活！", "busy": "把宠物交给我，去旁边喝杯热茶等一会儿就好。" }
+    },
+    {
+      "id": "npc-healer-wangshu", "name": "护理员·蕨", "kind": "healer",
+      "townId": "wangshu-town", "position": [4, 0, 6], "accent": "#a0e0b0",
+      "desc": "望树镇宠物中心的草药师，诊室里永远飘着药草香。",
+      "service": "full-heal",
+      "dialogue": { "greet": "叶子黄了会再绿，伙伴们养好了会更强。", "busy": "躺疗舱已经预热好了，放松吧。" }
+    },
+    {
+      "id": "npc-healer-jinsha", "name": "护理员·泉", "kind": "healer",
+      "townId": "jinsha-town", "position": [-4, 0, 8], "accent": "#e0c080",
+      "desc": "金沙镇宠物中心的绿洲医者，用水囊和凉帕照顾中暑的沙漠宠。",
+      "service": "full-heal",
+      "dialogue": { "greet": "沙漠里最贵的不是水，是凉快的树荫。", "busy": "先灌两瓢水，再进诊室。" }
+    },
+    {
+      "id": "npc-healer-yuxue", "name": "护理员·汤", "kind": "healer",
+      "townId": "yuxue-town", "position": [2, 0, -6], "accent": "#90c8e8",
+      "desc": "屿雪镇宠物中心的温泉医者，坚信泡温泉能治百病（并有效）。",
+      "service": "full-heal",
+      "dialogue": { "greet": "冻僵了吧？温泉走起，包治百病！", "busy": "泡完温泉再疗伤，效果翻倍——这是雪原秘方。" }
+    },
+    {
+      "id": "npc-shop-chufeng", "name": "杂货铺老板·丰", "kind": "shop",
+      "townId": "chufeng-town", "position": [-8, 0, 10], "accent": "#e0b060",
+      "desc": "初风镇杂货铺老板，什么都卖，什么都敢进。",
+      "inventory": ["net-basic", "net-good", "herb-poultice", "herb-tea", "sweet-berry", "water-skin", "bait-sweet", "capture-clip"],
+      "dialogue": { "greet": "欢迎光临！捕兽夹、伤药、浆果，旅行要带的我都有！", "buy": "眼光不错！都是本店精选。", "sell": "收收收，只要你能拿出来。" }
+    },
+    {
+      "id": "npc-shop-wangshu", "name": "行商·青", "kind": "shop",
+      "townId": "wangshu-town", "position": [-6, 0, -4], "accent": "#80c0e0",
+      "desc": "常年往来森林与城镇之间的行商，背篓里装着树果和林产。",
+      "inventory": ["net-basic", "herb-tea", "sweet-berry", "honey-cake", "bait-fruit", "silk-thread", "leaf-stone"],
+      "dialogue": { "greet": "刚从古林下来的，树果还带着露水呢。", "buy": "森林的东西，认第二没人敢认第一。", "sell": "行商嘛，什么都收。" }
+    },
+    {
+      "id": "npc-shop-jinsha", "name": "商队队长·阔", "kind": "shop",
+      "townId": "jinsha-town", "position": [10, 0, -8], "accent": "#d0a050",
+      "desc": "领导着穿过沙漠的驼队，从水囊到化石无所不卖。",
+      "inventory": ["net-good", "water-skin", "herb-poultice", "sand-glass", "bait-sweet", "stone-shard", "capture-clip"],
+      "dialogue": { "greet": "驼队下水，商品上架——沙漠里活着回来就靠这些。", "buy": "童叟无欺，沙暴天也不涨价。", "sell": "化石也收？只要来路干净。" }
+    },
+    {
+      "id": "npc-shop-yuxue", "name": "雪屋店主·暖", "kind": "shop",
+      "townId": "yuxue-town", "position": [-2, 0, 12], "accent": "#a0d0e8",
+      "desc": "屿雪镇雪屋旅馆兼杂货铺的老板娘，热汤和热聊一样不缺。",
+      "inventory": ["net-basic", "herb-tea", "warm-charm", "frost-lantern", "sweet-berry", "snow-worm"],
+      "dialogue": { "greet": "外面冷吧？进屋喝碗汤再说话！", "buy": "保暖的东西，我这儿最全。", "sell": "雪原的特产我都收。" }
+    },
+    {
+      "id": "npc-storage-chufeng", "name": "寄存员·箱", "kind": "storage",
+      "townId": "chufeng-town", "position": [12, 0, 2], "accent": "#c0c0d0",
+      "desc": "看守初风镇寄存柜的老员，据说是世界上记性最好的人。",
+      "service": "save-point",
+      "dialogue": { "greet": "行李寄存、进度存档，找我就对了。", "save": "已为你封存当前回响。" }
+    },
+    {
+      "id": "npc-storage-wangshu", "name": "寄存员·结", "kind": "storage",
+      "townId": "wangshu-town", "position": [8, 0, 2], "accent": "#b0c0a0",
+      "desc": "望树镇树屋寄存处的管理员，用结绳记事法记录每位旅人。",
+      "service": "save-point",
+      "dialogue": { "greet": "打个结，记住你；解开结，你就回来了。", "save": "绳结已系紧。" }
+    },
+    {
+      "id": "npc-storage-jinsha", "name": "寄存员·沙", "kind": "storage",
+      "townId": "jinsha-town", "position": [-10, 0, 4], "accent": "#d0b080",
+      "desc": "金沙镇寄存处的看守，骆驼是他的同事兼保安。",
+      "service": "save-point",
+      "dialogue": { "greet": "骆驼说它记得你的味道。存档吗？", "save": "已存入沙丘之下的保险箱。" }
+    },
+    {
+      "id": "npc-storage-yuxue", "name": "寄存员·冰", "kind": "storage",
+      "townId": "yuxue-town", "position": [6, 0, 10], "accent": "#b0d8e8",
+      "desc": "屿雪镇寄存处的管理员，把重要物品冻在冰砖里保存。",
+      "service": "save-point",
+      "dialogue": { "greet": "冰存，最保鲜的保存方式。", "save": "已封存。融化之前，谁也动不了。" }
+    },
+    {
+      "id": "npc-park-keeper", "name": "公园管理员·茸", "kind": "park-keeper",
+      "townId": "chufeng-town", "position": [0, 0, 18], "accent": "#e0a0c0",
+      "desc": "宠物公园的管理员，记得每一只进过公园的宠物的名字。",
+      "service": "pet-park",
+      "dialogue": { "greet": "公园今天也开门！要进去看看伙伴吗？", "tip": "多喂多玩，亲密度高了战斗会给你惊喜。" }
+    },
+    {
+      "id": "npc-mayor", "name": "镇长·常", "kind": "story",
+      "townId": "chufeng-town", "position": [0, 0, 0], "accent": "#f0d080",
+      "desc": "初风镇的老镇长，见证过每一届毕业生出发。",
+      "dialogue": [
+        { "mood": "初次见面", "text": "欢迎来到晴岚物语，孩子。你的第一只伙伴正在宠物中心等你——去吧，风会告诉你们彼此合不合适。" },
+        { "mood": "启程", "text": "记住三件事：带上伤药，别贪夜路，以及——对每一只野生宠物温柔。它们也是这座大陆的主人。" },
+        { "mood": "归来", "text": "听说你把徽章带回来了？好。但收集八枚只是开始，真正的旅行在心里。" }
+      ]
+    },
+    {
+      "id": "npc-lore-keeper", "name": "记事官·文", "kind": "story",
+      "townId": "wangshu-town", "position": [0, 0, -10], "accent": "#c0a0e0",
+      "desc": "游历四境的记事官，正在撰写《大陆生物志》续卷。",
+      "dialogue": [
+        { "mood": "编纂", "text": "生物志第七卷写到森林部分就卡住了——德律阿德斯真的存在吗？所有目击报告都说它像『一整片森林在走路』。" },
+        { "mood": "委托", "text": "如果你在森林里遇见它，别惊动它，替我记下半页观察笔记就好。传说它只对温柔的人显形。" }
+      ]
+    },
+    {
+      "id": "npc-treehouse-elder", "name": "树屋长者·松", "kind": "story",
+      "regionId": "secret-forest", "position": [286, 0, 108], "accent": "#90c070",
+      "desc": "树屋村落最受尊敬的长者，据说能听见树木的梦。",
+      "quest": "sq-forest-medicine",
+      "dialogue": [
+        { "mood": "求助", "text": "唉，老腿又犯了……城里的药铺有舒筋草膏，能替老骨头带一份吗？" },
+        { "mood": "感谢", "text": "好孩子。森林会记住递过药的手。村落永远向你敞开。" },
+        { "mood": "日常", "text": "夜里去萤火小径看看吧，虫提灯的集会一年只有一次，错过要等下一季。" }
+      ]
+    },
+    {
+      "id": "npc-photographer", "name": "摄影师·萤", "kind": "story",
+      "townId": "wangshu-town", "position": [-12, 0, 8], "accent": "#e0e090",
+      "desc": "背着巨大相机包的旅人，声称拍过会发光的照片。",
+      "quest": "sq-forest-photo",
+      "dialogue": [
+        { "mood": "委托", "text": "我在等一场萤火集会。可相机一开机虫群就散——你得先帮我拍一张『它们不怕你』的照片。" },
+        { "mood": "交付", "text": "就是这张！发出去一定惊艳。这盏萤灯送你，夜里走路用得上。" }
+      ]
+    },
+    {
+      "id": "npc-florist", "name": "花匠·黎", "kind": "story",
+      "townId": "wangshu-town", "position": [14, 0, -6], "accent": "#e090b0",
+      "desc": "望树镇花店主人，收信从不拆封——这是她家的规矩。",
+      "dialogue": [
+        { "mood": "收信", "text": "花粉信？放这儿吧。放心，我从不拆——花店规矩：信到即安。" },
+        { "mood": "回礼", "text": "替我谢谢那只花冠兔。它去年送的那朵花，在我枕头边开到了今年春天。" }
+      ]
+    },
+    {
+      "id": "npc-bloom-bunny", "name": "信使花冠兔", "kind": "story",
+      "regionId": "secret-forest", "position": [252, 0, 84], "accent": "#f0b0d0",
+      "desc": "自称森林信使的花冠兔，花粉信从不离身。",
+      "quest": "sq-forest-bloom",
+      "dialogue": [
+        { "mood": "托付", "text": "（它把一卷花粉信塞进你手里，帽檐压低）……帮我带给望树镇的花匠。别拆。" },
+        { "mood": "感激", "text": "（它朝你深深鞠了一躬，头顶的花冠开成了一片。）" }
+      ]
+    },
+    {
+      "id": "npc-archaeologist", "name": "考古学家·河", "kind": "story",
+      "townId": "jinsha-town", "position": [8, 0, 6], "accent": "#c09050",
+      "desc": "金沙镇考古队队长，坚信沉没神庙里藏着沙漠宠的起源地。",
+      "quest": "sq-desert-fossil",
+      "dialogue": [
+        { "mood": "委托", "text": "化石荒原的流沙层里埋着三块完整化石——集齐它们，队里的复活仪式就有希望了。" },
+        { "mood": "交付", "text": "纹路对上了！这是古代运河时期的……天职。说吧，想要什么谢礼？" },
+        { "mood": "传闻", "text": "流沙海底下有空洞回声。我怀疑沉没神庙只是……冰山一角。" }
+      ]
+    },
+    {
+      "id": "npc-oasis-merchant", "name": "绿洲商贾·奔", "kind": "story",
+      "regionId": "ruins-desert", "position": [430, 0, 132], "accent": "#e0b060",
+      "desc": "只在正午显形的幻影绿洲摊主，卖的东西偶尔会自己走动。",
+      "dialogue": [
+        { "mood": "叫卖", "text": "正午限定！水囊、凉帕、会发光的沙糖——买不了吃亏，买不了上当，除非你太阳落山还没走。" },
+        { "mood": "悄悄话", "text": "想知道神庙石门的星图顺序？用三块化石跟我换。嘘——别说是我说的。" }
+      ]
+    },
+    {
+      "id": "npc-village-mother", "name": "雪屋村长·暖", "kind": "story",
+      "regionId": "frostfield", "position": [508, 0, 76], "accent": "#f0c0a0",
+      "desc": "雪屋村的大家长，温泉配方传了九代。",
+      "quest": "sq-ice-rescue",
+      "dialogue": [
+        { "mood": "求助", "text": "冰川隘口传来幼崽的呼救……是只小霜狐。雪太大了，猎人们都出不去。" },
+        { "mood": "感谢", "text": "母子团聚了！这孩子以后就跟着你了——它认定你了，雪原的规矩。" },
+        { "mood": "日常", "text": "极光强的晚上去极光崖坐一坐，冰系的伙伴会有好事发生。" }
+      ]
+    },
+    {
+      "id": "npc-fishing-club", "name": "冰钓会长·渊", "kind": "story",
+      "regionId": "frostfield", "position": [528, 0, 44], "accent": "#80b0d0",
+      "desc": "冰钓协会的会长，钓上的鱼从来都放走——『它们比鱼钩重要』。",
+      "quest": "sq-ice-fishing",
+      "dialogue": [
+        { "mood": "入会", "text": "想入会？先钓三条雪盲鱼。记住，钓上来就放走——我们比的是耐心，不是鱼命。" },
+        { "mood": "毕业", "text": "三条！好样的，你已是正式会员。冰洞最深处见——那儿有大货。" }
+      ]
+    },
+    {
+      "id": "npc-forest-guide", "name": "森林向导·叶", "kind": "trainer",
+      "regionId": "secret-forest", "position": [232, 0, 120], "accent": "#80c060",
+      "desc": "翠帘入口的向导，带过上百个旅人进出森林。",
+      "team": [{ "speciesId": "vine-snail", "rank": 3 }, { "speciesId": "petal-moth", "rank": 3 }],
+      "reward": { "cores": 30, "xp": 60, "items": [{ "itemId": "bait-fruit", "count": 1 }] },
+      "dialogue": { "greet": "进森林之前，先陪我练练手——林子里的规则，比你想的多。", "preBattle": "别踩蘑菇圈，那是虫提灯的路。", "defeat": "向导的手艺退步了。这片林子交给你，我放心。", "victory": "哈哈，回去把路认熟再来！" }
+    },
+    {
+      "id": "npc-forest-honey", "name": "采蜜人·芙", "kind": "trainer",
+      "regionId": "secret-forest", "position": [240, 0, 56], "accent": "#e0c060",
+      "desc": "采集花蜜与蜂蜜的林间姑娘，身边总跟着三只蜜蜂宠。",
+      "team": [{ "speciesId": "petal-moth", "rank": 4 }, { "speciesId": "firefly-lamp", "rank": 4 }, { "speciesId": "bloom-bunny", "rank": 4 }],
+      "reward": { "cores": 40, "xp": 80, "items": [{ "itemId": "honey-cake", "count": 1 }] },
+      "dialogue": { "greet": "花蜜要甜，对战要稳。来尝尝我的『甜度测试』！", "preBattle": "我的蜜罐可是战斗补给两用的。", "defeat": "你赢了……那罐蜂蜜送你，别嫌甜。", "victory": "甜度不够哦，再来！" }
+    },
+    {
+      "id": "npc-forest-ranger", "name": "苔径巡林员·葱", "kind": "trainer",
+      "regionId": "secret-forest", "position": [312, 0, 92], "accent": "#60a070",
+      "desc": "守护苔痕遗迹的巡林员，与遗迹石阵里的古灵相谈甚欢。",
+      "team": [{ "speciesId": "thorn-hedgehog", "rank": 5 }, { "speciesId": "beetle-knight", "rank": 5 }, { "speciesId": "moss-bear", "rank": 6 }],
+      "reward": { "cores": 70, "xp": 140, "items": [{ "itemId": "leaf-stone", "count": 1 }] },
+      "dialogue": { "greet": "遗迹的石板今天又被苔藓盖住了……先打赢我，再谈修复。", "preBattle": "石阵会记住每一次对战的脚步声。", "defeat": "石板安静了。你比苔藓还让人省心。", "victory": "巡林员的规矩：输了就再练一百年——开玩笑的，明天见。" }
+    },
+    {
+      "id": "npc-desert-scout", "name": "沙斥候·沙", "kind": "trainer",
+      "regionId": "ruins-desert", "position": [404, 0, 96], "accent": "#d0a060",
+      "desc": "化石荒原的独眼斥候，据称能闻三公里外的水。",
+      "team": [{ "speciesId": "sand-scorpion", "rank": 5 }, { "speciesId": "desert-lynx", "rank": 6 }],
+      "reward": { "cores": 50, "xp": 100, "items": [{ "itemId": "water-skin", "count": 1 }] },
+      "dialogue": { "greet": "荒原不养闲人。先让我看看你的成色。", "preBattle": "沙子会埋掉所有输家的脚印。", "defeat": "成色不错。荒原的路，你可以走了。", "victory": "缺的水比缺的命还多——回去补水再来。" }
+    },
+    {
+      "id": "npc-desert-tomb", "name": "陵寝守墓人·愚", "kind": "trainer",
+      "regionId": "ruins-desert", "position": [446, 0, 66], "accent": "#a08050",
+      "desc": "法老陵寝世代守墓人，自称被陵寝的谜语诅咒了三百年。",
+      "team": [{ "speciesId": "stone-jackal", "rank": 7 }, { "speciesId": "clay-golem", "rank": 7 }, { "speciesId": "pharaoh-sphinx", "rank": 8 }],
+      "reward": { "cores": 120, "xp": 240, "items": [{ "itemId": "sand-stone", "count": 1 }] },
+      "dialogue": { "greet": "回答我的谜语，或者打赢我——陵寝的规矩，三百年没变过。", "preBattle": "谜语是：什么石头越敲越沉默？……先打赢再告诉你。", "defeat": "三百年了，终于有人配得上陵寝的注视。", "victory": "谜语的答案是『沉默』。不服来辩，赢了再说。" }
+    },
+    {
+      "id": "npc-frost-hunter", "name": "雪原猎手·柏", "kind": "trainer",
+      "regionId": "frostfield", "position": [486, 0, 52], "accent": "#90b8d8",
+      "desc": "雪门关的老猎手，雪铃上挂着他三十年打猎的记录。",
+      "team": [{ "speciesId": "snow-otter", "rank": 6 }, { "speciesId": "frost-fox", "rank": 7 }, { "speciesId": "snow-leopard", "rank": 8 }],
+      "reward": { "cores": 80, "xp": 160, "items": [{ "itemId": "warm-charm", "count": 1 }] },
+      "dialogue": { "greet": "雪原不欢迎弱者，但欣赏勇者。来吧。", "preBattle": "我的猎犬们冻醒过整整一个冬天。", "defeat": "好手艺。雪门关的钥匙，你配拿一半。", "victory": "回去把棉衣穿够——雪原不奖励逞强。" }
+    },
+    {
+      "id": "npc-ice-diver", "name": "冰潜者·潭", "kind": "trainer",
+      "regionId": "frostfield", "position": [528, 0, 44], "accent": "#70a0c8",
+      "desc": "镜冰湖冰潜协会的潜水员，能闭气在冰下潜伏一刻钟。",
+      "team": [{ "speciesId": "ice-seal", "rank": 6 }, { "speciesId": "glacier-whelp", "rank": 7 }],
+      "reward": { "cores": 70, "xp": 140, "items": [{ "itemId": "snow-worm", "count": 2 }] },
+      "dialogue": { "greet": "冰下的世界比上面精彩十倍——想看看吗？先赢我。", "preBattle": "冰潜的规矩：一口气，一条命，一场对战。", "defeat": "你比冰层还稳。冰下的秘密，改天告诉你。", "victory": "肺活量不够就多加练习，冰钓协会欢迎你。" }
+    },
+    {
+      "id": "npc-ice-aurora", "name": "极光守望者·极", "kind": "trainer",
+      "regionId": "frostfield", "position": [516, 0, 8], "accent": "#80e0c0",
+      "desc": "极光崖的隐士观测者，声称极光是最古老的宠物。",
+      "team": [{ "speciesId": "frost-owl", "rank": 8 }, { "speciesId": "aurora-deer", "rank": 9 }, { "speciesId": "blizzard-spirit", "rank": 9 }],
+      "reward": { "cores": 150, "xp": 300, "items": [{ "itemId": "frost-lantern", "count": 1 }] },
+      "dialogue": { "greet": "你听见了吗？极光的声音。……听不见就对了，先打赢我再说。", "preBattle": "极光之力只借给懂得等待的人。", "defeat": "你等待的样子，像极光的孩子。这枚极光露收好。", "victory": "别急，极光年年都在，雪原永远等你。" }
+    },
+    {
+      "id": "npc-town-chufeng", "name": "训练热狂·乔", "kind": "trainer",
+      "townId": "chufeng-town", "position": [-14, 0, -8], "accent": "#e09060",
+      "desc": "初风镇训练场的常驻挑战者，输了十次仍每天来报到。",
+      "team": [{ "speciesId": "seedbell", "rank": 3 }, { "speciesId": "swift", "rank": 3 }],
+      "reward": { "cores": 25, "xp": 50, "items": [{ "itemId": "net-basic", "count": 1 }] },
+      "dialogue": { "greet": "第十一次挑战，随时奉陪！", "preBattle": "我今天一定赢——这是第十四次这么说。", "defeat": "又是你！……不过感觉离赢近了一步。", "victory": "记录！今天也有进步！" }
+    },
+    {
+      "id": "npc-town-yuxue", "name": "雪原巡逻员·月", "kind": "trainer",
+      "townId": "yuxue-town", "position": [10, 0, -4], "accent": "#a0c8e0",
+      "desc": "屿雪镇与雪原之间的巡逻员，熟悉每一条安全冰道。",
+      "team": [{ "speciesId": "snow-bunny", "rank": 5 }, { "speciesId": "ice-wisp", "rank": 6 }],
+      "reward": { "cores": 45, "xp": 90, "items": [{ "itemId": "herb-tea", "count": 1 }] },
+      "dialogue": { "greet": "巡逻间隙找点乐子？来一场！", "preBattle": "冰道上打架，讲究一个脚底功夫。", "defeat": "脚底功夫不错，冰道随你走。", "victory": "小心薄冰，下次别在湖心停留。" }
+    },
+    {
+      "id": "npc-caravan-master", "name": "驼队总管·硕", "kind": "story",
+      "regionId": "ruins-desert", "position": [380, 0, 130], "accent": "#d0b070",
+      "desc": "沙丘门的驼队总领队，铃铛是他的传家宝。",
+      "quest": "sq-desert-caravan",
+      "dialogue": [
+        { "mood": "求助", "text": "一支驼队在流沙海失联三天了……铃铛声只剩半串。帮我找到他们。" },
+        { "mood": "感谢", "text": "驼队全须全尾地回来了。这壶水囊是你应得的——沙漠里，水比金子重。" },
+        { "mood": "传闻", "text": "沙暴之夜别出门。那时连影子都会被挖走。" }
+      ]
+    },
+    {
+      "id": "npc-hidden-mist", "name": "雾行者·璃", "kind": "hidden",
+      "regionId": "secret-forest", "position": [268, 0, 30], "accent": "#b0a0e0",
+      "desc": "只在雾起时显形的稀客，传闻是德律阿德斯的旧友。",
+      "hidden": true,
+      "condition": { "type": "weather", "value": "forest-fog", "desc": "秘境森林起雾时出现在心木祭坛" },
+      "team": [{ "speciesId": "leaf-fox", "rank": 8 }, { "speciesId": "silk-weaver", "rank": 8 }, { "speciesId": "dryas-fairy", "rank": 10 }],
+      "reward": { "cores": 200, "xp": 400, "items": [{ "itemId": "mist-charm", "count": 1 }] },
+      "dialogue": { "greet": "雾把你带到这里，说明森林承认你了。", "preBattle": "让我看看，你配不配得上雾的指引。", "defeat": "森林的心，向你敞开了一半。另一半，慢慢走。", "victory": "雾会再起的。到时见。" }
+    },
+    {
+      "id": "npc-hidden-dune", "name": "蒙面掘客·阙", "kind": "hidden",
+      "regionId": "ruins-desert", "position": [458, 0, 92], "accent": "#c08040",
+      "desc": "沙暴之夜才会现身的掘墓怪人，据说是沉没神庙的逃亡祭司。",
+      "hidden": true,
+      "condition": { "type": "weather", "value": "sandstorm", "desc": "遗迹沙漠刮沙暴时出现在流沙海" },
+      "team": [{ "speciesId": "sand-wraith", "rank": 8 }, { "speciesId": "obsidian-roc", "rank": 9 }, { "speciesId": "golem-king", "rank": 10 }],
+      "reward": { "cores": 260, "xp": 520, "items": [{ "itemId": "tomb-token", "count": 1 }] },
+      "dialogue": { "greet": "沙暴掩盖一切声音……包括你的败北。", "preBattle": "神庙的宝藏属于活着走出来的人。", "defeat": "拿去吧。神庙的第一层，向你开放。", "victory": "沙暴会再来。到时，你的队伍未必还完整。" }
+    },
+    {
+      "id": "npc-hidden-aurora", "name": "极光隐者·罗", "kind": "hidden",
+      "regionId": "frostfield", "position": [536, 0, -6], "accent": "#70d0e8",
+      "desc": "霜王座前的独行者，自称听见过霜君主的心跳。",
+      "hidden": true,
+      "condition": { "type": "aurora", "value": "strong", "desc": "强极光之夜出现在霜王座" },
+      "team": [{ "speciesId": "frost-titan", "rank": 9 }, { "speciesId": "aurora-deer", "rank": 10 }, { "speciesId": "frost-monarch", "rank": 12 }],
+      "reward": { "cores": 320, "xp": 640, "items": [{ "itemId": "aurora-shard", "count": 1 }] },
+      "dialogue": { "greet": "霜王座的风，会把弱者的声音吹散。你的呢？", "preBattle": "霜君主还在王座上沉睡——先让我看看你醒着没有。", "defeat": "风停了。王座向你低了一度。", "victory": "极光会再亮。那时，我期待你不被吹散。" }
+    }
+  ]
+}

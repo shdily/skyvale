@@ -1,0 +1,125 @@
+{
+  "elements": {
+    "wind": {
+      "name": "风",
+      "beats": "tide",
+      "color": "#78e3c4"
+    },
+    "tide": {
+      "name": "潮",
+      "beats": "rock",
+      "color": "#63b8ff"
+    },
+    "rock": {
+      "name": "岩",
+      "beats": "wind",
+      "color": "#e6b86a"
+    }
+  },
+  "advantage_multiplier": 1.45,
+  "disadvantage_multiplier": 0.78,
+  "species_moves": {
+    "foundation": {
+      "element": "wind",
+      "signature": "风羽回旋"
+    },
+    "echo": {
+      "element": "tide",
+      "signature": "逐浪三叠"
+    },
+    "moss": {
+      "element": "rock",
+      "signature": "青苔壁垒"
+    },
+    "kite": {
+      "element": "wind",
+      "signature": "岚羽穿云"
+    },
+    "mirror": {
+      "element": "tide",
+      "signature": "镜湖回声"
+    },
+    "tide": {
+      "element": "tide",
+      "signature": "暮潮甲"
+    },
+    "seedbell": {
+      "element": "wind",
+      "signature": "花铃齐鸣"
+    },
+    "shale": {
+      "element": "rock",
+      "signature": "磐岸守望"
+    },
+    "swift": {
+      "element": "wind",
+      "signature": "掠空双羽"
+    },
+    "cavern-spark": {
+      "element": "rock",
+      "signature": "晶簇共鸣"
+    },
+    "foam-fin": {
+      "element": "tide",
+      "signature": "沫鳍跃浪"
+    },
+    "prism-moth": {
+      "element": "wind",
+      "signature": "蝶影障壁"
+    },
+    "astral-echo": {
+      "element": "rock",
+      "signature": "星屑和声"
+    },
+    "petal-sprite": {
+      "element": "wind",
+      "signature": "晴花漫舞"
+    },
+    "comet-owl": {
+      "element": "wind",
+      "signature": "星轨俯冲"
+    },
+    "sun-fawn": {
+      "element": "rock",
+      "signature": "金穗踏光"
+    },
+    "mist-kitsune": {
+      "element": "tide",
+      "signature": "岚雾幻幕"
+    },
+    "star-griffin": {
+      "element": "wind",
+      "signature": "星羽破穹"
+    }
+  },
+  "skills": {
+    "pulse": {
+      "name": "回音弹",
+      "note": "无属性 · 积攒 1 点",
+      "scale": 1,
+      "max_uses": -1,
+      "charge_delta": 1
+    },
+    "signature": {
+      "name": "专属技",
+      "note": "依伙伴定位触发特效",
+      "scale": 1.32,
+      "max_uses": 4,
+      "charge_delta": 1
+    },
+    "shelter": {
+      "name": "守心",
+      "note": "减伤 80% · 回复 20%",
+      "scale": 0,
+      "max_uses": 3,
+      "charge_delta": 0
+    },
+    "resonance": {
+      "name": "群岛共振",
+      "note": "消耗 2 点 · 强力一击",
+      "scale": 2.35,
+      "max_uses": 2,
+      "charge_delta": -2
+    }
+  }
+}

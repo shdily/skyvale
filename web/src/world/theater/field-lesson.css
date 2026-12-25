@@ -1,0 +1,190 @@
+.field-lesson {
+  position: absolute;
+  z-index: 22;
+  left: 50%;
+  bottom: max(var(--s-5), env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: grid;
+  gap: var(--s-5);
+  width: min(680px, calc(100% - 24px));
+  max-height: min(47dvh, 410px);
+  padding: 12px clamp(12px, 2vw, 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--world-glass);
+  box-shadow: var(--e-2);
+  color: var(--text);
+  font-size: var(--t-base);
+}
+
+.field-lesson header,
+.field-lesson__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-6);
+}
+
+.field-lesson h2 {
+  font-size: var(--t-lg);
+}
+
+.field-lesson__topics,
+.field-lesson__answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.field-lesson__topics button,
+.field-lesson__answers button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 33px;
+  padding: 4px var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--surface-1);
+  color: var(--text);
+  text-align: left;
+}
+
+.field-lesson__topics button:hover,
+.field-lesson__topics button[aria-pressed="true"],
+.field-lesson__answers button[aria-pressed="true"],
+.field-lesson__answers button:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+.field-lesson__answers button[data-retry="true"] {
+  border-color: var(--c-danger);
+  color: var(--c-danger);
+}
+
+.field-lesson__demonstration > p {
+  margin-bottom: var(--s-4);
+  color: var(--accent-strong);
+}
+
+.field-lesson__challenge {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field-lesson__challenge legend {
+  margin-bottom: var(--s-3);
+}
+
+.field-lesson__status:empty { display: none; }
+
+.field-lesson__experiment > p { margin: 0 0 var(--s-3); }
+
+.field-lesson__experiment-options,
+.field-lesson__experiment-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-6);
+  margin: 0;
+}
+
+.field-lesson__experiment-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.field-lesson__experiment-options select {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+.field-lesson__experiment-readout dt { color: var(--text-2); }
+.field-lesson__experiment-readout dd { margin: 0; font-variant-numeric: tabular-nums; }
+.field-lesson__actions > button { flex-shrink: 0; }
+
+@media (max-height: 550px) and (min-aspect-ratio: 3 / 2) and (min-width: 650px) {
+  .world--adventure .field-lesson[data-world-experiment],
+  .world--adventure .field-lesson[aria-label="导师现场演示"],
+  .world--adventure .field-lesson[aria-label="原位破防挑战"] {
+    left: max(12px, env(safe-area-inset-left));
+    width: min(39vw, 400px);
+    max-height: min(87dvh, 410px);
+    translate: none;
+  }
+
+  .field-lesson[data-world-experiment] header,
+  .field-lesson[data-world-experiment] .field-lesson__actions {
+    gap: var(--s-3);
+  }
+
+  .field-lesson[data-world-experiment] .field-lesson__actions {
+    flex-wrap: wrap;
+  }
+}
+
+.field-lesson__title {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.field-lesson__subtitle {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.field-lesson__takeaway {
+  margin: 0;
+  padding-left: 9px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 56%, transparent);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.field-lesson__formula { display: block; color: var(--accent-strong); }
+
+.field-lesson__answers button[data-solved="true"] {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--c-val);
+}
+
+.field-lesson__explain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.10);
+}
+
+.field-lesson__explain p {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+@media (max-width: 620px) {
+  .field-lesson__topics button,
+  .field-lesson__answers button,
+  .field-lesson__experiment-options select,
+  .field-lesson header > button { min-height: 44px; }
+}

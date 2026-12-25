@@ -1,0 +1,337 @@
+{
+  "growth": {
+    "maxRank": 3,
+    "baseDamage": 28,
+    "baseGuardMs": 3800,
+    "baseFlightDistance": 28,
+    "damagePerRank": 14,
+    "guardMsPerRank": 1300,
+    "flightDistancePerRank": 9,
+    "cooldownMsByAbility": {
+      "flight": 8500,
+      "assist": 7600,
+      "guard": 7600
+    },
+    "cooldownReductionPerRank": 1100,
+    "trainedFlightBonus": 4,
+    "minimumTrainedAccuracy": 0.38
+  },
+  "evolution": {
+    "foundation": [
+      {
+        "from": null,
+        "to": "foundation-stride",
+        "condition": { "minRank": 2, "knowledgeThemes": ["training"], "item": null },
+        "formName": "渐步·岚兽",
+        "formAccent": "#7fe8cf",
+        "abilityBoost": { "flightDistance": 6 }
+      },
+      {
+        "from": "foundation-stride",
+        "to": "foundation-transfer",
+        "condition": { "minRank": 3, "knowledgeThemes": ["finetuning"], "item": null },
+        "formName": "迁移·岚兽",
+        "formAccent": "#b7a5f7",
+        "abilityBoost": { "flightDistance": 10, "damage": 4 }
+      }
+    ],
+    "echo": [
+      {
+        "from": null,
+        "to": "echo-discern",
+        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
+        "formName": "辨微·循声团",
+        "formAccent": "#f7b26d",
+        "abilityBoost": { "damage": 6 }
+      },
+      {
+        "from": "echo-discern",
+        "to": "echo-twinmirror",
+        "condition": { "minRank": 3, "knowledgeThemes": ["alignment"], "item": null },
+        "formName": "双镜·循声",
+        "formAccent": "#fb83b9",
+        "abilityBoost": { "damage": 10 }
+      }
+    ],
+    "moss": [
+      {
+        "from": null,
+        "to": "moss-ward",
+        "condition": { "minRank": 2, "knowledgeThemes": ["regularization"], "item": null },
+        "formName": "守势·苔甲",
+        "formAccent": "#9dacf9",
+        "abilityBoost": { "guardMs": 700 }
+      },
+      {
+        "from": "moss-ward",
+        "to": "moss-stargaze",
+        "condition": { "minRank": 3, "knowledgeThemes": ["architecture"], "item": null },
+        "formName": "观星·苔盾",
+        "formAccent": "#f7e597",
+        "abilityBoost": { "guardMs": 1200, "damage": 4 }
+      }
+    ],
+    "seedbell": [
+      {
+        "from": null,
+        "to": "seedbell-core",
+        "condition": { "minRank": 2, "knowledgeThemes": ["data"], "item": null },
+        "formName": "籽核·芽铃",
+        "formAccent": "#f2cd88",
+        "abilityBoost": { "damage": 6 }
+      },
+      {
+        "from": "seedbell-core",
+        "to": "seedbell-skycalyx",
+        "condition": { "minRank": 3, "knowledgeThemes": ["architecture"], "item": null },
+        "formName": "穹铃·天芽",
+        "formAccent": "#a5d8ff",
+        "ability": "flight",
+        "abilityBoost": { "flightDistance": 6, "damage": 4 }
+      }
+    ],
+    "kite": [
+      {
+        "from": null,
+        "to": "kite-gale",
+        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
+        "formName": "凌风·山岚翎",
+        "formAccent": "#cfe8ff",
+        "abilityBoost": { "flightDistance": 8 }
+      }
+    ],
+    "mirror": [
+      {
+        "from": null,
+        "to": "mirror-true",
+        "condition": { "minRank": 2, "knowledgeThemes": ["alignment"], "item": null },
+        "formName": "映真·银叶铃",
+        "formAccent": "#d3e8a1",
+        "abilityBoost": { "damage": 8 }
+      }
+    ],
+    "tide": [
+      {
+        "from": null,
+        "to": "tide-clear",
+        "condition": { "minRank": 2, "knowledgeThemes": ["regularization"], "item": null },
+        "formName": "澄潮·暮潮鳞",
+        "formAccent": "#dcc7fa",
+        "abilityBoost": { "guardMs": 900 }
+      }
+    ],
+    "shale": [
+      {
+        "from": null,
+        "to": "shale-vein",
+        "condition": { "minRank": 2, "knowledgeThemes": ["data"], "item": null },
+        "formName": "岩纹·砾潮龟",
+        "formAccent": "#9fd6c5",
+        "abilityBoost": { "guardMs": 600 }
+      }
+    ],
+    "swift": [
+      {
+        "from": null,
+        "to": "swift-fleet",
+        "condition": { "minRank": 2, "knowledgeThemes": ["training"], "item": null },
+        "formName": "迅步·折羽雀",
+        "formAccent": "#e6c9ec",
+        "abilityBoost": { "flightDistance": 7 }
+      }
+    ],
+    "cavern-spark": [
+      {
+        "from": null,
+        "to": "cavern-spark-chime",
+        "condition": { "minRank": 2, "knowledgeThemes": ["data"], "item": null },
+        "formName": "晶鸣·晶响灵",
+        "formAccent": "#7df0e8",
+        "abilityBoost": { "damage": 8 }
+      }
+    ],
+    "foam-fin": [
+      {
+        "from": null,
+        "to": "foam-fin-beam",
+        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
+        "formName": "瀑光·瀑影鳐",
+        "formAccent": "#67e8f9",
+        "abilityBoost": { "flightDistance": 8 }
+      }
+    ],
+    "prism-moth": [
+      {
+        "from": null,
+        "to": "prism-moth-facet",
+        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
+        "formName": "折光·镜纱蛾",
+        "formAccent": "#d8b4fe",
+        "abilityBoost": { "guardMs": 800 }
+      }
+    ],
+    "astral-echo": [
+      {
+        "from": null,
+        "to": "astral-echo-radiance",
+        "condition": { "minRank": 2, "knowledgeThemes": ["architecture"], "item": null },
+        "formName": "星辉·星穹残响",
+        "formAccent": "#fcd34d",
+        "abilityBoost": { "damage": 10 }
+      }
+    ]
+  },
+  "species": {
+    "foundation": {
+      "source": "foundation",
+      "name": "小岚兽",
+      "role": "模型基座",
+      "accent": "#65cfe1",
+      "shape": "foundation",
+      "ability": "flight",
+      "description": "预训练基座。可骑行、载飞，学会新主题就会点亮对应纹路。",
+      "tuning": 0,
+      "power": {
+        "flightDistance": 24
+      }
+    },
+    "echo": {
+      "source": "mob-noise-slime",
+      "name": "循声团",
+      "role": "战斗",
+      "accent": "#ef9865",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "追击已锁定的异象，削弱护势。",
+      "tuning": 60
+    },
+    "moss": {
+      "source": "mob-overfit-mimic",
+      "name": "苔甲",
+      "role": "守护",
+      "accent": "#8dc6a1",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "展开短时护罩，抵挡下一次命中。",
+      "tuning": 40
+    },
+    "kite": {
+      "source": "boss-nan-hydra",
+      "name": "山岚翎",
+      "role": "飞行",
+      "accent": "#a5cbe3",
+      "shape": "bird",
+      "ability": "flight",
+      "description": "随视角持续飞行，可转向或主动降落。体力用尽后自动落地恢复。",
+      "tuning": 70
+    },
+    "mirror": {
+      "source": "boss-blind-titan",
+      "name": "银叶铃",
+      "role": "战斗",
+      "accent": "#adce83",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "用较重的一击削弱锁定目标的护势。",
+      "tuning": 50,
+      "power": {
+        "damage": 38
+      }
+    },
+    "tide": {
+      "source": "boss-entropy-overlord",
+      "name": "暮潮鳞",
+      "role": "守护",
+      "accent": "#c5a5ed",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "护罩维持更久，能挡住一次命中。",
+      "tuning": 60,
+      "power": {
+        "guardMs": 5200
+      }
+    },
+    "seedbell": {
+      "source": "seed-hollow",
+      "name": "芽铃兽",
+      "role": "协击",
+      "accent": "#e5b660",
+      "shape": "sprout",
+      "ability": "assist",
+      "description": "籽铃能震开碎岩，也能追击异象。",
+      "tuning": 60
+    },
+    "shale": {
+      "source": "shale-creek",
+      "name": "砾潮龟",
+      "role": "守护",
+      "accent": "#74bba8",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "展开石甲，护你穿过棘纹或挡下一击。",
+      "tuning": 40
+    },
+    "swift": {
+      "source": "wind-perch",
+      "name": "折羽雀",
+      "role": "飞行",
+      "accent": "#d4aed6",
+      "shape": "bird",
+      "ability": "flight",
+      "description": "托你顺风越沟，也能带你飞出险区。",
+      "tuning": 70
+    },
+    "cavern-spark": {
+      "source": "sanctuary:dawn-cavern",
+      "name": "晶响灵",
+      "role": "秘境·协击",
+      "accent": "#42e3d8",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "萤晶洞窟诞生的晶核精灵，重击碎障并强力削弱护势。",
+      "tuning": 60,
+      "power": {
+        "damage": 38
+      }
+    },
+    "foam-fin": {
+      "source": "sanctuary:waterfall-grotto",
+      "name": "瀑影鳐",
+      "role": "秘境·飞行",
+      "accent": "#30d5f2",
+      "shape": "ray",
+      "ability": "flight",
+      "description": "栖于飞瀑花庭的流光飞鳐，可滑翔跨越更远渊隙。",
+      "tuning": 70,
+      "power": {
+        "flightDistance": 34
+      }
+    },
+    "prism-moth": {
+      "source": "sanctuary:mirror-illusion",
+      "name": "镜纱蛾",
+      "role": "秘境·守护",
+      "accent": "#c084fc",
+      "shape": "shell",
+      "ability": "guard",
+      "description": "月镜水廊织光之灵，展开折光护幕穿过棘光与冲击。",
+      "tuning": 50,
+      "power": {
+        "guardMs": 5200
+      }
+    },
+    "astral-echo": {
+      "source": "sanctuary:tide-echo-ruins",
+      "name": "星穹残响",
+      "role": "秘境·协击",
+      "accent": "#fbbf24",
+      "shape": "wisp",
+      "ability": "assist",
+      "description": "潮汐圣殿传承的金紫星灵，引动星盘光束精准破势。",
+      "tuning": 60,
+      "power": {
+        "damage": 44
+      }
+    }
+  }
+}

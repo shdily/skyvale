@@ -1,0 +1,191 @@
+.rpg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(12 10 8 / 0.48);
+}
+
+.rpg-dialog {
+  width: min(760px, 100%);
+  max-height: min(88dvh, 780px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: var(--world-glass);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--e-3);
+  overflow: hidden;
+  color: var(--text);
+}
+
+.rpg-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent-strong);
+  margin-bottom: 3px;
+}
+
+.rpg-close {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.rpg-close:hover {
+  border-color: var(--cyber);
+  color: var(--text);
+}
+
+/* ----------------------------------------------------- Starship Forge */
+
+.rpg-forge {
+  width: min(820px, 96vw);
+}
+
+.rpg-cp {
+  font-family: var(--font-mono);
+  color: var(--cyber);
+}
+
+.rpg-forge__wallet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rpg-forge__wallet > span {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+  white-space: nowrap;
+}
+
+.rpg-forge__grid {
+  padding: 18px 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.rpg-forge__card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-1);
+  display: grid;
+  gap: 10px;
+}
+
+.rpg-forge__card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rpg-forge__icon {
+  font-size: 22px;
+}
+
+.rpg-forge__card-top strong {
+  display: block;
+  font-size: 13.5px;
+  margin-bottom: 3px;
+}
+
+.rpg-forge__lv {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cyber);
+}
+
+.rpg-forge__card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.rpg-forge__pips {
+  display: flex;
+  gap: 5px;
+}
+
+.rpg-forge__pips i {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.rpg-forge__pips i.is-on {
+  background: linear-gradient(90deg, var(--cyber), var(--accent));
+}
+
+.rpg-forge__card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rpg-forge__stat {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.rpg-forge__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-sunken);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.rpg-forge__summary b {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.rpg-forge__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+.rpg-forge__head h2 {
+  font-size: 20px;
+  font-weight: var(--fw-bold);
+}
+
+@media (max-width: 820px) {
+  .rpg-forge__grid { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,254 @@
+{
+  "id": "cnn",
+  "version": 1,
+  "title": "卷积网络 · 特征一层层长出来",
+  "duration": 36,
+  "subtitles": [
+    {
+      "t": 0,
+      "dur": 3,
+      "text": {
+        "zh": "这是一张 8×8 的灰度图，一个手写数字。计算机看到的是一格一格的数值。"
+      },
+      "shot": "input",
+      "beat": "setup"
+    },
+    {
+      "t": 3,
+      "dur": 3,
+      "text": {
+        "zh": "卷积核是一个 3×3 的小窗口。它不整图一起看，只在图上扫一小块。"
+      },
+      "shot": "kernel",
+      "beat": "setup"
+    },
+    {
+      "t": 6,
+      "dur": 3,
+      "text": {
+        "zh": "点输入图的任意一格：看看它的 3×3 邻域，怎样决定特征图上的一个格。"
+      },
+      "shot": "kernel",
+      "beat": "setup",
+      "predictionCardId": "p-cnn-receptive"
+    },
+    {
+      "t": 9,
+      "dur": 3,
+      "text": {
+        "zh": "扫描开始：小窗口从左到右、从上到下划过整张图。"
+      },
+      "shot": "scan",
+      "beat": "suspense"
+    },
+    {
+      "t": 12,
+      "dur": 3,
+      "text": {
+        "zh": "每扫过一格，就得到一个数——这些数拼成 6×6 的特征图。"
+      },
+      "shot": "scan",
+      "beat": "suspense"
+    },
+    {
+      "t": 15,
+      "dur": 3,
+      "text": {
+        "zh": "同一个核扫全图，等于一套权重处处复用。这就是「卷积」的省。"
+      },
+      "shot": "scan",
+      "beat": "mastery"
+    },
+    {
+      "t": 18,
+      "dur": 3,
+      "text": {
+        "zh": "再来一层：对特征图继续卷积并池化，尺寸变小，语义变粗。"
+      },
+      "shot": "pool",
+      "beat": "reveal"
+    },
+    {
+      "t": 21,
+      "dur": 3,
+      "text": {
+        "zh": "边缘 → 纹理 → 部件：层数越深，看到的东西越抽象。"
+      },
+      "shot": "pool",
+      "beat": "reveal"
+    },
+    {
+      "t": 24,
+      "dur": 3,
+      "text": {
+        "zh": "最后把 4×4 的特征摊平，接上全连接层，输出三个类别的分数。"
+      },
+      "shot": "dense",
+      "beat": "reveal"
+    },
+    {
+      "t": 27,
+      "dur": 3,
+      "text": {
+        "zh": "分数最高的是「3」。和答案一比，得到损失；误差再往回传。"
+      },
+      "shot": "dense",
+      "beat": "mastery"
+    },
+    {
+      "t": 30,
+      "dur": 3,
+      "text": {
+        "zh": "卷积核的数值就是在这种来回中被一点点调出来的——它们学会了自己找边缘。"
+      },
+      "shot": "outro",
+      "beat": "mastery"
+    },
+    {
+      "t": 33,
+      "dur": 3,
+      "text": {
+        "zh": "这也是为什么 CNN 训练慢：每一次扫描都是大量的乘加运算。"
+      },
+      "shot": "outro",
+      "beat": "mastery"
+    }
+  ],
+  "shots": [
+    {
+      "id": "input",
+      "t": 0,
+      "duration": 6,
+      "target": [
+        1.0,
+        2.3,
+        0
+      ],
+      "offset": [
+        4.8,
+        5.8,
+        17.8
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "kernel",
+      "t": 6,
+      "duration": 3,
+      "target": [
+        -3.2,
+        2.3,
+        0
+      ],
+      "offset": [
+        3.4,
+        4.2,
+        14.8
+      ],
+      "fov": 35,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "scan",
+      "t": 9,
+      "duration": 9,
+      "target": [
+        -2.2,
+        2.3,
+        0
+      ],
+      "offset": [
+        3.6,
+        4.4,
+        15.2
+      ],
+      "fov": 35,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "pool",
+      "t": 18,
+      "duration": 6,
+      "target": [
+        0.6,
+        2.3,
+        0
+      ],
+      "offset": [
+        3.8,
+        4.4,
+        15.0
+      ],
+      "fov": 35,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "dense",
+      "t": 24,
+      "duration": 6,
+      "target": [
+        3.4,
+        2.4,
+        0
+      ],
+      "offset": [
+        4.2,
+        4.4,
+        14.6
+      ],
+      "fov": 35,
+      "easing": "easeInOutCubic"
+    },
+    {
+      "id": "outro",
+      "t": 30,
+      "duration": 6,
+      "target": [
+        1.0,
+        2.4,
+        0
+      ],
+      "offset": [
+        6.0,
+        6.0,
+        18.0
+      ],
+      "fov": 36,
+      "easing": "easeInOutCubic"
+    }
+  ],
+  "interactables": [
+    {
+      "id": "receptive-field",
+      "label": {
+        "zh": "点输入图的格子，看它的感受野"
+      },
+      "action": "click",
+      "bind": {
+        "node": "input"
+      },
+      "minLevel": "L1"
+    }
+  ],
+  "params": [],
+  "metrics": [
+    {
+      "key": "step"
+    }
+  ],
+  "describe": [
+    {
+      "when": "phase=scan",
+      "text": "3×3 卷积核在 8×8 输入图上滑动，每停一次产生特征图上的一个格。"
+    },
+    {
+      "when": "phase=pool",
+      "text": "第二层特征图 4×4：尺寸更小，表达更抽象。"
+    },
+    {
+      "when": "phase=dense",
+      "text": "特征摊平接全连接，输出三个类别分数，最高分是预测。"
+    }
+  ]
+}

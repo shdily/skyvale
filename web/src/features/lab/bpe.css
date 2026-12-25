@@ -1,0 +1,294 @@
+/* BPE 分词动画（BpeLab）—— 视觉走平台 tokens。 */
+
+.bp {
+  padding: var(--s-8) var(--gutter) var(--s-13);
+}
+
+.bp__main {
+  display: grid;
+  gap: var(--s-6);
+  max-width: var(--page-max);
+  margin: 0 auto;
+}
+
+.bp__panel {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-6) var(--s-7);
+}
+
+.bp__panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  flex-wrap: wrap;
+}
+
+.bp__panel-head h2 {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.bp__lead {
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-base);
+  color: var(--text-2);
+}
+
+.bp__lead strong {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------- 语料流 */
+
+.bp__corpus {
+  margin-top: var(--s-5);
+  padding: var(--s-5);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 72px;
+}
+
+.bp__word {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-xs);
+  border: 1px dashed transparent;
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+}
+
+.bp__word.is-touched {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.bp__word.is-next {
+  border-color: var(--c-train);
+  border-style: dashed;
+}
+
+.bp__tok {
+  display: inline-block;
+  padding: 2px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--text);
+}
+
+.bp__corpus--encode .bp__tok.is-merged {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------- 控制条 */
+
+.bp__transport {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  margin-top: var(--s-5);
+  flex-wrap: wrap;
+}
+
+.bp__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: var(--t-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.bp__btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.bp__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bp__btn--primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.bp__btn--primary:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent-strong);
+}
+
+.bp__readout {
+  font-size: var(--t-xs);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}
+
+/* ------------------------------------------------------------- 预告条 */
+
+.bp__banner {
+  margin-top: var(--s-5);
+  padding: 9px 12px;
+  font-size: var(--t-sm);
+  line-height: var(--lh-snug);
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+}
+
+.bp__banner[data-state='pending'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.bp__pair {
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--accent);
+  padding: 1px 4px;
+}
+
+.bp__banner strong {
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------- 日志 / 词表 */
+
+.bp__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-6);
+}
+
+.bp__panel h3 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--t-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.bp__panel h3 span {
+  font-weight: var(--fw-normal);
+  font-size: var(--t-2xs);
+  color: var(--text-3);
+  margin-left: 6px;
+}
+
+.bp__log ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.bp__log li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  border-radius: var(--r-xs);
+  background: var(--surface-sunken);
+  opacity: 0.5;
+  transition: opacity var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+  border: 1px solid transparent;
+}
+
+.bp__log li.is-done {
+  opacity: 0.8;
+}
+
+.bp__log li.is-now {
+  opacity: 1;
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.bp__log li code {
+  color: var(--text);
+}
+
+.bp__log li em {
+  font-style: normal;
+  color: var(--text-3);
+  margin-left: auto;
+}
+
+.bp__log-n {
+  color: var(--text-3);
+  font-size: var(--t-2xs);
+}
+
+.bp__hint {
+  margin: var(--s-3) 0 0;
+  font-size: var(--t-2xs);
+  line-height: var(--lh-base);
+  color: var(--text-3);
+}
+
+.bp__hint strong {
+  color: var(--text-2);
+}
+
+.bp__vocab-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.bp__vocab-tok {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--text-2);
+}
+
+.bp__vocab-tok.is-base {
+  color: var(--text-3);
+  border-style: dashed;
+}
+
+.bp__vocab-tok.is-new {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------- 响应式 */
+
+@media (max-width: 900px) {
+  .bp__row {
+    grid-template-columns: 1fr;
+  }
+}
