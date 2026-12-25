@@ -8,6 +8,11 @@ on:
         required: false
         default: false
         type: boolean
+      build_android:
+        description: "Build Android APK (optional)"
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -68,7 +73,7 @@ jobs:
   build-android:
     name: Android arm64 Vulkan APK
     needs: core-tests
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.build_android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

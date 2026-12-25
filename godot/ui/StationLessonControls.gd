@@ -115,7 +115,10 @@ static func format_param(spec: Dictionary, value: float) -> String:
 		return literal
 	var body := str(value)
 	if spec.has("decimals"):
-		body = String.num(value, int(spec["decimals"]))
+		# Normalize midpoint rounding before formatting for consistent output.
+		var decimals := int(spec["decimals"])
+		var scale := pow(10.0, decimals)
+		body = String.num(round(value * scale) / scale, decimals)
 	elif float(spec.get("step", 1.0)) >= 1.0:
 		body = str(int(roundi(value)))
 	return "%s%s%s" % [str(spec.get("prefix", "")), body, str(spec.get("suffix", ""))]
