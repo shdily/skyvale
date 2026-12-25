@@ -1,10 +1,10 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_never, cull_front, unshaded, fog_disabled;
 
 #include "res://shaders/painterly_air.gdshaderinc"
 
-// 1:1 port of Small Magic v2.2.1 `painterly/windStone.ts:45-63` (MIT) 鈥?the
+// 1:1 port of Small Magic v2.2.1 `painterly/windStone.ts:45-63` (MIT) — the
 // windward cloister's cloud-bank finish. Two stacked scales of banks below the
 // observatory taper into a cool base instead of a full-screen haze, and the
 // projected upper profile catches the sun in three bands.

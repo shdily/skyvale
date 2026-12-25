@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_opaque, cull_back, unshaded, fog_disabled;
 
@@ -50,7 +50,7 @@ uniform float sun_spec_intensity : hint_range(0.0, 8.0) = 3.8;
 // `PainterlyMaterialFactory.create_harbor_water_material()` renders byte-identically
 // to the pre-port K01 water. The block is switched on by exactly two entry
 // points: `PainterlyMaterialFactory.create_harbor_spectrum_water_material()`
-// (the K01 ocean-bay material 鈥?the intended production path; see the SOURCE
+// (the K01 ocean-bay material — the intended production path; see the SOURCE
 // AUDIT note there) and the legacy `HarborWaterSystem.apply_to_material()` hook.
 // ============================================================================
 uniform bool harbor_spectrum = false;          // 12-component trochoid swell
@@ -60,7 +60,7 @@ uniform float harbor_swell_compression : hint_range(0.0, 2.0) = 1.0;
 uniform float harbor_wave_gain : hint_range(0.0, 3.0) = 1.0;
 uniform float harbor_glint_intensity : hint_range(0.0, 6.0) = 1.6;
 uniform float harbor_glint_roughness : hint_range(0.0, 1.0) = 0.45;
-uniform float harbor_solar_radius = 0.0046542112;   // (1919/2)路蟺/(180路3600) rad
+uniform float harbor_solar_radius = 0.0046542112;   // (1919/2)·π/(180·3600) rad
 uniform float harbor_limb_darkening : hint_range(0.0, 1.0) = 0.56;
 uniform float harbor_shoal_near : hint_range(0.0, 2.0) = 0.0;
 uniform float harbor_shoal_far : hint_range(0.05, 4.0) = 0.9;
@@ -148,17 +148,17 @@ HarborSwell harbor_swell(vec2 xz, float time) {
 		b_z += b * dir.y; \
 	}
 
-	// band 1 鈥?direction atan2(0.613, 0.79), k = 0.94
+	// band 1 — direction atan2(0.613, 0.79), k = 0.94
 	HARBOR_TROCHOID_ROW( 0.939406,  0.342807, 0.676800, 0.028853, 1.060398, 2.576705, 2.399963)
 	HARBOR_TROCHOID_ROW( 0.847307,  0.531104, 0.874200, 0.051112, 1.060398, 2.928464, 4.799926)
 	HARBOR_TROCHOID_ROW( 0.710982,  0.703210, 1.034000, 0.049463, 1.060398, 3.184892, 0.916704)
 	HARBOR_TROCHOID_ROW( 0.557103,  0.830443, 1.259600, 0.028853, 1.060398, 3.515206, 3.316668)
-	// band 2 鈥?direction atan2(-0.415, 0.91), k = 1.63
+	// band 2 — direction atan2(-0.415, 0.91), k = 1.63
 	HARBOR_TROCHOID_ROW( 0.778911, -0.627134, 1.271400, 0.020408, 1.229447, 3.531633, 5.716631)
 	HARBOR_TROCHOID_ROW( 0.892531, -0.450985, 1.548500, 0.036152, 1.229447, 3.897536, 1.833409)
 	HARBOR_TROCHOID_ROW( 0.964337, -0.264677, 1.760400, 0.034986, 1.229447, 4.155662, 4.233372)
 	HARBOR_TROCHOID_ROW( 0.996142, -0.087756, 2.102700, 0.020408, 1.229447, 4.541749, 0.350150)
-	// band 3 鈥?direction atan2(0.987, -0.16), k = 2.65
+	// band 3 — direction atan2(0.987, -0.16), k = 2.65
 	HARBOR_TROCHOID_ROW( 0.138841,  0.990315, 2.067000, 0.010204, 1.183342, 4.503029, 2.750113)
 	HARBOR_TROCHOID_ROW(-0.040698,  0.999171, 2.411500, 0.018076, 1.183342, 4.863827, 5.150076)
 	HARBOR_TROCHOID_ROW(-0.248091,  0.968737, 2.703000, 0.017493, 1.183342, 5.149411, 1.266854)
@@ -184,14 +184,14 @@ HarborSwell harbor_swell(vec2 xz, float time) {
 	return s;
 }
 
-// Shoaling 鈥?harborWater.ts:88-90. Forward smoothsteps only: the shoreline
+// Shoaling — harborWater.ts:88-90. Forward smoothsteps only: the shoreline
 // film damps to zero, then shoaling amplifies in the 0.38-2.45 m band.
 float harbor_shoaling(float depth) {
 	float d = max(depth, 0.0);
 	return smoothstep(0.02, 0.44, d) * (1.0 + 0.48 * (1.0 - smoothstep(0.38, 2.45, d)));
 }
 
-// Solar limb darkening 鈥?harborWaveGlints.ts:146.
+// Solar limb darkening — harborWaveGlints.ts:146.
 float harbor_limb(float radial2) {
 	float r = clamp(radial2, 0.0, 1.0);
 	return 1.0 - harbor_limb_darkening * (1.0 - sqrt(1.0 - r));
@@ -306,7 +306,7 @@ void fragment() {
 		float near_wave = 1.0 - smoothstep(8.0, 58.0, reach);
 
 		if (is_mirror_pool) {
-			// Calm mirror reflection 鈥?lunar starry night (uDusk=0) or twilight Tidal Temple sunset (uDusk>0)!
+			// Calm mirror reflection — lunar starry night (uDusk=0) or twilight Tidal Temple sunset (uDusk>0)!
 			vec2 shift = slope * vec2(0.055, 0.088) * (0.30 + 0.70 * near_wave);
 			shift.y += 0.0014 * sin(xz.y * 4.2 + xz.x * 0.9 + TIME * 1.4) * near_wave;
 			vec2 sample_uv = clamp(p_uv + shift * edge_fade, vec2(0.002), vec2(0.998));

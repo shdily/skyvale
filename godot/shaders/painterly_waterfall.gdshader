@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 

@@ -1,10 +1,10 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_opaque, cull_back, ambient_light_disabled;
 
 #include "res://shaders/painterly_air.gdshaderinc"
 
-// 1:1 port of Small Magic v2.2.1 `painterly/windStone.ts:69-118` (MIT) 鈥?the six
+// 1:1 port of Small Magic v2.2.1 `painterly/windStone.ts:69-118` (MIT) — the six
 // masonry finishes the windward cloister batches its columns, courts and roof from:
 //
 //   0 kiln stone   1 mosaic   2 hammered brass   3 glazed roof
@@ -29,7 +29,7 @@ void vertex() {
 	v_band = UV;
 }
 
-// windStone.ts:35-41 鈥?a joint line whose width is normalised by the screen
+// windStone.ts:35-41 — a joint line whose width is normalised by the screen
 // derivative so it stays legible at any distance.
 float vein(float coordinate, float width) {
 	float footprint = max(0.0001, fwidth(coordinate));

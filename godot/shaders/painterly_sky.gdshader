@@ -1,4 +1,4 @@
-﻿shader_type sky;
+shader_type sky;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 
 #include "res://shaders/painterly_air.gdshaderinc"
@@ -50,7 +50,7 @@ float bankNoise(vec2 p, float period) {
 float skyFbm(vec2 p) {
 	float s = 0.0;
 	float a = 0.5;
-	// Defect B: 5th octave restores the exact `sky.ts` fbm() cascade 鈥?the extra
+	// Defect B: 5th octave restores the exact `sky.ts` fbm() cascade — the extra
 	// cauliflower detail breaks up cloud silhouettes into feathery curls.
 	for (int i = 0; i < 5; i++) {
 		s += a * sn(p);
@@ -330,7 +330,7 @@ void sky() {
 			float tier = 0.10 + 0.44 * smoothstep(0.20, 0.42, light) + 0.41 * smoothstep(0.48, 0.71, light);
 			vec3 cc = cloudPaint(tier, belly * 0.69);
 			// Defect B: cool violet bounce on shaded undersides (backlit side) while
-			// sunward crowns keep the warm rimLight 鈥?inner/outer light separation.
+			// sunward crowns keep the warm rimLight — inner/outer light separation.
 			cc = mix(cc, vec3(0.505, 0.44, 0.70), belly * 0.20 * (1.0 - sunset) * (1.0 - 0.6 * snow));
 			vec3 shade = mix(vec3(0.142, 0.074, 0.247), u_cloud_shade, 0.28);
 			cc = mix(cc, shade, sunset * (1.0 - smoothstep(0.16, 0.49, light)) * 0.78);
@@ -373,7 +373,7 @@ void sky() {
 			// Defect B: wider soft coverage knee (0.050..0.190 vs 0.072..0.161) so the
 			// baked cumulus towers feather instead of stamping a hard bitmap outline.
 			cloudCover = smoothstep(0.050, 0.190, optical) * smoothstep(0.02, 0.14, up) * (1.0 - smoothstep(0.70, 0.82, up));
-			// Cotton veil hugging the outer edge 鈥?translucent fringe outside the hard body.
+			// Cotton veil hugging the outer edge — translucent fringe outside the hard body.
 			float edge_veil = smoothstep(0.012, 0.062, optical) * (1.0 - smoothstep(0.050, 0.115, optical))
 				* smoothstep(0.02, 0.10, up) * (1.0 - smoothstep(0.70, 0.82, up));
 			if (edge_veil > 0.0) {
@@ -428,7 +428,7 @@ void sky() {
 				float edge = max(outer * (1.0 - 0.92 * shelf), 0.62 * shoulder) * (0.46 + 0.54 * broken);
 				ink = mix(ink, rimLight * (1.24 + 0.44 * toSun), edge * (1.0 - 0.65 * overcast));
 				// Defect B: cool violet light bleeding through shaded shoulders (inner
-				// layer) 鈥?complements the warm rimLight riding the sunward silhouette.
+				// layer) — complements the warm rimLight riding the sunward silhouette.
 				float cool_veil = transmissionEdge * (1.0 - smoothstep(-0.30, 0.10, facing + 0.21 * toSun));
 				ink = mix(ink, mix(vec3(0.44, 0.38, 0.66), u_cloud_shade, 0.35), cool_veil * 0.30 * (1.0 - overcast) * (1.0 - 0.8 * sunset));
 				float glint = (1.0 - smoothstep(0.14, 0.224, optical)) * smoothstep(0.019, 0.33, facing + 0.10 * towards);

@@ -58,7 +58,8 @@
       ],
       "kb": 4622.2,
       "sha256": "c338ff0af8560f62a82e2b2f8b1cb998e809518c2c0a5ba09ea2aec1ad313d8a",
-      "capturedAt": "2026-12-25T09:20:49.466Z"
+      "capturedAt": "2026-12-25T09:20:49.466Z",
+      "cameraMode": "explicit-frame-camera"
     },
     {
       "file": "02-silverleaf-mirror-lake.png",
@@ -90,7 +91,8 @@
       ],
       "kb": 4799.8,
       "sha256": "f31100920cfbe8084e3cca52443636aada16749efa9fbb096cc48484008a43a4",
-      "capturedAt": "2026-12-25T09:20:52.560Z"
+      "capturedAt": "2026-12-25T09:20:52.560Z",
+      "cameraMode": "explicit-frame-camera"
     },
     {
       "file": "03-starfall-coast-snow.png",
@@ -122,7 +124,8 @@
       ],
       "kb": 3932.3,
       "sha256": "ab5fe7a4a3ffe38d6f67d0980d62d2183d632fa118e54521e42de3726a9c7948",
-      "capturedAt": "2026-12-25T09:20:55.527Z"
+      "capturedAt": "2026-12-25T09:20:55.527Z",
+      "cameraMode": "explicit-frame-camera"
     },
     {
       "file": "04-golden-rim-overlook-sunset.png",
@@ -154,7 +157,8 @@
       ],
       "kb": 4293.6,
       "sha256": "88d062273959697401215b4365afe2af0a70b0b2bb670a355ad1fbc7bba6149c",
-      "capturedAt": "2026-12-25T09:20:58.492Z"
+      "capturedAt": "2026-12-25T09:20:58.492Z",
+      "cameraMode": "explicit-frame-camera"
     },
     {
       "file": "05-bellwind-harbor-sunset.png",
@@ -186,7 +190,8 @@
       ],
       "kb": 3305.6,
       "sha256": "af580b3b93c5eb8279abc0d51b743acbf567c83d31eeddbe560c69caaf9a875f",
-      "capturedAt": "2026-12-25T09:21:01.515Z"
+      "capturedAt": "2026-12-25T09:21:01.515Z",
+      "cameraMode": "explicit-frame-camera"
     },
     {
       "file": "06-mirror-illusion-sanctuary.png",
@@ -210,7 +215,17 @@
       ],
       "kb": 3170.4,
       "sha256": "c13fb9d99a6f4d24cbb27c03e223678ad33817b220360f9aacb473cad38c54ae",
-      "capturedAt": "2026-12-25T09:21:05.230Z"
+      "capturedAt": "2026-12-25T09:21:05.230Z",
+      "cameraMode": "sanctuary-default-orbit",
+      "cameraParams": {
+        "yaw": 0,
+        "tilt": 0.08,
+        "zoom": 10
+      },
+      "cameraNullReason": "Captured with sanctuary default orbit camera via __worldPlacePlayer(0, 34, 0, 0.08, 10) without calling __worldFrameCamera; world-space eye/target were not read back and are kept null rather than fabricated."
     }
-  ]
+  ],
+  "commitClosureNote": "Git commit hashes cannot embed their own future SHA-1; verify code equivalence on HEAD via `git rev-parse HEAD:web` === `webTreeSha` and empty `git diff <capturedFromBaseCommit>..HEAD -- web`.",
+  "distManifestFormula": "Recursively list all files under dist/, normalize relative paths to POSIX \"/\", sort lexicographically, format each line as \"<sha256>  <relpath>\\n\", and take SHA-256 of the UTF-8 manifest text.",
+  "verifyScript": "node tools/verify_showcase_provenance.mjs [--dist <path>]"
 }

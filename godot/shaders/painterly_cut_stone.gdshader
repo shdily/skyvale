@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_opaque, cull_back, ambient_light_disabled;
 
@@ -80,7 +80,7 @@ void fragment() {
 	vec3 relief_glow = vec3(0.0);
 
 	if (surface_mode == 7) {
-		// relief.ts:20-60 鈥?contour-banded survey relief. Masonry courses follow
+		// relief.ts:20-60 — contour-banded survey relief. Masonry courses follow
 		// height (0.54 m rows, 60 blocks per turn, half-block row offset), the plot
 		// mask fades at 0.92-1.04 x radius, and emissive contour + graticule lines
 		// carry the diagnostic accent tint.

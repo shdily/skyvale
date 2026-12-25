@@ -1,10 +1,10 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_opaque, cull_back, ambient_light_disabled;
 
 #include "res://shaders/painterly_air.gdshaderinc"
 
-// 1:1 port of Small Magic v2.2.1 `painterly/relic.ts` (MIT) 鈥?the four painted-relic
+// 1:1 port of Small Magic v2.2.1 `painterly/relic.ts` (MIT) — the four painted-relic
 // finishes. The port previously had no relic material at all (PARTIAL_AUDIT.md item 11,
 // P1): relic data existed in WorldState.gd but nothing could paint it, so NPC bronze
 // markers and relic props all fell back to plain solid materials.

@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode cull_front, depth_draw_opaque, unshaded;
 
@@ -8,7 +8,7 @@ render_mode cull_front, depth_draw_opaque, unshaded;
 // no seam/oculus/lock counterpart at all (PARTIAL_AUDIT.md item 43), so the cavern
 // ceiling was plain geometry.
 //
-// `cull_front` mirrors the source's THREE.BackSide 鈥?the dome is viewed from inside.
+// `cull_front` mirrors the source's THREE.BackSide — the dome is viewed from inside.
 
 varying vec3 v_dome;
 
@@ -36,7 +36,7 @@ void fragment() {
 	vec3 col = mix(vec3(0.004, 0.010, 0.021), vec3(0.016, 0.046, 0.074), blue);
 
 	if (v_dome.y > 6.0) {
-		// Source rotates by mat2(.89,.456,-.456,.89) 鈥?a fixed ~27.2deg shear-rotation.
+		// Source rotates by mat2(.89,.456,-.456,.89) — a fixed ~27.2deg shear-rotation.
 		// Godot's mat2() takes two vec2 columns, so build the rotation explicitly.
 		const vec2 ROT_A = vec2(0.89, 0.456);
 		const vec2 ROT_B = vec2(-0.456, 0.89);

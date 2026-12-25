@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_opaque, cull_back, ambient_light_disabled;
 
@@ -28,7 +28,7 @@ uniform bool use_vertex_color = false;
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 varying vec4 v_vert_color;
-// windStone.ts:12-33 鈥?cloth class for per-vertex motion. 0-6 static masonry,
+// windStone.ts:12-33 — cloth class for per-vertex motion. 0-6 static masonry,
 // 7 banner, 8 sail, 9+ glass. Godot exposes mesh attributes as COLOR/UV/VERTEX
 // only here, so the class travels as a uniform (one material per cloth group)
 // instead of a per-vertex attribute; meshes that never set it stay static.
@@ -59,7 +59,7 @@ vec3 solid_perturb_normal(vec3 n, vec3 world_pos, float height_val, float streng
 
 void vertex() {
 	vec3 moved = VERTEX;
-	// windStone.ts:22-33 鈥?aBrush selects per-vertex cloth motion. Banners (7) sway
+	// windStone.ts:22-33 — aBrush selects per-vertex cloth motion. Banners (7) sway
 	// on a slow breeze, sails (8) fold from their trailing edge, glass (9+) ripples.
 	// Without this the WindCity banners and sails were rigid geometry.
 	if (a_brush > 6.5 && a_brush < 7.5) {
@@ -103,7 +103,7 @@ void fragment() {
 	float relief_fade = 1.0 - smoothstep(14.0, 62.0, cam_dist);
 
 	if (use_gorge_beds) {
-		// Phase 5A Art-Critic Refined Painted Mossy Karst Value Planes (`grotto-bank-1080p.png` 鈥?ZERO harsh Voronoi wire outlines!)
+		// Phase 5A Art-Critic Refined Painted Mossy Karst Value Planes (`grotto-bank-1080p.png` — ZERO harsh Voronoi wire outlines!)
 		vec3 fn = paintedFaceNormal(v_world_pos, wn);
 		float footprint = max(length(dFdx(v_world_pos)), length(dFdy(v_world_pos)));
 

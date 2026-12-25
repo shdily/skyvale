@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Painterly shader pipeline adapted from Small Magic v2.2.1 (MIT, Copyright (c) 2026 Patch) for Skyvale.
 render_mode blend_mix, depth_draw_opaque, cull_back, ambient_light_disabled;
 
@@ -118,7 +118,7 @@ void fragment() {
 	vec3 root_col;
 	vec3 tip_col;
 	meadow(xz, root_col, tip_col);
-	// Bright, velvety Skyvale sunlit meadow turf harmonizing seamlessly under 3D curved grass tufts
+	// Bright, velvety Roco-Kingdom sunlit meadow turf harmonizing seamlessly under 3D curved grass tufts
 	vec3 turf = mix(root_col * 1.38, tip_col * 0.92, smoothstep(4.0, 38.0, cam_dist));
 
 	// Two-scale anchored gouache dry-brush grass swath with steep-slope triplanar blend (zero vertical streaking on cliffs!)
@@ -228,7 +228,8 @@ void fragment() {
 		// valley & gorge cliffs (qa_repro15 shot 03). Gate the package to the biome
 		// regions that need it. NOTE: an earlier elevation term (`smoothstep(10,30,y)`)
 		// caused a horizontal tan banding regression at the coast/waterline in shot 21
-		// (flat warm bedrock exposed where the gate faded), so the gate is biome-only 鈥?		// biome_a varies smoothly in XZ and can never draw a horizontal seam.
+		// (flat warm bedrock exposed where the gate faded), so the gate is biome-only —
+		// biome_a varies smoothly in XZ and can never draw a horizontal seam.
 		float ridge_gate = 0.62 - 0.53 * w_arch;
 		float layer = v_world_pos.y * 0.19 + dot(xz, vec2(0.065, -0.094)) + patchTone * 0.76 + clump * 0.23;
 		float fold = layer + 0.054 * (mark - 0.5)
@@ -254,7 +255,7 @@ void fragment() {
 		warm_rock = mix(warm_rock, vec3(0.700, 0.680, 0.640), w_sky * 0.80);
 
 		vec3 bedrock = mix(cool_rock, warm_rock, plane);
-		// Defect C: slab/joint/lip/gorgeBed contrast scales with ridge_gate 鈥?valley
+		// Defect C: slab/joint/lip/gorgeBed contrast scales with ridge_gate — valley
 		// cliffs keep only a subtle geological hint, high ridges keep the full beds.
 		bedrock = mix(bedrock, mix(cool_rock * 0.88, warm_rock * 0.96, slab), mix(0.15, 0.44, ridge_gate));
 		float tilt = dot(xz, vec2(0.036, 0.051)) - 0.24 * patchTone;
