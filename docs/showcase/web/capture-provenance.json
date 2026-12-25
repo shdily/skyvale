@@ -1,0 +1,216 @@
+{
+  "sourceUrl": "https://github.com/shdily/skyvale",
+  "capturedFromBaseCommit": "1153ab93c85a4149d75b7e2536ac30f8807ebe2b",
+  "webTreeSha": "f6a41e59f38ea8ef517555196a5817243db1ce7c",
+  "verifyCommand": "git rev-parse HEAD:web",
+  "buildCommand": "cd web && npm run build:playtest",
+  "captureRoute": "?playtest=1#/world",
+  "distFileCount": 84,
+  "distManifestSha256": "066e3c8ad0b89b40113481251ba3c0bf28f1635a330f9e521d581b3982c920b6",
+  "keyBundles": {
+    "assets/WorldPage-CclkdBtM.css": "09af38104fc9a5afb5e71fd5ae0f07b80c85b41cfc2c02bde1a306c005f00d2f",
+    "assets/WorldPage-DKmXtM-r.js": "33559f3bca115b416b9304acb5caf5c0f19272a6206fa9a4782c02e49f26e02c",
+    "assets/index-BCIizhdT.js": "832071ca67abbcd65d4b53eea14eb72b7696a9c05cd2c826e2ef7087864370dc",
+    "assets/index-BD8G3VB2.css": "20753118d40fc712a9c8e9b73c7172dc42da5288862701ba68a31ce3869596e0",
+    "assets/index-CNQ8VAAC.js": "1bdcce3552f2cb7844661ec2633cd086128a3e0d670f04f9f2c5031e0c955141",
+    "assets/index-CvA8hOao.js": "e507c16df27f7e3c1a750038a483391ae0df8470cd1b726113a40d398cbb0e72",
+    "assets/three-bep_lkLB.js": "b0118bc0323aac7fa356654ade6e405fc6b858a699dc50c8072875f6d628596f",
+    "index.html": "4272c285e23263e749dcd6ca9fd10bcc1bab927ea67a4f18bee4b58204b54d6a"
+  },
+  "envInfo": {
+    "engine": "Three.js r170 (WebGL 2)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "canvasBuffer": [
+      2560,
+      1440
+    ],
+    "dpr": 1
+  },
+  "errors": [],
+  "captures": [
+    {
+      "file": "01-bellwind-meadow-hud.png",
+      "regionId": "sector-start",
+      "regionName": "Sector I · Bellwind Meadow (一区 · 铃风原野)",
+      "desc": "Clear sunlit wildflower meadow with live redesigned Skyvale Field Almanac HUD, hero, companion, 1.1 Ring Pipeline monument & distant Floating Sky City",
+      "hudVisible": true,
+      "weather": "clear",
+      "sanctuary": null,
+      "player": [
+        42,
+        2.1,
+        -2
+      ],
+      "eye": [
+        36.5,
+        4.06,
+        5.2
+      ],
+      "target": [
+        57.5,
+        6.86,
+        -23
+      ],
+      "fov": 49,
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "kb": 4622.2,
+      "sha256": "c338ff0af8560f62a82e2b2f8b1cb998e809518c2c0a5ba09ea2aec1ad313d8a",
+      "capturedAt": "2026-12-25T09:20:49.466Z"
+    },
+    {
+      "file": "02-silverleaf-mirror-lake.png",
+      "regionId": "sector-arch",
+      "regionName": "Sector II · Silverleaf Woods & Mirror Lake (二区 · 银叶林海)",
+      "desc": "Clear sunlit wildflower slope with butterflies, hero, companion, 2.2 Convolutional Feature-Map monument & Mirror Lake reflections",
+      "hudVisible": false,
+      "weather": "clear",
+      "sanctuary": null,
+      "player": [
+        176,
+        1.6,
+        -56
+      ],
+      "eye": [
+        185,
+        6.84,
+        -44.5
+      ],
+      "target": [
+        161,
+        4.44,
+        -79
+      ],
+      "fov": 49,
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "kb": 4799.8,
+      "sha256": "f31100920cfbe8084e3cca52443636aada16749efa9fbb096cc48484008a43a4",
+      "capturedAt": "2026-12-25T09:20:52.560Z"
+    },
+    {
+      "file": "03-starfall-coast-snow.png",
+      "regionId": "sector-deep",
+      "regionName": "Sector III · Starfall Coast (三区 · 星落海岸)",
+      "desc": "Winter snowfall over 3.3 stepped training-horizon monument, hero & companion in snowy wildflowers, cyan portal & Stage 3 castle",
+      "hudVisible": false,
+      "weather": "snow",
+      "sanctuary": null,
+      "player": [
+        453,
+        15.3,
+        33
+      ],
+      "eye": [
+        458.2,
+        20.09,
+        39.8
+      ],
+      "target": [
+        440,
+        18.49,
+        17
+      ],
+      "fov": 49,
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "kb": 3932.3,
+      "sha256": "ab5fe7a4a3ffe38d6f67d0980d62d2183d632fa118e54521e42de3726a9c7948",
+      "capturedAt": "2026-12-25T09:20:55.527Z"
+    },
+    {
+      "file": "04-golden-rim-overlook-sunset.png",
+      "regionId": "vista-golden-rim",
+      "regionName": "South Expedition · Golden Rim Overlook (南境远征 · 金穗望川台)",
+      "desc": "Golden sunset over red/violet wildflower cliff, hero & companion, twin cascading waterfalls, canyon cliffs & Floating Sky City",
+      "hudVisible": false,
+      "weather": "sunset",
+      "sanctuary": null,
+      "player": [
+        -51,
+        30,
+        221
+      ],
+      "eye": [
+        -52,
+        32.8,
+        227.4
+      ],
+      "target": [
+        -27,
+        19,
+        76
+      ],
+      "fov": 49,
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "kb": 4293.6,
+      "sha256": "88d062273959697401215b4365afe2af0a70b0b2bb670a355ad1fbc7bba6149c",
+      "capturedAt": "2026-12-25T09:20:58.492Z"
+    },
+    {
+      "file": "05-bellwind-harbor-sunset.png",
+      "regionId": "bellwind-harbor",
+      "regionName": "Bellwind Harbor Citadel (晨汐海港)",
+      "desc": "Golden sunset over Bellwind Harbor Citadel, stone pier, hero & companion, Skyvale-crested sailing galleon, warm lanterns & K01 harbor bay",
+      "hudVisible": false,
+      "weather": "sunset",
+      "sanctuary": null,
+      "player": [
+        -87,
+        0.3,
+        10
+      ],
+      "eye": [
+        -78,
+        2.62,
+        10.62
+      ],
+      "target": [
+        -147,
+        19.5,
+        10
+      ],
+      "fov": 49,
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "kb": 3305.6,
+      "sha256": "af580b3b93c5eb8279abc0d51b743acbf567c83d31eeddbe560c69caaf9a875f",
+      "capturedAt": "2026-12-25T09:21:01.515Z"
+    },
+    {
+      "file": "06-mirror-illusion-sanctuary.png",
+      "regionId": "mirror-illusion",
+      "regionName": "Mirror Illusion Sanctuary (秘境 · 镜面幻境圣所)",
+      "desc": "Starlit night inside Mirror Illusion Sanctuary with gothic arches, weeping cherry blossoms, galaxy full-moon sky, hero & planar water reflections",
+      "hudVisible": false,
+      "weather": "clear",
+      "sanctuary": "mirror-illusion",
+      "player": [
+        0,
+        0,
+        34
+      ],
+      "eye": null,
+      "target": null,
+      "fov": 49,
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "kb": 3170.4,
+      "sha256": "c13fb9d99a6f4d24cbb27c03e223678ad33817b220360f9aacb473cad38c54ae",
+      "capturedAt": "2026-12-25T09:21:05.230Z"
+    }
+  ]
+}
