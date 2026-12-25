@@ -3058,7 +3058,11 @@ func _test_world_render_porters() -> void:
 		# QA runs at HIGH (GraphicsManager.current_tier == 2), so casting must be on.
 		_check(shadow_mode == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
 			"the temple casts shadows on the High tier (shot 12 needs ground projection)")
-		temple.queue_free()
+		# Free synchronously like the other in-tree fixtures in this suite so
+		# Label3D deferred _im_update calls do not run after quit(0) on a doomed
+		# fixture (and hit Godot 4.8's Label3D null font_rid MSDF check when CJK
+		# system fonts are absent on headless Linux CI).
+		temple.free()
 	var atmo_src2 := ""
 	var af2 := FileAccess.open("res://shaders/PainterlyAtmosphere.gd", FileAccess.READ)
 	if af2 != null:
