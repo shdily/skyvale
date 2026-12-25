@@ -2126,7 +2126,7 @@ func _test_teaching_theater_port() -> void:
 	_check(str(controls_script.call("strip_stage_glyph", "① 取数据批")) == "取数据批", "stage glyph ① is stripped from button labels")
 	_check(str(controls_script.call("strip_stage_glyph", "④ 更新权重")) == "更新权重", "stage glyph ④ is stripped from button labels")
 	_check(str(controls_script.call("format_param", specs["1.1"]["param_a"], 1.25)) == "1.3×", "1.1 paramA formats as 1.3×")
-	for pair in [[1.24, "1.2倍"], [1.26, "1.3倍"], [-1.25, "-1.3倍"], [1.0, "1.0倍"]]:
+	for pair in [[1.24, "1.2×"], [1.26, "1.3×"], [-1.25, "-1.3×"], [1.0, "1.0×"]]:
 		_check(str(controls_script.call("format_param", specs["1.1"]["param_a"], pair[0])) == pair[1], "format_param rounding: %s" % str(pair[0]))
 	_check(str(controls_script.call("format_param", specs["2.3"]["param_a"], 2.0)) == "追", "2.3 paramA formats as a query word")
 	_check(str(controls_script.call("format_param", specs["1.4"]["param_a"], 70.0)) == "70% 训练", "1.4 paramA formats as a percentage")
