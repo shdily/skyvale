@@ -333,6 +333,7 @@ export class FrontierLandmarks {
           const {geometry,hub}=windmill(stop);
           this.rotor=new THREE.Mesh(geometry,this.paint);
           this.rotor.name='风轮';
+          this.rotor.userData.dynamicMatrix=true;
           this.rotor.position.copy(hub);
           this.rotor.rotation.z=.58;
           this.rotor.castShadow=!compact;

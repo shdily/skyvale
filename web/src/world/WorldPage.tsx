@@ -16,9 +16,11 @@ import { TrainingAstrolabe } from './nodes/TrainingAstrolabe';
 import { trainingAppearance, type TrainingInput, type TrainingResult } from './learning/companionTraining';
 import { KnowledgeTrialControls } from './learning/KnowledgeTrialControls';
 import { FORGETTING_TRIAL, KNOWLEDGE_NODES, KNOWLEDGE_REQUIREMENTS, knowledgeById, knowledgeByStation, missingKnowledge, type KnowledgeNode, type TrialValues } from './learning/knowledge';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { isWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen, toggleWorldFullscreen } from './ui/fullscreenPlay';
 import * as THREE from 'three';
 import { patchPainterlyAir } from './render/painterly/globalAir';
+import { figurePaint } from './render/painterly/figure';
 import { painterlyAir } from './render/painterly/air';
 import { createPainterlyOutput } from './render/painterly/tone';
 import { shareStationBuffers } from './render/stationBuffers';
@@ -824,6 +826,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   const shieldTextRef = useRef<HTMLSpanElement>(null);
   const reticleRef = useRef<HTMLDivElement>(null);
   const handHeld = useFieldLayout();
+  const isFullscreen = useSyncExternalStore(subscribeWorldFullscreen, isWorldFullscreen, () => false);
   const bearingStrip = useRef<HTMLSpanElement>(null);
   const bearingNeedle = useRef<SVGSVGElement>(null);
   const bearingDistance = useRef<HTMLSpanElement>(null);
@@ -2032,16 +2035,32 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     // The world is graded once, after the full scene has been blended in linear light.
     manager.renderer.toneMapping = THREE.NoToneMapping;
     const missionControl = (event: Event) => event.target instanceof Element && event.target.closest('.world__mission-switch,.route-fold,.voyage-mail,.world__travel-toggle,.world__log-toggle,.explore-tool,#travel-log');
+    let activeTouches = 0;
+    let lastActiveWorldAt = performance.now();
+    const lastCameraMatrix = new THREE.Matrix4();
     const wakeRendering = (event: Event) => {
+      lastActiveWorldAt = performance.now();
       if (missionControl(event)) manager.prioritizeOverlay();
       else manager.prioritizeRendering();
     };
+    const onPointerPress = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') activeTouches++;
+      wakeRendering(event);
+    };
     const wakeForAction = (event: Event) => {
+      if (event instanceof PointerEvent && event.pointerType !== 'mouse') {
+        activeTouches = Math.max(0, activeTouches - 1);
+      }
+      lastActiveWorldAt = performance.now();
       if (missionControl(event)) manager.prioritizeOverlay();
       else manager.prioritizeRendering(true);
     };
+    const clearTouchHold = () => {
+      activeTouches = 0;
+    };
     const wakeWhileDragging = (event: PointerEvent) => {
-      if (!event.buttons) return;
+      if (event.pointerType === 'mouse' && !event.buttons) return;
+      lastActiveWorldAt = performance.now();
       if (event.pointerType === 'touch' && event.target === manager.renderer.domElement) manager.steerCamera();
       else wakeRendering(event);
     };
@@ -2144,9 +2163,11 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       };
     }
     if (paceIdle) {
-      worldElement?.addEventListener('pointerdown', wakeRendering, true);
+      worldElement?.addEventListener('pointerdown', onPointerPress, true);
       worldElement?.addEventListener('pointerup', wakeForAction, true);
+      worldElement?.addEventListener('pointercancel', clearTouchHold, true);
       worldElement?.addEventListener('pointermove', wakeWhileDragging, true);
+      window.addEventListener('blur', clearTouchHold);
       window.addEventListener('keydown', wakeForAction, true);
     }
     const escarpment = createSunlitEscarpment();
@@ -2226,6 +2247,30 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const sanctuaryPortals = new SanctuaryPortals(reduceMotion, compact);
     linkOutdoor(groves.group, heroLandmarks.group, frontier.group, commons.group, adventurer.group, astrolabe.group,
       sanctuaryPortals.group, fieldSites.group, habitatTrails.group, starfield.points, aurora.mesh, storm.group);
+    if (overlapCompilation) {
+      // Pre-warm the skinned painterly figure program during loading so meeting
+      // the first wild roaming pet never stalls a walk frame for shader linking.
+      const skinGeo = new THREE.BufferGeometry();
+      skinGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0], 3));
+      skinGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      skinGeo.setAttribute('color', new THREE.Uint8BufferAttribute([255, 255, 255, 255, 255, 255, 255, 255, 255], 3, true));
+      skinGeo.setAttribute('uv', new THREE.Float32BufferAttribute([-6, 0, -6, 0, -6, 0], 2));
+      skinGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4));
+      skinGeo.setAttribute('skinWeight', new THREE.Uint8BufferAttribute([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0], 4, true));
+      const skinMat = figurePaint('#fff', 'story', { vertexColors: true });
+      const rootBone = new THREE.Bone();
+      const skinProbe = new THREE.SkinnedMesh(skinGeo, skinMat);
+      skinProbe.add(rootBone);
+      const skinSkel = new THREE.Skeleton([rootBone]);
+      skinProbe.bind(skinSkel);
+      try {
+        linkOutdoor(skinProbe);
+      } finally {
+        skinGeo.dispose();
+        skinSkel.dispose();
+        skinMat.dispose();
+      }
+    }
 
     // Resolve the matrices of the fixed outdoor geometry once.
     for (const staticObj of [
@@ -2239,6 +2284,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       ridgeWaterfalls.group,
       arenas.group,
       groves.group,
+      heroLandmarks.group,
+      frontier.group,
       commons.group,
       roads.group,
       habitatTrails.group,
@@ -2578,12 +2625,23 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     };
 
     const dom = manager.renderer.domElement;
-    // Lock only touches that started over scenery or the movement stick.
-    // Keep pinch zoom in the game and native scrolling in the atlas and dialogs.
+    // Block pull-to-refresh and edge-swipe browser reloads across all fixed HUD
+    // and scenery surfaces while preserving native scrolling inside modal sheets.
+    const canScrollTouch = (node: Element) => {
+      if (node.closest('input, textarea, select')) return true;
+      for (let el: Element | null = node; el && el !== worldElement; el = el.parentElement) {
+        const style = window.getComputedStyle(el);
+        const oy = style.overflowY;
+        const ox = style.overflowX;
+        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return true;
+        if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
+      }
+      return false;
+    };
     const ownWorldGesture = (event: TouchEvent) => {
       const source = event.target;
       if (!event.cancelable || !(source instanceof Element)) return;
-      if (source === dom || source === container || source.closest('.adventure-controls__stick')) {
+      if (source === dom || source === container || source.closest('.adventure-controls__stick') || !canScrollTouch(source)) {
         event.preventDefault();
       }
     };
@@ -3095,8 +3153,14 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
           }
         }
         if (paceIdle) {
-          manager.setIdleRendering(world.cruise.telemetry.speed < 0.25 && !world.cruise.companionFlying && !world.lockedEnemyId
-            && world.companionGuardUntil <= performance.now());
+          const camMoving = !camera.matrixWorld.equals(lastCameraMatrix);
+          if (camMoving) lastCameraMatrix.copy(camera.matrixWorld);
+          const activeNow = activeTouches > 0 || camMoving || world.cruise.telemetry.speed >= 0.05
+            || Math.abs(world.cruise.telemetry.yawRate) > 0.005 || world.cruise.jumping || world.cruise.climbing
+            || world.cruise.companionFlying || Boolean(world.lockedEnemyId)
+            || world.companionGuardUntil > performance.now();
+          if (activeNow) lastActiveWorldAt = performance.now();
+          manager.setIdleRendering(!activeNow && performance.now() - lastActiveWorldAt >= 4500);
         }
         return;
       }
@@ -3572,10 +3636,16 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         switchSector(world, nearestSector(p.x, p.z).id);
       }
       if (paceIdle) {
-        manager.setIdleRendering(world.cruise.telemetry.speed < 0.25 && !world.cruise.flying && !world.cruise.companionFlying
-          && (!world.trial.id || world.trial.stage === 'ready') && !world.lockedEnemyId
-          && !world.exhibit && !world.inspectingRegion && !world.observingHabitat
-          && world.companionGuardUntil <= performance.now());
+        const camMoving = !camera.matrixWorld.equals(lastCameraMatrix);
+        if (camMoving) lastCameraMatrix.copy(camera.matrixWorld);
+        const activeNow = activeTouches > 0 || camMoving || world.cruise.telemetry.speed >= 0.05
+          || Math.abs(world.cruise.telemetry.yawRate) > 0.005 || world.cruise.jumping || world.cruise.climbing
+          || world.cruise.flying || world.cruise.companionFlying
+          || Boolean(world.trial.id && world.trial.stage !== 'ready') || Boolean(world.lockedEnemyId)
+          || Boolean(world.exhibit) || world.inspectingRegion || world.observingHabitat
+          || world.companionGuardUntil > performance.now();
+        if (activeNow) lastActiveWorldAt = performance.now();
+        manager.setIdleRendering(!activeNow && performance.now() - lastActiveWorldAt >= 4500);
       }
       // 画家内核：之后才进入场景的材质（例如秘境）也要接上统一的空气，每秒最多遍历一次
       patchPainterlyAir(manager.scene);
@@ -3590,9 +3660,11 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       duelView.current = null;
       hudObserver?.disconnect();
       if (paceIdle) {
-        worldElement?.removeEventListener('pointerdown', wakeRendering, true);
+        worldElement?.removeEventListener('pointerdown', onPointerPress, true);
         worldElement?.removeEventListener('pointerup', wakeForAction, true);
+        worldElement?.removeEventListener('pointercancel', clearTouchHold, true);
         worldElement?.removeEventListener('pointermove', wakeWhileDragging, true);
+        window.removeEventListener('blur', clearTouchHold);
         window.removeEventListener('keydown', wakeForAction, true);
       }
       saveCheckpoint();
@@ -5707,6 +5779,12 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             setShowTiming(value=>!value);
             travelToggle.current?.close();
           }}><VoyageIcon name="timing"/>{showTiming?'关闭帧率':'帧率'}</Button>
+          {handHeld && supportsWorldFullscreen() && (
+            <Button variant="ghost" size="sm" aria-pressed={isFullscreen} onClick={() => {
+              void toggleWorldFullscreen();
+              travelToggle.current?.close();
+            }}><VoyageIcon name="sail"/>{isFullscreen ? '退出全屏' : '全屏'}</Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
             <VoyageIcon name="cottage"/>首页
           </Button>

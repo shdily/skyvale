@@ -1,4 +1,5 @@
 import { VoyageIcon } from './VoyageIcon';
+import { requestWorldFullscreen, supportsWorldFullscreen } from './fullscreenPlay';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useToasts } from '@/app/toast';
 import './route-instruments.css';
@@ -23,17 +24,23 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
     const blockKeys = (event: KeyboardEvent) => {
       if (dialog.open) event.stopImmediatePropagation();
     };
+    const blockTouchMove = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
     sync();
     query.addEventListener('change', sync);
+    dialog.addEventListener('touchmove', blockTouchMove, { passive: false });
     window.addEventListener('keydown', blockKeys, true);
     return () => {
       dialog.close();
       query.removeEventListener('change', sync);
+      dialog.removeEventListener('touchmove', blockTouchMove);
       window.removeEventListener('keydown', blockKeys, true);
     };
   }, []);
   return <>
-    <dialog className="turn-phone" ref={curtain} onCancel={e => e.preventDefault()} aria-labelledby="turn-title">
+    <dialog className="turn-phone" ref={curtain} onCancel={e => e.preventDefault()} aria-labelledby="turn-title"
+      onClick={() => { void requestWorldFullscreen(true); }}>
       <svg viewBox="0 0 180 148" fill="none" aria-hidden="true">
         <circle cx="90" cy="74" r="64" stroke="#efcf923d" strokeDasharray="2 5"/>
         <path d="M95 14a61 61 0 0 1 55 53l-8-8m8 8 5-10M85 134a61 61 0 0 1-55-53l8 8m-8-8-5 10" stroke="#f4d18f" strokeWidth="2"/>
@@ -47,6 +54,12 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
       </svg>
       <h1 id="turn-title">请横屏游玩</h1>
       <p>将手机横过来，{started ? '继续这段旅程' : '启程前往晴岚群岛'}。</p>
+      {supportsWorldFullscreen() && (
+        <button type="button" className="turn-phone__fullscreen" onClick={e => {
+          e.stopPropagation();
+          void requestWorldFullscreen(true);
+        }}>全屏横屏进入</button>
+      )}
       <small>若画面没有旋转，请关闭竖屏锁定。</small>
     </dialog>
     {started && children}

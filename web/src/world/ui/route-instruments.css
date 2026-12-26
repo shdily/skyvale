@@ -15,9 +15,24 @@
   max-width:none;
   max-height:none;
   text-align:center;
+  touch-action:none;
+  overscroll-behavior:none;
   background:
     radial-gradient(ellipse at 50% 45%,#3f898350 1%,transparent 57%),
     linear-gradient(165deg,#091e37,#0c424f 66%,#0e2436);
+}
+.turn-phone__fullscreen {
+  margin-top:4px;
+  min-height:44px;
+  padding:0 24px;
+  border-radius:22px 8px;
+  border:1px solid #ffe2a4;
+  background:linear-gradient(135deg,#256870,#143a4c);
+  color:#fff4d9;
+  font:600 15px/1 var(--font-display, inherit);
+  letter-spacing:.08em;
+  box-shadow:0 6px 20px #04132266;
+  cursor:pointer;
 }
 .turn-phone[open] { display:grid; justify-items:center; align-content:center; gap:10px; }
 .turn-phone::backdrop { background:#0e2436; }

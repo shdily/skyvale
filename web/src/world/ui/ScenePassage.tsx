@@ -89,11 +89,21 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
     ? ['探索群岛', '在旅图选地标，传送到遗迹，解开机关收集知识。']
     : ['伙伴同行', '派精灵出战，或乘飞行伙伴越过山谷。落地恢复体力。'];
   const action = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (cancel) action.current?.focus({preventScroll:true});
   }, [cancel]);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const blockMove = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    el.addEventListener('touchmove', blockMove, { passive: false });
+    return () => el.removeEventListener('touchmove', blockMove);
+  }, []);
   return (
-    <div className={'sea-passage' + (opening ? ' world__loading' : cancel ? ' world__crossing' : '') + (revealed ? ' sea-passage--landed' : '')}
+    <div ref={rootRef} className={'sea-passage' + (opening ? ' world__loading' : cancel ? ' world__crossing' : '') + (revealed ? ' sea-passage--landed' : '')}
       aria-hidden={revealed || undefined} data-destination={destination}>
       {opening ? <>
         <OpeningViews revealed={revealed} />

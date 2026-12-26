@@ -12,6 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="晴岚物语" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>晴岚物语 · 精灵与群岛</title>
     <script>
@@ -36,7 +37,7 @@
         document.documentElement.dataset.posters = posters.join(' ');
         // Fill the landscape display before the loading art or WebGL mounts.
         if (game) {
-          document.querySelector('meta[name="viewport"]').content += ', viewport-fit=cover';
+          document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
           var poster = document.createElement('link');
           poster.rel = 'preload';
           poster.as = 'image';

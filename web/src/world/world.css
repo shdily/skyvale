@@ -10,11 +10,39 @@ html:has(.world), html:has(.world) body, html:has(.world) #root {
 
 .world {
   overscroll-behavior: none;
+  touch-action: none;
   position: fixed;
   inset: 0;
   height: 100dvh;
   overflow: hidden;
   background: var(--scene-fog);
+}
+
+/* Re-enable native touch scrolling/dragging only inside scrollable sheets and range sliders. */
+.world :is(
+  .world__log,
+  .world__ledger,
+  .voyage-book,
+  .dialog__body,
+  .rpg-dialog,
+  .world__island-card,
+  .field-lesson,
+  .world__model-check,
+  .world__capture,
+  .town-book__body,
+  .town-book__list,
+  .partner-center__body,
+  .companion-roster
+) {
+  touch-action: pan-y;
+}
+
+.world .travel-chart__scroll {
+  touch-action: pan-x pan-y;
+}
+
+.world :is(.world__hud-actions, input[type='range']) {
+  touch-action: pan-x;
 }
 
 .world__canvas {

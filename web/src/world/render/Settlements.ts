@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SETTLEMENTS } from '../graph/outerRanges';
-import { dressTraveller } from '../nodes/art/travellerMesh';
+import { dressTraveller, releaseResidentMeshCache } from '../nodes/art/travellerMesh';
 import { palettes } from '../nodes/art/travellers.bind.json';
 import { figurePaint } from './painterly/figure';
 import { patchPainterlyAir } from './painterly/globalAir';
@@ -45,10 +45,13 @@ function pose(index:number, paint:THREE.MeshLambertMaterial) {
 class Locals {
   readonly group=new THREE.Group();
   private readonly paint=figurePaint('#ffffff','story',{vertexColors:true,side:THREE.DoubleSide});
-  private readonly shapes=costumes.map((_,i)=>pose(i,this.paint));
+  private readonly shapes:THREE.BufferGeometry[];
   private readonly people:THREE.Mesh[];
   private time=0;
   constructor(private readonly residents:Citizen[], private readonly compact:boolean) {
+    this.shapes=costumes.map((_,i)=>pose(i,this.paint));
+    // Free intermediate unpacked limb buffers once merged town poses are ready (zero visual change).
+    releaseResidentMeshCache();
     this.people=residents.map((p,i)=>{
       const model=new THREE.Mesh(this.shapes[(i+Math.floor(i/6))%this.shapes.length],this.paint);
       model.name=p.name;
@@ -103,6 +106,13 @@ export class Settlements {
       const range=town ? 191 : 314;
       if(distance<range && !region.scenery) {
         region.scenery=town ? new MarketTown(this.compact) : new HighCastle(this.compact);
+        region.scenery.group.updateMatrixWorld(true);
+        region.scenery.group.traverse(obj=>{
+          if(obj!==region.scenery!.group && !obj.userData.dynamicMatrix) {
+            obj.updateMatrix();
+            obj.matrixAutoUpdate=false;
+          }
+        });
         patchPainterlyAir(region.scenery.group,true);
         this.group.add(region.scenery.group);
       }

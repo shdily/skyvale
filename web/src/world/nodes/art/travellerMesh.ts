@@ -23,6 +23,15 @@ function costume(style: TravellerId, player: boolean) {
   return player && (style === 'reef' || style === 'dusk' || style === 'alder') ? remodels[style] : undefined;
 }
 const shared = new Map<string, THREE.BufferGeometry>();
+
+export function releaseResidentMeshCache(): void {
+  for (const [key, geo] of shared) {
+    if (key.startsWith('town:')) {
+      geo.dispose();
+      shared.delete(key);
+    }
+  }
+}
 export function dollMesh(name: Joint, style: TravellerId, palette: Record<string, string>,
   paint: THREE.MeshLambertMaterial, accessories = true) {
   const parts: THREE.BufferGeometry[] = [];

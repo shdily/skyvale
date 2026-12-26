@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { requestWorldFullscreen } from '@/world/ui/fullscreenPlay';
 
 export type Route =
   | { name: 'home' }
@@ -73,9 +74,20 @@ export function useRoute(): Route {
 }
 
 export function navigate(path: string): void {
+  if (path.startsWith('/world')) {
+    void requestWorldFullscreen(false);
+  }
   const next = `#${path}`;
   if (window.location.hash === next) return;
   window.location.hash = next;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (event) => {
+    if (!event.isTrusted || !(event.target instanceof Element)) return;
+    const anchor = event.target.closest('a[href^="#/world"]');
+    if (anchor) void requestWorldFullscreen(false);
+  }, true);
 }
 
 function resetScroll(): void {

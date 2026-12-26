@@ -1,0 +1,18 @@
+{
+  "name": "晴岚物语 · Skyvale",
+  "short_name": "晴岚物语",
+  "description": "与精灵伙伴踏上群岛之旅，挑战秘境，在遗迹里探索模型的学习过程。",
+  "start_url": "./#/world",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#082346",
+  "theme_color": "#082346",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -42,6 +42,31 @@ const WorldPage = lazy(() => {
 // restart the animation at the most expensive point of the transition.
 function WorldRoute() {
   useEffect(enterLandscapePlay, []);
+  // Prevent accidental mobile edge-swipe back gestures from unmounting and
+  // forcing a full 3D world reload while using the left/right touch controls.
+  useEffect(() => {
+    const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+    if (!touch) return;
+    const guardState = { skyvaleWorldGuard: 1 };
+    if (window.history.state?.skyvaleWorldGuard !== 1) {
+      try { window.history.pushState(guardState, '', window.location.href); } catch { /* embedded frame */ }
+    }
+    let lastBackAt = -Infinity;
+    const onPopState = (event: PopStateEvent) => {
+      if (!/^#\/world(?:\?|$)/.test(window.location.hash)) return;
+      if (event.state?.skyvaleWorldGuard === 1) return;
+      const now = performance.now();
+      if (now - lastBackAt < 2500) {
+        if (window.history.length > 1) window.history.back();
+        return;
+      }
+      lastBackAt = now;
+      try { window.history.pushState(guardState, '', window.location.href); } catch { /* embedded frame */ }
+      toast('已防误触拦截边缘返回 · 再退一次或从右上角菜单返回首页');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [opening, setOpening] = useState(true);
   const [progress, setProgress] = useState(8);
   const terrain = useSyncExternalStore(watchTerrain, terrainProgress);
@@ -74,8 +99,13 @@ export function App() {
     // in-app entry and restore normal document insets when leaving the game.
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (viewport) {
-      const normal = viewport.content.replace(/,\s*viewport-fit=cover/g, '');
-      const next = surface === 'game' ? normal + ', viewport-fit=cover' : normal;
+      const normal = viewport.content
+        .replace(/,\s*maximum-scale=1(?:\.0)?/g, '')
+        .replace(/,\s*user-scalable=no/g, '')
+        .replace(/,\s*viewport-fit=cover/g, '');
+      const next = surface === 'game'
+        ? normal + ', maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+        : normal;
       if (next !== viewport.content) viewport.content = next;
     }
     applyTheme(themePref);

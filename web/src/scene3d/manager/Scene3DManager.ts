@@ -191,7 +191,7 @@ export class Scene3DManager {
   prioritizeRendering(nextFrame = false): void {
     if (!this.idleRenderIntervalMs) return;
     this.overlayPending = false;
-    this.activeRenderingUntil = performance.now() + 250;
+    this.activeRenderingUntil = performance.now() + 1200;
     if (nextFrame) this.prioritizeNextFrame = true;
   }
 
