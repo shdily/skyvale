@@ -1,13 +1,14 @@
 // Small Magic v2.2.1 meadow/world.js:318–350. MIT, Copyright (c) 2026 Patch.
-// The meadow's cumulus field sits between high streaks and a moving lower deck.
+// Clear weather uses a single layer of sculpted cumulus. The upper wisps
+// and moving lower deck build up as the weather changes.
 import * as THREE from 'three';
 import { cloudAtlas } from './cumulus';
 import type { WorldLook } from '../look';
 
 const clearSky = {
-  zenith: new THREE.Color('#0a2eab'), horizon: new THREE.Color('#aeefff'),
+  zenith: new THREE.Color('#1e66cc'), horizon: new THREE.Color('#c2f1ff'),
   cloud: new THREE.Color('#fffaf0').multiplyScalar(1.45),
-  middle: new THREE.Color('#eaeaff'), shade: new THREE.Color('#799ce2'),
+  middle: new THREE.Color('#e3f3ff'), shade: new THREE.Color('#9fc2f3'),
 };
 const weatherMid = new THREE.Color();
 
@@ -32,13 +33,16 @@ export function createPainterlySkyMaterial(look: WorldLook) {
     uniforms: {
       uMoonlight: {value:0}, uCloudAtlas: {value: bank}, uTime: {value: 0}, uSunDir: {value: new THREE.Vector3()}, uLightningFlash: {value: 0},
       uStrike: {value: new THREE.Vector3(0, 1, 0)}, uLayers: {value: new THREE.Vector4(0, 0, 0, 0)},
+      uWindOffset: {value: new THREE.Vector3()},
       uZenith: {value: new THREE.Color()}, uHorizon: {value: new THREE.Color()},
       uCloud: {value: new THREE.Color()}, uCloudMid: {value: new THREE.Color()}, uCloudShade: {value: new THREE.Color()},
     },
     vertexShader: `varying vec3 vDir;
       void main() {
         vDir = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        // The sun and cloud directions are at infinity. Keep the dome centred
+        // on each eye, including the reflected camera, as the player travels.
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
         // The game cameras can have a far plane nearer than the sky sphere.
         gl_Position.z = gl_Position.w;
       }`,
@@ -47,6 +51,7 @@ varying vec3 vDir; uniform float uTime; uniform vec3 uSunDir; uniform vec3 uZeni
 uniform sampler2D uCloudAtlas;
 uniform vec3 uStrike;
 uniform vec4 uLayers;
+uniform vec3 uWindOffset;
 uniform float uMoonlight;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
@@ -173,11 +178,11 @@ void main() {
   // A narrow belt of humid air at the waterline, then clean cobalt overhead.
   // Hermite slopes meet at the horizon, including below it in reflections.
   float clearDay = max(0.,1.-sunset-overcast);
-  float lift = smoothstep(0.,.21,up);
+  float lift = smoothstep(0.,.188,up);
   vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
-  vec3 day = mix(uHorizon,vec3(.046,.415,1.06),lift);
-  day = mix(day,vec3(.028,.159,.798),smoothstep(.135,.456,up));
-  day = mix(day,uZenith,smoothstep(.33,.87,up));
+  vec3 day = mix(uHorizon,vec3(.157,.568,1.164),lift);
+  day = mix(day,vec3(.073,.347,.947),smoothstep(.146,.552,up));
+  day = mix(day,uZenith,smoothstep(.4,.972,up));
   col = mix(col,day,clearDay);
   // Light from the snowfield returns to the cloud ceiling. Rain keeps a
   // deeper blue opening, while the storm retains its dark violet backdrop.
@@ -209,24 +214,28 @@ void main() {
   float azimuth = atan(d.z,d.x+.000001)*.159154943 + .5;
   float heading = fract(azimuth + uTime*.00091);
   float footprint = max(length(dFdx(d)),length(dFdy(d)));
-  float highCover = smoothstep(.163,.388,up)*(1.-smoothstep(.715,.939,up));
+  // Keep the spaces between fair-weather towers clear. Blend in all
+  // secondary decks continuously when crossing a regional weather boundary.
+  float veil = smoothstep(.001,.82,overcast+sunset);
+  float highCover = veil*smoothstep(.163,.388,up)*(1.-smoothstep(.715,.939,up));
   if (highCover > 0.) {
-    vec2 plume = maresTails(heading,up,footprint)*highCover;
+    vec2 plume = maresTails(heading,up,footprint)*highCover*(1.-.54*clearDay);
     vec3 vapour = mix(mix(uCloudMid,uCloud,.23),mix(vec3(.377,.088,.373),vec3(.923,.179,.31),towards),sunset);
     vec3 silver = mix(vec3(1.04,1.07,1.22),mix(vec3(1.13,.191,.349),vec3(1.95,.597,.31),towards),sunset);
     col = mix(col,vapour,plume.x*(.07+.103*clearDay+.135*sunset+.16*snow));
     col = mix(col,silver,plume.y*(.36+.15*clearDay)*(1.-overcast));
   }
   // clouds, painted in three tones: lit where they face the sun, rose in their bodies, blue underneath
-  float massMain = cloud(d);
+  float massMain = veil > 0. ? cloud(d) : 0.;
   vec2 gust = d.xz/(up+.2)*1.35 + vec2(uTime*.006,0.);
   float face = massMain;
   if(massMain>.55) face += fringe(gust);
   // Leave openings between the high cloud field and the lower towers.
   float floorLift = (.079+.027*smoothstep(.3,.68,up))*(1.-overcast)*(1.-.33*sunset);
+  floorLift+=.036*clearDay;
   float coverageWidth = min(.016, .5*fwidth(face));
   float c = smoothstep(.609-coverageWidth,.668+coverageWidth,face-floorLift) * smoothstep(.0,.076,up);
-  c *= mix(.14+.81*smoothstep(.28,.76,up),1.,overcast);
+  c *= veil*mix(.14+.81*smoothstep(.28,.76,up),1.,overcast)*(1.-.38*clearDay);
   vec3 rimLight = mix(uCloud,mix(vec3(1.4,.22,.239),vec3(2.3,.997,.34),towards),sunset);
   if (c > 0.) {
     float facing = cloud(normalize(d + toS * .041));
@@ -256,23 +265,37 @@ void main() {
   float transmission = 1.-.92*c;
   float cloudCover = 0.;
   if (up > .02 && up < .82) {
-    float spin = uTime*(.0029+.002*rain+.004*storm);
+    // Changing the wind multiplier on the *elapsed* clock used to move
+    // whole banks across the sky on entering a rain belt late in a session.
+    float spin = uTime*.0029 + uWindOffset.x;
     float angle = fract(azimuth + spin*.159154943);
-    vec2 band = vec2(angle,up);
+    // Elevation is measured in the world sky, not relative to the camera's
+    // pitch or altitude. Keep a blue opening above the distant ridgelines.
+    // The sunset atlas is already lifted, and wet decks stay a little lower.
+    float baseLift = .115*clearDay + .046*overcast + .018*sunset;
+    float elevation = up - baseLift;
+    vec2 band = vec2(angle,elevation);
     float curl = bankNoise(band*vec2(37.,10.)+2.4,37.);
     vec2 brush = band*vec2(113.,28.)+vec2(1.46,-1.11)*curl;
     float chip = bankNoise(brush,113.);
-    float h = up*(1.42 + .48*rain - .16*storm + .13*clearDay) - .118*sunset;
+    float h = elevation*(1.42 + .48*rain - .16*storm) - .118*sunset;
     float flake = bankNoise(brush*2.+chip,226.);
-    float warp = .009*flake+.003*bankNoise(brush*5.+chip,565.);
-    vec2 uv = vec2(angle+.005*curl+.002*chip+.012*up+.25*warp,
-                   h+.049*curl+.018*chip+warp-.012);
-    vec4 bank = texture2D(uCloudAtlas,uv);
+    float warp = .007*flake+.002*bankNoise(brush*5.+chip,565.);
+    vec2 ripple = vec2(.005*curl+.002*chip+.25*warp,.033*curl+.015*chip+warp);
+    vec2 offset = vec2(.012*elevation,h-.012) + ripple*(1.-.52*clearDay);
+    vec2 uv = vec2(angle,0.) + offset;
+    // Differentiate the local tangent, never the wrapped azimuth. A jump
+    // from one to zero otherwise selects the coarsest mip for a whole seam.
+    vec2 az = vec2(-d.z,d.x)*(.159154943/dot(d.xz,d.xz));
+    vec2 gradX = vec2(dot(az,dFdx(d.xz)),0.) + dFdx(offset);
+    vec2 gradY = vec2(dot(az,dFdy(d.xz)),0.) + dFdy(offset);
+    vec4 bank = textureGrad(uCloudAtlas,uv,gradX,gradY);
     float fibres = bankNoise(brush*vec2(3.,3.8)+chip,339.);
     float stroke = bankNoise(brush*vec2(6.,8.6)+vec2(chip,flake)*1.7,678.);
     float detail = .12*chip + .066*fibres + .045*flake + .028*stroke;
-    float optical = bank.r + detail*smoothstep(.012,.126,bank.r);
-    cloudCover = smoothstep(.072,.161,optical)*smoothstep(.02,.14,up)
+    float optical = bank.r + detail*(1.-.64*clearDay)*smoothstep(.012,.126,bank.r);
+    float feather = clamp(.56*fwidth(optical),.031,.079);
+    cloudCover = smoothstep(.113-feather,.113+feather,optical)*smoothstep(.02,.118,elevation)
       *(1.-smoothstep(.70,.82,up));
     if (cloudCover > 0.) {
       vec3 side = normalize(vec3(-d.z,0.,d.x));
@@ -284,7 +307,7 @@ void main() {
       // shadows the next fold; a thin shoulder can still transmit light.
       // The upward term represents skylight even along the solar axis.
       vec2 stepToLight = (sun + vec2(0.,.26))*vec2(.0087,.065);
-      float ahead = texture2D(uCloudAtlas,uv+stepToLight).r;
+      float ahead = textureGrad(uCloudAtlas,uv+stepToLight,gradX,gradY).r;
       float recess = smoothstep(.035,.41,ahead-bank.r);
       float crown = smoothstep(.068,.43,bank.r-ahead);
       float body = smoothstep(.09,.83,bank.r);
@@ -301,10 +324,18 @@ void main() {
       float direct = smoothstep(.384,.614,light);
       float cut = .08+.26*reflected+.31*pearl+.31*direct;
       vec3 ink = cloudPaint(cut,.56*occlusion);
-      vec3 cobalt = mix(vec3(.088,.169,.467),vec3(.324,.496,.958),reflected);
-      vec3 shell = mix(vec3(.63,.756,1.18),vec3(1.366,1.31,1.32),direct);
-      vec3 noon = mix(cobalt,shell,pearl);
-      ink = mix(ink,noon,clearDay*.82);
+      // Skylight wraps around each dome, even opposite the sun. The broad
+      // planes stay pearl white after the HDR output transform, with cool
+      // reflected light confined to the underside and the deeper folds.
+      float lowBounce = .061*(1.-smoothstep(.137,.348,elevation));
+      float roundness = .745 + lowBounce + .40*normal.y + .22*facing
+        + .187*crown - .282*occlusion - .103*recess + .035*turn;
+      vec3 bounceBlue = mix(vec3(.546,.784,1.074),vec3(.978,1.188,1.39),
+        smoothstep(-.072,.464,roundness));
+      vec3 shell = mix(vec3(1.325,1.394,1.466),vec3(1.545,1.513,1.476),
+        smoothstep(.594,1.18,roundness));
+      vec3 noon = mix(bounceBlue,shell,smoothstep(.281,.701,roundness));
+      ink = mix(ink,noon,clearDay);
       vec3 violet = mix(vec3(.057,.037,.217),vec3(.328,.073,.253),reflected);
       vec3 blush = mix(vec3(.659,.124,.293),vec3(1.234,.261,.245),towards);
       vec3 honey = mix(vec3(1.42,.32,.214),vec3(2.175,.839,.268),towards);
@@ -324,18 +355,18 @@ void main() {
       float glint = (1.-smoothstep(.14,.224,optical))*smoothstep(.019,.33,facing+.10*towards);
       ink = mix(ink,mix(vec3(2.06,1.97,1.89),vec3(3.16,1.58,.51),sunset),glint*(1.-overcast));
       ink = mix(ink, uHorizon, .24*(1.-smoothstep(.03,.20,up)));
-      float opacity = cloudCover*(.78+.20*smoothstep(.11,.38,bank.r)-.35*overcast);
+      float opacity = cloudCover*mix(.78+.20*smoothstep(.11,.38,bank.r)-.35*overcast,.993,clearDay);
       transmission *= 1.-opacity;
       col = mix(col,ink,opacity);
     }
   }
-  if (up > 0.0) {
-    vec2 drift = vec2(0.011 + rain * 0.025 + storm * 0.032, -0.016 * snow) * uTime;
+  if (up > 0.0 && veil > 0.) {
+    vec2 drift = vec2(.011*uTime,0.) + uWindOffset.yz;
     float mass = lowerDeck(d, drift);
-    float edge = .862 - .102*overcast + .046*sunset + .044*clearDay - dot(uLayers, vec4(0.053, 0.29, 0.31, 0.38));
+    float edge = .862 - .102*overcast + .046*sunset + .068*clearDay - dot(uLayers, vec4(0.053, 0.29, 0.31, 0.38));
     float billow = mass;
     if(mass>edge-.06) billow += fringe(d.xz/(up+.31) + drift);
-    float cover = smoothstep(edge, edge + .029 + .02 * overcast, billow) * smoothstep(0.01, 0.11, up);
+    float cover = veil * smoothstep(edge, edge + .029 + .02 * overcast, billow) * smoothstep(0.01, 0.11, up);
     if (cover > 0.0) {
       float towardSun = lowerDeck(normalize(d + 0.045 * toS), drift);
       float below = lowerDeck(normalize(d - vec3(0.0, 0.05, 0.0)), drift);

@@ -1,0 +1,171 @@
+/* One continuous space. Keep the standard title and close button in the
+   accessibility tree and out of the orbit controls' hit area. */
+:root body:has(.world--adventure) .overlay > .dialog.dialog--wide[role=dialog]:has(.traveller-picker) {
+  --ice: #f2fdfb;
+  --sky: #74caf4;
+  --shallow: #70d4d4;
+  --deep: #4199b2;
+  --cliff: #448ea3;
+  --haze: #fff8d9;
+  --strip: clamp(69px,11dvh,92px);
+  width: min(1080px, 100%);
+  max-height: calc(100dvh - 2 * var(--edge-y));
+  background: var(--ice);
+  border: 1px solid #ffffffab;
+  border-radius: clamp(18px,3dvh,36px);
+  overflow: hidden;
+  color: #183e50;
+  box-shadow: 0 28px 85px #08284459;
+  & .dialog__head {
+    position: absolute; inset: 0 0 auto; z-index: 2;
+    padding: clamp(8px,2.5dvh,24px) clamp(14px,2vw,28px);
+    background: none; border: none; box-shadow: none; pointer-events: none;
+  }
+  & .dialog__title {
+    color: white; font-size: clamp(16px,2.8dvh,21px); letter-spacing: .08em;
+    -webkit-text-stroke: 0; text-shadow: 0 2px 6px #15567969;
+    &::before { display: none; }
+  }
+  & .dialog__head .icon-btn { pointer-events: auto; }
+  & .dialog__eyebrow { display: none; }
+  & .dialog__body { padding: 0; }
+}
+:root body:has(.world--adventure[data-clock=night]) .overlay > .dialog[role=dialog]:has(.traveller-picker) {
+  --sky: #233565; --cliff: #25375c; --haze: #b0bbef;
+  --shallow: #729aca; --deep: #39508d; --ice: #eef4ff;
+}
+.traveller-picker {
+  display: grid;
+  grid-template-columns: 54% 46%;
+  min-height: clamp(392px, 78dvh, 680px);
+  font: 500 14px/1.55 system-ui,sans-serif;
+  position: relative;
+  & button {
+    padding: 0; min-width: 0; min-height: 44px; cursor: pointer;
+    background: none; border: 0; box-shadow: none;
+    font: inherit; color: inherit; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  & button svg {
+    width: 24px; height: 24px; stroke: currentColor; fill: none;
+    stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.2;
+  }
+}
+.traveller-picker__stage {
+  position: relative;
+  & canvas {
+    position: absolute; width: 100%; height: calc(100% - var(--strip) - 15px);
+    top: 15px; left: 0; cursor: grab; touch-action: none;
+    &:active { cursor: grabbing; }
+  }
+  & > p { position: absolute; inset: 35% 10% auto; }
+  & > button {
+    position: absolute; top: 45%; width: 44px; border-radius: 50%; display: grid;
+    place-items: center; background: #f9ffff9e; color: #23576a;
+    &:hover { background: white; }
+  }
+  & > button:first-of-type { left: 6%; }
+  & > button:last-of-type { right: 6%; }
+}
+.traveller-picker__lagoon {
+  position: absolute; inset: 0 -35% 0 0;
+  background:
+    radial-gradient(ellipse 25% 26% at 15% 33%,#fffef2a1,transparent),
+    linear-gradient(var(--sky),var(--haze) 56%,var(--haze) 59%,var(--shallow) 63%,var(--deep));
+  &::after {
+    content: ''; position: absolute; inset: 0 -1px 0 54%;
+    background: linear-gradient(90deg,transparent,var(--ice) 98%);
+  }
+  & svg { position: absolute; width: 110%; height: 86%; left: -12%; color: var(--cliff); }
+  & i {
+    position: absolute; left: 37.04%; bottom: calc(var(--strip) * .94 + 6%);
+    width: 55%; height: 11%; transform: translate(-50%,50%);
+    border-radius: 50%; border: 1px solid #fffedfb5;
+    background: radial-gradient(ellipse closest-side, #1e546e94 4%,#40839a94 34%,#cdfbffe8 71%,#ffffff2b 100%);
+    box-shadow: 0 0 22px #efffff70, inset 0 0 14px #ffffffe0;
+    &::before { content: ''; position: absolute; inset: 11% 6%; border: 1px solid #fff9; border-radius: inherit; }
+  }
+}
+.traveller-picker__poses {
+  position: absolute; bottom: calc(var(--strip) * .22); left: 50%; transform: translateX(-50%);
+  width: min(84%,344px); padding: 4px; display: flex; border-radius: 999px; background: #16456275;
+  & button { flex: 1; color: white; font-weight: 600; border-radius: 999px; }
+  & button:hover { background: #ffffff32; }
+  & button[aria-pressed=true] { background: #fff; color: #165e6e; }
+}
+.traveller-picker__options {
+  align-self: center; position: relative;
+  margin: 0 12% 0 4%; padding: 44px 0 12px;
+  & header { padding-bottom: clamp(14px,4dvh,34px); }
+  & strong { font: 800 clamp(35px,6.7dvh,58px)/1.4 system-ui,sans-serif; letter-spacing: .05em; }
+  & header p { font-size: clamp(14px,1.95dvh,17px); color: #416378; max-width: 20em; margin: .35em 0 0; min-height: 3.1em; text-wrap: balance; }
+  & small { color: #557081; font-weight: 450; display: block; text-align: center; margin-top: 12px; }
+  & .traveller-picker__go {
+    display: flex; justify-content: center; align-items: center; gap: 12px;
+    width: 100%; height: clamp(48px,7dvh,62px); margin: clamp(16px,4.5dvh,46px) 0 0;
+    border-radius: 999px; font-size: 18px; font-weight: 750; letter-spacing: .06em;
+    background: linear-gradient(105deg,#ffe894,#ffce56); color: #553e23;
+    box-shadow: inset 0 1px #fff9,0 6px 16px #dbad452b;
+    &:hover { background: #ffe28b; }
+    & svg { width: 20px; }
+  }
+}
+.traveller-picker__role {
+  color: var(--pine); letter-spacing: .13em; font-weight: 700;
+  display: flex; align-items: center; gap: .65em;
+  & svg { width: 19px; color: #daa445; }
+  &::after { content: ''; width: 6em; height: 1px; background: linear-gradient(90deg,#dbb568,transparent); }
+}
+.traveller-picker__grid {
+  display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3%;
+  & button { display: grid; min-width: 0; place-items: center; gap: 10px; border-radius: 25%; }
+  & canvas {
+    display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 32%;
+    background: linear-gradient(145deg,color-mix(in srgb,var(--pigment) 20%,white),color-mix(in srgb,var(--pigment) 53%,white));
+    box-shadow: inset 0 1px 1px #fff9;
+  }
+  & button:hover canvas { outline: 2px solid #44969591; outline-offset: 2px; }
+  & button[aria-pressed=true] canvas { outline: 3px solid #148b8a; outline-offset: 3px; }
+  & b { font-weight: 650; font-size: 14px; white-space: nowrap; }
+  & em { font-style: normal; font-size: 11px; color: #176d72; }
+}
+@media (max-height:560px), (max-width:800px) {
+  :root body:has(.world--adventure) .overlay > .dialog.dialog--wide[role=dialog]:has(.traveller-picker) {
+    --strip: 51px;
+    & .dialog__head { padding: 4px 8px 4px 15px; }
+  }
+  .traveller-picker { min-height: min(96dvh, 500px); grid-template-columns: 49% 51%; }
+  .traveller-picker__options {
+    margin: 0 8% 0 3%; padding-top: 24px;
+    & header { padding-bottom: 14px; }
+    & header p { font-size: 13px; margin: 3px 0 0; }
+    & strong { font-size: 30px; }
+    & small { margin-top: 6px; font-size: 11px; }
+    & .traveller-picker__go { margin-top: 13px; height: 44px; font-size: 16px; }
+  }
+  .traveller-picker__role { font-size: 12px; }
+  .traveller-picker__poses { bottom: 4px; padding: 2px; width: 91%; font-size: 13px; }
+  .traveller-picker__grid {
+    & button { gap: 4px; }
+    & canvas { max-width: max(54px,18dvh); }
+    & b { font-size: 12px; }
+    & em { font-size: 10px; }
+  }
+  .traveller-picker__stage > button:first-of-type { left: 1%; }
+  .traveller-picker__stage > button:last-of-type { right: 1%; }
+}
+@media (max-height:350px), (max-width:680px) {
+  .traveller-picker { min-height: calc(100dvh - 24px); }
+  .traveller-picker__options { & header p { display: none; } }
+  .traveller-picker__grid { & em { display: block; line-height: 1.1; } & button { align-self: start; } }
+}
+@media (max-width:490px) and (orientation:portrait) {
+  .traveller-picker { grid-template-columns: 1fr; grid-template-rows: 44dvh auto; }
+  .traveller-picker__lagoon { right: 0; & i { left: 50%; } &::after { display: none; } }
+  .traveller-picker__options { margin: 0 6%; & header p { display: none; } }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .traveller-picker:not([data-still]) .traveller-picker__glints { animation: tide-glints 5s ease-in-out infinite alternate; }
+  .traveller-picker:not([data-still]) .traveller-picker__grid button:hover canvas { transform: translateY(-3px); }
+}
+@keyframes tide-glints { from { opacity: .48; } to { transform: translateY(-9px); } }

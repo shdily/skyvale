@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 80" fill="#ffefc2">
+  <defs>
+    <path id="tree" d="m0 0 6 14-3-1 7 11-4-1 8 14h-28l8-14-4 1 7-11-3 1Z"/>
+    <path id="star" d="M0-7 2-2 7 0 2 2 0 7-2 2-7 0-2-2Z"/>
+  </defs>
+  <circle cx="381" cy="43" r="29" opacity=".18"/>
+  <path opacity=".15" d="M55 80 200 49l34 7 47-21 28 10 34-11 33 19 22-10 53-26 34 23 65 11v29Z"/>
+  <path opacity=".18" d="m202 57 71-25q10-7 19 0l14 9 28-8 7-4 20 7-18-3-11 7-4-3-12 8-12 2-22-11-11 7 5-8Z"/>
+  <path fill="#0d2840" opacity=".24" d="m0 80 56-3 82-10 59 3 102-23 21 6 40-9 21 13 73-20 96-4v47Z"/>
+  <path opacity=".35" d="M279 15h67l-21-2-10-3-5 3-19 1m59 13h60l-11-2-29 1Z"/>
+  <g fill="#102f45" opacity=".36">
+    <use href="#tree" transform="translate(326 45) scale(.78 .98)"/>
+    <use href="#tree" transform="translate(342 54) scale(.58 .85)"/>
+    <use href="#tree" transform="translate(432 45) scale(.81 1.1)"/>
+    <use href="#tree" transform="translate(449 18) scale(1.13 1.7)"/>
+    <use href="#tree" transform="translate(472 36) scale(.97 1.32)"/>
+    <use href="#tree" transform="translate(498 49) scale(.83 1)"/>
+    <path d="M118 80q63-15 141-10t96-2q89-20 195-13v25Z"/>
+  </g>
+  <g opacity=".84"><use href="#star" x="237" y="29"/><use href="#star" x="421" y="18"/>
+    <use href="#star" transform="translate(219 41) scale(.6)"/>
+    <use href="#star" transform="translate(401 34) scale(.48)"/></g>
+</svg>

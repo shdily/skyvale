@@ -1,4 +1,4 @@
-import { PAINTED_FALL, PAINTED_WATER } from './painterly/water';
+import { CURRENT_FLOW, fallTime, flowTexture, SPLASH_VERTEX, splashFans } from './currentFlow';
 import * as THREE from 'three';
 import type { FrustumScheduler } from './FrustumScheduler';
 import type { WorldLook } from './look';
@@ -18,8 +18,8 @@ interface Cascade {
 }
 
 const CASCADES: Cascade[] = [
-  { name: 'meadow-bank-cascade', x: 18, z: 51.17, dx: -0.296, dz: 0.955, run: 6.2, width: 6.8, intoRiver: true, phase: 0.3 },
-  { name: 'woodland-bank-cascade', x: 182, z: 92.13, dx: -0.296, dz: -0.955, run: 16.2, width: 9.4, intoRiver: true, phase: 1.9 },
+  { name: 'meadow-bank-cascade', x: 18, z: 51.17, dx: -0.296, dz: 0.955, run: 12, width: 6.8, intoRiver: true, phase: 0.3 },
+  { name: 'woodland-bank-cascade', x: 182, z: 92.13, dx: -0.966, dz: -0.26, run: 7, width: 6.6, intoRiver: true, phase: 1.9 },
   // The upper reach is above the river surface. Here runoff disappears into the bed.
   { name: 'upper-reach-runoff', x: 411, z: -45.92, dx: -0.296, dz: 0.955, run: 12, width: 3.0, intoRiver: false, phase: 3.1 },
 ];
@@ -39,42 +39,48 @@ function cascadeGeometry(spec: Cascade, heightAt: HeightAt): THREE.BufferGeometr
     z: spec.z + spec.dz * distance + acrossZ * cross,
   });
 
-  let impact = spec.run;
-  if (spec.intoRiver) {
-    // Put the start of the foam where the flowing sheet first meets the pool.
-    for (let distance = 0; distance <= spec.run + 1; distance += 0.2) {
-      const { x, z } = positionAt(distance, 0);
-      if (heightAt(x, z) <= WATER_LEVEL + 0.05) {
-        impact = distance;
-        break;
-      }
+  // The bank is oblique: independently locate each ribbon's waterline.
+  // The last 55 cm overlap the rolling free surface and its impact foam.
+  function waterline(cross: number) {
+    if (!spec.intoRiver) return spec.run;
+    for (let distance = .2; distance < spec.run; distance += .2) {
+      const { x, z } = positionAt(distance, cross);
+      if (heightAt(x, z) <= WATER_LEVEL) return distance;
     }
+    return spec.run;
   }
 
   const addRibbon = (rows: number, foam: boolean) => {
-    const cols = foam ? 10 : 8;
+    const cols = 20;
     const stride = cols + 1;
     const offset = positions.length / 3;
     const foamReach = spec.intoRiver ? 5.3 + spec.width * 0.86 : 2.7;
-    const sheetReach = spec.intoRiver ? Math.min(spec.run + 1, impact + 0.7) : spec.run;
+    const lanes = Array.from({ length: stride }, (_, k) => {
+      const offset = (k / cols - .5) * spec.width;
+      const start = positionAt(0, offset * .73);
+      return { end: waterline(offset), top: heightAt(start.x, start.z) };
+    });
     for (let row = 0; row <= rows; row++) {
       const t = row / rows;
-      const distance = foam ? impact - 0.5 + t * foamReach : t * sheetReach;
-      const spread = foam ? 1.08 + t * 1.04 : 0.73 + t * 0.32 + Math.sin(t * Math.PI) * 0.14;
+      const spread = foam ? 1 + t * .92 : .73 + t * .27 + Math.sin(t * Math.PI) * .08;
       for (let col = 0; col <= cols; col++) {
+        const { end, top } = lanes[col];
+        const distance = foam ? end - .46 + t * foamReach : t * (end + (spec.intoRiver ? .55 : 0));
         const u = col / cols;
         const cross = (u - 0.5) * spec.width * spread
-          + Math.sin(t * 4.7 + spec.phase) * 0.25 * (foam ? 1 + t : 1);
+          + Math.sin(t * 4.7 + spec.phase) * .16 * (foam ? t : Math.sin(t * Math.PI));
         const { x, z } = positionAt(distance, cross);
         const middle = 1 - Math.abs(u - 0.5) * 2;
-        const lift = foam ? 0.06 : 0.11 + middle * Math.sin(t * Math.PI) * 0.20;
+        const lift = foam ? .065 : .09 + middle * Math.sin(t * Math.PI) * .19;
         const ground = heightAt(x, z) + lift;
         const contact = spec.intoRiver
           ? 1 - THREE.MathUtils.smoothstep(ground, WATER_LEVEL + 0.19, WATER_LEVEL + 0.63)
           : 1;
-        positions.push(x, spec.intoRiver ? Math.max(WATER_LEVEL + (foam ? 0.04 : 0.026), ground) : ground, z);
+        const y = spec.intoRiver ? Math.max(WATER_LEVEL + (foam ? .071 : .04), ground) : ground;
+        positions.push(x, y, z);
         uvs.push(u, t);
-        layers.push(Number(foam), spec.phase, Number(spec.intoRiver), contact);
+        layers.push(Number(foam), spec.phase, foam ? Number(spec.intoRiver) : spec.intoRiver ? spec.width : -spec.width,
+          foam ? contact : fallTime(Math.max(0, top - y), distance));
         if (row < rows && col < cols) {
           const i = offset + row * stride + col;
           indices.push(i, i + stride, i + 1, i + 1, i + stride, i + stride + 1);
@@ -84,7 +90,7 @@ function cascadeGeometry(spec: Cascade, heightAt: HeightAt): THREE.BufferGeometr
   };
 
   const addSpray = (offset: number, drift: number, size: number, phase: number) => {
-    const { x, z } = positionAt(impact + drift, spec.width * offset);
+    const { x, z } = positionAt(waterline(spec.width * offset) + drift, spec.width * offset);
     const ground = heightAt(x, z);
     // The upper reach only splashes just above its rough, shallow bed.
     if (spec.intoRiver && ground > WATER_LEVEL + 0.39) return;
@@ -112,13 +118,21 @@ function cascadeGeometry(spec: Cascade, heightAt: HeightAt): THREE.BufferGeometr
     }
   };
 
-  addRibbon(Math.ceil(spec.run / 0.75), false);
-  addRibbon(spec.intoRiver ? 8 : 5, true);
+  addRibbon(24, false);
+  addRibbon(spec.intoRiver ? 17 : 5, true);
   addSpray(-0.41, 0.2, 0.91, 0.4);
   addSpray(-0.22, 0.64, 1.12, 2.1);
   addSpray(-0.04, 0.39, 0.97, 3.7);
   addSpray(0.16, 0.92, 1.08, 5.4);
   addSpray(0.34, 0.44, 0.75, 7.0);
+  if (spec.intoRiver) {
+    const landings = Array.from({ length: 17 }, (_, k) => waterline((k - 8) * spec.width / 20));
+    splashFans(132, spec.phase, spec.dx, spec.dz, (cross, offset) => {
+      const distance = landings[Math.round((cross + 1) * 8)];
+      const { x, z } = positionAt(distance + offset, spec.width * cross * .4);
+      return [x, WATER_LEVEL + .07, z];
+    }, positions, uvs, indices, layers, 3);
+  }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(indices);
@@ -131,6 +145,8 @@ function cascadeGeometry(spec: Cascade, heightAt: HeightAt): THREE.BufferGeometr
 
 const VERTEX = /* glsl */ `
   attribute vec4 aLayer;
+  uniform float uTime;
+  ${SPLASH_VERTEX}
   varying vec2 vUv;
   varying vec4 vLayer;
   varying float vDepth;
@@ -139,6 +155,11 @@ const VERTEX = /* glsl */ `
     vUv = uv;
     vLayer = aLayer;
     vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+    if (aLayer.x > 2.5) {
+      vec4 spray = launchSpray(position, uv, aLayer.yzw, uTime);
+      viewPosition.xyz = spray.xyz;
+      vLayer.w = spray.w;
+    }
     vDepth = -viewPosition.z;
     gl_Position = projectionMatrix * viewPosition;
   }
@@ -171,28 +192,32 @@ const FRAGMENT = /* glsl */ `
     );
   }
 
-  ${PAINTED_WATER}
-  ${PAINTED_FALL}
+  ${CURRENT_FLOW}
   void main() {
     float x = vUv.x;
     float y = vUv.y;
     float phase = vLayer.y;
-    float river = vLayer.z;
+    float river = vLayer.x < .5 ? step(0.,vLayer.z) : clamp(vLayer.z,0.,1.);
     float edge = smoothstep(0.01, 0.15, x) * (1.0 - smoothstep(0.85, 0.99, x));
     float alpha;
     vec3 tint;
 
-    if (vLayer.x > 1.5) {
+    if (vLayer.x > 2.5) {
+      vec2 d = vUv * 2. - 1.;
+      tint = uFoam * 1.38;
+      alpha = (1.-smoothstep(.18,1.,dot(d,d))) * vLayer.w;
+      river = 1.;
+    } else if (vLayer.x > 1.5) {
       vec2 p = vec2(x * 7.6 + phase, y * 5.3 - uTime * 3.2);
       float seed = hash21(floor(p));
       vec2 shift = (fract(seed * vec2(8.13, 23.91)) - 0.5) * 0.39;
-      float radius = mix(0.09, 0.36, seed);
+      float radius = mix(0.065, 0.24, seed);
       float bubbles = 1.0 - smoothstep(radius * 0.49, radius,
         length((fract(p) - 0.5 - shift) * vec2(1.0, 0.78)));
       float profile = 1.0 - smoothstep(0.24, 0.94, length(vec2((x - 0.5) * 2.3, y * 1.04)));
       float rim = 1.0 - smoothstep(0.14, 0.57, y);
       tint = mix(uFlow, uFoam, 0.66 + bubbles * 0.34);
-      alpha = profile * vLayer.w * (0.34 * rim + bubbles * (0.76 - y * 0.40));
+      alpha = profile * vLayer.w * (0.38 * rim + bubbles * (0.37 - y * 0.23));
     } else if (vLayer.x > 0.5) {
       vec2 drift = vec2(x * 8.7 + phase, y * 9.1 - uTime * 1.85);
       float agitation = foamNoise(drift);
@@ -205,23 +230,23 @@ const FRAGMENT = /* glsl */ `
         * smoothstep(0.22, 0.62, agitation);
       float wave = sin(y * 51.0 + cross * cross * 11.0 - uTime * 3.9 + agitation * 2.1);
       float wakes = smoothstep(0.36, 0.95, wave) * smoothstep(0.31, 0.65, agitation);
-      float smallFoam = smoothstep(0.70, 0.91, agitation);
+      float smallFoam = froth(vec2(x*8.,y*11.),uTime);
       float wetSheen = (0.10 + smallFoam * 0.29) * (1.0 - y);
-      float foam = clamp(foot * 1.06 + wakes * (1.0 - y) * 0.59 + smallFoam * 0.13, 0.0, 1.0);
+      float foam = clamp(foot*.94 + wakes*(1.-y)*.41 + smallFoam*(1.-y)*.65, 0., 1.);
       tint = mix(uFlow, uFoam, mix(wetSheen, 0.25 + foam * 0.75, river));
       alpha = mix(wetSheen + foam * 0.34, 0.12 + foam * 0.83, river)
-        * edgeBreak * smoothstep(0.0, 0.09, y) * vLayer.w;
+        * edgeBreak * smoothstep(0.0, 0.045, y) * vLayer.w;
     } else {
-      vec4 fall=paintFall(vUv,uTime,phase,uFlow,mix(uFlow,uFoam,0.48),uFoam);
+      vec4 fall=fallingSheet(vUv,vLayer.w,abs(vLayer.z),phase,uTime,uFlow*.47,mix(uFlow,uFoam,.41),uFoam*1.28);
       tint=fall.rgb;
-      alpha=fall.a*edge*smoothstep(0.,0.09,y)*(1.-smoothstep(0.82,1.,y));
+      alpha=fall.a*edge*smoothstep(0.,.08,y)*(1.-smoothstep(mix(.74,.94,river),1.,y));
     }
 
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);
     float distanceFade = 1.0 - smoothstep(112.0, 148.0, vDepth);
     // Dim creek bank foam organically during dark stormy rain so woodland cascades blend naturally into REF 02 mist!
-    tint = mix(tint, tint * vec3(0.24, 0.30, 0.36), uWetness);
-    alpha *= mix(0.66, 1.0, river) * (1.0 - fog * 0.65) * distanceFade * mix(1.0, 0.38, uWetness);
+    tint = mix(tint, tint * vec3(.46,.57,.67), uWetness);
+    alpha *= mix(.66,1.,river) * (1.-fog*.65) * distanceFade * mix(1.,.85,uWetness);
     if (alpha <= 0.025) discard;
     gl_FragColor = vec4(mix(tint, uFogColor, fog), alpha);
     #include <tonemapping_fragment>
@@ -246,6 +271,7 @@ export class RiverCascades {
       forceSinglePass: true,
       uniforms: {
         uFlow: { value: new THREE.Color('#4f97af') },
+        uEddies: { value: flowTexture() },
         uFoam: { value: new THREE.Color('#c2e9ec') },
         uFogColor: { value: new THREE.Color('#8bafc1') },
         uFogDensity: { value: 0.003 },
@@ -291,6 +317,7 @@ export class RiverCascades {
   dispose(): void {
     for (const { mesh } of this.patches) mesh.geometry.dispose();
     this.patches.length = 0;
+    this.material.uniforms.uEddies.value.dispose();
     this.material.dispose();
     this.group.clear();
     this.group.removeFromParent();

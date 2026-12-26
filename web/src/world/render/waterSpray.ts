@@ -15,11 +15,17 @@ const mistVertex = /* glsl */ `
   varying float vMistDensity;
   void main() {
     mat4 world = modelMatrix * instanceMatrix;
-    vec4 point = world * vec4(position, 1.0);
-    vec4 view = viewMatrix * point;
-    vWorld = point.xyz;
     vCenter = world[3].xyz;
     vRadii = vec3(length(world[0].xyz), length(world[1].xyz), length(world[2].xyz));
+    // Only the entry surface is needed from outside, and only the exit
+    // from inside. Mirroring the symmetric sphere reverses its winding
+    // per instance, so back-face culling avoids shading the other side.
+    vec3 eye = (cameraPosition - vCenter) / vRadii;
+    vec3 shell = position;
+    if (dot(eye, eye) < 1.0) shell.z = -shell.z;
+    vec4 point = world * vec4(shell, 1.0);
+    vec4 view = viewMatrix * point;
+    vWorld = point.xyz;
     vDepth = -view.z;
     vMistDensity = aMistDensity;
     gl_Position = projectionMatrix * view;
@@ -56,7 +62,6 @@ const mistFragment = /* glsl */ `
   void main() {
     vec3 eye = (cameraPosition - vCenter) / vRadii;
     float radius2 = dot(eye, eye);
-    if (gl_FrontFacing == (radius2 < 1.0)) discard;
     vec3 ray = normalize((vWorld - cameraPosition) / vRadii);
     float projection = dot(eye, ray);
     float discriminant = projection * projection - radius2 + 1.0;
@@ -76,6 +81,7 @@ const mistFragment = /* glsl */ `
     float density = smoothstep(0.04,0.43,body)*smoothstep(-0.89,-0.39,point.y);
     float alpha = (1.-exp(-density*(exit-entry)*length(ray*vRadii)*vMistDensity))*0.7;
     #ifdef GORGE_PLUME
+      if (alpha < .006) discard;
       // The dense boiling layer hugs the pool. Shear the upper spray
       // into separate wisps without changing the underground mist.
       float veil = noise(drift*vec3(2.6,2.1,2.6) + roll*1.85);
@@ -83,6 +89,7 @@ const mistFragment = /* glsl */ `
       float torn = smoothstep(.24,.68,.58*veil+.25*curl+.17*roll);
       float level = smoothstep(-.57,.86,point.y);
       alpha *= (.23+.77*torn)*(1.-.72*level)*smoothstep(.0,.64,body);
+      alpha *= mix(.32,1.,smoothstep(.2,2.4,radius2));
     #endif
     if (alpha<0.006) discard;
     float top = smoothstep(0.04,0.27,point.y+0.6*(roll-0.5));
@@ -97,7 +104,7 @@ const mistFragment = /* glsl */ `
 export function createWaterSprayMaterial(uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader: mistVertex, fragmentShader: mistFragment, uniforms,
-    side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false,
+    side: THREE.FrontSide, transparent: true, depthWrite: false,
   });
 }
 

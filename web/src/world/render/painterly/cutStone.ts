@@ -7,7 +7,7 @@ import { FORT_STONE } from './harborFort';
 
 // Dressed stone and flagstone pigments from Small Magic v2.2.1 ruin.js (MIT).
 // Each cut face has metre coordinates. An arch face carries its actual dimensions.
-type Surface = 'wall' | 'column' | 'floor' | 'flags' | 'arch' | 'moonArch' | 'astrolabe';
+type Surface = 'wall' | 'column' | 'floor' | 'flags' | 'camp' | 'arch' | 'moonArch' | 'astrolabe';
 
 export function createCutStone(color: string, surface: Surface, waterline?: number) {
   const arch = surface === 'arch' || surface === 'moonArch';
@@ -34,7 +34,12 @@ varying vec3 vWorld, vFace, vLocal; varying vec2 vCutUV;
       vec3 axes = abs(n);
       vec2 coord = axes.y > max(axes.x, axes.z) ? vWorld.xz :
         vec2(axes.x > axes.z ? vWorld.z : vWorld.x, vWorld.y);
-      ${surface === 'astrolabe' ? `
+      ${surface === 'camp' ? `
+        vec2 panel = vec2(mod(vCutUV.x,2.),vCutUV.y);
+        vec2 edge = min(panel, 1.-panel);
+        float joint = min(edge.x,edge.y);
+        float seed = .45+.15*aNoise(coord*1.45);
+      ` : surface === 'astrolabe' ? `
         // Concentric courses of dressed stone and a brass tide dial. Local
         // metres keep both the joints and the compass on the turning axis.
         float r = length(vLocal.xz);
@@ -65,6 +70,25 @@ varying vec3 vWorld, vFace, vLocal; varying vec2 vCutUV;
         float seed = aHash(floor(c) + 7.0);`}
       vec3 pigment = diffuseColor.rgb * mix(0.78, 1.08, seed);
       pigment *= 0.9 + 0.2 * smoothstep(0.35, 0.65, aNoise(coord * vec2(2.4,4.0) + seed * 20.0));
+      ${surface === 'camp' ? `
+        // Recessed slate inlays follow the cut stones instead of floating
+        // on a second rectangular grid. Fade fine brass edges at distance.
+        float px = clamp(.63*length(fwidth(vCutUV)),.001,.15);
+        float grain = aNoise(coord*vec2(12.,19.));
+        pigment *= 1.+(.37*grain-.185)*(1.-smoothstep(.014,.06,px));
+        if (vCutUV.x > 1.5) {
+          float lozenge = abs(panel.x-.172)+.75*abs(panel.y-.5);
+          vec2 q = abs(panel-.5);
+          float star = max(q.x,q.y)+2.2*min(q.x,q.y);
+          float shape = vCutUV.x > 3.5
+            ? min(abs(length(q)-.224)-.021,star-.30)
+            : min(abs(panel.x-.172)-.041,lozenge-.113);
+          float inset = 1.-smoothstep(-px,px,shape);
+          float gilt = 1.-smoothstep(.008-px,.018+px,abs(shape));
+          pigment = mix(pigment,vec3(.066,.146,.153)*(.83+.45*seed),inset*.9);
+          pigment = mix(pigment,vec3(.76,.47,.137),gilt*min(1.,.031/px));
+        }
+      ` : ''}
       ${surface === 'floor' ? `
         // Alternate slate lozenges and ochre limestone inlays on the larger field stones.
         // Both ends of a bed joint use the same continuous wear field.

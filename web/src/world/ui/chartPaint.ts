@@ -1,3 +1,5 @@
+import { FRONTIER_BOUNDS } from '../graph/outerRanges';
+
 export interface ReliefInput {
   data: Uint8Array;
   cols: number;
@@ -10,9 +12,12 @@ export interface ReliefInput {
 
 // North is -Z in both the wilderness and this chart. Leave a margin for
 // the compass and the edge of the sea beyond the playable bounds.
-export const chartX = (x: number) => (x+172)/800*100;
-export const chartY = (z: number) => (z+326)/630*100;
-export const W = 1600, H = 1260;
+const west = FRONTIER_BOUNDS.minX - 22, north = FRONTIER_BOUNDS.minZ - 19;
+export const chartWidth = FRONTIER_BOUNDS.maxX + 22 - west;
+export const chartDepth = FRONTIER_BOUNDS.maxZ + 19 - north;
+export const chartX = (x: number) => (x-west)/chartWidth*100;
+export const chartY = (z: number) => (z-north)/chartDepth*100;
+export const W = 2*chartWidth, H = 2*chartDepth;
 export const u = (x: number) => chartX(x)*W/100;
 export const v = (z: number) => chartY(z)*H/100;
 const palette = [
@@ -36,7 +41,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D | OffscreenCanvasRende
   const relief=ctx.createImageData(W,H);
   const deep=[27,83,103], shelf=[51,147,154], surf=[132,206,186], foam=[255,240,189];
   for(let py=0,k=0;py<H;py++) for(let px=0;px<W;px++,k+=4) {
-    const x=px*.5-172,z=py*.5-326;
+    const x=px*.5+west,z=py*.5+north;
     const h=sample(x,z);
     const tilt=(sample(x+2,z+2)-sample(x-2,z-2))*.042;
     const ridge=x+Math.sin(z*.048)*13;
@@ -59,8 +64,8 @@ export function paintRelief(ctx: CanvasRenderingContext2D | OffscreenCanvasRende
     if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke(p);}
   };
   // Fine breakers, fir stands and crags; placement follows local elevation.
-  for (let row=0;row<81;row++) for(let col=0;col<95;col++) {
-    const x=(col+roll()*.8)*8.5-172,z=(row+roll()*.65)*7.8-326;
+  for (let row=0;row<chartDepth/7.8;row++) for(let col=0;col<chartWidth/8.5;col++) {
+    const x=(col+roll()*.8)*8.5+west,z=(row+roll()*.65)*7.8+north;
     const h=sample(x,z), r=roll();
     ctx.save();
     ctx.translate(u(x),v(z));

@@ -69,7 +69,10 @@ interface Guide {
 }
 
 interface CompanionFlight {
-  glide?: { altitude: number; landing: boolean; surface?: number; approach?: number };
+  glide?: {
+    altitude: number; landing: boolean; surface?: number; approach?: number;
+    corridor?: { x: number; z: number; yaw: number; height: number };
+  };
   from: THREE.Vector3;
   to: THREE.Vector3;
   lift: number;
@@ -83,6 +86,9 @@ const DODGE_SPEED = 18;
 const DODGE_DURATION = fight.dodge.duration;
 const MAX_FLIGHT_LIFT = 14;
 const MAX_LANDING_GRADE = 1.1;
+const CRUISE_SPEED = 19.8;
+const FAST_CRUISE_SPEED = 24.8;
+const FLIGHT_LOOKAHEAD = 46;
 // Guide around the outer corners. Keep the flat door front accessible
 // on foot instead of pushing the player out to this entire circle.
 function guideRadius(obstacle: Exclusion): number {
@@ -151,6 +157,7 @@ export class GroundTravelController {
   get landing() { return this.companionFlight?.glide?.landing === true; }
   private companionFlight: CompanionFlight | null = null;
   private exclusions: readonly Exclusion[] = [];
+  private readonly rockFootprints = new Set<Exclusion>();
   private sanctuaryConfig: SanctuaryTravelConfig | null = null;
   private sanctuaryExclusions: readonly Exclusion[] = [];
   private floatPhase = 0;
@@ -164,7 +171,8 @@ export class GroundTravelController {
   private lookSensitivity = 1;
   private touchTurn = false;
   private bindings: WorldKeys = DEFAULT_KEYS;
-  private tilt = 0.25;
+  // Frame the lower cumulus above the ridge without changing the field of view.
+  private tilt = .14;
   private zoom = 10.1;
   private phoneView = false;
   private ridingOffset = 0;
@@ -172,6 +180,7 @@ export class GroundTravelController {
   private pinch: { id:number; x:number; y:number; span:number; zoom:number } | null = null;
   private touchPointer = false;
   private speedMultiplier = 1;
+  fusionStride = false;
   private readonly velocity = new THREE.Vector3();
   private readonly desiredVelocity = new THREE.Vector3();
   private readonly dodgeDirection = new THREE.Vector3();
@@ -502,6 +511,15 @@ export class GroundTravelController {
 
   setExclusions(exclusions: readonly Exclusion[]): void {
     this.exclusions = exclusions;
+    this.rockFootprints.clear();
+    // The canyon mesh supplies a precise surface in addition to the wide
+    // circles used for route planning. Walking still respects those circles.
+    if (this.rockSurface) {
+      for (const obstacle of exclusions) {
+        if (obstacle.lodge || obstacle.gate || obstacle.coping || obstacle.footing || obstacle.top !== undefined) continue;
+        if (Number.isFinite(this.rockSurface(obstacle.x,obstacle.z))) this.rockFootprints.add(obstacle);
+      }
+    }
     this.cancelCompanionFlight();
     if (!this.isFree(this.feet.x, this.feet.z)) {
       this.putFeetOnLand(this.feet.x, this.feet.z);
@@ -597,7 +615,7 @@ export class GroundTravelController {
    * the device pixel ratio. Keep the old wide view available by pinching. */
   usePhoneCamera(): void {
     this.phoneView = true;
-    this.setCameraView(.19, 7.12);
+    this.setCameraView(.14, 7.12);
   }
 
   frameHallEntrance(): void {
@@ -627,7 +645,10 @@ export class GroundTravelController {
   startGlide(range: number): boolean {
     if (!this.enabled || this.inputLocked || !this.following || this.guide || this.companionFlying ||
         this.sanctuaryConfig || this.jumping || this.dodgeTime > 0 || this.energy < .15 || !Number.isFinite(range)) return false;
-    if (!this.inWater && !this.elevated && this.flightLandingHeight(this.feet.x, this.feet.z) === null) return false;
+    // Free flight can lift vertically from a slope or a narrow shoreline.
+    // Keep the level landing-pad test for scripted routes and trial arcs.
+    const {x,y,z} = this.feet;
+    if (!this.elevated && (underLodge(x,z) || insideHall(x,z) || this.flightRoof(x,z,BODY_RADIUS)>y+.1)) return false;
     if (!this.inWater && !this.elevated && !this.saveOnBank) this.entryBank.copy(this.feet);
     this.companionFlight = {
       from: this.entryBank.clone(), to: this.feet.clone(), lift: 6.5,
@@ -677,6 +698,52 @@ export class GroundTravelController {
     return windFlightFloor(x,z,Math.max(this.outdoorFooting(x,z), waterSurfaceAt(x,z), this.rockSurface?.(x,z) ?? -Infinity));
   }
 
+  private obstacleCrown(obstacle: Exclusion, radius = obstacle.radius) {
+    return obstacle.top ?? (obstacle.coping ? obstacle.coping.y + Math.max(8,radius*1.5)
+      : this.flightFloor(obstacle.x,obstacle.z) + Math.max(3,radius*3.2));
+  }
+
+  /** Sample the rising approach, not just the point at the rider's feet.
+   * Leave the last few metres level to account for the lift response and the
+   * wingspan. The exact collision checks still run on every movement step. */
+  private cruiseHeight(glide: NonNullable<CompanionFlight['glide']>, dx: number, dz: number, lift: number) {
+    const {x,z} = this.feet;
+    const prior = glide.corridor;
+    if (prior && (x-prior.x)**2+(z-prior.z)**2 < 2.25 && Math.abs(this.facingYaw-prior.yaw)<.045) {
+      return prior.height;
+    }
+    const bounds = CRUISE.bounds;
+    let height = -Infinity;
+    for (let distance = 2; distance <= FLIGHT_LOOKAHEAD; distance += 2) {
+      const u = x+dx*distance, v = z+dz*distance;
+      if (u<bounds.minX || u>bounds.maxX || v<bounds.minZ || v>bounds.maxZ) break;
+      const floor = Math.max(this.flightFloor(u,v), this.visibleGround(u,v));
+      let roof = this.flightRoof(u,v,1.35);
+      // The sky watchtowers start on the elevated decks, not at valley level.
+      if (blockedInWindCity(u,v,1.35,floor)) {
+        let clear = floor;
+        while (blockedInWindCity(u,v,1.35,clear)) clear += 2;
+        roof = Math.max(roof,clear);
+      }
+      height = Math.max(height, Math.max(floor+lift,roof+2.2) - Math.max(0,distance-8)*.85);
+    }
+    // Project each footprint just once. Thin landmarks can fall between two
+    // terrain samples. Lodges have shaped roofs and gates keep their own rules.
+    for (const obstacle of this.exclusions) {
+      if (obstacle.lodge || obstacle.gate || this.rockFootprints.has(obstacle)) continue;
+      const ox=obstacle.x-x, oz=obstacle.z-z;
+      const radius = obstacle.radius+1.4;
+      const along = ox*dx+oz*dz;
+      if (along < -radius || along > FLIGHT_LOOKAHEAD+radius) continue;
+      const across = ox*dz-oz*dx;
+      if (Math.abs(across) >= radius) continue;
+      const distance = along - Math.sqrt(radius*radius-across*across);
+      height = Math.max(height, this.obstacleCrown(obstacle)+2.2 - Math.max(0,distance-8)*.85);
+    }
+    glide.corridor = { x,z,yaw:this.facingYaw,height };
+    return height;
+  }
+
   // The flight clearance envelope keeps wings above cliffs. It must never
   // act as a landing platform. Sample the physical layer below the feet.
   private contactGround(x:number, z:number, ceiling:number) {
@@ -710,7 +777,8 @@ export class GroundTravelController {
     this.feet.y = y;
     this.verticalSpeed = null;
     this.telemetry.climb = 0;
-    this.elevated = y > waterSurfaceAt(x,z) && y > this.contactGround(x,z,y) + .1;
+    const onRock = (this.rockSurface?.(x,z) ?? -Infinity) > this.outdoorFooting(x,z)+.1;
+    this.elevated = y > waterSurfaceAt(x,z) && (onRock || y > this.contactGround(x,z,y) + .1);
     this.saveOnBank = this.inWater || this.elevated || !this.isFree(x,z)
       || this.outdoorFooting(x,z) < waterSurfaceAt(x,z) + .04;
     if (this.inWater) this.mounted = false;
@@ -785,6 +853,7 @@ export class GroundTravelController {
         this.orbitYaw += turnDelta(this.orbitYaw,glide.approach)*blend;
       }
       this.telemetry.speed = 0;
+      this.telemetry.boosting = false;
       this.feet.y = Math.max(floor, oldY - dt * THREE.MathUtils.clamp((oldY-floor)*1.8,8.8,52));
       if (this.feet.y <= floor) {
         this.companionFlight = null;
@@ -800,24 +869,30 @@ export class GroundTravelController {
       // climbing. Releasing Space keeps the height earned above valleys.
       const angle = this.orbitYaw - (piloting ? Math.atan2(x,z) : 0);
       this.facingYaw += turnDelta(this.facingYaw,angle)*Math.min(1,dt*6);
-      const speed = rising && !piloting ? 0 : 12.4*THREE.MathUtils.smoothstep(flight.elapsed,0,.82);
-      const nx = this.feet.x - Math.sin(this.facingYaw)*speed*dt;
-      const nz = this.feet.z - Math.cos(this.facingYaw)*speed*dt;
-      const floor = this.flightFloor(nx,nz);
-      const advance = speed > 0 && floor <= oldY+.6 && this.isFree(nx,nz,null,oldY)
-        && this.isFree(nx,nz,null,oldY+2.2);
-      const ground = advance ? floor : this.flightFloor(this.feet.x,this.feet.z);
-      const roof = this.flightRoof(advance?nx:this.feet.x,advance?nz:this.feet.z,BODY_RADIUS);
+      const sprint = this.touchSprint || this.keys.has(this.bindings.sprint);
+      const cruise = sprint ? FAST_CRUISE_SPEED :
+        THREE.MathUtils.lerp(12.4,CRUISE_SPEED,THREE.MathUtils.smoothstep(flight.elapsed,2,5.5));
+      const speed = rising && !piloting ? 0 : cruise*THREE.MathUtils.smoothstep(flight.elapsed,0,.82);
+      const dx = -Math.sin(this.facingYaw), dz = -Math.cos(this.facingYaw);
+      const { minX,maxX,minZ,maxZ } = CRUISE.bounds;
+      const nx = THREE.MathUtils.clamp(this.feet.x+dx*speed*dt,minX,maxX);
+      const nz = THREE.MathUtils.clamp(this.feet.z+dz*speed*dt,minZ,maxZ);
+      const ground = Math.max(this.flightFloor(nx,nz),this.visibleGround(nx,nz));
+      const roof = this.flightRoof(nx,nz,BODY_RADIUS);
+      const ahead = speed > 0 ? this.cruiseHeight(glide,dx,dz,flight.lift) : -Infinity;
       if (rising) glide.altitude = Math.max(oldY,glide.altitude) + dt*10.5;
-      const goal = Math.max(glide.altitude,ground+flight.lift,roof+1.25);
+      const goal = Math.max(glide.altitude,ground+flight.lift,roof+2.2,ahead);
       const lift = rising ? Math.max(10.5,(goal-oldY)*4.5) : (goal-oldY)*4.5;
-      this.feet.y += THREE.MathUtils.clamp(lift, -10, 13)*dt;
+      this.feet.y += THREE.MathUtils.clamp(lift, -10, speed>0 ? 26 : 13)*dt;
       if(rising) glide.altitude=this.feet.y;
       this.telemetry.speed = 0;
-      if (advance) {
+      this.telemetry.boosting = false;
+      if (speed > 0 && this.feet.y >= ground && this.isFree(nx,nz,null,this.feet.y)
+          && this.isFree(nx,nz,null,this.feet.y+2.2)) {
+        this.telemetry.speed = Math.hypot(nx-this.feet.x,nz-this.feet.z)/dt;
+        this.telemetry.boosting = sprint && this.telemetry.speed > .25;
         this.feet.x = nx;
         this.feet.z = nz;
-        this.telemetry.speed = speed;
       }
     }
     this.telemetry.climb = this.companionFlight ? THREE.MathUtils.clamp((this.feet.y-oldY)/(dt*12),-1,1) : 0;
@@ -1165,7 +1240,8 @@ export class GroundTravelController {
     const gScale = this.sanctuaryConfig?.gravityScale ?? 1;
     this.floatPhase += dt * (gScale < 0.9 ? 1.45 : 1);
     const dreamSpeedBoost = gScale < 0.9 ? 1.14 : 1;
-    const onLand = (this.mounted ? (sprint ? 15.6 : 12.3) : sprint ? RUN_SPEED : WALK_SPEED) * this.speedMultiplier * dreamSpeedBoost;
+    const footSpeed = (sprint ? RUN_SPEED : WALK_SPEED) * (this.fusionStride ? 1.42 : 1);
+    const onLand = (this.mounted ? (sprint ? 15.6 : 12.3) : footSpeed) * this.speedMultiplier * dreamSpeedBoost;
     const swimming = THREE.MathUtils.smoothstep(this.immersion, .12, 1.18);
     const speed = THREE.MathUtils.lerp(onLand, sprint ? 4.35 : 3.05, swimming) / Math.max(1, length);
     const sine = Math.sin(this.orbitYaw);
@@ -1235,9 +1311,14 @@ export class GroundTravelController {
     const distance = Math.hypot(x - this.feet.x, z - this.feet.z);
     const step = distance * 1.3 + .045;
     const water = waterSurfaceAt(x,z);
-    let height = this.outdoorFooting(x,z);
-    if (this.jumping || this.elevated || this.inWater || height < water + .04) {
-      height = this.contactGround(x,z,this.feet.y);
+    const footing = this.outdoorFooting(x,z);
+    let height = footing;
+    // Blend from the rendered bed into the analytic walking surface. A hard
+    // switch at the waterline used to turn a few cm of sand into a wall.
+    if (this.jumping || this.elevated || this.inWater || footing < water + 1.1) {
+      const bed = this.contactGround(x,z,this.feet.y);
+      height = this.jumping || this.elevated || this.inWater ? bed :
+        THREE.MathUtils.lerp(bed,footing,THREE.MathUtils.smoothstep(footing-water,.3,1.1));
       if (height < water + .04) {
         if (this.mounted || this.dodgeTime > 0) return false;
         height = Math.max(height, water - FLOAT_DEPTH);
@@ -1250,8 +1331,10 @@ export class GroundTravelController {
       this.feet.z = z;
       return true;
     }
-    if (!this.inWater && !this.elevated && !this.saveOnBank && (height < water || height < this.feet.y - step)) {
+    const wet = Math.min(footing,height) < water + .04;
+    if (!this.inWater && !this.elevated && !this.saveOnBank && (wet || height < this.feet.y - step)) {
       this.entryBank.copy(this.feet);
+      if (wet) this.saveOnBank = true;
     }
     if (height < this.feet.y - step && !this.mounted) {
       this.verticalSpeed = 0;
@@ -1261,7 +1344,7 @@ export class GroundTravelController {
       return true;
     }
     this.feet.set(x, height, z);
-    if (this.saveOnBank && !this.inWater && this.isFree(x,z) && this.outdoorFooting(x,z)>=water+.04) {
+    if (this.saveOnBank && !wet && this.isFree(x,z)) {
       this.saveOnBank=false;
       this.elevated=false;
     }
@@ -1289,9 +1372,10 @@ export class GroundTravelController {
       const rock = this.rockSurface(x,z);
       if (rock > -Infinity && rock > (eyeY ?? (this.outdoorFooting(x,z) + .38))) return false;
     }
-    const airborne = !stage && this.gliding && eyeY!==undefined;
+    const airborne = !stage && (this.gliding || this.elevated) && eyeY!==undefined;
     if (airborne) {
-      if(eyeY <= this.flightRoof(x,z,clearance)+clearance) return false;
+      const margin = this.gliding ? clearance : 0;
+      if(eyeY <= this.flightRoof(x,z,margin)+margin) return false;
     } else if (!stage && (hitsLodge(x,z,clearance,eyeY) || hitsStronghold(x, z, clearance, eyeY))) return false;
     if (!stage && hitsBridgeRail(x, z, clearance, eyeY)) return false;
     if (!stage && !airborne && hitsHeroStructure(x, z, clearance)) return false;
@@ -1312,7 +1396,8 @@ export class GroundTravelController {
       if (exclusion.footing) {
         const gapX=Math.max(0,Math.abs(dx)-exclusion.footing.halfX);
         const gapZ=Math.max(0,Math.abs(dz)-exclusion.footing.halfZ);
-        if(gapX*gapX+gapZ*gapZ<clearance*clearance)return false;
+        if(gapX*gapX+gapZ*gapZ<clearance*clearance &&
+            !(airborne && !exclusion.gate && eyeY>this.obstacleCrown(exclusion)+clearance))return false;
         continue;
       }
       let radius = exclusion.radius;
@@ -1321,12 +1406,12 @@ export class GroundTravelController {
         radius = THREE.MathUtils.lerp(radius, top, THREE.MathUtils.smoothstep(eyeY, y-1.4, y+.35));
       }
       if (dx * dx + dz * dz >= (radius + clearance) ** 2) continue;
+      if (eyeY !== undefined && !stage && this.rockFootprints.has(exclusion)) continue;
       // The round footings of procedural landmarks are ground obstacles.
       // Old checkpoints and markers without a mesh height have finite crowns.
       if (airborne && exclusion.top===undefined) {
-        const roof = exclusion.coping ? exclusion.coping.y+Math.max(8,radius*1.5)
-          : this.flightFloor(exclusion.x,exclusion.z)+Math.max(3,exclusion.radius*3.2);
-        if (eyeY > roof+clearance) continue;
+        if (this.elevated && exclusion.coping && eyeY > exclusion.coping.y) continue;
+        if (eyeY > this.obstacleCrown(exclusion,radius)+clearance) continue;
       }
       return false;
     }
@@ -1512,7 +1597,7 @@ export class GroundTravelController {
         const t=i/n;
         const x=this.pivot.x+this.cameraOffset.x*t, z=this.pivot.z+this.cameraOffset.z*t;
         const y=this.pivot.y+this.cameraOffset.y*t;
-        if (this.gliding ? y <= this.flightRoof(x,z,.17)+.17 :
+        if (this.gliding || this.elevated ? y <= this.flightRoof(x,z,.17)+.17 :
             (cottage && hitsLodge(x,z,.17,y)) || hitsStronghold(x,z,.17,y) || hitsHeroStructure(x,z,.17)) {
           this.camera.position.copy(this.pivot).addScaledVector(this.cameraOffset,Math.max(.02,(i-1)/n));
           break;

@@ -3,7 +3,9 @@ import { Dialog } from '@/ui/components';
 import { toast } from '@/app/toast';
 import { recordBattleLoss, recordTrainerVictory, refreshGameState, useGameState } from '@/app/gameState';
 import { knowledgeById } from '../learning/knowledge';
-import { moveInfo, skills as coreSkills, type Skill } from '../combat/petBattle';
+import { skills as coreSkills } from '../combat/petBattle';
+import { challengeMoveReady, challengeMoves, type ChallengeSkill } from '../rpg/challengeMoves';
+import { ChallengeFusion, useChallengeFusion, useChallengeFocus, type ChallengeFusionChange } from './ChallengeFusion';
 import { companionById } from '../rpg/modelCompanions';
 import { recordBattleWear } from '../rpg/petPark';
 import {
@@ -21,11 +23,10 @@ import './trainer-panel.css';
  * WorldBattlePanel 同构（onBeat(beat, impact, finish) 由调用方驱动节奏；缺省走内部定时器）。
  *
  * 设计要点：
- * · 出战队伍由 beginTrainerBattle 内部按 companions 顺序构造（前 3 只知识伙伴），
+ * · 出战队伍按知识伙伴出战顺序取前 3 只，
  *   面板只渲染不干预；玩家宠物倒下时引擎自动补位，playTrainerTurn 不提供主动换宠，
  *   故 UI 不放换宠按钮（队伍状态以 pips 展示）。
- * · 技能 = 核心四技（pulse/signature/shelter/resonance），名称/备注走 moveInfo；
- *   次数直读 pet.uses（trainerBattle 引擎不消耗次数，展示为静态初始值）。
+ * · 剩余次数和共鸣由挑战引擎更新，招式与引擎使用同一份说明。
  * · 结算全部在面板内完成（与 GymChallengePanel 同模式）：胜利 → trainerRewards →
  *   recordTrainerVictory（碎片/徽章落盘 + notify）；败北 → recordBattleLoss（清零连胜）。
  *   出战宠物按损失体力登记疲劳（recordBattleWear，宠物公园未解锁时内部静默跳过）。
@@ -34,6 +35,7 @@ import './trainer-panel.css';
 
 type Props = {
   onClose: () => void;
+  onFusionChange?: ChallengeFusionChange;
   /** 可选：调用方（WorldPage）接管节拍节奏并接 audio；调用方负责驱动 impact/finish。 */
   onBeat?: (beat: TrainerBeat, impact: () => void, finish: () => void) => void;
 };
@@ -63,6 +65,7 @@ function groupByRegion(trainers: readonly TrainerDef[]) {
 }
 
 const REGION_GROUPS = groupByRegion(TRAINERS);
+const titleName = (title: string) => title.replace(' challenger', '挑战者').replace('observer', '观察员');
 
 function HpBar({ hp, max, foe = false }: { hp: number; max: number; foe?: boolean }) {
   const percent = max > 0 ? Math.max(0, Math.min(100, (hp / max) * 100)) : 0;
@@ -74,7 +77,7 @@ function HpBar({ hp, max, foe = false }: { hp: number; max: number; foe?: boolea
   );
 }
 
-export function TrainerPanel({ onClose, onBeat }: Props) {
+export function TrainerPanel({ onClose, onBeat, onFusionChange }: Props) {
   const game = useGameState();
   const [battle, setBattle] = useState<TrainerBattle | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,6 +87,8 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
   const locked = useRef(false);
   const settledRef = useRef(false);
   const beatTimer = useRef<number | null>(null);
+  const commandFocus = useChallengeFocus<HTMLDivElement>();
+  useChallengeFusion(battle?.result === 'choose' ? activePet(battle).id : null, onFusionChange);
 
   useEffect(() => () => {
     if (beatTimer.current) window.clearTimeout(beatTimer.current);
@@ -101,7 +106,7 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
     settledRef.current = false;
     setSettlement(null);
     setError(null);
-    setMessage(`「${next.trainer.dialogue.preBattle}」`);
+    setMessage(`你与${activePet(next).name}合体！「${next.trainer.dialogue.preBattle}」`);
     setBattle(next);
   }, [game]);
 
@@ -123,12 +128,12 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
         firstWin: victory.firstWin,
         coresGained: victory.coresGained,
         badgeGranted: victory.badgeGranted,
-        title: rewards.title,
+        title: rewards.title && titleName(rewards.title),
       });
       toast(
         `击败了${battle.trainer.name}！回响碎片 +${victory.coresGained}` +
         (victory.badgeGranted ? ' · 道馆徽章收入囊中' : '') +
-        (rewards.title ? ` · 称号「${rewards.title}」` : ''),
+        (rewards.title ? ` · 称号「${titleName(rewards.title)}」` : ''),
         'success',
       );
     } else {
@@ -141,7 +146,7 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
   }, [battle]);
 
   /** 一个回合：玩家选技能 → 引擎产出不可变 beat 序列 → 逐拍回放（busy 锁）。 */
-  const choose = (skill: Skill) => {
+  const choose = (skill: ChallengeSkill) => {
     if (!battle || locked.current || battle.result !== 'choose') return;
     const beats = playTrainerTurn(battle, skill);
     if (!beats.length) return;
@@ -184,7 +189,7 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
   if (!battle) {
     return (
       <Dialog open onClose={onClose} wide bodyScroll title="训练师挑战"
-        eyebrow={`已击败 ${defeatedCount}/${TRAINERS.length} · 道馆馆主持有徽章 · 流浪训练师赠送称号`}>
+        eyebrow={`已击败 ${defeatedCount}/${TRAINERS.length} · 知识伙伴前三位出战 · 首胜解锁称号`}>
         <div className="trn">
           {error && <p className="trn__error" role="alert">{error}</p>}
           <div className="trn__regions">
@@ -216,9 +221,9 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
                         </ul>
                         <footer>
                           <span className="trn-card__rewards">
-                            碎片 ×{trainer.rewards.cores}
+                            碎片 ×{defeated ? Math.round(trainer.rewards.cores * 0.35) : trainer.rewards.cores}
                             {badgeId && (badgeOwned ? ' · 徽章已收集' : ' · 徽章')}
-                            {trainer.rewards.title && ` · 称号「${trainer.rewards.title}」`}
+                            {trainer.rewards.title && ` · ${defeated ? '已获得' : '称号'}「${titleName(trainer.rewards.title)}」`}
                           </span>
                           <button type="button" onClick={() => challenge(trainer.id)}>
                             {defeated ? '再次挑战' : '发起挑战'}
@@ -248,8 +253,8 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
   return (
     <Dialog open onClose={onClose} wide bodyScroll dismissible={!busy} closeOnBackdrop={!busy}
       title={`训练师挑战 · ${trainer.name}`}
-      eyebrow={`${trainer.title} · ${trainer.element}系 · 第 ${battle.turn} 回合`}>
-      <div className="trn trn--battle" style={{ '--trn-accent': trainer.accent } as CSSProperties}>
+      eyebrow={`${trainer.title} · ${trainer.element}系 · 第 ${battle.turn - Number(finished)} 回合`}>
+      <div {...commandFocus} className="trn trn--battle" style={{ '--trn-accent': trainer.accent } as CSSProperties}>
         <div className="trn__arena">
           <div className="trn-side">
             <div className="trn-side__name">
@@ -259,7 +264,7 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
             </div>
             <HpBar hp={pet.hp} max={pet.max} />
             <div className="trn-side__meta">
-              <span>{pet.hp} / {pet.max}</span>
+              <span>{pet.hp} / {pet.max} · 共鸣 {pet.charge}/3</span>
               <div className="trn-pips" aria-label="我方队伍">
                 {battle.team.map((member, index) => (
                   <i key={member.id} data-alive={member.hp > 0 ? 'true' : 'false'}
@@ -297,14 +302,15 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
             : message || `「${trainer.dialogue.preBattle}」`}</strong>
         </p>
 
-        {!busy && !finished && (
+        {!finished && <ChallengeFusion pet={pet} busy={busy} onCast={() => choose('fusion')} />}
+        {!finished && (
           <div className="trn__moves" role="group" aria-label="选择技能">
             {coreSkills.map(id => {
-              const move = moveInfo(pet, id);
+              const move = challengeMoves[id];
               return (
-                <button key={id} type="button" data-skill={id} onClick={() => choose(id)}>
+                <button key={id} type="button" data-skill={id} disabled={busy || !challengeMoveReady(pet, id)} onClick={() => choose(id)}>
                   <VoyageIcon name={skillIcon(pet, id)} />
-                  <span><b>{move.name}</b><small>{move.note}</small></span>
+                  <span><b>{id === 'signature' ? pet.signature : move.name}</b><small>{move.note}</small></span>
                   <em>{id === 'pulse' ? '∞' : pet.uses[id]}</em>
                 </button>
               );
@@ -312,7 +318,7 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
           </div>
         )}
 
-        {finished && (
+        {finished && !busy && (
           <div className="trn__outcome" data-outcome={battle.result}>
             {won ? (
               <>
@@ -348,7 +354,7 @@ export function TrainerPanel({ onClose, onBeat }: Props) {
 
         {!finished && (
           <div className="trn__tools">
-            <small>风克潮 · 潮克岩 · 岩克风 · 伙伴倒下自动补位</small>
+            <small>风克潮 · 潮克岩 · 岩克风 · 体力耗尽后自动与下一位伙伴合体</small>
             <button type="button" disabled={busy} onClick={onClose}>
               <VoyageIcon name="exit" />离开
             </button>

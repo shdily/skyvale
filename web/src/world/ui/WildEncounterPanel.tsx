@@ -11,6 +11,7 @@ import { expandedSpeciesById } from '@/world/rpg/petStats';
 import { ivStars, ivTotal, RARITY_LABELS } from '@/world/rpg/petIV';
 import type { Inventory } from '@/world/state/items';
 import { cx } from '@/shared/utils';
+import { SpeciesPortrait } from './SpeciesPortrait';
 import './wild-encounter.css';
 
 /**
@@ -35,14 +36,9 @@ export interface WildEncounterPanelProps {
   onClose: () => void;
   /** 收服成功或对方逃跑后，父组件可提供「再探索一只」。 */
   onExplore?: () => void;
+  onBattle?: () => void;
+  boxFull?: boolean;
 }
-
-/** 形态 → 剪影字符（与 PetDexModal 同一套，保持两处 UI 一致）。 */
-const SHAPE_GLYPHS: Record<string, string> = {
-  bird: '🐦', fox: '🦊', sprout: '🌱', wisp: '✨', bug: '🦋',
-  frog: '🐸', fish: '🐟', jelly: '🪼', shell: '🐚', shark: '🦈',
-  snail: '🐌', golem: '🗿', mouse: '🐭', crystal: '💎', crab: '🦀',
-};
 
 const RARITY_COLORS: Record<string, string> = {
   common: '#9db4c6', rare: '#7fd8c8', epic: '#c8a5f7', legendary: '#f2cd88',
@@ -53,7 +49,7 @@ function starText(stars: number): string {
 }
 
 export function WildEncounterPanel({
-  encounter, inventory, currentHp, maxHp, onOutcome, onClose, onExplore,
+  encounter, inventory, currentHp, maxHp, onOutcome, onClose, onExplore, onBattle, boxFull,
 }: WildEncounterPanelProps) {
   const species = expandedSpeciesById(encounter.speciesId);
   const region = regionById(encounter.regionId);
@@ -72,18 +68,21 @@ export function WildEncounterPanel({
   const itemIdRef = useRef(itemId);
   itemIdRef.current = itemId;
 
-  // 遭遇切换时重置动画；若原选道具已用尽则回落第一个可用道具。
+  // Inventory is refreshed after a catch. Only a new encounter may reset its terminal state.
   useEffect(() => {
     setFlow(IDLE_CAPTURE_FLOW);
     setMessage(null);
     resolveRef.current = null;
     reportedRef.current = false;
+  }, [encounter]);
+  useEffect(() => {
+    if (flow.phase !== 'idle' && flow.phase !== 'broken') return;
     setItemId(prev => {
       if (prev === BARE_HAND_ID) return prev;
       const available = captureItemOptions(inventory);
       return available.some(option => option.id === prev) ? prev : available[0]?.id ?? BARE_HAND_ID;
     });
-  }, [encounter, inventory]);
+  }, [encounter, inventory, flow.phase]);
 
   const hp = Math.max(0, Math.min(currentHp ?? maxHp ?? 1, maxHp ?? 1));
   const hpMax = Math.max(1, maxHp ?? 1);
@@ -122,7 +121,7 @@ export function WildEncounterPanel({
   }, [flow]);
 
   function handleThrow() {
-    if (!species) return;
+    if (!species || boxFull || reportedRef.current) return;
     // 动画进行中禁止再次投掷；broken（未逃跑）允许重新投掷。
     if (flow.phase !== 'idle' && flow.phase !== 'broken') return;
     const option = items.find(entry => entry.id === itemId);
@@ -153,7 +152,7 @@ export function WildEncounterPanel({
           style={{ '--pet-accent': species?.accent ?? '#4a6378' } as CSSProperties}
         >
           <span className="wild-encounter__foe-glyph" aria-hidden="true">
-            {SHAPE_GLYPHS[species?.shape ?? ''] ?? '✦'}
+            {species ? <SpeciesPortrait speciesId={species.id} /> : '？'}
           </span>
           <span className="wild-encounter__foe-name">
             {species?.name} <b>Lv.{encounter.level}</b>
@@ -171,19 +170,18 @@ export function WildEncounterPanel({
 
         {/* 捕捉道具动画：投掷 → 摇晃 → 收服/弹开 */}
         <div className="wild-encounter__ball-zone" aria-hidden={flow.phase === 'idle'}>
-          {flow.phase !== 'idle' && (
+          {flow.phase !== 'idle' && flow.phase !== 'caught' && (
             <span
               className={cx(
                 'wild-encounter__ball',
                 flow.phase === 'throw' && 'is-thrown',
                 flow.phase === 'wobble' && 'is-wobbling',
-                flow.phase === 'caught' && 'is-caught',
                 flow.phase === 'broken' && 'is-broken',
                 flow.phase === 'fled' && 'is-fled',
               )}
               data-wobbles={flow.wobbles}
             >
-              {flow.phase === 'caught' ? (SHAPE_GLYPHS[species?.shape ?? ''] ?? '✦') : '◉'}
+              ◉
             </span>
           )}
         </div>
@@ -227,8 +225,10 @@ export function WildEncounterPanel({
             ))}
           </div>
 
+          {boxFull && <p role="status">仓库已满，请先到巡野营地整理伙伴。</p>}
           <footer className="wild-encounter__actions">
-            <Button variant="primary" disabled={busy} onClick={handleThrow}>
+            {onBattle && <Button variant="subtle" disabled={busy} onClick={onBattle}>与伙伴合体应战</Button>}
+            <Button variant="primary" disabled={busy || boxFull} onClick={handleThrow}>
               {itemId === BARE_HAND_ID ? '徒手捕捉' : `投掷${items.find(o => o.id === itemId)?.name ?? '道具'}`}
             </Button>
           </footer>

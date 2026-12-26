@@ -1,7 +1,6 @@
 import type { TerrainKind } from '@/shared/types';
 import { ATLAS_CHAPTERS } from '@/features/atlas/atlasData';
-import { NORTH_EDGE } from './windReach';
-import { EXPEDITION_SOUTH_EDGE } from './expeditionLayout';
+import { FRONTIER_BOUNDS } from './outerRanges';
 
 /** The Echo Isles preserve 21 interactive ruins, one for each chapter. */
 
@@ -481,6 +480,6 @@ export const CRUISE = {
   boostMultiplier: 2.25,
   minAltitude: 6,
   maxAltitude: 78,
-  bounds: { minX: -166, maxX: 590, minZ: NORTH_EDGE, maxZ: EXPEDITION_SOUTH_EDGE },
+  bounds: FRONTIER_BOUNDS,
   spawn: [74, 38, 124] as [number, number, number],
 };

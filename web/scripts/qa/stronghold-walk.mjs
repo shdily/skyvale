@@ -75,7 +75,7 @@ try {
     exercise('lake-in-and-out',[277,-94.6],[[240.25,-94.6],[277,-94.6]]);
     exercise('summit-east-room',[12,-92],[[19,-92],[12,-92]]);
     if(!record){
-      const {hitsStronghold,LAKE_PATH,LAKE_AXIS,bankTurn,pathLength}=await load('strongholdSites');
+      const {hitsStronghold,strongholdRoof,LAKE_PATH,LAKE_AXIS,bankTurn,pathLength}=await load('strongholdSites');
       const stairPath=Array.from({length:LAKE_PATH.count+1},(_,i)=>{
         const z=LAKE_PATH.near+i*LAKE_PATH.depth;
         return [bankTurn(z),z];
@@ -167,17 +167,28 @@ try {
         assert(actor.restoreGroundPosition(x,z,yaw));
         const started=actor.startGlide(35);
         actor.setMoveInput(0,1);
-        let clips=0;
+        let clips=0, descent;
         for(let i=0;i<250&&actor.gliding;i++){
-          if(i===115)actor.landGlide();
+          if(i===115){
+            descent=actor.getPlayerPosition();
+            actor.landGlide();
+          }
           actor.update(1/30);
           const p=actor.getPlayerPosition();
-          if(hitsStronghold(p.x,p.z,.449,p.y)||hitsHeroStructure(p.x,p.z,.449))clips++;
+          // The walker sees a two-dimensional exclusion even above the vane.
+          // Air travel must clear the actual roof, including when descending.
+          const roof=strongholdRoof(p.x,p.z,0,H);
+          if(p.y<roof-.001 || (hitsHeroStructure(p.x,p.z,0) && p.y<H(p.x,p.z)+19-.001))clips++;
         }
         actor.releaseControls();
         const p=actor.getPlayerPosition();
-        const done=started&&!actor.gliding&&!clips&&actor.restoreGroundPosition(p.x,p.z,yaw);
-        test('glide-'+name,done,{started,clips,feet:point(p)});
+        const checkpoint=actor.getCheckpointPosition(new THREE.Vector3());
+        const drift=descent ? Math.hypot(p.x-descent.x,p.z-descent.z) : Infinity;
+        const travel=Math.hypot(x-p.x,z-p.z);
+        // A landing above a roof or in the sea must leave a usable dry save.
+        const done=started&&!actor.gliding&&!clips&&travel>30&&drift<.001&&
+          actor.restoreGroundPosition(checkpoint.x,checkpoint.z,yaw);
+        test('glide-'+name,done,{started,clips,feet:point(p),drift,travel,checkpoint:point(checkpoint)});
       }
     }
     for(const row of rows){

@@ -1,148 +1,192 @@
-/* ============================================================================
-   伙伴中心（PartnerCenterModal，T03）样式。
-   —— 配色一律走 tokens.css 变量（--world-glass / --line-strong / --text /
-      --text-2 / --surface-2 / --accent-strong / --cyber），不硬编码主题色。
-   —— T05 已移除 .pc-body--dark 深色底板例外：PVP/排行面板的内联硬编码主题色
-      已迁移至 pvp-ranking.css（全部走 CSS 变量），不再需要深色承托。
-   —— 本文件不得出现任何 .gym-* 选择器（§6.1 与道馆/徽章样式的交叉禁令）。
-   ========================================================================== */
+@import './adventure-dialog.css';
 
-.pc {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-  color: var(--text);
-}
-
-/* ------------------------------------------------------------ Tab 栏 */
-
-.pc__bar {
+.pc__totals {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 3px clamp(6px, 1.6vw, 22px);
+  font-variant-numeric: tabular-nums;
+  & b { font-size: 1.12em; font-weight: 740; }
+  & > span:last-child b::before {
+    content: ''; display: inline-block; width: .57em; height: .83em; margin: 0 .24em 0 .1em;
+    background: linear-gradient(115deg,#ffd363 52%,#ef9b33 54%);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  }
 }
-
-.pc__tab {
-  padding: 7px 13px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 130ms ease, color 130ms ease;
-}
-
-.pc__tab:hover:enabled {
-  border-color: var(--cyber);
-  color: var(--text);
-}
-
-.pc__tab.is-on {
-  border-color: var(--accent-strong);
-  color: var(--accent-strong);
-  background: var(--world-glass);
-}
-
-.pc__tab:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* 关闭按钮：外层 Dialog dismissible=false（Esc/背景点击分流给子面板），
-   关闭入口由这里提供；进化演出期间同样禁用（R16）。 */
-.pc__close {
-  margin-left: auto;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-.pc__close:hover:enabled {
-  border-color: var(--cyber);
-  color: var(--text);
-}
-
-.pc__close:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* ------------------------------------------------------------ 双轨选择器 */
-
-.pc__selector {
-  padding: 10px 12px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 12px;
-  background: var(--surface-2);
-}
-
-.pc__selector h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--text-2);
-}
-
-.pc__selector h3 em {
-  font-style: normal;
-  color: var(--accent-strong);
-}
-
-.pc__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pc__chip {
-  padding: 6px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  background: var(--world-glass);
-  color: var(--text);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.pc__chip em {
-  font-style: normal;
-  margin-left: 4px;
-  font-size: 11px;
-  color: var(--text-2);
-}
-
-.pc__chip:hover {
-  border-color: var(--accent-strong);
-}
-
-.pc__empty {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
-/* ------------------------------------------------------------ 内容区 */
-
-.pc__body {
-  min-height: 120px;
-}
-
 .pc__landing {
-  margin: 0;
-  padding: 26px 12px;
+  display: grid;
+  grid-template-columns: 34% minmax(0,1fr);
+  gap: clamp(12px,2.4vw,32px);
+  --pc-gap: clamp(8px,2.2dvh,20px);
+  --pc-cell: clamp(80px,13dvh,106px);
+  --pc-glyph: clamp(36px,6dvh,49px);
+}
+.pc__bar {
+  display: grid;
+  gap: var(--pc-gap);
+  align-content: center;
+}
+.pc__section {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0, 1fr));
+  gap: 3px;
+  & h3 {
+    display: flex; align-items: center; gap: 10px;
+    grid-column: 1/-1;
+    font: 620 12px/1.55 system-ui, sans-serif;
+    color: var(--pine); letter-spacing: .09em;
+    margin: 0 4px;
+  }
+  & h3::before {
+    content: ''; width: 6px; height: 6px; transform: rotate(45deg);
+    background: #f3bc56; border-radius: 1px;
+  }
+  & h3::after {
+    flex: 1; content: ''; height: 1px;
+    background: linear-gradient(90deg,#799f9f4a,transparent);
+  }
+}
+.pc__tab,.pc__chip {
+  cursor: pointer;
+  color: var(--text);
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 15px;
+  background: transparent;
+  font-family: system-ui, sans-serif;
+  &:is(:hover,:focus-visible) {
+    color: var(--inlet);
+    background: linear-gradient(140deg,#fff,#d8f7f1);
+    box-shadow: 0 4px 16px #2c725619;
+  }
+}
+.pc__tab {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  height: var(--pc-cell);
+  padding: 0 2px;
+  font-size: clamp(14px,2.4dvh,17px);
+  line-height: 1.18;
+  & .voyage-icon { display: block; width: var(--pc-glyph); height: var(--pc-glyph); }
+  & strong { font-weight: 680; letter-spacing: .02em; }
+  & small { color: var(--text-2); font-size: clamp(11px,1.62dvh,13px); }
+  &[data-claim] small { color: #b15525; font-weight: 680; }
+  &[data-claim]::after {
+    content: ''; position: absolute;
+    left: calc(50% + .32 * var(--pc-glyph)); top: 7%;
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #f2694e; border: 2px solid white;
+  }
+}
+.pc__banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  border-radius: 23px;
+  background: radial-gradient(ellipse 91% 76% at 60% 47%,#fffde9,transparent 63%),
+    linear-gradient(165deg,#9cdfe6,#cbf3e8 46%,#eff9f4 78%,#d9f1ed);
+  box-shadow: inset 0 0 0 1px #ffffffaf;
+  & .pc__portrait {
+    flex: 1;
+    min-height: 95px;
+    width: 100%;
+    position: relative;
+    display: grid;
+    place-items: center;
+    isolation: isolate;
+    & .pc__orbit, & canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%; height: 100%;
+    }
+    & .pc__orbit { z-index: -1; }
+    &::after {
+      content: ''; position: absolute; z-index: -1;
+      width: 60%; height: 11%; bottom: 3%;
+      background: radial-gradient(ellipse,#0d69684d,transparent 68%);
+    }
+    & canvas {
+      border-radius: 21px;
+      touch-action: pan-y;
+      cursor: grab;
+      &:active { cursor: grabbing; }
+      &:focus-visible { outline: 2px solid #057e91; outline-offset: -4px; }
+    }
+    & .companion-portrait { width: min(58%, 22dvh); height: auto; }
+  }
+}
+.pc__lead {
+  display: grid;
   text-align: center;
+  gap: 4px;
+  color: #38616b;
+  padding: 0 3px clamp(10px,2dvh,19px);
   font-size: 13px;
-  line-height: 1.8;
-  color: var(--text-2);
+  & strong { font-size: clamp(18px,3dvh,24px); color: #173f4f; letter-spacing: .05em; }
+}
+:root body:has(.world--adventure) .overlay > .dialog[role=dialog] .pc__banner .pc__camp:enabled {
+  display: flex;
+  justify-content: center; align-items: center;
+  gap: 7px;
+  margin: 0 0 clamp(10px,2dvh,19px);
+  padding: 5px 8px;
+  width: calc(100% - clamp(20px,3vw,36px));
+  min-height: 46px;
+  border: 0; border-radius: 32px;
+  background: linear-gradient(120deg,#0b9489,#006b81);
+  color: white; font-size: 15px; font-weight: 670;
+  cursor: pointer;
+  box-shadow: 0 5px 13px #0f766934;
+  & span { font-size: 12px; font-weight: 500; }
+  &:hover { background: #056777; }
+}
+.pc__selector h3 {
+  font-size: 15px; margin: 0 0 12px; color: var(--paper);
+  & em { color: var(--cyber); }
+}
+.pc__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc__chips--companions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); }
+.pc__chip {
+  gap: 8px; padding: 10px 12px; background: #ffffffa3;
+  text-align: left; font-size: 14px; font-weight: 700; min-height: 44px;
+  & em { display: block; font-size: 12px; color: var(--text-2); font-style: normal; font-weight: 500; }
+}
+.pc__empty { margin: 0; color: var(--text-2); }
+
+:root:not([data-motion=reduced]) .pc__tab {
+  & .voyage-icon { transition: transform .19s ease-out; }
+  &:is(:hover,:focus-visible) .voyage-icon { transform: translateY(-2px) scale(1.1); }
+}
+@media (max-height: 540px) {
+  .pc__landing { --pc-gap: 6px; --pc-cell: clamp(59px,calc((100dvh - 119px) / 3),110px); --pc-glyph: clamp(28px,9dvh,44px); }
+  .pc__section h3 { display: none; }
+  .pc__section + .pc__section { border-top: 1px solid #699b9229; }
+  .pc__lead { gap: 0; padding: 0 2px 5px; font-size: 11px; line-height: 1.33; }
+  .pc__lead strong { font-size: 16px; }
+  .pc__tab { gap: 2px; }
+  :root body:has(.world--adventure) .overlay > .dialog[role=dialog] .pc__banner .pc__camp:enabled {
+    margin-bottom: 8px; width: calc(100% - 18px); font-size: 14px; min-height: 44px;
+  }
+}
+@media (max-width:740px), (max-height:355px) {
+  .pc__camp span { display: none; }
+}
+@media (max-height:355px), (max-width:600px) {
+  .pc__tab small { display: none; }
+  .pc__totals { font-size: 10px; letter-spacing: 0; }
+}
+@media (max-width:540px) {
+  .pc__landing { grid-template-columns: 1fr; --pc-cell: 72px; --pc-gap: 7px; }
+  .pc__landing .pc__banner { flex-direction: row; gap: 7px; padding-right: 8px; }
+  .pc__banner .pc__portrait { height: 110px; flex: none; width: 32%; }
+  .pc__lead { padding: 4px 0; }
+  :root body:has(.world--adventure) .overlay > .dialog[role=dialog] .pc__banner .pc__camp:enabled {
+    margin: 0 0 0 auto; width: auto;
+  }
 }

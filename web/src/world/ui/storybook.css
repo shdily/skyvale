@@ -1,0 +1,421 @@
+/* Field instruments stay on a single composited surface. The travel menu
+   shares its material but has room for two illustrated destinations. */
+:root .world.world--adventure[data-panels] {
+  --story-ink: #173f4f;
+  --story-sea: var(--pine);
+  --story-shell: linear-gradient(130deg,#fffffffa,color-mix(in srgb,var(--mist) 45%,#f6fffb) 100%);
+  --story-gold: linear-gradient(140deg,#fff4b9,#ffd972);
+  --story-wave: linear-gradient(122deg,#0a978e,#006f86);
+  --story-rim: 1px solid #ffffffd4;
+  --story-shadow: 0 4px 16px #0c354028,0 1px 4px #0719341a;
+  --story-cap: 0 3px 10px #26504d1a;
+  --story-font: "Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+
+  & .world__hud-top:not([data-room]) #world-travel-actions:has(> .world__travel-toggle[aria-expanded=true]) {
+    --satchel-gap: clamp(4px,1.25dvh,10px);
+    --cell: clamp(48px,16.5dvh,85px);
+    --glyph: clamp(28px,9.8dvh,45px);
+    --ribbon: clamp(44px,13.8dvh,60px);
+    width: clamp(464px,46vw,562px);
+    grid-template-columns: repeat(6,minmax(0,1fr));
+    grid-template-rows: var(--ribbon);
+    grid-auto-rows: max-content;
+    align-content: start;
+    padding: var(--satchel-gap) clamp(13px,3dvh,22px) clamp(10px,2.5dvh,19px);
+    gap: var(--satchel-gap) 4px;
+    border: var(--story-rim);
+    border-radius: clamp(18px,4.5dvh,29px);
+    background: radial-gradient(ellipse 98% 48% at 105% -9%,#c9eee9b8,transparent),
+      linear-gradient(148deg,#fffefa 15%,#f6fcf8 61%,#e1f4f2);
+    box-shadow: 0 15px 44px #16384f3b,0 2px 10px #263f572b;
+    color: var(--story-ink);
+    text-shadow: none;
+    backdrop-filter: none;
+    scrollbar-color: var(--reed) transparent;
+    & > .travel-pocket-title {
+      grid-area: 1/1/2/-1;
+      min-width: 0;
+      padding: 0 calc(var(--ribbon) + 5px) 0 3px;
+      gap: clamp(8px,1vw,14px);
+      border: none;
+      background: linear-gradient(90deg,transparent,#9ac6c080 20%,#9ac6c080 70%,transparent) bottom/100% 1px no-repeat;
+      & .voyage-icon { width: calc(var(--ribbon) * .69); height: calc(var(--ribbon) * .69); flex:none; }
+      & strong {
+        font: 760 clamp(18px,4.8dvh,23px)/1.15 var(--story-font);
+        white-space: nowrap;
+        color: var(--story-ink);
+        letter-spacing: .045em;
+      }
+      & span {
+        margin-left: auto;
+        font: 620 clamp(11px,2.7dvh,13px)/1.18 var(--story-font);
+        color: #3c626c;
+        font-variant-numeric: tabular-nums;
+        &::before {
+          display:inline-block;
+          width: .9em; height: 1.12em;
+          vertical-align: -.13em; margin-right: .45em;
+          content: '';
+          background: linear-gradient(100deg,#fbd161 45%,#e69c36 50%);
+          clip-path: polygon(50% 0,64% 39%,100% 50%,64% 61%,50% 100%,36% 61%,0 50%,36% 39%);
+        }
+      }
+    }
+    & > :is(.btn,.explore-fold,.voyage-mail) {
+      background: none;
+      border: 0;
+      border-radius: clamp(12px,2dvh,17px);
+      box-shadow: none;
+      gap: clamp(1px,.6dvh,5px);
+      padding: 0;
+      height: var(--cell);
+      color: var(--story-ink);
+      font: 650 clamp(11.5px,3.1dvh,14.5px)/1.18 var(--story-font);
+      letter-spacing: .01em;
+      text-shadow: none;
+      touch-action: manipulation;
+      & .voyage-icon { width: var(--glyph); height: var(--glyph); filter: none; }
+      &:is([aria-pressed=true],[aria-expanded=true]) {
+        color: #12675e; background: #d4eee98a;
+        &::before {
+          position: absolute; content: ''; width: 6px; height: 6px;
+          top: 10%; right: 14%; border-radius: 50%; background: #139686;
+        }
+      }
+      &:enabled:hover {
+        color: #064558; background: #fff;
+        box-shadow: 0 5px 14px #327c721a;
+      }
+      &:enabled:active { background: #c7ebea; }
+      &:focus-visible { outline: 2px solid #086886; outline-offset: -2px; }
+    }
+    & > .voyage-mail b {
+      top: 3px; right: 12%; min-width: 18px;
+      color: #fff; background: #c94142; border: 1px solid white;
+      text-shadow: none; line-height: 16px;
+    }
+    & > .world__travel-toggle[aria-expanded=true] {
+      grid-area: 1/-2/2/-1;
+      align-self: center; justify-self: end;
+      width: 44px; height: 44px;
+      z-index: 1;
+      background: radial-gradient(circle,#fff9 59%,transparent 60%);
+      color: var(--story-ink);
+      & .voyage-icon { width: 28px; height: 28px; color: inherit; filter: none; }
+      &:hover:enabled { background: #fff; color: #076173; }
+      &:focus-visible { outline: 2px solid #086886; outline-offset: -3px; }
+    }
+    &:not(:has(.field-capture)) > .explore-mode {
+      grid-column: span 2;
+      flex-direction: row;
+      gap: 5px;
+      background: var(--story-gold); color: #57421b;
+      & .voyage-icon { width: calc(var(--glyph) * .82); }
+    }
+
+    /* 2 primary actions and 15 regular entries. A catchable wild pet adds
+       another control, so preserve the compact six-column arrangement then. */
+    @media (min-height:555px) and (min-width:540px) {
+      &:not(:has(.field-capture)) {
+        --cell: clamp(68px,11.2dvh,89px);
+        grid-template-columns: repeat(10,minmax(0,1fr));
+        & > :is(.btn,.explore-fold,.voyage-mail) { grid-column: span 2; }
+        & > :is(.traveller-open,button:has(> [data-mark=companion])) {
+          grid-column: span 5;
+          order: -5;
+          height: clamp(65px,10.8dvh,92px);
+          flex-direction: row;
+          justify-content: flex-start;
+          padding: 0 8%;
+          gap: 8%;
+          isolation: isolate;
+          overflow: hidden;
+          color: #16484a;
+          font-size: clamp(16px,2.3dvh,18px);
+          letter-spacing: .04em;
+          background: linear-gradient(110deg,#ddf5ed,#b6eae5);
+          &::after {
+            position: absolute; inset: 0;
+            content: '';
+            z-index: -1;
+            background: url('./ridge-line.svg') right bottom / auto 83% no-repeat;
+            opacity: .4;
+            mask-image: linear-gradient(90deg,transparent 28%,#000 92%);
+          }
+          & .voyage-icon { width: calc(var(--glyph) * 1.24); height: calc(var(--glyph) * 1.24); }
+          &:enabled:hover { box-shadow: inset 0 0 0 1px #0b877b6b,0 4px 12px #27726625; }
+        }
+        & > .traveller-open { margin-right: 3px; width: calc(100% - 3px); }
+        & > button:has(> [data-mark=companion]) {
+          background: linear-gradient(110deg,#fff3cf,#ffdfa8);
+          color: #694815;
+          margin-left: 3px;
+          width: calc(100% - 3px);
+          &::after { transform: scaleX(-1); background-position: center bottom; mask-image: none; opacity: .22; }
+        }
+        & > .explore-mode {
+          flex-direction: column; gap: 5px;
+          color: var(--story-ink); background: none;
+          & .voyage-icon { width: var(--glyph); }
+          &:enabled:hover { background: white; }
+        }
+      }
+    }
+
+    & > #world-weather-actions {
+      margin: 0; padding: 0;
+      border: 0; background: none;
+      & .world__weather-strip.sky-clock {
+        padding: 2px 10px 2px 2px;
+        border-radius: 28px;
+        background: #3267730c;
+        color: var(--story-ink);
+        box-shadow: none;
+        gap: 2px;
+        justify-content: flex-start;
+        text-shadow: none;
+        & button.world__weather-pill {
+          display: flex;
+          flex-direction: row;
+          height: clamp(44px,11dvh,47px);
+          padding-inline: clamp(10px,1.5vw,20px);
+          gap: 5px;
+          flex: none;
+          font: 660 clamp(12px,3.1dvh,14px)/1.1 var(--story-font);
+          background: none; border: none;
+          color: var(--story-ink);
+          text-shadow: none;
+          border-radius: 26px;
+          & span { display: inline; }
+          & .voyage-icon { width: clamp(24px,6.8dvh,31px); height: clamp(24px,6.8dvh,31px); }
+          &[aria-pressed=true] { background: #fff; box-shadow: var(--story-cap); color: #22535c; }
+          &:last-of-type[aria-pressed=true] { color:white; background: #445981; }
+          &:enabled:hover, &:focus-visible { outline: 2px solid #36928e; outline-offset: -2px; }
+        }
+        & .sky-clock__district {
+          flex: 0 0 auto;
+          margin-left: auto;
+          padding: 0 5px;
+          border: none;
+          color: #226071;
+          text-shadow: none;
+          font: 620 clamp(12px,3.1dvh,14px)/1.2 var(--story-font);
+          & .voyage-icon { width: 24px; height: 24px; }
+        }
+      }
+    }
+    @media (max-width:475px) {
+      grid-template-columns: repeat(4,minmax(0,1fr));
+      width: 100%;
+      & #world-weather-actions .world__weather-strip.sky-clock { flex-wrap: wrap; justify-content: center; }
+      & #world-weather-actions .world__weather-strip.sky-clock button.world__weather-pill { padding-inline:6px; }
+    }
+  }
+}
+
+:root .world.world--adventure[data-panels] {
+  & .world__hud-top:not([data-room]) #world-travel-actions:has(> .world__travel-toggle[aria-expanded=false]),
+  & .field-party,
+  & .field-bearing,
+  &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck,
+  & .world__companion-actions[data-hand] :is(.world__companion-ability,.world__stamina,.world__climb) {
+    background:var(--story-shell);
+    border:var(--story-rim);
+    border-radius:19px;
+    box-shadow:var(--story-shadow);
+    backdrop-filter:none;
+    color:var(--story-ink);
+    text-shadow:none;
+  }
+  & .world__hud-top:not([data-room]) #world-travel-actions:has(> .world__travel-toggle[aria-expanded=false]) {
+    gap:5px;
+    padding:4px;
+    & > :is(.world__travel-toggle,.explore-tool) {
+      width:42px;height:42px;
+      border-radius:14px;
+      border:0;
+      background:transparent;
+      box-shadow:none;
+      & .voyage-icon {width:35px;height:35px;filter:none;}
+      &:enabled:hover {background:#d1eeeb;}
+      &[aria-expanded=true], &:active {box-shadow:inset 0 3px #16445f2b;}
+    }
+    & > .world__travel-toggle {background:var(--story-gold);border-color:var(--metal);}
+    & > .explore-fold {background:transparent;}
+  }
+
+  &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck {
+    & .world__brand-row, & .world__pilot-stats, & .world__shield-hud {text-shadow:none;}
+    & .world__brand-meta strong {color:var(--story-ink);font-family:var(--story-font);font-weight:900;}
+    & .world__brand-meta:has(.world__detail-switch:hover) strong {color:#087699;}
+    & .world__phase, & .world__phase span {color:var(--story-sea);text-shadow:none;}
+    & .world__detail-switch {color:#087c8e;}
+    & .world__detail-switch svg {filter:none;}
+    & .world__shield-hud {
+      & svg {color:#18516b;filter:none;}
+      & svg path:first-child {fill:#58ebd1;}
+      & em {color:var(--story-ink);text-shadow:none;font-weight:900;}
+      & .world__shield-track {
+        background:#cde3df;
+        border:0;
+        border-radius:20px;
+        height:9px;
+        & > span {background:linear-gradient(90deg,#13b391,#51d8ba);}
+      }
+    }
+  }
+  & .field-bearing {
+    top:calc(var(--t-edge) + 8px);
+    border-radius:30px;
+    background:var(--story-wave);
+    & .field-bearing__window::before {background:#d6fff7a8;}
+    & .field-bearing__strip i {
+      color:white;text-shadow:0 1px #026088;
+      background:repeating-linear-gradient(90deg,#e5fffdcc 0 1px,transparent 1px 17px) center bottom/100% 3px no-repeat;
+    }
+    & .field-bearing__distance {top:20px;font-size:11.5px;color:white;text-shadow:0 1px #025075;font-weight:900;}
+    & svg {filter:none;}
+    & svg polygon:first-child {fill:#ffcf49;stroke:#0c3b67;}
+    & svg polygon:nth-child(2) {fill:#d7593e;}
+  }
+
+  & .field-party {
+    padding:4px 6px;
+    gap:4px;
+    & .field-party__fold {
+      border-radius:13px;
+      border:none;
+      background:var(--story-wave);
+      box-shadow:var(--story-cap);
+      & .field-deck-icon {color:white;}
+      & .field-deck-icon circle {fill:#ffde57;}
+      & .field-chevron rect {fill:#ffda60;stroke:#fff;}
+      & .field-chevron path {stroke:var(--story-ink);}
+    }
+    & .field-pet:not([data-baked]) {
+      &::before {
+        inset:1px;
+        border:0;
+        background:linear-gradient(160deg,#ffffffcc,color-mix(in srgb,var(--fur),white 73%));
+        box-shadow:var(--story-cap);
+        border-radius:15px;
+      }
+      &[aria-pressed=true]::before {inset:0;border:1.5px solid #d39b45;background:var(--story-gold);}
+      &[aria-pressed=true]:not(:hover,:focus-visible)::after {content:none;}
+      & span {
+        top:-2px;left:-2px;
+        background:var(--inlet);
+        border-color:#fff7e5;
+        border-radius:7px;
+        color:white;font-weight:900;
+      }
+      &[aria-pressed=true] span {background:var(--wax);}
+      & .companion-portrait {filter:none;}
+    }
+    & .field-tip:not(:empty) {background:var(--story-wave);border:var(--story-rim);box-shadow:var(--story-shadow);}
+  }
+  & .world__companion-actions[data-hand] {
+    & .world__companion-ability {
+      background:var(--story-gold);
+      color:#533523;
+      & .voyage-icon {width:30px;height:30px;filter:none;}
+      & .world__ability-status {
+        color:#75451c;
+        contain:layout;
+        block-size:auto;
+        flex:none;
+        line-height:1.3;
+      }
+      &:hover:enabled {background:linear-gradient(#fff2cf,#edba6f);border-color:#fff;}
+    }
+    & .world__climb {background:var(--story-wave);color:white;white-space:nowrap;min-width:102px;}
+    & .world__climb kbd, & .world__companion-ability .world__ability-status:has(span:first-child[aria-hidden=false]) {
+      background:#65502b;
+      border:none;
+      color:white;
+      border-radius:6px;
+      padding:3px 5px;
+    }
+  }
+}
+
+/* Touch actions share the team tray's materials. Reserve an entire key row above
+   the two-row pad for the companion so the interaction key remains reachable. */
+:root .world.world--adventure[data-field-ui][data-panels] {
+  & .adventure-controls .adventure-controls__actions {
+    border:var(--story-rim);
+    border-radius:19px;
+    background:var(--story-shell);
+    box-shadow:var(--story-shadow);
+    backdrop-filter:none;
+    & button {
+      border:0;
+      border-radius:12px;
+      background:#ffffffb3;
+      box-shadow:var(--story-cap);
+      color:var(--story-ink);
+      text-shadow:none;
+      font-weight:900;
+      & .voyage-icon {width:25px;height:25px;filter:none;}
+      &[aria-pressed=true], &:active {background:var(--story-gold);box-shadow:inset 0 2px #b7824d70;}
+    }
+    & .adventure-controls__strike {
+      border:none;
+      background:var(--story-gold);
+      & .voyage-icon {width:38px;height:38px;}
+    }
+  }
+  & .adventure-controls .adventure-controls__stick {
+    border:var(--story-rim);
+    background:#1160788f;
+    box-shadow:var(--story-shadow);
+    border-radius:50%;
+    &::before {border:2px dashed #ddfff080;border-radius:50%;}
+    & span {border:var(--story-rim);border-radius:50%;background:var(--story-gold);box-shadow:var(--story-cap);}
+  }
+  &:has(.adventure-controls):not(:has(.world__stamina[data-airborne])) {
+    & .world__companion-actions[data-hand] {bottom:calc(var(--b-edge) + 121px);padding:0;}
+    & .world__interact-prompt:not([data-return]) {
+      bottom:calc(var(--b-edge) + 123px);
+      right:calc(var(--r-edge) + 119px);
+      max-width:min(32vw,195px);
+    }
+  }
+  @media (max-width:780px) {
+    & .field-party {
+      left:calc(50% - 52px);
+      gap:3px;
+      padding:3px 5px;
+      max-width:calc(100vw - var(--l-edge) - var(--r-edge) - var(--stick) - 219px);
+      overflow-x:auto;
+      scrollbar-width:none;
+    }
+  }
+  @media (max-width:650px) {
+    --stick:78px;
+    & .adventure-controls .adventure-controls__actions {
+      gap:5px;padding:4px;
+      & button {width:44px;min-width:44px;}
+      & .adventure-controls__strike {width:48px;}
+    }
+    & .field-party {
+      left:calc(50% - 40px);
+      gap:2px;
+      max-width:calc(100vw - var(--l-edge) - var(--r-edge) - var(--stick) - 171px);
+    }
+    &:has(.adventure-controls) .world__interact-prompt[data-return] {
+      right:calc(var(--r-edge) + 59px);
+      bottom:calc(var(--b-edge) + 59px);
+      width:44px;
+    }
+    & .world__hud-top:not([data-room]) #world-travel-actions:has(> .world__travel-toggle[aria-expanded=false]) {
+      gap:3px;padding:3px;
+      & > :is(.world__travel-toggle,.explore-tool) {width:38px;height:38px;}
+    }
+    &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck {
+      padding:4px 7px;gap:5px;
+      & .world__shield-hud {gap:3px;}
+      & .world__shield-hud .world__shield-track {min-width:33px;width:33px;}
+    }
+  }
+}

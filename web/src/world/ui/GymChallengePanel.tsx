@@ -7,6 +7,9 @@ import {
   type GymSession, type GymSettlement, type GymSkill,
 } from '../rpg/gymChallenge';
 import { ruleForGym } from '../rpg/gymRules';
+import { challengeMoveReady, challengeMoves } from '../rpg/challengeMoves';
+import { skills } from '../combat/petBattle';
+import { ChallengeFusion, useChallengeFusion, useChallengeFocus, type ChallengeFusionChange } from './ChallengeFusion';
 import { reportQuestProgress } from '../rpg/petQuest';
 import { triggerBondEvent } from '../rpg/petInteraction';
 import './gym-badge.css';
@@ -17,16 +20,10 @@ import './gym-badge.css';
  */
 
 interface GymChallengePanelProps {
+  onFusionChange?: ChallengeFusionChange;
   /** 关闭面板（回到世界场景）。 */
   onClose?: () => void;
 }
-
-const SKILLS: readonly { id: GymSkill; name: string; note: string }[] = [
-  { id: 'pulse', name: '脉冲', note: '基础攻击' },
-  { id: 'signature', name: '绝招', note: '1.3 倍威力 · 减伤 50%' },
-  { id: 'shelter', name: '守心', note: '回复 20% 体力 · 减伤 80%' },
-  { id: 'resonance', name: '共鸣', note: '2.0 倍爆发' },
-];
 
 function HpBar({ hp, max, tone }: { hp: number; max: number; tone: 'ally' | 'foe' }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (hp / max) * 100)) : 0;
@@ -48,12 +45,15 @@ function UnitPips({ total, alive, active }: { total: number; alive: readonly boo
   );
 }
 
-export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
+export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanelProps) {
   const game = useGameState();
   const [session, setSession] = useState<GymSession | null>(null);
   const [settlement, setSettlement] = useState<GymSettlement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const settledRef = useRef(false);
+  const commandFocus = useChallengeFocus<HTMLElement>();
+  useChallengeFusion(session?.phase === 'battle'
+    ? session.battle.team[session.battle.playerActive].id : null, onFusionChange);
 
   const views = useMemo(() => gymProgressViews(game), [game]);
   const badgeCount = views.filter(view => view.owned).length;
@@ -87,7 +87,7 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
       // ⚠️ T04-12：`victory-parade` 的**每日上限未实现**（bondSystem.ts:130 注释称
       // 「每日一次由调用方控制」但没有提供控制所需的存储）。当前**每次道馆胜利 +8 亲密度**。
       // 数值失衡时需复用 `petInteraction.daily` 加一个 `parades` 计数器来限流。
-      const winnerId = game.activeCompanion;
+      const winnerId = outcome.session.battle.team[outcome.session.battle.playerActive]?.id;
       if (winnerId) triggerBondEvent(winnerId, 'victory-parade');
       // ⚠️ PVP 侧（PVPPanel）**禁止**调用 reportQuestProgress / triggerBondEvent：
       // PVP 结算写 localStorage（mtlab.pvp.*）与 'game' 存档隔离，在此上报会让玩家
@@ -129,10 +129,7 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
                   {owned && <span className="gym-card__owned" title={gym.badgeName}>已获得{gym.badgeName}</span>}
                 </header>
                 <p className="gym-card__town">{town?.name ?? '未知城镇'} · 馆主 {gym.leader.name}</p>
-                <p className="gym-card__rule">{ruleForGym(gym.id).label}：{gym.challenge.rule}</p>
-                <ul className="gym-card__restrictions">
-                  {gym.challenge.restrictions.map(restriction => <li key={restriction}>{restriction}</li>)}
-                </ul>
+                <p className="gym-card__rule">{ruleForGym(gym.id).label} · {ruleForGym(gym.id).desc}</p>
                 <footer>
                   <span className="gym-card__req">
                     需要 {prerequisites.requiredBadges} 枚徽章 · LV.{prerequisites.requiredLevel}
@@ -180,10 +177,8 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
         </header>
         <div className="gym-intro">
           <p className="gym-intro__dialogue">「{gym.leader.dialogue.greet}」</p>
-          <p className="gym-intro__rule">{gym.challenge.rule}</p>
-          <ul className="gym-intro__restrictions">
-            {gym.challenge.restrictions.map(restriction => <li key={restriction}>{restriction}</li>)}
-          </ul>
+          <p className="gym-intro__rule">{ruleForGym(gym.id).desc}</p>
+          <p>合体顺序 · {battle.team.map(member => member.name).join(' → ')}（已跳过禁用属性）</p>
           <button type="button" className="gym-intro__start"
             onClick={() => setSession(confirmGymBattle(session))}>
             开始对战
@@ -195,15 +190,15 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
 
   const finished = session.phase === 'victory' || session.phase === 'defeat';
   return (
-    <section className="gym-panel gym-panel--battle" style={{ '--gym-accent': gym.building.accent } as CSSProperties}
+    <section {...commandFocus} className="gym-panel gym-panel--battle" style={{ '--gym-accent': gym.building.accent } as CSSProperties}
       aria-label={`${gym.name} 对战`}>
       <header className="gym-panel__head">
         <div>
-          <h2>{gym.name} <small>第 {battle.turn} 回合</small></h2>
+          <h2>{gym.name} <small>第 {battle.turn - Number(finished)} 回合</small></h2>
           <p>{ruleForGym(gym.id).label} · 挑战尝试 第 {session.attempts} 次</p>
         </div>
-        <button type="button" onClick={() => setSession(null)} disabled={!finished}>
-          {finished ? '返回' : '逃跑'}
+        <button type="button" onClick={() => setSession(null)}>
+          {finished ? '返回' : '退出挑战'}
         </button>
       </header>
 
@@ -220,7 +215,7 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
         <div className="gym-battle__side gym-battle__side--ally">
           <div className="gym-battle__name">
             <strong>{pet.name}</strong>
-            <span>{pet.element}系 · 阶位 {pet.rank}</span>
+            <span>{pet.element}系 · 阶位 {pet.rank} · 共鸣 {pet.charge}/3</span>
             {status.skip && <span className="gym-battle__chip gym-battle__chip--warn">被控制</span>}
             {status.slowTurns > 0 && <span className="gym-battle__chip">减速中</span>}
           </div>
@@ -232,12 +227,13 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
           {session.log.slice(-8).map((line, index) => <li key={`${session.log.length}-${index}`}>{line}</li>)}
         </ol>
 
+        {!finished && <ChallengeFusion pet={pet} onCast={() => act('fusion')} />}
         {!finished && (
           <div className="gym-battle__skills" role="group" aria-label="选择技能">
-            {SKILLS.map(skill => (
-              <button key={skill.id} type="button" onClick={() => act(skill.id)} disabled={pet.hp <= 0}>
-                <strong>{skill.name}</strong>
-                <small>{skill.note}</small>
+            {skills.map(id => (
+              <button key={id} type="button" data-skill={id} onClick={() => act(id)} disabled={!challengeMoveReady(pet, id)}>
+                <strong>{id === 'signature' ? pet.signature : challengeMoves[id].name} · {id === 'pulse' ? '∞' : pet.uses[id]}</strong>
+                <small>{challengeMoves[id].note}</small>
               </button>
             ))}
           </div>
@@ -251,7 +247,7 @@ export function GymChallengePanel({ onClose }: GymChallengePanelProps) {
                 {settlement ? (
                   <ul className="gym-outcome__rewards">
                     <li>获得 {settlement.coresGained} 枚回响碎片</li>
-                    <li>获得 {settlement.shardsGained} 枚技能碎片</li>
+                    <li>{settlement.shardsGained ? '获得 ' + settlement.shardsGained + ' 枚技能碎片' : '技能碎片已达持有上限'}</li>
                     {settlement.badgeGranted && <li>获得 {gym.badgeName}</li>}
                     {settlement.title && <li>获得称号「{settlement.title}」</li>}
                     <li>用时 {settlement.turns} 回合 · 最佳 {settlement.bestTurns} 回合</li>

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AIR, painterlyAir } from './air';
 
-/** One flock draw for the bay, waterfall meadow and lake. Two wing joints,
+/** One flock draw for the coast, meadow, lake and outer ridges. Two wing joints,
  * swept primaries and a forked tail make the silhouette readable in a turn. */
 export function seaSwifts() {
   const vertices: number[] = [], pigment: number[] = [];
@@ -25,6 +25,9 @@ export function seaSwifts() {
   for (const [x, y, z, r, phase, turn, count] of [
     [-144, 29, 6, 27, 1.25, .24, 6], [-60, 46, 194, 19, -1.32, .32, 5],
     [211, 10, -69, 18, .55, .29, 5], [164, 26, 67, 24, 2.3, .23, 4],
+    // The saddle below White Comb and the eastern lip of Violet Shelf.
+    // Keep the entire banked orbit above the high side of each approach.
+    [-319, 86, -246, 19, -.43, .28, 4], [801, 99, 161, 16, 1.84, .31, 3],
   ]) {
     for (let i = 0; i < count; i++) {
       paths.push(x, y + i * .72, z, r + Math.sin(i * 2.6) * 3.8);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGameState } from '@/app/gameState';
 import { cx } from '@/shared/utils';
 import {
-  MAX_PVP_TEAM, PVP_SKILLS, beginPvpBattle, buildPvpTeam, createPrep, makeFighter,
+  MAX_PVP_TEAM, beginPvpBattle, buildPvpTeam, createPrep, makeFighter,
   playPvpTurn, settlePvp, toggleBan, toggleSelected, validatePrep,
   type PvpBattleState, type PvpBeat, type PvpPrep, type PvpSkill, type PvpSettlement,
 } from '@/world/rpg/pvpBattle';
@@ -14,8 +14,10 @@ import {
 import {
   appendRecord, makeRecord, readStore, writeStore, type RecordStore,
 } from '@/world/rpg/battleRecord';
-import type { CompanionId } from '@/world/rpg/modelCompanions';
-import type { PetFighter } from '@/world/combat/petBattle';
+import { companionById, type CompanionId } from '@/world/rpg/modelCompanions';
+import { challengeMoveReady, challengeMoves } from '../rpg/challengeMoves';
+import { skills, type PetFighter } from '@/world/combat/petBattle';
+import { ChallengeFusion, useChallengeFusion, useChallengeFocus, type ChallengeFusionChange } from './ChallengeFusion';
 import './pvp-ranking.css';
 
 /**
@@ -28,9 +30,7 @@ import './pvp-ranking.css';
 
 type Phase = 'lobby' | 'prep' | 'battle' | 'result';
 
-const SKILL_LABEL: Record<PvpSkill, string> = {
-  pulse: '脉冲击', signature: 'Signature', shelter: '守心', resonance: '共鸣',
-};
+const nameOf = (id: string) => companionById(id)?.name ?? id;
 
 function toMatchProfile(profile: PvpProfile): MatchProfile {
   return {
@@ -56,7 +56,7 @@ function HpBar({ name, hp, max }: { name: string; hp: number; max: number }) {
   );
 }
 
-export function PVPPanel() {
+export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionChange }) {
   const game = useGameState();
   const [profile, setProfile] = useState<PvpProfile>(() => readProfile() ?? defaultProfile());
   const [store, setStore] = useState<RecordStore>(() => readStore());
@@ -69,6 +69,15 @@ export function PVPPanel() {
   const [log, setLog] = useState<PvpBeat[]>([]);
   const [summary, setSummary] = useState<{ settle: PvpSettlement; delta: number } | null>(null);
   const [rematchWins, setRematchWins] = useState(0);
+  const startedAt = useRef(0);
+  const activePet = battle?.player.team[battle.player.active];
+  const commandFocus = useChallengeFocus<HTMLDivElement>();
+  useChallengeFusion(phase === 'battle' && activePet ? activePet.id : null, onFusionChange);
+  const report = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = report.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [log]);
 
   // T05：匹配 timer 防泄漏——递归 setTimeout 链的句柄记入 ref，卸载时清除，
   // 避免组件卸载后 timer 继续触发 setState（同 WildEncounterPanel 的 cleanup 模式）。
@@ -127,6 +136,7 @@ export function PVPPanel() {
     const seed = (Date.now() ^ (rematchWins + 1) * 7919) >>> 0;
     const state = beginPvpBattle(profile.name, opponent.name, playerTeam, rivalTeam, seed);
     if (!state) return;
+    startedAt.current = Date.now();
     setBattle(state);
     setLog([]);
     setSummary(null);
@@ -138,7 +148,8 @@ export function PVPPanel() {
     const beats = playPvpTurn(battle, skill);
     if (!beats.length) return;
     const finalState = beats[beats.length - 1].state;
-    setLog(prev => [...prev, ...beats]);
+    const history = [...log, ...beats];
+    setLog(history);
     setBattle(finalState);
     if (finalState.result !== 'choose' && opponent) {
       // 🔴 禁令（T04 / 架构文档 §4.3 调用点 C、R10）：PVP 结算**禁止**调用
@@ -147,7 +158,7 @@ export function PVPPanel() {
       //   · recordBattleLoss()               —— winStreak 是野外连胜语义，PVP 输不应清零
       // PVP 结算只写 localStorage（mtlab.pvp.profile.v1 / records.v1），与 'game' 存档隔离。
       // 若将来要加 PVP 奖励，必须走独立的、有限额的口径，不要复用上面三个入口。
-      const settle = settlePvp(finalState, beats);
+      const settle = settlePvp(finalState, history);
       const won = finalState.result === 'won';
       const rated = rateMatch(profile, opponent.mmr, won);
       setProfile(rated.profile);
@@ -156,12 +167,12 @@ export function PVPPanel() {
         mode: 'pvp',
         opponent: opponent.name,
         won,
-        startedAt: Date.now(),
+        startedAt: startedAt.current,
         endedAt: Date.now(),
         turns: settle.turns,
         teamIds: finalState.player.team.map(p => p.id),
-        steps: beats.map(beat => ({
-          turn: beat.state.turn, side: beat.side, text: beat.text, damage: beat.damage,
+        steps: history.map(beat => ({
+          turn: beat.turn, side: beat.side, text: beat.text, damage: beat.damage,
         })),
         ratingDelta: rated.delta,
         mvp: settle.mvp,
@@ -185,7 +196,7 @@ export function PVPPanel() {
   };
 
   return (
-    <div className="prk-panel">
+    <div {...commandFocus} className="prk-panel">
       <header className="prk-head">
         <strong>PVP 对战</strong>
         {/* tier.color 是 rankingSystem 的数据色（随段位变化），保留内联。 */}
@@ -212,7 +223,7 @@ export function PVPPanel() {
           </p>
           <div>
             <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4 }}>
-              出战选择（{prep.selected.length}/{MAX_PVP_TEAM}）
+              合体顺序（{prep.selected.length}/{MAX_PVP_TEAM}）
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {owned.map(id => {
@@ -222,27 +233,29 @@ export function PVPPanel() {
                   <button
                     key={id}
                     type="button"
-                    disabled={banned}
+                    aria-pressed={selected}
+                    disabled={banned || (!selected && prep.selected.length >= MAX_PVP_TEAM)}
                     className={cx('prk-btn', 'prk-chip', selected && 'prk-chip--on')}
                     onClick={() => setPrep(toggleSelected(prep, id))}
                   >
-                    {game.companions[id] ? `${id} · 阶${game.companions[id]}` : id}
+                    {selected && (prep.selected.indexOf(id) + 1) + ' · '}{nameOf(id)} · 阶{game.companions[id]}
                   </button>
                 );
               })}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4 }}>禁用对手宠物（点击切换）</div>
+            <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4 }}>双方禁用名单（点击切换）</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {owned.map(id => (
                 <button
                   key={`ban-${id}`}
                   type="button"
+                  aria-pressed={prep.banned.includes(id)}
                   className={cx('prk-btn', 'prk-chip', prep.banned.includes(id) && 'prk-chip--ban')}
                   onClick={() => setPrep(toggleBan(prep, id))}
                 >
-                  {prep.banned.includes(id) ? `禁 ${id}` : `禁？${id}`}
+                  {prep.banned.includes(id) ? '已禁用 ' : '禁用 '}{nameOf(id)}
                 </button>
               ))}
             </div>
@@ -251,34 +264,38 @@ export function PVPPanel() {
           <button type="button" className="prk-btn" onClick={startBattle} disabled={!prepCheck.ok}>
             进入对战
           </button>
+          <button type="button" className="prk-btn" onClick={backToLobby}>返回大厅</button>
         </div>
       )}
 
-      {phase === 'battle' && battle && (
+      {phase === 'battle' && battle && activePet && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>{battle.rival.name} 的队伍</div>
+            <div style={{ fontSize: 12, opacity: 0.75 }}>{battle.rival.name} · 对方共鸣 {battle.rival.team[battle.rival.active].charge}/3</div>
             {battle.rival.team.map((pet, i) => (
-              <HpBar key={`r-${i}`} name={`${pet.name}${i === battle.rival.active ? '（出战）' : ''}`} hp={pet.hp} max={pet.max} />
+              <HpBar key={`r-${i}`} name={`${pet.name}${i === battle.rival.active ? '（合体中）' : ''}`} hp={pet.hp} max={pet.max} />
             ))}
           </div>
           <div>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>我方队伍</div>
+            <div style={{ fontSize: 12, opacity: 0.75 }}>第 {battle.turn} 回合 · 我方共鸣 {activePet.charge}/3</div>
             {battle.player.team.map((pet, i) => (
-              <HpBar key={`p-${i}`} name={`${pet.name}${i === battle.player.active ? '（出战）' : ''}`} hp={pet.hp} max={pet.max} />
+              <HpBar key={`p-${i}`} name={`${pet.name}${i === battle.player.active ? '（合体中）' : ''}`} hp={pet.hp} max={pet.max} />
             ))}
           </div>
-          <div className="prk-log">
+          <div className="prk-log" ref={report} role="log" aria-label="本场战报">
             {log.map((beat, i) => (
               <div key={i} className={beat.side === 'player' ? 'prk-log__ally' : 'prk-log__foe'}>
-                T{beat.state.turn} {beat.text}
+                T{beat.turn} {beat.side === 'player' ? '我方' : '对方'} · {beat.text}
               </div>
             ))}
           </div>
+          <ChallengeFusion pet={activePet} onCast={() => useSkill('fusion')} />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {PVP_SKILLS.map(skill => (
-              <button key={skill} type="button" className="prk-btn" onClick={() => useSkill(skill)}>
-                {SKILL_LABEL[skill]}
+            {skills.map(skill => (
+              <button key={skill} type="button" data-skill={skill} className="prk-btn" onClick={() => useSkill(skill)}
+                disabled={!challengeMoveReady(activePet, skill)} title={challengeMoves[skill].note}>
+                {skill === 'signature' ? activePet.signature : challengeMoves[skill].name}
+                {' · '}{skill === 'pulse' ? '∞' : activePet.uses[skill]}
               </button>
             ))}
           </div>
@@ -295,8 +312,14 @@ export function PVPPanel() {
           <p style={{ margin: 0, fontSize: 13 }}>
             回合数 {summary.settle.turns} · MMR {summary.delta >= 0 ? '+' : ''}{summary.delta} ·
             荣誉积分 +{summary.settle.cores}（PVP 不发碎片）
-            {summary.settle.mvp ? ` · MVP：${summary.settle.mvp}` : ''}
+            {summary.settle.mvp ? ` · MVP：${nameOf(summary.settle.mvp)}` : ''}
           </p>
+          <details>
+            <summary>展开本场战报 · {log.length} 次行动</summary>
+            <div className="prk-log">{log.map((beat, i) => (
+              <div key={i}>第 {beat.turn} 回合 · {beat.side === 'player' ? '我方' : '对方'} · {beat.text}</div>
+            ))}</div>
+          </details>
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" className="prk-btn" onClick={startBattle}>再战一场</button>
             <button type="button" className="prk-btn" onClick={backToLobby}>返回大厅</button>

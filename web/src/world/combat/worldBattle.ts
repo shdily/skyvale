@@ -29,6 +29,7 @@ import {
   type Affliction, type Status,
 } from './statusEffects';
 import type { BattleBeat, PetFighter } from './petBattle';
+import { FUSION_COST, fusionArt } from './fusionArts';
 import { applyBattleVictory, type PetInstance } from '../rpg/petBreeding';
 import type { Rarity } from '../rpg/petIV';
 import {
@@ -111,6 +112,8 @@ export interface WorldBattleState {
  */
 export interface WorldBattleBeat extends Omit<BattleBeat, 'state'> {
   state: WorldBattleState;
+  /** Status damage precedes either move and must not count as initiative. */
+  statusTick?: true;
 }
 
 export type WorldBattleAction = { skill: string } | { swap: number } | { flee: true };
@@ -236,6 +239,32 @@ export function foeIntent(s: WorldBattleState): { name: string; power: number } 
   return { name: mv.name, power: Math.round(s.foe.power * mv.power) };
 }
 
+/** 面板、推演和结算共用。先校验行动再结算状态，非法指令不能触发一次状态伤害。 */
+function resolveWorldSkill(s: WorldBattleState, id: string) {
+  const pet = s.team[s.active];
+  if (s.result !== 'choose' || !pet.hp) return '暂不可用';
+  const art = id === 'fusion' ? fusionArt(pet.element) : undefined;
+  const isCore = !!art || CORE_SKILLS.includes(id);
+  if (!art && !(pet.uses[id] > 0)) return '次数用尽';
+  if (!isCore && !pet.slots.includes(id)) return '未装备';
+  const meta = s.roster?.[pet.id];
+  const expanded = isCore ? undefined : resolveSlotSkill(id, meta);
+  const speciesMove = isCore || expanded ? undefined : resolveSpeciesMove(id, meta?.speciesId);
+  if (!isCore && !expanded && !speciesMove) return '未知技能';
+  const attackLike = expanded ? expanded.category !== 'status'
+    : speciesMove ? speciesMove.kind === 'attack' || speciesMove.kind === 'swift'
+    : !!art || id === 'signature' || id === 'resonance';
+  if (sealed(pet.afflictions) && attackLike) return '沉默中，暂不能攻击';
+  const cost = art ? FUSION_COST : id === 'resonance' ? 2 : 0;
+  if (pet.charge < cost) return `还需 ${cost - pet.charge} 点共鸣`;
+  return { art, isCore, meta, expanded, speciesMove, cost };
+}
+
+export function worldSkillUnavailable(s: WorldBattleState, id: string): string | undefined {
+  const skill = resolveWorldSkill(s, id);
+  return typeof skill === 'string' ? skill : undefined;
+}
+
 /* ---------------- 回合结算 ---------------- */
 
 /** 胜利经验口径（与 applyBattleVictory 内部 dex 口径一致）。 */
@@ -250,6 +279,15 @@ function expForFoe(foe: WildFoe): number {
  */
 export function playWorldTurn(initial: WorldBattleState, action: WorldBattleAction): WorldBattleBeat[] {
   if (initial.result === 'won' || initial.result === 'lost' || initial.result === 'fled') return [];
+  // A forced replacement belongs to the previous turn. Neither side ticks again.
+  if (initial.result === 'replace') {
+    if (!('swap' in action)) return [];
+    const next = initial.team[action.swap];
+    if (!next || next.hp <= 0 || action.swap === initial.active) return [];
+    return [{ state: { ...initial, active: action.swap, result: 'choose' }, source: 'swap', text: '与' + next.name + '合体', damage: 0 }];
+  }
+  const skill = 'skill' in action ? resolveWorldSkill(initial, action.skill) : undefined;
+  if (typeof skill === 'string') return [];
   const beats: WorldBattleBeat[] = [];
   let s = initial;
   let guard = 1;
@@ -261,28 +299,32 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
   if (petTick.damage > 0) {
     const p = pet();
     update({ ...p, hp: Math.max(0, p.hp - petTick.damage), afflictions: petTick.list });
-    beats.push({ state: s, source: 'pet', damage: petTick.damage, cast: '状态流失', text: `${p.name} 受状态影响 −${petTick.damage}` });
+    beats.push({ state: s, source: 'pet', statusTick: true, damage: petTick.damage, cast: '状态流失', text: `${p.name} 受状态影响 −${petTick.damage}` });
   } else update({ ...pet(), afflictions: petTick.list });
-  if (petTick.heal > 0) {
+  if (petTick.heal > 0 && pet().hp > 0) {
     const p = pet();
     update({ ...p, hp: Math.min(p.max, p.hp + petTick.heal) });
   }
   const foeTick = tick(s.foe.afflictions, s.foe.max);
-  if (foeTick.damage > 0) s = { ...s, foe: { ...s.foe, hp: Math.max(0, s.foe.hp - foeTick.damage), afflictions: foeTick.list } };
-  else s = { ...s, foe: { ...s.foe, afflictions: foeTick.list } };
-  if (foeTick.heal > 0) s = { ...s, foe: { ...s.foe, hp: Math.min(s.foe.max, s.foe.hp + foeTick.heal) } };
+  const damage = Math.min(s.foe.hp, foeTick.damage);
+  const remaining = s.foe.hp - damage;
+  s = { ...s, foe: { ...s.foe, hp: remaining > 0 ? Math.min(s.foe.max, remaining + foeTick.heal) : 0, afflictions: foeTick.list } };
+  if (damage > 0) {
+    // A lethal tick must provide the final beat, even when no attack follows it.
+    beats.push({ state: s, source: 'foe', statusTick: true, damage, cast: '状态流失', text: s.foe.name + ' 受状态影响 −' + damage });
+  }
 
   // ---- 野怪行动（换宠/逃脱失败后的免费一击；reduce = 我方本回合减伤系数） ----
   const foeStrike = (reduce: number) => {
     const p = pet();
     if (p.hp <= 0 || s.foe.hp <= 0) return;
-    const skip = skipChance(s.foe.afflictions);
+    const skip = skipChance(initial.foe.afflictions);
     if (skip > 0 && detRoll(s.turn, s.foe.hp, 'foe') < skip) {
       beats.push({ state: s, source: 'foe', damage: 0, cast: '无法行动', text: `${s.foe.name} 陷入异常，无法行动` });
       return;
     }
     // P1-2：混乱自击——野怪陷入混乱时 33% 概率攻击自身（伤害减半），不再择招。
-    const foeConf = confusionChance(s.foe.afflictions);
+    const foeConf = confusionChance(initial.foe.afflictions);
     if (foeConf > 0 && detRoll(s.turn, s.foe.hp, 'foe-confuse') < foeConf) {
       const selfDmg = Math.min(s.foe.hp, Math.max(1, Math.round(s.foe.power * .5)));
       s = { ...s, foe: { ...s.foe, hp: s.foe.hp - selfDmg } };
@@ -322,15 +364,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
     });
   };
 
-  // 跳过行动段的情形：野怪已倒（won）／我方全灭（lost）／首发倒下且本次不是合法补位。
-  // ⚠️ T08 修复：首发倒下但仍有存活替补（result='replace'）时，必须放行 swap 行动——
-  // 否则此守卫会对换宠返回空拍序列，UI「请选择下一只伙伴」点击无响应、玩家卡死
-  // （swap 分支的 `initial.result === 'replace'` 免费补位逻辑永远不可达）。
-  const foeDown = s.foe.hp <= 0;
-  const petDown = pet().hp <= 0;
-  const isSwap = 'swap' in action;
-  const hasReserve = s.team.some(p => p.hp > 0);
-  if (foeDown || (petDown && (!isSwap || !hasReserve))) {
+  if (s.foe.hp <= 0 || pet().hp <= 0) {
     // 回合开始的状态流失已分胜负，或无合法行动可用：直接进入回合结束判定。
   } else if ('flee' in action) {
     // 仅在待命时允许撤离；成功率随速度差变化（确定性）。
@@ -348,41 +382,28 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
     const next = s.team[action.swap];
     if (!next || !next.hp || action.swap === s.active) return [];
     s = { ...s, active: action.swap, result: 'choose' };
-    beats.push({ state: s, source: 'swap', text: next.name + ' 出战', damage: 0 });
-    if (initial.result === 'replace') return beats;
+    beats.push({ state: s, source: 'swap', text: '与' + next.name + '合体', damage: 0 });
     foeStrike(1); // 换宠占用本回合，野怪 free strike
-  } else {
-    // ---- 技能行动：可用性校验（与 petBattle 同构） ----
+  } else if (skill) {
     const skillId = action.skill;
     const p0 = pet();
-    const meta = s.roster?.[p0.id];
-    const isCore = CORE_SKILLS.includes(skillId);
-    // T23：槽位技能取升级后版本（meta.skillLevels → combatSkillOf）；等级 1 时同旧版。
-    const expanded = isCore ? undefined : resolveSlotSkill(skillId, meta);
-    const speciesMove = isCore || expanded ? undefined : resolveSpeciesMove(skillId, meta?.speciesId);
-    // 槽位校验（与 petBattle 同构）：核心四技之外，技能必须在 slots 内。
-    const inSlot = isCore || p0.slots.includes(skillId);
-    // 沉默只禁攻击类：路径 A category!=='status' / 路径 B attack|swift / signature·resonance。
-    const attackLike = expanded ? expanded.category !== 'status'
-      : speciesMove ? speciesMove.kind === 'attack' || speciesMove.kind === 'swift'
-      : skillId === 'signature' || skillId === 'resonance';
-    const attackSealed = sealed(p0.afflictions) && attackLike;
-    if (s.result !== 'choose' || !p0.uses[skillId] || !inSlot || attackSealed
-      || (skillId === 'resonance' && p0.charge < 2)) return [];
+    const { art, isCore, meta, expanded, speciesMove, cost } = skill;
 
-    const petEffSpeed = Math.round(p0.speed * speedFactor(p0.afflictions));
-    const foeEffSpeed = Math.round(s.foe.speed * speedFactor(s.foe.afflictions));
+    const activeEffects = initial.team[initial.active].afflictions;
+    const petEffSpeed = Math.round(p0.speed * speedFactor(activeEffects));
+    const foeEffSpeed = Math.round(s.foe.speed * speedFactor(initial.foe.afflictions));
     const role = p0.role ?? 'assist';
     // 先制度：核心技沿用 petBattle 判定（守心/非协力招牌先手），其余技能看 priority 字段。
     const prio = expanded ? expanded.priority : (speciesMove?.priority ?? 0);
     const faster = isCore
-      ? skillId === 'shelter' || (skillId === 'signature' && role !== 'assist') || petEffSpeed >= foeEffSpeed
+      ? !!art?.priority || skillId === 'shelter' || (skillId === 'signature' && role !== 'assist') || petEffSpeed >= foeEffSpeed
       : prio > 0 ? true : prio < 0 ? false : petEffSpeed >= foeEffSpeed;
 
-    const skip = skipChance(p0.afflictions);
-    const confChance = confusionChance(p0.afflictions);
+    const skip = skipChance(activeEffects);
+    const confChance = confusionChance(activeEffects);
     if (skip > 0 && detRoll(s.turn, p0.hp, skillId) < skip) {
-      beats.push({ state: s, source: 'pet', damage: 0, cast: '无法行动', text: `${p0.name} 陷入麻痹，无法行动` });
+      beats.push({ state: s, source: 'pet', damage: 0, cast: '无法行动', text: `${p0.name} 陷入异常，无法行动` });
+      foeStrike(1);
     } else if (confChance > 0 && detRoll(s.turn, p0.hp, `confuse:${skillId}`) < confChance) {
       // P1-2：混乱自击——宠物失控攻击自身（伤害减半），本回合不使用招式（不耗 PP/不充能）。
       const selfDmg = Math.min(p0.hp, Math.max(1, Math.round(p0.power * .5)));
@@ -390,8 +411,10 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
       beats.push({ state: s, source: 'pet', damage: selfDmg, cast: '混乱', text: `${p0.name} 陷入混乱，攻击了自己 −${selfDmg}` });
       if (pet().hp > 0) foeStrike(1);
     } else {
-      if (!faster) foeStrike(1);
-      if (pet().hp > 0) {
+      // 岩甲在合体指令生效时即护体，即使野怪速度更快也能挡住先手。
+      if (art) guard = 1 - art.guard;
+      if (!faster) foeStrike(guard);
+      if (pet().hp > 0 && s.foe.hp > 0) {
         const p = pet();
         let heal = 0;
         let damage = 0;
@@ -409,7 +432,11 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
         let recoil = 0;
         let hitCount = 1;
 
-        if (skillId === 'shelter') {
+        if (art) {
+          castName = art.name;
+          damage = Math.min(s.foe.hp, Math.max(1, Math.round(p.power * art.scale * factor(p.element, s.foe.element))));
+          heal = Math.round(p.max * art.heal);
+        } else if (skillId === 'shelter') {
           // 守心：减伤 80% + 回复 20%（petBattle 口径）。
           guard = .2;
           heal = Math.min(p.max - p.hp, Math.round(p.max * .2));
@@ -514,8 +541,8 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
           if (drainRatio > 0) heal += Math.round(damage * drainRatio);
           if (recoilRatio > 0) recoil = Math.max(1, Math.round(damage * recoilRatio));
         }
-        // 充能：共振 −2，协力招牌 +2，其余 +1（petBattle 口径）；核心/元素技同规则。
-        const gain = skillId === 'resonance' ? -2 : skillId === 'signature' && role === 'assist' ? 2 : 1;
+        // 合体技只消耗本搭档的共鸣，不占用装备槽或每场招式次数。
+        const gain = cost ? -cost : skillId === 'signature' && role === 'assist' ? 2 : 1;
         const healApplied = Math.min(p.max - p.hp, Math.max(0, heal));
         // 反作用不击倒：使用者最低保留 1 HP。
         const recoilApplied = Math.max(0, Math.min(p.hp - 1, recoil));
@@ -523,17 +550,18 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
           ...p,
           hp: p.hp + healApplied - recoilApplied,
           afflictions: petAfflictions,
-          charge: Math.min(3, p.charge + gain),
-          uses: { ...p.uses, [skillId]: p.uses[skillId] - 1 },
+          charge: Math.min(FUSION_COST, p.charge + gain),
+          uses: art ? p.uses : { ...p.uses, [skillId]: p.uses[skillId] - 1 },
         });
         s = { ...s, foe: { ...s.foe, hp: Math.max(0, s.foe.hp - damage), afflictions: foeAfflictions } };
         const selfStatusNote = gainedSelfStatus ? ' · 自身陷入混乱' : '';
         beats.push({
           state: s, source: 'pet', skill: skillId, cast: castName, damage,
           status: applied, crit,
-          text: `${p.name} · ${castName}${miss ? ' 未命中…'
+          text: `${art ? '合体技' : p.name} · ${castName}${miss ? ' 未命中…'
             : `${crit ? ' 会心一击' : ''}${immune ? ' 没有效果…' : effLabel ? ' ' + effLabel : ''}`
-              + `${hitCount > 1 ? ` 命中${hitCount}次` : ''}${damage ? ' −' + damage : healApplied ? ' 回复 ' + healApplied : ''}`
+              + `${hitCount > 1 ? ` 命中${hitCount}次` : ''}${damage ? ' −' + damage : ''}${healApplied ? ' 回复 ' + healApplied : ''}`
+              + `${art?.guard ? ' · 减伤 ' + art.guard * 100 + '%' : ''}`
               + `${applied ? ' · ' + statusInfo[applied].name : ''}`}`
             + `${recoilApplied ? ' · 反作用 −' + recoilApplied : ''}${selfStatusNote}`,
         });

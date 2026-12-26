@@ -8,6 +8,7 @@ import { useTouchAction } from './useTouchAction';
 
 export function createCompanionAbilityFeedback() {
   let cooldown = 0;
+  let fusion: CompanionAbility | undefined;
   let flight = { airborne:false, landing:false, stamina:100 };
   let stage: FieldTrialRun['stage'] = 'ready';
   const listeners = new Set<() => void>();
@@ -17,6 +18,12 @@ export function createCompanionAbilityFeedback() {
       return () => { listeners.delete(listener); };
     },
     getCooldown: () => cooldown,
+    getFusion: () => fusion,
+    updateFusion(next?:CompanionAbility) {
+      if (next === fusion) return;
+      fusion = next;
+      for (const listener of listeners) listener();
+    },
     getFlight: () => flight,
     updateFlight(airborne:boolean, landing:boolean, stamina:number) {
       const percent = Math.ceil(stamina * 100);
@@ -104,18 +111,24 @@ export function CompanionAbilityButton({ feedback, label, activate, ability }: {
 }) {
   const seconds = useSyncExternalStore(feedback.subscribe, feedback.getCooldown);
   const flight = useSyncExternalStore(feedback.subscribe, feedback.getFlight);
-  const coolingDown = seconds > 0 || flight.landing;
+  const fused = useSyncExternalStore(feedback.subscribe, feedback.getFusion);
+  const coolingDown = (!flight.airborne && seconds > 0) || flight.landing;
+  const text = flight.landing ? '着陆中' : flight.airborne ? '降落'
+    : fused === 'assist' ? '疾行合体中' : fused === 'guard' ? '护盾合体中'
+    : fused ? '飞行合体中' : '合体 · ' + label;
   const action = useTouchAction(activate, coolingDown);
   return (
     <Button
       size="sm"
       variant="ghost"
       className="world__companion-ability"
+      data-fusion={fused}
+      title={ability === 'assist' ? '合体破障、追击，在野外可加速疾行 4 秒' : '与伙伴合体 · ' + label}
       disabled={coolingDown}
       {...action}
     >
       <VoyageIcon name={flight.airborne ? 'land' : ability}/>
-      {flight.landing ? '着陆中' : flight.airborne ? '降落' : label}
+      {text}
       <span className="world__ability-status">
         <span aria-hidden={seconds > 0}>[E]</span>
         <span aria-hidden={seconds <= 0}>{seconds} 秒</span>

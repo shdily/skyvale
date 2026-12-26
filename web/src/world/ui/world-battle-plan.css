@@ -1,0 +1,225 @@
+/* Score changes include both sides of a round. Only the wild battle
+   supports a full loadout in addition to the four basic moves. */
+:root .world.world--adventure .duel.wild-duel[role=dialog] {
+  & .duel__status > .fusion-crest {
+    position:absolute;
+    top:50%;
+    left:6px;
+    width:46px;
+    height:46px;
+    margin-top:-23px;
+  }
+  & .duel__commands .duel__report button.wild-fusion {
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:2px 6px;
+    min-height:46px;
+    min-width:152px;
+    padding:5px 12px;
+    text-shadow:none;
+    border-radius:18px 9px;
+    border:1px solid #fff;
+    background:linear-gradient(130deg,#f9ffed,#dcedee);
+    box-shadow:inset 0 0 0 1px #6f9cb4,0 2px #285974;
+    opacity:1;
+    color:#164863;
+    & b {font:800 13px/16px system-ui;white-space:nowrap;}
+    & em {
+      font:800 11px/16px system-ui;
+      background:#285872;
+      color:white;
+      padding:0 5px;
+      border-radius:10px;
+    }
+    & small {
+      grid-column:1/-1;
+      color:#28566b;
+      font:600 11px/14px system-ui;
+      margin:0;
+    }
+    & .duel__forecast {
+      display:grid;
+      grid-column:1/-1;
+      padding:0;
+      border:0;
+      background:none;
+      color:#154a57;
+      & b {font-size:12px;line-height:14px;}
+      &[data-risk=down] small {color:#9f2a17;}
+    }
+    &:enabled, &[data-playing=true] {
+      background:linear-gradient(130deg,#fff9d5,#ffcd68 85%);
+      box-shadow:inset 0 0 0 1px #c78430,0 2px #98521f;
+      color:#613708;
+      & em {background:#83471a;}
+    }
+    &:is(:hover,:focus-visible):enabled {outline:2px solid #156e84;outline-offset:1px;}
+  }
+  & .wild-status {
+    justify-content:flex-start;
+    flex-wrap:wrap;
+    margin-top:3px;
+    & span {
+      font-size:11px;
+      background:#faf5fd;
+      color:#572e76;
+      border:1px solid #baa4d7;
+      border-radius:10px;
+      padding:0 5px;
+    }
+  }
+  & .wild-swap {
+    display:block;
+    color:#146a60;
+    font-size:12px;
+  }
+  & .duel__commands[data-preview] .duel__moves button {
+    & > span:not(.duel__forecast) small { display:none; }
+    & .duel__forecast {
+      display:grid;
+      color:#174766;
+      font-variant-numeric:tabular-nums;
+      & b { font-size:12px; color:#195672; }
+      & small { margin-top:0; font-size:11px; color:#27586b; }
+    }
+    & .duel__forecast[data-risk=win] b { color:#006754; }
+    & .duel__forecast[data-risk=down] small { color:#ad3015; font-weight:800; }
+  }
+  & .wild-swap[data-risk=down] { color:#ad3015; }
+  & .duel__commands button[aria-pressed=true] {
+    background:linear-gradient(#dcfff5,#8cead5);
+    border:1px solid #23907c;
+    color:#06483f;
+  }
+}
+
+:root .world.world--adventure:not([data-field-ui]) .duel.wild-duel[role=dialog] {
+  & .duel__status:has(.fusion-crest) {padding-left:58px;}
+  & .duel__commands button .voyage-icon { width:27px; height:27px; }
+  & .duel__moves button { min-width:0; }
+  & .duel__tools small { margin-right:auto; }
+  & .duel__commands[data-preview] .duel__moves button {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    gap:1px 8px;
+    & .voyage-icon { grid-area:1/1/3; }
+    & .duel__forecast { grid-area:2/2; }
+    & em { grid-area:1/3/3; }
+  }
+  @media(max-width:860px) {
+    & .duel__commands[data-preview] .duel__moves button {
+      grid-template-columns:minmax(0,1fr) auto;
+      gap:0;
+      & .voyage-icon { display:none; }
+      & .duel__forecast { grid-area:2/1/3/3; }
+      & em { grid-area:1/2; }
+    }
+  }
+}
+
+:root .world.world--adventure[data-field-ui] .duel.wild-duel[role=dialog] {
+  --wild-top:86px;
+  --wild-space:calc(100dvh - var(--wild-top) - var(--b-edge) - var(--t-edge));
+  & .duel__status > .fusion-crest {width:40px;height:40px;left:3px;margin-top:-20px;}
+  & .duel__commands .duel__report button.wild-fusion {
+    padding:4px 9px;
+    & > b {font-size:12px;}
+  }
+  & .duel__moves button {
+    --skill-height:clamp(45px, calc((var(--wild-space) - 20px) / 4), 68px);
+  }
+  & .wild-status {
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    scrollbar-width:none;
+  }
+  & .duel__report { top:calc(var(--t-edge) + var(--wild-top)); }
+  & .duel__commands:not([data-preview]) .duel__moves { top:calc(var(--t-edge) + var(--wild-top)); }
+  & .duel__moves, & .duel__team {
+    pointer-events:auto;
+    touch-action:pan-y;
+    overscroll-behavior:contain;
+    overflow:auto;
+    max-height:var(--wild-space);
+    padding-bottom:4px;
+  }
+  & .duel__commands[data-many]:not([data-preview]) .duel__moves {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  & .duel__commands[data-preview] .duel__report,
+  & .duel__commands:has(.duel__team) .duel__report {
+    max-width:178px;
+  }
+  & .duel__commands[data-preview] .duel__moves {
+    max-height:var(--wild-space);
+    & button {
+      height:var(--skill-height);
+      min-height:48px;
+      & .duel__forecast b { font-size:11px; }
+      & .duel__forecast small { font-size:10.5px; }
+    }
+  }
+  & .duel__team {
+    right:calc(var(--r-edge) + 191px);
+    & button {padding:5px 7px 5px 13px; border-radius:14px;}
+  }
+  @media(max-width:640px) {
+    & .duel__report { max-width:165px; }
+    & .duel__commands[data-preview] .duel__report { max-width:162px; }
+    & .duel__team {grid-template-columns:repeat(2,minmax(0,1fr));}
+    & .duel__commands[data-preview] .duel__moves button {
+      grid-template-columns:26px minmax(0,1fr);
+      & .voyage-icon { width:24px; min-width:24px; height:24px; min-height:24px; }
+    }
+  }
+  /* Keep all six swap cards readable in narrow split views. Below 510px
+     there isn't room for the two health cards and a full turn badge. */
+  @media(max-width:510px) {
+    & .duel__turn { padding:3px; display:grid; gap:0; }
+    & .duel__head { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+    & .duel__status {
+      width:100%; padding:5px 8px;
+      & > div:first-of-type { padding-left:24px; }
+      & > .fusion-crest, & > .voyage-icon {
+        left:4px; top:3px; margin:0; width:24px; height:22px;
+      }
+      & .duel__gems { display:none; }
+      & b { font-size:12px; }
+    }
+    & .duel__team button { padding-inline:7px; }
+    & .duel__commands[data-preview] .duel__moves button {
+      grid-template-columns:minmax(0,1fr);
+      & .voyage-icon {display:none;}
+      & > span:not(.duel__forecast), & .duel__forecast { grid-column:1; }
+      & em {left:auto;right:0;}
+    }
+  }
+  @media(max-width:510px) and (min-height:510px) {
+    & .duel__commands .duel__report { max-width:100%; }
+    & .duel__commands[data-preview] .duel__moves,
+    & .duel__commands:not([data-preview]) .duel__moves, & .duel__team {
+      left:var(--l-edge); right:var(--r-edge); top:auto; bottom:calc(var(--b-edge) + 92px);
+      max-height:calc(var(--wild-space) - 228px);
+      grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+    & .duel__commands .duel__moves button {
+      --skill-height:clamp(46px,calc((var(--wild-space) - 252px) / 4),62px);
+    }
+  }
+  @media(max-width:450px) and (max-height:509px) {
+    & .duel__team { grid-template-columns:1fr; }
+  }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .wild-duel .fusion-crest,
+  :root:not([data-motion=reduced]) .wild-duel .wild-fusion:enabled {
+    animation:wild-equip .36s ease-out;
+  }
+}
+
+@keyframes wild-equip {
+  0% {transform:scale(.84);opacity:.55;}
+  65% {transform:scale(1.06);}
+  100% {transform:scale(1);opacity:1;}
+}

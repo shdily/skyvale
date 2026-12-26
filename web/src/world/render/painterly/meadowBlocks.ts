@@ -84,7 +84,7 @@ export class GrowthMask {
   }
 }
 
-export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMask, fade?: readonly number[]) {
+export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMask, fade?: readonly number[], reach = 2.5) {
   const count = roots.length / 4;
   const blocks = Math.ceil(count / BLOCK);
   const pixels = (size: number) => WIDTH * Math.ceil(size / WIDTH);
@@ -118,11 +118,22 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
   const far=fade?fade[1]+Math.abs(fade[2])*.5+.01:Infinity;
   const near=fade?Math.max(0,fade[3]-3.51):0;
   let instances = count;
+  let planes = 0;
+  function visibleAt(x: number, z: number, w: number, d: number) {
+    const dx = Math.abs(x - eye.x), dz = Math.abs(z - eye.z);
+    const lx = Math.max(0, dx - w), lz = Math.max(0, dz - d);
+    if (lx*lx + lz*lz > far*far || (dx+w)**2 + (dz+d)**2 < near*near) return false;
+    for (let p = 0; p < planes; p++) {
+      const edge = sides[p];
+      if (edge.x*x + edge.y*z + edge.z + Math.abs(edge.x)*(w+reach) + Math.abs(edge.y)*(d+reach) < 0) return false;
+    }
+    return !mask?.empty(x, z, w, d);
+  }
   function update(camera: THREE.Camera) {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (vp.equals(last)) return instances;
     last.copy(vp);
-    const planes = horizontalClip(vp, sides);
+    planes = horizontalClip(vp, sides);
     eye.setFromMatrixPosition(camera.matrixWorld);
     let submitted = 0;
     let changed=false;
@@ -131,26 +142,20 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
       const x = bounds[i] + tile * Math.floor((eye.x - bounds[i]) / tile + .5);
       const z = bounds[i+1] + tile * Math.floor((eye.z - bounds[i+1]) / tile + .5);
       const w = bounds[i+2], d = bounds[i+3];
-      // Across a tile seam different roots wrap to different sides of the
-      // camera. Submit both. Keep the same bend allowance as VISIBLE_ROOT.
-      let hidden = false;
-      const dx=Math.abs(x-eye.x),dz=Math.abs(z-eye.z);
-      if (dx+w < tile*.5 && dz+d < tile*.5) {
-        const lx=Math.max(0,dx-w),lz=Math.max(0,dz-d);
-        if(lx*lx+lz*lz>far*far || (dx+w)**2+(dz+d)**2<near*near)continue;
-        for (let p = 0; p < planes; p++) {
-          const edge = sides[p];
-          if (edge.x*x + edge.y*z + edge.z + Math.abs(edge.x)*(w+2.5) + Math.abs(edge.y)*(d+2.5) < 0) {
-            hidden = true;
-            break;
-          }
-        }
-        if(!hidden && mask?.empty(x,z,w,d))continue;
+      // A seam can split a block into two or four pieces. Each piece is
+      // contained by a translated copy of the bounds. Reject a block only
+      // if every possible copy is wholly outside the image or growth mask.
+      if (!visibleAt(x, z, w, d)) {
+        const wrapX = Math.abs(x-eye.x) + w >= tile*.5;
+        const wrapZ = Math.abs(z-eye.z) + d >= tile*.5;
+        if (!wrapX && !wrapZ) continue;
+        const otherX = x + (x < eye.x ? tile : -tile);
+        const otherZ = z + (z < eye.z ? tile : -tile);
+        if (!(wrapX && visibleAt(otherX, z, w, d)) && !(wrapZ && visibleAt(x, otherZ, w, d))
+          && !(wrapX && wrapZ && visibleAt(otherX, otherZ, w, d))) continue;
       }
-      if (!hidden) {
-        if(offsets[submitted]!==b*BLOCK) changed=true;
-        offsets[submitted++] = b*BLOCK;
-      }
+      if(offsets[submitted]!==b*BLOCK) changed=true;
+      offsets[submitted++] = b*BLOCK;
     }
     if(changed) visible.needsUpdate = true;
     instances = submitted * BLOCK;

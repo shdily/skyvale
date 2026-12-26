@@ -43,7 +43,15 @@ try {
               hooves=[];
               pet.traverse(o=>{if(o.name==='starter-hoof')hooves.push(o);});
             }
-            if(!pet.visible) return result;
+            const armor=hips.getObjectByName('fusion-armor');
+            if(!pet.visible) {
+              const wing=hips.getObjectByName('fusion-wing');
+              window.samples.push({phase:window.phase,x:pet.parent.position.x,height:pet.parent.position.y,
+                splay:Math.max(Math.abs(left.rotation.z),Math.abs(right.rotation.z)),
+                armor:!!armor?.visible,wing:!!wing?.visible,spread:wing?.scale.x,tilt:wing?.rotation.z,
+                fused:window.__worldPerf.fusionAbility,petVisible:false});
+              return result;
+            }
             const y=hooves.map(o=>{
               const m=o.matrixWorld.elements;
               return m[13]-Math.hypot(m[1],m[5],m[9]);
@@ -52,9 +60,12 @@ try {
             const positions=wing.children[0].geometry.attributes.position;
             let nearest=Infinity;
             for(let i=0;i<positions.count;i++){
-              nearest=Math.min(nearest,m[0]*positions.getX(i)+m[4]*positions.getY(i)+m[8]*positions.getZ(i)+m[12]);
+              // A roaming pet can circle behind the player. Measure horizontal
+              // clearance from the body axis, even after the wing turns.
+              const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+              nearest=Math.min(nearest,Math.hypot(m[0]*x+m[4]*y+m[8]*z+m[12],m[2]*x+m[6]*y+m[10]*z+m[14]));
             }
-            window.samples.push({phase:window.phase,x:pet.parent.position.x,y,nearest,contact:shadow.visible,
+            window.samples.push({phase:window.phase,x:pet.parent.position.x,y,nearest,contact:shadow.visible,petVisible:true,armor:!!armor?.visible,
               seat:hips.matrixWorld.elements[13]-saddle.matrixWorld.elements[13]-saddle.matrixWorld.elements[5],
               splay:Math.max(Math.abs(left.rotation.z),Math.abs(right.rotation.z)),
               lateral:Math.abs(pet.position.x),scale:pet.scale.x,tilt:wing.rotation.z,fold:wing.rotation.y,height:pet.parent.position.y});
@@ -70,8 +81,13 @@ try {
       window.__worldPlacePlayer(-87,10,Math.PI/2,.11,6);
     });
     const phase=name=>page.evaluate(name=>{window.phase=name;},name);
-    const shot=name=>page.screenshot({path:join(out,tag+'-'+name+'.png')});
+    const shot=name=>process.env.SKYVALE_SCREENSHOTS==='1' && page.screenshot({path:join(out,tag+'-'+name+'.png')});
     const press=btn=>compact?btn.tap():btn.click();
+    const ride=async label=>{
+      const button=page.getByRole('button',{name:label});
+      if(!await button.isVisible()) await press(page.locator('.world__travel-toggle'));
+      await press(button);
+    };
     await page.waitForTimeout(1000);
     await phase('rest');
     await page.waitForTimeout(1800);
@@ -81,15 +97,15 @@ try {
     try{await page.waitForFunction(()=>window.__worldPerf.x<=-92,null,{timeout:8000});}
     finally{await page.keyboard.up('w');}
     await phase('mount');
-    await press(page.getByRole('button',{name:/基座骑行/}));
-    await page.getByRole('button',{name:/下坐骑/}).waitFor({timeout:6000});
+    await ride(/基座骑行/);
+    await page.waitForFunction(()=>window.samples.at(-1)?.scale>.97,null,{timeout:6000});
     await page.waitForTimeout(600);
     await shot('mounted');
     await page.keyboard.down('w');
     try{await page.waitForFunction(()=>window.__worldPerf.x<=-96,null,{timeout:8000});}
     finally{await page.keyboard.up('w');}
     await phase('dismount');
-    await press(page.getByRole('button',{name:/下坐骑/}));
+    await ride(/下坐骑/);
     await page.waitForTimeout(700);
     await shot('dismounted');
     await phase('flight');
@@ -97,6 +113,10 @@ try {
     await page.waitForFunction(()=>window.samples.at(-1)?.height>2,null,{timeout:6000});
     await page.waitForTimeout(490);
     await shot('flying');
+    // A full stamina bar now lasts longer than the old script's timeout.
+    // Use the normal flight toggle to land beyond the end of the timber pier.
+    await page.waitForFunction(()=>window.samples.at(-1)?.x < -111,null,{timeout:6000});
+    await press(page.locator('.world__companion-ability:visible').first());
     await page.waitForFunction(()=>window.samples.at(-1)?.contact && window.samples.at(-1)?.x < -110,null,{timeout:12000});
     await page.waitForTimeout(750);
     await phase('land');
@@ -108,21 +128,27 @@ try {
     const air=frames.filter(f=>f.height>2);
     const info={tag,frames:frames.length,walking:walk.length,airFrames:air.length,x:frames.at(-1).x,
       clearance:Math.min(...still.concat(walk).map(f=>f.nearest)),
-      error:Math.max(...still.flatMap(f=>f.y.map(y=>Math.abs(y-.33)))),
+      // Idle roaming can start during the rest sample. The trotting
+      // diagonals alternate, so at least one pair must still bear weight.
+      error:Math.max(...still.map(f=>Math.abs(Math.min(...f.y)-.33))),
+      supports:Math.min(...still.map(f=>f.y.filter(y=>Math.abs(y-.33)<.01).length)),
       stroke:Math.max(...air.map(f=>f.tilt))-Math.min(...air.map(f=>f.tilt))};
     for(const key of ['mount','dismount','flight','land']){
-      const f=frames.findLast(f=>f.phase===key && (key!=='flight'||(f.height>2 && f.lateral<.01)));
+      const f=frames.findLast(f=>f.phase===key && (key!=='flight'||(f.height>2 && f.wing)));
       info[key]={seat:f.seat,splay:f.splay};
     }
-    const seated=frames.filter(f=>(f.phase==='mount'||f.phase==='flight') && f.splay>.1 && f.lateral<.01);
+    const seated=frames.filter(f=>f.phase==='mount' && f.splay>.1 && f.lateral<.01);
     info.maxSeatError=Math.max(...seated.map(f=>Math.abs(f.seat-.105)));
     console.log(info);
     report.runs.push({...info,samples:frames});
-    assert.ok(seated.some(f=>f.phase==='mount') && seated.some(f=>f.height>2) && info.maxSeatError<.001);
+    assert.ok(seated.some(f=>f.phase==='mount') && info.maxSeatError<.001);
     assert.ok(info.land.splay<.001 && info.dismount.splay<.001);
     assert.ok(still.length>10 && walk.length>4 && air.length>8);
-    assert.ok(still.every(f=>f.y.length===4 && f.contact) && info.error<.01);
-    assert.ok(air.every(f=>!f.contact) && info.stroke>.5);
+    assert.ok(still.every(f=>f.y.length===4 && f.contact) && info.error<.01 && info.supports>=2);
+    assert.ok(still.some(f=>f.y.every(y=>Math.abs(y-.33)<.01)));
+    assert.ok(air.every(f=>f.armor && f.wing && !f.petVisible && f.fused==='flight'));
+    assert.ok(air.some(f=>f.spread>.99 && f.splay<.01) && info.stroke>.05);
+    assert.ok(frames.filter(f=>f.phase==='land').every(f=>f.petVisible && !f.armor));
     assert.ok(frames.some(f=>f.phase==='mount' && f.scale>.97));
     assert.ok(info.clearance>.26 && info.x < -110);
   }

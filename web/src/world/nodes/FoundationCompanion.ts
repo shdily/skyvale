@@ -2,20 +2,26 @@ import * as THREE from 'three';
 import { CompanionRoam, type CompanionRange } from './CompanionRoam';
 import { guideLodgeCompanion } from '../render/lodgeSites';
 import { figurePaint } from '../render/painterly/figure';
-import { PetPlumage } from './PetPlumage';
-import { starterLeg, starterRemiges, starterTorso } from './FoundationSurfaces';
+import { eyeOpening, starterPortrait } from './PetPortrait';
+import pets from './art/pets.mesh.json';
+import { unpackMesh } from './art/meshpack';
 import { getGroundContactAoTexture } from '../render/pbrMaterials';
 import type { GroundTravelController } from '../render/GroundTravelController';
 import { disposeSubtree } from '@/scene3d/shared/studioKit';
 import { KNOWLEDGE_NODES, type KnowledgeProgress } from '../learning/knowledge';
 import { trainingAppearance, type TrainingForm } from '../learning/companionTraining';
 
+// The pads are sculpted around a unit ellipsoid, scaled at the ankle.
+// The terrain solver uses these same radii for every pose.
+const pawWidth = .166, pawHeight = .112, pawLength = .207;
+const ankleDrop = .509, pawOffset = .07;
+
 /** 小岚兽的可骑地面骨架，位于旅人坐骑姿态的骨盆下方。 */
 export class FoundationCompanion {
   readonly group = new THREE.Group();
   readonly roam = new CompanionRoam();
   private readonly body = new THREE.Group();
-  private readonly limbs: { pivot: THREE.Group; phase: number }[] = [];
+  private readonly limbs: { pivot: THREE.Group; paw: THREE.Mesh; phase: number }[] = [];
   private readonly wings: THREE.Group[] = [];
   private readonly footLevels = new Float32Array(4);
   private readonly contact = new THREE.Mesh(new THREE.PlaneGeometry(1.54,2.47),
@@ -24,15 +30,18 @@ export class FoundationCompanion {
   private readonly modules: THREE.MeshLambertMaterial[] = [];
   private readonly localPosition = new THREE.Vector3();
   private readonly formation = new THREE.Vector3();
-  private readonly hideMaterial: THREE.MeshLambertMaterial;
-  private readonly flank = figurePaint('#123b58', 'flank', {emissive:'#124260',emissiveIntensity:.23});
-  private readonly vanes = figurePaint('#51bfc6', 'quill', {side:THREE.DoubleSide,emissive:'#247e94',emissiveIntensity:.15});
+  private readonly flank = figurePaint('#29b8ce', 'story');
+  private readonly vanes = figurePaint('#ffffff', 'story', {vertexColors:true,emissive:'#247e94',emissiveIntensity:.15});
   private readonly trimMaterial: THREE.MeshLambertMaterial;
   private readonly wingMaterial: THREE.MeshLambertMaterial;
   private readonly forms = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
   private formScale = 1;
   private jitter = 0;
   private clock = 0;
+  private time = 0;
+  private air = 0;
+  private gait = 0;
+  private readonly portrait: ReturnType<typeof starterPortrait>;
   private readonly saddle: THREE.Mesh;
 
   // Both characters share the traveller's frame. Include growth and flight bob.
@@ -51,103 +60,55 @@ export class FoundationCompanion {
     this.contact.rotation.x = -Math.PI/2;
     this.contact.layers.set(1);
     this.group.add(this.contact);
-    const obsidian = figurePaint('#123b58', 'down', { emissive: '#124260', emissiveIntensity: 0.23,
-    });
     const trim = figurePaint('#b8a36a', 'plain', { emissive: '#997c3d', emissiveIntensity: 0.18,
     });
     const glazing = figurePaint('#6fd9db', 'wing', { emissive: '#247e94',
       emissiveIntensity: 0.55, transparent: true, opacity: 0.71, side: THREE.DoubleSide, depthWrite: false,
     });
-    this.hideMaterial = obsidian;
     this.trimMaterial = trim;
     this.wingMaterial = glazing;
-    const ball = new THREE.SphereGeometry(1, compact ? 10 : 30, compact ? 8 : 18);
-    const form = (parent: THREE.Object3D, material: THREE.Material, pos: number[], scale: number[]) => {
-      const mesh = new THREE.Mesh(ball, material);
-      mesh.position.set(pos[0], pos[1], pos[2]);
-      mesh.scale.set(scale[0], scale[1], scale[2]);
-      parent.add(mesh);
-      return mesh;
-    };
-    const torso = new THREE.Mesh(starterTorso(compact),this.flank);
+    const barrel = unpackMesh(pets.cubBody);
+    const torso = new THREE.Mesh(barrel, this.flank);
     torso.name = 'starter-flank';
     torso.castShadow = torso.receiveShadow = true;
     this.body.add(torso);
-    this.saddle = form(this.body, trim, [0, 0.96, -0.08], [0.40, 0.13, 0.61]);
+    this.saddle = new THREE.Mesh(new THREE.SphereGeometry(1,compact ? 12 : 24,compact ? 8 : 14), trim);
+    this.saddle.scale.set(.4,.13,.61);
+    this.saddle.position.set(0,.96,-.08);
     this.saddle.name = 'starter-saddle';
-    const neck = form(this.body, obsidian, [0, 1.05, 0.69], [0.24, 0.65, 0.29]);
-    neck.rotation.x = 0.32;
-    form(this.body, obsidian, [0, 1.54, 0.90], [0.32, 0.30, 0.43]);
-    const plumes = new PetPlumage();
-    const ivory = '#fff1ce', mint = '#60dfcd', gold = '#ffca60', ink = '#112239';
-    plumes.add(ivory, [0, 1.45, 1.16], [.253, .16, .25]);
-    plumes.add(ink, [0, 1.51, 1.39], [.104, .06, .045]);
-    plumes.add(ivory, [0, 1.01, .895], [.282, .44, .17], [.31, 0, 0], -.35);
-    plumes.add(gold, [0, 1.14, .72], [.304, .084, .384], [-.24, 0, 0]);
-    plumes.add(gold, [0, 1.04, 1.096], [.105, .129, .105]);
-    plumes.add(ink, [0, 1.006, 1.098], [.109, .016, .107]);
-    plumes.add(mint, [0, 1.784, .979], [.109, .244, .13], [-.89, 0, 0], .51);
-    plumes.add(mint, [.25, .71, -1.91], [.157, .451, .145], [-.94, 0, 0], .52);
-    const horn = new THREE.ConeGeometry(0.071, 0.49, compact ? 6 : 12);
-    const legs = [starterLeg(-1,compact), starterLeg(1,compact)];
-    const tail = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.74, -0.68), new THREE.Vector3(0, 0.62, -1.20),
-      new THREE.Vector3(0.18, 0.48, -1.61), new THREE.Vector3(0.26, 0.68, -1.91),
-    ]);
-    this.body.add(new THREE.Mesh(new THREE.TubeGeometry(tail, compact ? 7 : 22, 0.079, compact ? 5 : 9), obsidian));
+    this.body.add(this.saddle);
+    this.portrait = starterPortrait(this.body);
+    const harness = new THREE.Mesh(unpackMesh(pets.cubHarness),this.portrait.paint);
+    harness.castShadow = harness.receiveShadow = true;
+    this.body.add(harness);
+    const legs = [unpackMesh(pets.cubHock),unpackMesh(pets.cubForeleg)];
+    const pad = unpackMesh(pets.cubPaw);
+    const flightFeathers = unpackMesh(pets.cubWing);
     for (const side of [-1, 1]) {
-      plumes.add(ivory, [side * .263, 1.58, 1.08], [.067, .124, .109]);
-      plumes.add(ink, [side * .295, 1.59, 1.102], [.056, .108, .09]);
-      plumes.add(mint, [side * .331, 1.552, 1.102], [.019, .042, .068]);
-      plumes.add('#ffffff', [side * .345, 1.623, 1.134], [.022, .032, .03]);
-      plumes.add('#ed896d', [side * .298, 1.456, .98], [.026, .03, .079]);
-      for (let i=0;i<3;i++) {
-        plumes.add(i===1 ? ivory : mint,[side*(.305-.017*i),1.51+.044*i,.927-.064*i],
-          [.028,.023,.078],[-.42,0,0],.18);
-      }
-      plumes.add(mint, [side * .309, 1.717, .708], [.118, .297, .123], [-.82, 0, -side * .67], .55);
-      plumes.add(ivory, [side * .369, 1.728, .754], [.079, .209, .096], [-.82, 0, -side * .67], .48);
-      plumes.add(ivory, [.25 + side * .088, .625, -1.92], [.083, .31, .102], [-1.35, 0, -side * .38], .56);
-      for (let i = 0; i < 3; i++) {
-        plumes.add(i === 1 ? mint : ivory, [side * .174, 1.425 - .153 * i, .557 - .031 * i],
-          [.112, .283, .114], [-2.04, 0, -side * .31], .61);
-      }
-      for (let fork = 0; fork < 2; fork++) {
-        const branch = new THREE.Mesh(horn, trim);
-        branch.position.set(side * (0.16 + fork * 0.073), 1.78 + fork * 0.075, 0.77 - fork * 0.10);
-        branch.rotation.set(-0.47 - fork * 0.25, 0, -side * (0.42 + fork * 0.31));
-        branch.scale.setScalar(1 - fork * 0.31);
-        this.body.add(branch);
-      }
       for (const front of [-1, 1]) {
         const pivot = new THREE.Group();
-        pivot.position.set(side * 0.29, 0.62, front * 0.61);
-        const leg = new THREE.Mesh(legs[front>0 ? 1 : 0],obsidian);
-        leg.castShadow = true;
-        pivot.add(leg);
-        form(pivot, trim, [0, -0.54, 0.07], [0.12, 0.081, 0.167]).name = 'starter-hoof';
-        this.limbs.push({ pivot, phase: front === side ? 0 : Math.PI });
+        pivot.position.set(side*.29,.621,front*.61);
+        const leg = new THREE.Mesh(legs[front>0 ? 1 : 0],this.portrait.paint);
+        leg.scale.x = side;
+        const paw = new THREE.Mesh(pad,this.portrait.paint);
+        paw.scale.set(pawWidth,pawHeight,pawLength);
+        paw.position.set(0,-ankleDrop,pawOffset);
+        paw.name = 'starter-hoof';
+        paw.castShadow = leg.castShadow = true;
+        pivot.add(leg,paw);
+        this.limbs.push({ pivot, paw, phase: front === side ? 0 : Math.PI });
         this.body.add(pivot);
       }
       const wing = new THREE.Group();
       wing.name = side<0 ? 'starter-left-wing' : 'starter-right-wing';
       wing.position.set(side * 0.34, 0.86, 0.31);
-      const fan = new THREE.Mesh(starterRemiges(side,compact),this.vanes);
+      const fan = new THREE.Mesh(flightFeathers,this.vanes);
+      fan.scale.x = side;
       fan.receiveShadow = true;
       wing.add(fan);
-      const coverts = new PetPlumage();
-      for (let vane = 0; vane < 5; vane++) {
-        const angle = side * (-.47 + .206*vane);
-        coverts.add(vane % 2 ? mint : ivory, [side * (.49+.045*vane), .17-.021*vane, .224-.146*vane],
-          [.075, .465 + .044 * vane, .127], [0,angle,-side * 1.46], .53);
-      }
-      coverts.add(gold, [side * .18, .058, -.13], [.23, .082, .255]);
-      coverts.add('#17889c', [side * .18, .104, -.13], [.146, .061, .151]);
-      coverts.bake(wing);
       this.wings.push(wing);
       this.body.add(wing);
     }
-    plumes.bake(this.body);
     const inset = new THREE.IcosahedronGeometry(0.123, compact ? 0 : 1);
     for (const [index, node] of KNOWLEDGE_NODES.entries()) {
       const module = figurePaint('#294055', 'plain', { emissive: node.reward.color });
@@ -164,6 +125,7 @@ export class FoundationCompanion {
     for (const side of [-1, 1]) {
       const shortCrest = new THREE.Mesh(bud, glazing);
       shortCrest.position.set(side * 0.24, 1.8, 0.9);
+      shortCrest.position.sub(this.portrait.head.position);
       young.add(shortCrest);
       for (let i = 0; i < 3; i++) {
         const plate = new THREE.Mesh(crest, i === 1 ? glazing : trim);
@@ -177,7 +139,10 @@ export class FoundationCompanion {
         unstable.add(sliver);
       }
     }
-    for (const branch of this.forms) { branch.visible = false; this.body.add(branch); }
+    for (const branch of this.forms) {
+      branch.visible = false;
+      (branch === young ? this.portrait.head : this.body).add(branch);
+    }
   }
 
   sync(progress: KnowledgeProgress): void {
@@ -192,16 +157,15 @@ export class FoundationCompanion {
   setQuality(quality?: TrainingForm): void {
     const look = quality ? trainingAppearance(quality) : undefined;
     const faded = quality === 'forgotten';
-    this.hideMaterial.color.set(look?.accent ?? '#123b58').multiplyScalar(look ? 0.48 : 1);
-    this.hideMaterial.color.multiplyScalar(1.13 - 0.30 * (look?.roughness ?? 0.35));
-    this.flank.color.copy(this.hideMaterial.color);
+    this.flank.color.set(look?.accent ?? '#29b8ce').multiplyScalar(look ? 0.48 : 1);
+    this.flank.color.multiplyScalar(1.13 - 0.30 * (look?.roughness ?? 0.35));
     this.wingMaterial.emissive.set(look?.accent ?? '#247e94');
     this.wingMaterial.emissiveIntensity = 0.34 * (look?.intensity ?? 1);
     this.wingMaterial.opacity = 0.71 * (look?.opacity ?? 1);
     this.vanes.emissive.copy(this.wingMaterial.emissive);
     this.vanes.emissiveIntensity = .15 * (look?.intensity ?? 1);
     this.trimMaterial.color.set(faded ? '#a8b8b0' : '#b8a36a');
-    for (const material of [this.hideMaterial, this.flank, this.vanes, this.trimMaterial, ...this.modules]) {
+    for (const material of [this.flank, this.vanes, this.trimMaterial, this.portrait.paint, ...this.modules]) {
       material.opacity = faded ? look!.opacity : 1;
       if (material.transparent !== faded) {
         material.transparent = faded;
@@ -227,8 +191,8 @@ export class FoundationCompanion {
     let center=0;
     for (let i=0;i<4;i++) {
       const {x:dx,z:dz}=this.limbs[i].pivot.position;
-      const u=this.group.position.x+(pc*dx+ps*(dz+.07))*scale;
-      const v=this.group.position.z+(pc*(dz+.07)-ps*dx)*scale;
+      const u=this.group.position.x+(pc*dx+ps*(dz+pawOffset))*scale;
+      const v=this.group.position.z+(pc*(dz+pawOffset)-ps*dx)*scale;
       const h=surface.sampleVisualGround(x+c*u+s*v,z-s*u+c*v)-y;
       if (!Number.isFinite(h) || Math.abs(h)>.62) return false;
       this.footLevels[i]=h;
@@ -251,7 +215,7 @@ export class FoundationCompanion {
     const wasVisible = this.group.visible;
     this.group.visible = visible;
     if (!visible) {this.roam.reset(); return;}
-    if (!reducedMotion) this.clock += dt * (flying ? 3.2 : 3.2 + Math.min(speed, 12) * (riding ? 0.72 : 1.48));
+    if (!reducedMotion) this.time += dt;
     const ridden = riding || flying;
     const skim = THREE.MathUtils.smoothstep(immersion, .04, .73);
     this.localPosition.set(ridden ? 0 : 1.02 + .28*skim, flying ? -0.61 : ridden ? 0 : 0.22 + immersion,
@@ -264,33 +228,64 @@ export class FoundationCompanion {
     this.roam.step(this.group.parent, this.group.position,
       ridden || immersion || reducedMotion ? undefined : range,dt,speed,false);
     this.group.rotation.y=this.roam.turning;
-    this.body.rotation.x=this.roam.bow*.17;
-    if (this.roam.pace>0) {
-      this.clock+=dt*1.48*Math.max(0,this.roam.pace-speed);
-      speed=this.roam.pace;
+    // Lower the head to investigate plants. Pitching the torso would lever
+    // the hind feet off a flat path and detach a rider from the saddle.
+    if (this.roam.pace>0) speed=this.roam.pace;
+    const moving = THREE.MathUtils.smoothstep(speed,.08,2.25);
+    this.gait = reducedMotion ? 0 : THREE.MathUtils.lerp(this.gait,moving,blend);
+    this.air = THREE.MathUtils.lerp(this.air, flying ? 1 : skim, blend);
+    if (!reducedMotion) this.clock += dt * (3.2 + Math.min(speed, 12) * (riding ? .72 : 1.48));
+    const t = reducedMotion ? 0 : this.time;
+    const run = this.gait * (1-this.air);
+    const idle = reducedMotion ? 0 : (1-this.gait)*(1-this.air);
+    const {head, gaze, ears, brush} = this.portrait;
+    gaze.scale.y = eyeOpening(t);
+    const breath = idle*Math.sin(t*2.63);
+    const glance = idle * Math.sin(t*1.26) * Math.sin(t*.71);
+    head.rotation.set(this.roam.bow*.48 + .038*breath + .05*run*Math.sin(2*this.clock-.7) - .087*this.air,
+      .29*glance, .094*glance + .035*run*Math.sin(this.clock),'YXZ');
+    head.position.y = 1.425 + .017*breath - .101*this.roam.bow;
+    brush.rotation.y = Math.sin(t*2.82) * (.24*idle+.15*run) + .12*run*Math.sin(this.clock-1.4);
+    brush.rotation.x = .131*idle*Math.sin(t*2.1-.3) + run*(.11+.118*Math.sin(this.clock-.62)) - .29*this.air;
+    brush.rotation.z = .12*idle*Math.cos(t*2.82-.71) + .073*this.air*Math.cos(t*4.16);
+    for (let i=0; i<2; i++) {
+      const twitch = Math.max(0, 1-Math.abs((t+i*.29)%4.24-1.27)*4.1);
+      ears[i].rotation.z = (i ? -1 : 1)*(.25*idle*twitch*Math.sin(22*t) + .048*breath);
+      ears[i].rotation.x = -.23*this.air - .12*run + .095*run*Math.sin(this.clock-.45);
     }
     if (!ridden && this.group.parent) guideLodgeCompanion(this.group.parent,this.group.position);
     const scale = (ridden ? 1 : 0.55) * this.formScale;
     this.group.scale.setScalar(THREE.MathUtils.lerp(this.group.scale.x, scale, blend));
     const grounded = !!surface && !!this.group.parent && !ridden && !immersion && this.settleFeet(surface);
     this.contact.visible = grounded;
-    this.body.position.y = riding || reducedMotion ? 0 : Math.sin(this.clock) * (grounded ? .014 : .051);
+    const wingPhase = t*8.32;
+    this.body.position.y = reducedMotion ? 0 : flying ? .051*Math.sin(wingPhase-.91)
+      : riding ? .025*run*Math.sin(2*this.clock)
+        : Math.sin(this.clock) * (grounded ? .014 : .051);
     this.body.position.x = reducedMotion ? 0 : Math.sin(this.clock * 4.7) * this.jitter;
-    for (const [i,limb] of this.limbs.entries()) {
-      const step = reducedMotion || speed < 0.6 ? 0 : Math.sin(this.clock + limb.phase) * (ridden ? 0.44 : 0.28);
-      limb.pivot.rotation.x = flying ? 0.31 : THREE.MathUtils.lerp(step,.31,skim);
-      const lift = reducedMotion || speed<.6 ? 0 : .092*Math.max(0,Math.cos(this.clock+limb.phase));
-      const c=Math.cos(step), s=Math.sin(step);
-      const hoof=.54*c+.07*s+Math.hypot(.081*c,.167*s);
+    for (let i=0; i<this.limbs.length; i++) {
+      const limb = this.limbs[i];
+      const step = run * Math.sin(this.clock + limb.phase) * (ridden ? 0.44 : 0.28);
+      limb.pivot.rotation.x = step + this.air * ((i%2 ? .24 : .48) + .032*Math.sin(wingPhase-.3));
+      const lift = .092*run*moving*Math.max(0,Math.cos(this.clock+limb.phase));
+      const c=Math.cos(limb.pivot.rotation.x), s=Math.sin(limb.pivot.rotation.x);
+      // Keep a supporting paw flatter than the upper leg. The exposed toes
+      // tuck back in flight, and the heel rolls when this foot lifts.
+      limb.paw.rotation.x = -.73*step + lift*1.27 + .087*this.air;
+      const sole = limb.pivot.rotation.x + limb.paw.rotation.x;
+      const hoof = ankleDrop*c + pawOffset*s + Math.hypot(pawHeight*Math.cos(sole),pawLength*Math.sin(sole));
       limb.pivot.position.y = grounded ? hoof+lift-this.body.position.y
-        +(this.footLevels[i]-this.group.position.y)/this.group.scale.x : riding ? hoof+lift : .62;
+        +(this.footLevels[i]-this.group.position.y)/this.group.scale.x : riding ? hoof+lift-this.body.position.y : .62;
     }
-    for (const [index, wing] of this.wings.entries()) {
+    const spread = this.air;
+    const beat = Math.sin(wingPhase) + .115*Math.sin(wingPhase*2-.53);
+    for (let index=0; index<2; index++) {
+      const wing = this.wings[index];
       const side = index === 0 ? -1 : 1;
-      const spread = flying ? 1 : skim;
-      wing.rotation.z = side * THREE.MathUtils.lerp(.91 + Math.sin(this.clock) * .065,
-        Math.sin(this.clock * 2.6) * .39, spread);
-      wing.rotation.y = side * THREE.MathUtils.lerp(.91,.06,spread);
+      wing.rotation.z = side * THREE.MathUtils.lerp(.36 + breath*.043 + run*.049*Math.sin(this.clock-.52),
+        reducedMotion ? 0 : beat * .39, spread);
+      wing.rotation.y = side * THREE.MathUtils.lerp(.86, .082+.073*Math.cos(wingPhase-.26),spread);
+      wing.rotation.x = spread * .091 * Math.sin(wingPhase-.94);
     }
   }
 

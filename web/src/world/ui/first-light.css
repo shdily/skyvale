@@ -1,0 +1,54 @@
+/* Only the opening shot uses the full-size illustration. Returning from a
+   sanctuary keeps its lightweight navigable crossing and cancel action. */
+.world__loading {
+  --inset: max(6vw,env(safe-area-inset-left),env(safe-area-inset-right));
+  & .first-light, & .first-light__air { position:absolute;inset:0;width:100%;height:100%; }
+  & .first-light { object-fit:cover;object-position:69% 48%; }
+  & .first-light__air {
+    overflow:hidden;
+    background:linear-gradient(0deg,#061629f5,transparent 26%),linear-gradient(78deg,#021a34b3,transparent 54%);
+    & i {
+      position:absolute;width:4px; aspect-ratio:1; border-radius:70% 10%; opacity:0;
+      background:#ffe7a4;box-shadow:0 0 10px 3px #ffc65591;
+      animation:passage-pollen 10s linear infinite;
+    }
+  }
+  & .first-light__title {
+    position:absolute;top:46%;left:var(--inset);transform:translateY(-50%);
+    display:grid;justify-items:center;gap:.19em;color:#fff9e5;
+    font:700 clamp(36px,min(6.4vw,12dvh),150px)/1.2 "STKaiti","KaiTi","Songti SC","SimSun",serif;
+    text-shadow:0 .035em .08em #0e2947,0 .08em .43em #052140;
+    & svg {width:2.25em;color:#ffdf9c;filter:drop-shadow(0 1px 7px #022249);}
+    & strong {font:inherit;letter-spacing:.08em;padding-left:.08em;}
+    & span {color:#ffe8b6;font:500 .235em/1 Georgia,serif;text-transform:uppercase;letter-spacing:.68em;padding-left:.68em;}
+  }
+  & .sea-passage__actions {inset-inline:var(--inset);bottom:max(5.8%,env(safe-area-inset-bottom));}
+  & .passage-panel {width:100%;display:grid;grid-template-columns:1fr auto;align-items:end;gap:15px 20px;text-shadow:0 1px 6px #061426;}
+  & .passage-lesson {margin:0;justify-content:start;text-align:left;gap:1em;align-items:baseline;}
+  & .passage-lesson b {color:#ffda93;white-space:nowrap;letter-spacing:.15em;}
+  & .passage-track {grid-column:1/-1; height:3px; border:0; background:#e6e9db66;box-shadow:0 1px 4px #051f34;}
+  & .passage-track i {background:linear-gradient(90deg,#eaac60,#ffefbf);box-shadow:0 0 8px #fccc7699;}
+  & .passage-progress {margin:0;gap:1em;align-items:baseline;display:flex;white-space:nowrap;}
+  & .passage-progress strong {font:500 1.6em/1 Georgia,serif;color:#ffe6a8;font-variant-numeric:tabular-nums;}
+  & .passage-wait { grid-column:1/-1; }
+}
+@keyframes passage-pollen {
+  0% {transform:translate(-4vw,5vh) rotate(5deg);opacity:0}
+  24%,65% {opacity:.87}
+  100% {transform:translate(13vw,-42vh) rotate(260deg);opacity:0}
+}
+@media (max-width:940px), (max-height:500px) {
+  .world__loading .passage-panel {font-size:12px;gap:9px;}
+  .world__loading .passage-lesson b {display:none}
+}
+@media (max-width:690px) {
+  .world__loading .passage-panel {display:flex;flex-direction:column;align-items:stretch;}
+  .world__loading .passage-lesson {display:none}
+  .world__loading .passage-progress {justify-content:space-between;}
+}
+@media (orientation:portrait) {
+  .world__loading .first-light__title {top:68%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;font-size:10vw;}
+  .world__loading .first-light__air {background:linear-gradient(transparent 42%,#091c3980 65%,#0a1d36e8);}
+}
+:root[data-motion="reduced"] .first-light__air i {animation:none}
+@media (prefers-reduced-motion:reduce) { .first-light__air i {display:none} }

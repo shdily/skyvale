@@ -221,6 +221,8 @@ export interface EncounterOptions {
   /** 时段（缺省为当前本地时间）。 */
   timeSlot?: TimeSlotId;
   now?: Date;
+  /** A completed field trail targets one eligible slot. Region and time gates still apply. */
+  trackedSpecies?: string;
 }
 
 /** 二分查找：第一个累积权重 > roll 的下标。 */
@@ -252,7 +254,9 @@ export function rollEncounter(
   if (playerLevel < region.requiredLevel) return null;
   const timeSlot = options.timeSlot ?? timeSlotAt(options.now ?? new Date());
 
-  const pool = region.slots.filter(slot => slot.slots === null || slot.slots.includes(timeSlot));
+  const pool = region.slots.filter(slot =>
+    (!options.trackedSpecies || options.trackedSpecies === slot.speciesId) &&
+    (slot.slots === null || slot.slots.includes(timeSlot)));
   if (!pool.length) return null;
 
   const draw = makeLCG(seed >>> 0);

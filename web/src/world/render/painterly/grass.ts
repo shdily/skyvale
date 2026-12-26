@@ -169,7 +169,10 @@ function createLayer(
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(index);
-  const blocks = meadowBlocks(groupRoots(seeds(count, seed)), tile, ground.userData.growthMask, fade);
+  // Bound the maximum horizontal displacement in BLADE, including the
+  // longest possible bend plus the full width at the outer fade radius.
+  const reach = 1.5 * size[1] * 1.55 * 1.35 + size[0] * 1.3 * (1 + (fade[1] + fade[2] * .5) * size[2]) + .01;
+  const blocks = meadowBlocks(groupRoots(seeds(count, seed)), tile, ground.userData.growthMask, fade, reach);
   geometry.addEventListener('dispose', blocks.dispose);
   const own = {
     ...blocks.uniforms,

@@ -1,5 +1,5 @@
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
-import { applyEVs, STAT_KEYS, STAT_LABELS, type EVs, type StatKey } from './petStats';
+import { applyEVs, EV_MAX_PER_STAT, STAT_LABELS, type EVs, type StatKey } from './petStats';
 import { gainExp, petLabel, type PetInstance } from './petBreeding';
 import { reportQuestProgress } from './petQuest';
 
@@ -9,7 +9,7 @@ import { reportQuestProgress } from './petQuest';
  * 规则：
  * - 六种训练项目对应六维能力（力量/敏捷/智力/体质/守御/意念）。
  * - 每次特训消耗训练体力（TRAIN_STAMINA_MAX），体力每日恢复满值。
- * - 特训提升对应项努力值（复用 petStats.applyEVs 的 252/510 双上限）并给予经验。
+ * - 特训提升对应项努力值（与 petStats.applyEVs 共用单项及总量上限）并给予经验。
  * - 每日特训次数有限（TRAIN_DAILY_LIMIT），防止无脑刷。
  *
  * 对象是 petBreeding.PetInstance（uid 标识，扩展物种体系）；
@@ -124,12 +124,7 @@ function readGameRecord(): Record<string, unknown> {
 
 export function getTrainingMeta(uid: string): TrainingMeta {
   const state = readTrainingState(readGameRecord().petTraining);
-  const meta = state.metas[uid] ?? emptyTrainingMeta();
-  state.metas[uid] = meta;
-  const record = readGameRecord();
-  record.petTraining = state;
-  writeSaveRecord('game', record);
-  return meta;
+  return state.metas[uid] ?? emptyTrainingMeta();
 }
 
 function saveMeta(uid: string, meta: TrainingMeta): void {
@@ -142,17 +137,21 @@ function saveMeta(uid: string, meta: TrainingMeta): void {
 
 /* ---------------- 训练执行 ---------------- */
 
-export interface TrainingCheck { ok: boolean; reason: string }
+export type TrainingCheck =
+  | { ok: false; reason: string }
+  | { ok: true; reason: ''; gain: number; evs: EVs };
 
 /** 纯函数：能否开始这次特训（等级/体力/次数）。 */
 export function canTrain(pet: PetInstance, def: TrainingDef, meta: TrainingMeta): TrainingCheck {
-  if (pet.level < def.minLevel) return { ok: false, reason: `等级不足（需 Lv.${def.minLevel}）` };
-  if (meta.dayCount >= TRAIN_DAILY_LIMIT) return { ok: false, reason: '今天的特训名额用完啦，明天再来' };
-  if (meta.stamina < def.staminaCost) return { ok: false, reason: `训练体力不足（需 ${def.staminaCost}），睡一觉明天就恢复了` };
+  if (pet.level < def.minLevel) return { ok: false, reason: `需 Lv.${def.minLevel}` };
+  if (meta.dayCount >= TRAIN_DAILY_LIMIT) return { ok: false, reason: '今日次数已用完' };
+  if (meta.stamina < def.staminaCost) return { ok: false, reason: `需 ${def.staminaCost} 体力` };
   const current = pet.evs[def.stat] ?? 0;
-  const total = STAT_KEYS.reduce((sum, key) => sum + (pet.evs[key] ?? 0), 0);
-  if (current >= 252 && total >= 510) return { ok: false, reason: '努力值已经满了，去挑战更强的对手吧' };
-  return { ok: true, reason: '' };
+  if (current >= EV_MAX_PER_STAT) return { ok: false, reason: `${STAT_LABELS[def.stat]}努力值已满` };
+  const evs = applyEVs(pet.evs, { [def.stat]: def.evGain });
+  const gain = (evs[def.stat] ?? 0) - current;
+  if (gain <= 0) return { ok: false, reason: '努力值总和已满' };
+  return { ok: true, reason: '', gain, evs };
 }
 
 export interface TrainingOutcome {
@@ -171,7 +170,7 @@ export interface TrainingOutcome {
 export function trainPet(pet: PetInstance, trainingId: string): TrainingOutcome {
   const def = trainingById(trainingId);
   if (!def) return { ok: false, message: '没有这项训练' };
-  const meta = refreshMeta(getTrainingMeta(pet.uid));
+  const meta = getTrainingMeta(pet.uid);
   const check = canTrain(pet, def, meta);
   if (!check.ok) return { ok: false, message: check.reason };
   const nextMeta: TrainingMeta = {
@@ -181,16 +180,14 @@ export function trainPet(pet: PetInstance, trainingId: string): TrainingOutcome 
     totalSessions: meta.totalSessions + 1,
   };
   const leveled = gainExp(pet, def.expGain);
-  const evGain: EVs = { [def.stat]: def.evGain } as EVs;
-  const nextPet: PetInstance = { ...leveled.pet, evs: applyEVs(leveled.pet.evs, evGain) };
+  const nextPet: PetInstance = { ...leveled.pet, evs: check.evs };
   saveMeta(pet.uid, nextMeta);
   reportQuestProgress('train', 1);
-  const gain = Math.min(def.evGain, 252 - (pet.evs[def.stat] ?? 0));
   return {
     ok: true,
     pet: nextPet,
-    evGain,
+    evGain: { [def.stat]: check.gain },
     meta: nextMeta,
-    message: `${petLabel(pet)} 完成了${def.name}！${STAT_LABELS[def.stat]}努力 +${Math.max(0, gain)}，经验 +${def.expGain}${leveled.messages.join(' ')}`,
+    message: `${petLabel(pet)} 完成了${def.name}！${STAT_LABELS[def.stat]}努力 +${check.gain}，经验 +${def.expGain}${leveled.messages.join(' ')}`,
   };
 }

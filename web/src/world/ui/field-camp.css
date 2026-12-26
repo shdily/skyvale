@@ -1,0 +1,205 @@
+.field-camp {
+  display: grid;
+  gap: 16px;
+  color: var(--text);
+  font: 500 14px/1.55 system-ui, sans-serif;
+
+  & :is(nav, .field-camp__actions, label) { display: flex; align-items: center; gap: 8px; }
+  & nav button, & .field-camp__actions > * { flex: 1; }
+  & nav button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    gap: 6px;
+    & .voyage-icon { display: block; width: clamp(24px, 5dvh, 34px); height: auto; flex: none; }
+  }
+  & h3 { color: var(--paper); font: 750 19px/1.4 var(--font-display); margin: 0; }
+  & :is(p, small, dt) { margin: 0; color: var(--text-2); }
+  & :is(b, em) { color: var(--cyber); font-weight: 650; font-style: normal; }
+  & progress { width: 100%; accent-color: var(--cyber); height: 12px; }
+  & :is(button, select) {
+    padding: 6px 12px;
+    min-width: 0;
+    min-height: 44px;
+    color: var(--text);
+    background: var(--world-glass);
+    border: 1px solid var(--line);
+    box-shadow: var(--card-lift);
+    border-radius: 20px;
+    cursor: pointer;
+    font: inherit;
+  }
+  & select { flex: 1; background: var(--surface-1); }
+  & button:enabled:hover, & button[aria-pressed=true], & button[data-active=true] {
+    background: var(--cyber-soft);
+    color: var(--paper);
+    border-color: var(--lake);
+    box-shadow: none;
+  }
+  & button:disabled { opacity: .6; cursor: default; }
+  & nav button[aria-pressed=true] {
+    background: var(--pine);
+    color: white;
+    font-weight: 700;
+    border-color: transparent;
+  }
+  & button.camp-gold:enabled {
+    background: var(--honey);
+    color: #442b1b;
+    font-weight: 800;
+    border-color: transparent;
+    box-shadow: var(--gold-lift);
+  }
+  & .field-camp__grid { display: grid; grid-template-columns: minmax(210px, 33%) minmax(0, 1fr); gap: 16px; }
+  & :is(.field-camp__sheet, .field-camp__choices, .field-camp__empty) {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+  }
+  & .field-camp__sheet {
+    padding: 14px;
+    background: var(--world-glass);
+    border: 3px solid white;
+    box-shadow: var(--card-lift);
+    border-radius: 22px;
+  }
+  & .field-camp__art { width: 100%; max-width: 275px; border-radius: 15px; }
+  & .field-camp__empty { justify-items: center; text-align: center; padding: 14px; }
+  & dl, & .field-camp__gifts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+  & dl div { text-align: center; padding: 4px; background: var(--surface-2); border-radius: 7px; }
+  & dd { margin: 0; color: var(--paper); font-weight: 800; }
+  & .field-camp__gifts button { display: grid; justify-items: center; gap: 4px; padding-inline: 2px; }
+  & .field-camp__mark {
+    display: grid;
+    border: 1px solid var(--tone);
+    place-items: center;
+    width: 46px;
+    flex: none;
+    aspect-ratio: 1;
+    background: color-mix(in srgb, var(--tone) 24%, white);
+    border-radius: 50%;
+    fill: var(--tone);
+    stroke: #163249;
+    & .sun-ink { fill: var(--brass); }
+    & .cut-ink { fill: none; }
+  }
+  & .field-camp__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 214px), 1fr));
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 9px;
+    padding: 5px;
+    margin: -5px;
+    /* One row is 60px with a 9px gap. Keep whole cards above the fold. */
+    max-height: 415px;
+    @media (max-height: 870px) { max-height: 346px; }
+    @media (max-height: 650px) { max-height: 277px; }
+    @media (max-height: 530px) { max-height: 208px; }
+    @media (max-height: 406px) { max-height: 139px; }
+    overflow-y: auto;
+    scroll-snap-type: y proximity;
+    scrollbar-width: thin;
+    & button { scroll-snap-align: start; display: flex; align-items: center; text-align: start; gap: 8px; padding: 5px 8px; min-height: 60px; }
+    & small { display: block; }
+    & em { margin-left: auto; font-size: 12px; }
+    & [data-active=true] { opacity: 1; }
+  }
+  @media (max-height: 530px) {
+    &, & :is(.field-camp__grid, .field-camp__sheet, .field-camp__choices) { gap: 7px; }
+    & .field-camp__sheet { padding: 9px; }
+    & .field-camp__art { display: none; }
+    & h3 { font-size: 16px; }
+    & :is(button, select) { padding: 4px 7px; }
+    font-size: 13px;
+  }
+  @media (max-width: 600px) {
+    & .field-camp__grid { grid-template-columns: minmax(0,1fr); }
+    & nav button { padding-inline: 2px; }
+    & .field-camp__art { display: none; }
+  }
+}
+
+.world--adventure .camp-record {
+  position: absolute;
+  top: calc(var(--t-edge, 12px) + 56px);
+  left: var(--l-edge, 12px);
+  display: grid;
+  gap: 2px;
+  border-radius: 20px;
+  padding: 5px 12px;
+  min-height: 40px;
+  z-index: 9;
+  background: linear-gradient(#fffaf0,#ffecb3);
+  border: 3px solid white;
+  color: #173d52;
+  box-shadow: 0 2px #168495, 0 4px 8px #173d5233;
+  font: 650 13px/1.45 system-ui;
+  text-align: left;
+  align-content: center;
+  cursor: pointer;
+  & [data-ready=true] { color: #a65218; }
+  @media (max-height: 520px) { top: calc(var(--t-edge, 8px) + 46px); font-size: 11px; padding: 3px 7px; }
+}
+.world--adventure:has(.world__travel-toggle[aria-expanded=true]) .camp-record { display: none; }
+
+:root body:has(.world--adventure) .overlay:has(.wild-encounter) {
+  & .dialog__body { padding: 6px 12px 14px; }
+  & > .dialog { width: min(540px,100%); max-height: min(750px, calc(100dvh - 2 * var(--edge-y))); }
+  & .wild-encounter {
+    --we-panel: var(--world-glass);
+    --we-line: var(--line);
+    --we-text: var(--text);
+    --we-dim: var(--text-2);
+    --we-gold: var(--brass);
+    background: none;
+    border: 0;
+  }
+  & .wild-encounter__stage {
+    background:
+      radial-gradient(ellipse 50% 23% at 10% 105%, #99ee7c 99%, transparent 100%),
+      radial-gradient(ellipse 81% 24% at 76% 100%, #80dd91 99%, transparent 100%),
+      radial-gradient(circle at 78% 20%, #fff996 28px, transparent 29px),
+      linear-gradient(#68d9ff, #ddffef 66%, #fff4b2);
+    border: 3px solid white;
+    border-radius: 24px;
+    box-shadow: var(--card-lift);
+    justify-content: center;
+  }
+  & .wild-encounter__foe-glyph { width: clamp(91px, 20dvh, 160px); }
+  & .wild-encounter__foe-name {
+    font-weight: 800;
+    background: #ffffeef0;
+    border-radius: 18px;
+    padding: 2px 12px;
+  }
+  & .we-badge { background: #fff; color: var(--text); }
+  & .we-badge:first-child { background: #173d52; }
+  & .wild-encounter__odds b:is([data-tone=easy],[data-tone=good]) { color: var(--cyber); }
+  & .wild-encounter__odds b:is([data-tone=hard],[data-tone=veryhard],[data-tone=extreme]) { color: var(--c-danger); }
+  & :is(.wild-encounter__message,.wild-encounter__item,.wild-encounter__actions .btn--subtle) {
+    background: white;
+    color: var(--text);
+    border: 1px solid var(--line);
+    box-shadow: var(--card-lift);
+    border-radius: 20px;
+  }
+  & :is(.wild-encounter__message.is-good,.wild-encounter__item[aria-pressed=true]) {
+    background: var(--cyber-soft);
+    border-color: #29b9a6;
+  }
+  & .wild-encounter__message.is-bad { color: var(--c-danger); }
+  & .wild-encounter__item:disabled { opacity: 1; background: var(--surface-sunken); }
+  & .wild-encounter__actions { flex-wrap: wrap; }
+  & .wild-encounter__head > button { display: none; }
+  & .wild-encounter__actions button, & .wild-encounter__item { min-height: 44px; }
+  @media (max-height: 520px) {
+    & > .dialog { width: min(770px,100%); }
+    & .wild-encounter { display: grid; grid-template-columns: 35% 1fr; gap: 6px 12px; padding: 4px; }
+    & .wild-encounter > * { grid-column: 2; }
+    & .wild-encounter__stage { grid-column: 1; grid-row: 1/7; padding: 6px; }
+    & .wild-encounter__odds-hint { display: none; }
+  }
+}

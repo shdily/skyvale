@@ -96,7 +96,7 @@ export interface GymRule {
   readonly desc: string;
   /** 禁用的战斗元素（组队校验）。 */
   readonly bannedElements?: readonly BattleElement[];
-  /** 禁用规则的展示文案（按主题元素描述，如「禁用水系伙伴」）。 */
+  /** 禁用规则的展示文案（按主题元素描述，如「禁用潮系伙伴」）。 */
   readonly banNote?: string;
   /** 队伍必须包含的战斗元素。 */
   readonly requiredElement?: BattleElement;
@@ -123,9 +123,9 @@ export interface GymRule {
 const leafRule: GymRule = {
   id: 'leaf',
   label: '新手试炼',
-  desc: '无特殊场地限制，但馆主只会派出草系伙伴；挑战者禁用水系伙伴，战斗中不可交换伙伴。',
+  desc: '馆主队伍按潮系对战。挑战者禁用潮系伙伴，战斗中不可主动换人。',
   bannedElements: ['潮'],
-  banNote: '禁用水系伙伴',
+  banNote: '禁用潮系伙伴',
   flags: { noSwitch: true },
 };
 
@@ -133,24 +133,24 @@ const leafRule: GymRule = {
 const emberRule: GymRule = {
   id: 'ember',
   label: '锻台灼热',
-  desc: '双方出战宠物每回合结束受到最大体力 5% 的灼烧伤害；禁止使用冰系伙伴。',
+  desc: '双方出战宠物每回合结束受到最大体力 5% 的灼烧伤害；禁止使用潮系伙伴。',
   bannedElements: ['潮'],
-  banNote: '禁止使用冰系伙伴',
+  banNote: '禁止使用潮系伙伴',
   onTurnEnd: () => [
     { kind: 'damage', target: 'player-active', pct: 0.05, text: '锻台热浪翻涌，灼烧蔓延' },
     { kind: 'damage', target: 'foe-active', pct: 0.05, text: '馆主的伙伴也被火星灼伤' },
   ],
 };
 
-/** 茧丝道馆：丝网陷阱。场地持续降速；第 5 回合起我方最慢宠物每回合被丝缠住；需至少 1 只虫系（风）。 */
+/** 茧丝道馆：丝网陷阱。场地持续降速；第 5 回合起我方最慢宠物隔回合被丝缠住；需至少 1 只虫系（风）。 */
 const silkRule: GymRule = {
   id: 'silk',
   label: '丝网陷阱',
-  desc: '场地持续降速（速度 -15%）；第 5 回合起，我方速度最低的伙伴每回合被丝缠住无法行动；队伍需包含至少 1 只虫系伙伴。',
+  desc: '速度降低 15%。从第 5 回合起，每隔一回合缠住最慢的伙伴一次。队伍需包含至少一只风系伙伴。',
   requiredElement: '风',
-  requireNote: '队伍必须包含至少 1 只虫系伙伴',
+  requireNote: '请将至少一只风系伙伴排进队伍前三位',
   playerSpeedScale: () => 0.85,
-  onTurnStart: (ctx) => ctx.turn >= 5
+  onTurnStart: (ctx) => ctx.turn >= 5 && ctx.turn % 2 === 1
     ? [{ kind: 'skip', target: 'player-slowest', text: '银丝骤起，缠住了最慢的伙伴——本回合无法行动' }]
     : [],
 };
@@ -193,9 +193,9 @@ const stoneRule: GymRule = {
 const frostRule: GymRule = {
   id: 'frost',
   label: '深冻结冰',
-  desc: '冰镜场地每 4 回合冻结一块地面，随机一只伙伴被冻住无法行动；禁止使用火系伙伴。',
+  desc: '冰镜场地每 4 回合冻结一块地面，随机一只伙伴被冻住无法行动；禁止使用风系伙伴。',
   bannedElements: ['风'],
-  banNote: '禁止使用火系伙伴',
+  banNote: '禁止使用风系伙伴',
   onTurnStart: (ctx) => ctx.turn % 4 === 0
     ? [{ kind: 'skip', target: 'player-random', text: '冰面骤冻，一只伙伴被冻住原地——本回合无法行动' }]
     : [],

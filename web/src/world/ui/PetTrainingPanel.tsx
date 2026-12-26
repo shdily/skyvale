@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Card, CardHead, Stat, Tag } from '@/ui/components';
 import { cx } from '@/shared/utils';
-import { STAT_KEYS, STAT_LABELS, type EVs } from '../rpg/petStats';
+import { EV_MAX_PER_STAT, EV_TOTAL_MAX, STAT_KEYS, STAT_LABELS, type EVs } from '../rpg/petStats';
 import { petLabel, type PetInstance } from '../rpg/petBreeding';
 import {
   TRAININGS, TRAIN_DAILY_LIMIT, TRAIN_STAMINA_MAX,
@@ -79,10 +79,10 @@ export function PetTrainingPanel({
         </section>
 
         <section aria-label="努力值分布">
-          <strong style={{ fontSize: 13 }}>努力值（单项 252 / 总和 510 封顶 · 当前总和 {totalEv}）</strong>
+          <strong style={{ fontSize: 13 }}>努力值（单项 {EV_MAX_PER_STAT} / 总和 {EV_TOTAL_MAX} 封顶 · 当前总和 {totalEv}）</strong>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8, marginTop: 6 }}>
             {STAT_KEYS.map((key) => (
-              <Stat key={key} label={STAT_LABELS[key]} value={view.evs[key] ?? 0} unit="/252" />
+              <Stat key={key} label={STAT_LABELS[key]} value={view.evs[key] ?? 0} unit={`/${EV_MAX_PER_STAT}`} />
             ))}
           </div>
         </section>
@@ -101,7 +101,7 @@ export function PetTrainingPanel({
                     if (outcome.ok && outcome.pet) onPetUpdated?.(outcome.pet);
                     setTick((value) => value + 1);
                   }}>
-                  {def.name}（{STAT_LABELS[def.stat]} +{def.evGain} · 耗 {def.staminaCost}）
+                  {def.name} · {check.ok ? `${STAT_LABELS[def.stat]} +${check.gain} · 耗 ${def.staminaCost}` : check.reason}
                 </Button>
               );
             })}

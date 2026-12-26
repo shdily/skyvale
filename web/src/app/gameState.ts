@@ -36,6 +36,8 @@ import type { QuestState } from '@/world/rpg/petQuest';
 import type { TrainingState } from '@/world/rpg/petTraining';
 import type { BondMeta } from '@/world/rpg/bondSystem';
 import type { RosterSave } from '@/world/state/rosterState';
+import { travellerById, type TravellerId } from '@/world/rpg/travellers';
+import { hikeArrival, HIKE_REWARD, readHikeStamps, RIDGE_HIKE } from '@/world/rpg/ridgeHike';
 
 /**
  * NEURAL ODYSSEY · Unified Action-RPG Progression & Ship Upgrade Engine.
@@ -70,6 +72,8 @@ export interface CompanionTrainingRecord {
 }
 
 export interface GamePersist {
+  travellerId?: TravellerId;
+  ridgeStamps?: number;
   xp: number;
   cores: number;
   discovered: Record<string, boolean>;
@@ -154,7 +158,7 @@ const KNOWN_GAME_KEYS: ReadonlySet<string> = new Set<string>([
   'inventory', 'heldItems', 'daily', 'achievements', 'bond', 'winStreak', 'bestWinStreak',
   'petPark', 'gymBadges', 'gymProgress', 'petDex',
   // 自持久化模块字段（只透传，不迁移）
-  'petStatus', 'petInteraction', 'petQuest', 'petTraining', 'bondSystem', 'roster',
+  'petStatus', 'petInteraction', 'petQuest', 'petTraining', 'bondSystem', 'roster', 'travellerId', 'ridgeStamps',
 ]);
 
 /** 透传时必须跳过的键：赋值到普通对象上会污染原型链。 */
@@ -399,6 +403,8 @@ function readGame(): GamePersist {
     const passthrough = collectPassthrough(parsed);
     return {
       ...passthrough,
+      travellerId: travellerById(parsed.travellerId).id,
+      ridgeStamps: readHikeStamps(parsed.ridgeStamps),
       xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? parsed.xp : 0,
       cores: typeof parsed.cores === 'number' && Number.isFinite(parsed.cores) ? parsed.cores : 0,
       // Mutations must not change an earlier snapshot still used to determine
@@ -751,6 +757,27 @@ export function upgradeShipModule(key: UpgradeKey): { ok: boolean; newLevel: num
 
 export function refreshGameState(): void {
   notify();
+}
+
+export function chooseTraveller(id: TravellerId): void {
+  const game = readGame();
+  game.travellerId = travellerById(id).id;
+  writeGame(game);
+  notify();
+}
+
+/** Validate against the current save, not the last rendered HUD. A stale
+ * frame or a repeated crossing cannot pay for a previously stamped stop. */
+export function stampRidgeHike(index: number, feet: { x: number; y: number; z: number }) {
+  const game = readGame();
+  const next = RIDGE_HIKE[game.ridgeStamps ?? 0];
+  if (!next || next.hike !== index || !hikeArrival(next, feet)) return null;
+  const stamps = game.ridgeStamps = index + 1;
+  const reward = stamps === RIDGE_HIKE.length ? HIKE_REWARD : 0;
+  game.cores += reward;
+  writeGame(game);
+  notify();
+  return { stamps, reward };
 }
 
 export function captureCompanion(id: string, tuning: number): boolean {

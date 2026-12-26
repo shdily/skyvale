@@ -133,9 +133,20 @@ export class Scene3DManager {
     this.loop();
   }
 
-  capturePng(): Promise<Blob> {
+  private drawScene(): void {
     if (this.post) this.post.render();
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Update the retained frame after a panel changes the visible character.
+   * Never advance simulation, timers or input while a modal owns the screen. */
+  refreshPausedFrame(): void {
+    if (!this.paused || this.disposed || this.displayLost || this.orientationPaused || document.hidden) return;
+    this.drawScene();
+  }
+
+  capturePng(): Promise<Blob> {
+    this.drawScene();
     return new Promise((resolve, reject) => {
       this.renderer.domElement.toBlob(blob => {
         if (blob) resolve(blob);
@@ -463,8 +474,7 @@ export class Scene3DManager {
     this.yieldedForInput = false;
     this.prioritizeNextFrame = false;
     this.lastRenderAt = now;
-    if (this.post) this.post.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.drawScene();
     if ((this.afterSubmit || this.restoring) && this.renderer.getContext().isContextLost()) return;
     if (this.restoring) {
       this.restoring = false;

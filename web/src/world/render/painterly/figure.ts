@@ -3,11 +3,12 @@
 // A separate shade colour, a cut between light and shade, and deeper wedges at the cloak hem.
 import * as THREE from 'three';
 import { painterlyAir } from './air';
+import { studioLight } from './studioLight';
 import { shadowed } from './paint';
 
 export const figureOutdoors = { value: 1 };
 const modes = { plain: 0, mantle: 1, wing: 2, eye: 3, guardian: 4, voyager: 5, tails: 6,
-  flank: 7, quill: 8, down: 9 };
+  flank: 7, quill: 8, down: 9, story: 10 };
 const varyings = 'varying vec3 vFigureWorld; varying vec3 vFigureNormal; varying vec2 vFigureUV;';
 
 const voyageCloth = /* glsl */ `
@@ -70,7 +71,7 @@ export function figurePaint(color: THREE.ColorRepresentation, mode: keyof typeof
       ${cloth ? 'vPleat = aPleat;' : ''}`,
     project: `#include <project_vertex>
       vFigureWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
-    fragmentPars: varyings + `uniform float paintMode, figureExterior;` + (cloth ? voyageCloth : ''),
+    fragmentPars: varyings + studioLight + `uniform float paintMode, figureExterior, uNight;` + (cloth ? voyageCloth : ''),
     fragment: `
       vec3 n = normalize(vFigureNormal);
       // PlaneGeometry faces forward. Seen from behind the traveller, the
@@ -142,6 +143,15 @@ export function figurePaint(color: THREE.ColorRepresentation, mode: keyof typeof
       vec3 col = lit(pigment, light, 0.35 + 0.65 * (n.y * 0.5 + 0.5));
       col += pigment * uSunCol * pow(1.0 - abs(dot(n, eye)), 3.0) * 0.4 * visibility;
       col += pigment * lampsOnFace(vFigureWorld,n) + totalEmissiveRadiance;
+      if (paintMode==10.) {
+        vec3 key = normalize(vec3(0.,.88,0.) + eye*.55 + uSun*.68);
+        vec3 fill = studioLight(pigment,n,eye,key,vFigureUV);
+        fill *= mix(vec3(1.),vec3(.65,.73,1.),uNight) * (.86 + .15*visibility);
+        col = mix(col,fill + totalEmissiveRadiance,.73 - .20*uNight);
+      }
+      if (paintMode==5. || paintMode==6.) {
+        col = mix(col, pigment * vec3(1.,.89,.93), .38 * (1.-uNight));
+      }
       if (paintMode==4.) {
         // Follow the local fur and feather direction. Fade the marks before they alias.
         float streak = vFigureUV.x*32.0 + 0.34*sin(vFigureUV.y*14.0);

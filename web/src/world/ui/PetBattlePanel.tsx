@@ -1,3 +1,5 @@
+import { fusionArt, FUSION_COST } from '../combat/fusionArts';
+import { sealed } from '../combat/statusEffects';
 import { useEffect, useRef, useState } from 'react';
 import { advantage, moveInfo, nextIntent, playTurn, skills,
   type BattleAction, type BattleBeat, type PetBattle } from '../combat/petBattle';
@@ -22,7 +24,7 @@ function Health({unit,foe=false}:{unit:PetBattle['foe']|PetBattle['team'][number
     <div className="duel__hp" role="meter" aria-label={unit.name+'体力'} aria-valuemin={0} aria-valuemax={unit.max} aria-valuenow={unit.hp}>
       <i style={{width:percent+'%',backgroundColor:percent<25?'#ff9072':undefined}}/>
     </div>
-    <div><small>{'rank' in unit?`阶位 ${unit.rank} · 共鸣 ${unit.charge}/3`:unit.boss?'首领':'异象'}</small>
+    <div><small>{'rank' in unit?`合体 ${unit.rank} 阶 · 共鸣 ${unit.charge}/3`:unit.boss?'首领':'异象'}</small>
       {'charge' in unit && <span className="duel__gems" aria-hidden="true">{[1,2,3].map(n=>
         <i key={n} data-lit={unit.charge>=n} />)}</span>}
       <strong>{unit.hp} / {unit.max}</strong></div>
@@ -55,10 +57,18 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave }:Props) {
   const pet=state.team[state.active];
   const intent=nextIntent(state);
   const replace=state.result==='replace';
+  const art=fusionArt(pet.element);
+  const silenced=sealed(pet.afflictions);
+  const projection=preview && !busy && !silenced && state.result==='choose' && pet.charge>=FUSION_COST
+    ? playTurn(state,{skill:'fusion'}).at(-1)?.state : undefined;
   const won=state.result==='won', lost=state.result==='lost';
   useEffect(()=>{
-    panel.current?.focus({preventScroll:true});
-  },[]);
+    const root=panel.current;
+    if (!root || busy || root.contains(document.activeElement)) return;
+    // A resolved action can remove the fusion button or the whole party list.
+    const target=root.querySelector<HTMLButtonElement>('button:enabled');
+    (target ?? root).focus({preventScroll:true});
+  },[busy, picker, replace, leaving, won, lost]);
 
   const choose=(action:BattleAction)=>{
     if(locked.current) return;
@@ -120,9 +130,9 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave }:Props) {
     </header>
     <section className="duel__commands" data-preview={preview || undefined}>
       <div className="duel__report" role="status" aria-live="polite">
-        <strong>{busy?message:won?'护势已破':lost?'精灵需要休息':replace?'请选择下一只精灵':message||pet.name+' 出战'}</strong>
+        <strong>{busy?message:won?'护势已破':lost?'精灵需要休息':replace?'请选择下一只精灵':message||pet.name+' · 合体完成'}</strong>
         {!busy && !won && !lost && <span className={intent.heavy?'is-heavy':''}>
-          {state.bonus?'机关共鸣 +45% · ':''}{intent.enraged?'激怒 · ':''}对手将用{intent.name} · {advantage(state,pet)}
+          {state.openingWard?'护盾就绪 · ':''}{state.bonus?'机关共鸣 +45% · ':''}{intent.enraged?'激怒 · ':''}对手将用{intent.name} · {advantage(state,pet)}
         </span>}
       </div>
       {!busy && (won||lost||leaving) ? <div className="duel__outcome">
@@ -137,7 +147,7 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave }:Props) {
         {picker || (!busy && replace) ? <div className="duel__team">
           {state.team.map((p,i)=><button key={p.id} disabled={busy || !p.hp || i===state.active}
             onClick={()=>choose({swap:i})}>
-            {mobile && <PartnerMark id={p.id}/>}<b>{p.name} · {p.element}系</b><small>{!p.hp?'已倒下':i===state.active?'出战中':advantage(state,p)} · {p.hp}/{p.max}</small>
+            {mobile && <PartnerMark id={p.id}/>}<b>{p.name} · {p.element}系</b><small>{!p.hp?'已倒下':i===state.active?'合体中':advantage(state,p)} · {p.hp}/{p.max}</small>
           </button>)}
         </div>:<div className="duel__moves">
           {skills.map((skill,i)=>{
@@ -148,7 +158,7 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave }:Props) {
             const next=beats.at(-1)?.state;
             const delta=next ? next.team[state.active].hp-pet.hp : 0;
             return <button key={skill} data-skill={skill}
-              data-playing={busy && beatInPlay?.source==='pet' && beatInPlay?.skill===skill} disabled={busy || !pet.uses[skill] || (skill==='resonance' && pet.charge<2)}
+              data-playing={busy && beatInPlay?.source==='pet' && beatInPlay?.skill===skill} disabled={busy || !pet.uses[skill] || (silenced && (skill==='signature' || skill==='resonance')) || (skill==='resonance' && pet.charge<2)}
               onClick={()=>choose({skill})}>
               {mobile ? <VoyageIcon name={skill==='shelter'?'guard':skill==='resonance'?'assist':
                 skill==='pulse'?'call':pet.element==='风'?'flight':pet.element==='潮'?'sail':'evade'}/> : <Rune index={i}/>}
@@ -168,7 +178,15 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave }:Props) {
           <button disabled={busy||replace||!state.team.some((p,i)=>i!==state.active&&p.hp)}
             onClick={()=>{plan(false);showPicker(!picker);}}>
             {mobile && <VoyageIcon name="swap"/>}{picker?'返回技能':'换宠'}</button>
-          <small>{picker?'换宠占用本回合':replace?'补位不消耗回合':'风克潮 · 潮克岩 · 岩克风'}</small>
+          {!picker && !replace && pet.charge >= FUSION_COST ?
+            <button className="duel__fusion" data-skill="fusion" disabled={busy || silenced}
+              title={art.note} onClick={()=>choose({skill:'fusion'})}>
+              <b>合体技 · {art.name}</b>
+              <span>{silenced ? '沉默中' : projection
+                ? '敌 −'+(state.foe.hp-projection.foe.hp)+' · 我方体力 '+projection.team[state.active].hp
+                : art.note}</span>
+            </button>
+            : <small>{picker?'换宠合体占用本回合':replace?'补位不消耗回合':'共鸣满 3 点 · '+art.name}</small>}
           {mobile && !picker && !replace && <button disabled={busy} aria-pressed={preview}
             onClick={()=>plan(!preview)}><VoyageIcon name="guide"/>{preview?'收起':'推演'}</button>}
           <button disabled={busy} onClick={()=>{plan(false);setLeaving(true);}}>

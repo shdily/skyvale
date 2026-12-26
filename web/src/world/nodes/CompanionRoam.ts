@@ -16,6 +16,8 @@ export class CompanionRoam {
   private sequence=0;
   private phase:'following'|'wandering'|'looking'|'returning'='following';
   private leg=0;
+  private returnArc = NaN;
+  private returnRadius = 0;
   bow=0;
   turning=0;
   pace=0;
@@ -27,6 +29,7 @@ export class CompanionRoam {
     this.timer=2.6;
     this.bow=this.pace=this.turning=0;
     this.leg=0;
+    this.returnArc=NaN;
   }
 
   private choose(owner:Object3D, range:CompanionRange, hover:boolean) {
@@ -87,6 +90,29 @@ export class CompanionRoam {
       // Sniff the flowers, then look over one shoulder toward the traveller.
       if(t>.5)look=Math.atan2(x-this.x,z-this.z);
       if(this.timer<=0 && (this.leg>=2 || !this.choose(owner,range,hover)))this.phase='returning';
+    } else if (this.phase==='returning' && !hover) {
+      // A straight chord to a moving side slot can run right through the
+      // traveller. Orbit in the owner's frame, turn clear of the backpack,
+      // then close the last gap. Check each step against the ground too.
+      const homeRadius = Math.hypot(local.x,local.z);
+      const homeAngle = Math.atan2(local.z,local.x)-yaw;
+      if (!Number.isFinite(this.returnArc)) {
+        const arc = Math.atan2(this.z-z,this.x-x)-homeAngle;
+        this.returnArc = Math.atan2(Math.sin(arc),Math.cos(arc));
+        this.returnRadius = separation;
+      }
+      const arcStep = Math.sign(this.returnArc)*Math.min(Math.abs(this.returnArc),3.4*step);
+      this.returnArc -= arcStep;
+      const radius = !this.returnArc && Math.abs(this.turning)<.08 ? homeRadius : 1.68;
+      this.returnRadius += Math.max(-3.2*step,Math.min(3.2*step,radius-this.returnRadius));
+      const a = homeAngle+this.returnArc;
+      const nx=x+this.returnRadius*Math.cos(a), nz=z+this.returnRadius*Math.sin(a);
+      if (!range.petPathClear(this.x,this.z,nx,nz,false) ||
+          (radius===homeRadius && Math.abs(this.returnRadius-radius)<.001)) {this.reset();return;}
+      this.pace = Math.hypot(nx-this.x,nz-this.z)/step;
+      look = this.returnArc ? Math.atan2(nx-this.x,nz-this.z) : yaw;
+      this.x=nx;
+      this.z=nz;
     } else {
       const returning=this.phase==='returning';
       const tx=returning?homeX:this.targetX,tz=returning?homeZ:this.targetZ;

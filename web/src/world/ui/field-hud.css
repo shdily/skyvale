@@ -486,7 +486,7 @@
 }
 
 /* Directions ribbon below compass capsule */
-:root .world.world--adventure[data-field-ui] {
+:root .world.world--adventure:is([data-field-ui],[data-panels=folded]) {
   & .field-guide {
     position:absolute; top:calc(var(--t-edge) + 46px); left:50%; transform:translateX(-50%);
     width:min(354px,100% - 210px); max-height:calc(100% - 110px - var(--t-edge) - var(--b-edge)); overflow:auto;

@@ -1,6 +1,13 @@
 export const EXPEDITION_SOUTH_EDGE = 282;
 export const PREVIOUS_SOUTH_EDGE = 185;
 
+/** Distance from the two southern drainage lines. The extension follows the
+ * same curves so the chapter divides reach the new rim without a step. */
+export function expeditionDivide(x:number,z:number) {
+  return Math.min(Math.abs(x - (111 + Math.sin(z * 0.034) * 13)),
+    Math.abs(x - (333 + Math.cos(z * 0.029) * 16)));
+}
+
 interface ExpeditionPlace {
   readonly id: string;
   readonly sectorId: string;

@@ -2,6 +2,9 @@ import { createJoinery, markJoinery } from './painterly/joinery';
 import { createCutStone } from './painterly/cutStone';
 import { relicPaint } from './painterly/relic';
 import { figurePaint } from './painterly/figure';
+import { campCloth, campPennant } from './painterly/campCloth';
+import { townDetails } from './townDetails';
+import { campGarden } from './campGarden';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { HeightAt } from './renderedGround';
@@ -165,14 +168,13 @@ export class AdventureCommons {
     const board = createJoinery('#a4aeca', 'boards');
     const stone = createCutStone('#eadfc4', 'wall');
     const stoneDark = createCutStone('#ab947b', 'wall');
-    const paving = createCutStone('#d9ccb1', 'flags');
+    const paving = createCutStone('#d9ccb1', 'camp');
     for (const surface of [timber, board, stone, stoneDark, paving]) surface.vertexColors = true;
     const detailedMaterials = !softwareRendering;
-    const brass = relicPaint('bronze', '#826342');
-    const paper = relicPaint('enamel', '#f6cf95', '#d06a35', 0.72);
-    const grass = figurePaint('#4a775c');
-    const petals = figurePaint('#bdc9df');
-    this.materials.push(interior, timber, board, stone, stoneDark, paving, brass, paper, grass, petals);
+    const brass = relicPaint('bronze', '#b5884a');
+    const paper = relicPaint('enamel', '#f6cf95', '#ffac4d', 0.86);
+    const garden = figurePaint('#ffffff', 'story', { vertexColors: true, side: THREE.DoubleSide });
+    this.materials.push(interior, timber, board, stone, stoneDark, paving, brass, paper, garden);
     let patches = new Map<THREE.Material, THREE.BufferGeometry[]>();
     const flushCluster = (name: string, cx: number, cz: number, radius: number) => {
       const cluster = new THREE.Group();
@@ -183,7 +185,7 @@ export class AdventureCommons {
         if (!geometry) continue;
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.castShadow = !softwareRendering && material !== petals && material !== grass;
+        mesh.castShadow = !softwareRendering && material !== garden;
         mesh.receiveShadow = !softwareRendering;
         if(material===paving) mesh.name='camp-walkway';
         cluster.add(mesh);
@@ -248,13 +250,23 @@ export class AdventureCommons {
     };
 
     const lantern = (x: number, z: number) => {
-      const y = sampleContinentHeight(x, z);
+      const y = visibleGround(x, z);
       dressed(stoneDark, x, y + 0.10, z, 0.80, 0.34, 0.79);
       dressed(stone, x, y + 0.34, z, 0.70, 0.31, 0.68, Math.PI);
       post(x, y + 1.42, z, 0.19, 2.70, 0.19);
-      box(brass, x, y + 2.69, z, 0.68, 0.09, 0.66);
-      box(paper, x, y + 2.90, z, 0.39, 0.38, 0.39);
-      add(new THREE.ConeGeometry(0.50, 0.34, 4), brass, x, y + 3.23, z, 0, Math.PI / 4);
+      const band = (at: number, top: number, base: number, h: number, mat = brass) =>
+        add(new THREE.CylinderGeometry(top, base, h, 8), mat, x, y + at, z, 0, Math.PI / 8);
+      band(.55, .157, .215, .19);
+      band(2.53, .33, .135, .21);
+      band(2.65, .326, .326, .072);
+      band(2.91, .265, .22, .47, paper);
+      for (let i = 0; i < 4; i++) {
+        const a = (i+.5) * Math.PI/2;
+        box(brass, x+.25*Math.cos(a), y+2.91, z+.25*Math.sin(a), .044, .5, .044);
+      }
+      band(3.14, .352, .352, .071);
+      band(3.27, .08, .419, .232);
+      add(new THREE.OctahedronGeometry(.106), brass, x, y + 3.437, z);
     };
     const room = (home:LodgeSite) => {
       const parts=patches.get(interior) ?? [];
@@ -429,13 +441,15 @@ export class AdventureCommons {
 
     for (const [sectorId, camp] of Object.entries(ADVENTURE_CAMPS)) {
       const { x, z } = camp;
-      const roofColor = new THREE.Color(camp.roof).lerp(new THREE.Color('#b78b69'), 0.34);
+      const roofColor = new THREE.Color(camp.roof).lerp(new THREE.Color('#ffb26c'), 0.061);
       const roof = createJoinery('#' + roofColor.getHexString(), 'tile');
       roof.vertexColors = true;
       finishes.set(roof, 'tile');
-      const cloth = figurePaint(camp.cloth);
+      const cloth = campCloth(camp.cloth);
       this.materials.push(roof, cloth);
-      for (const home of CAMP_HOMES) if(home.sector===sectorId)lodge(home,roof,cloth);
+      const homes = CAMP_HOMES.filter(home => home.sector === sectorId);
+      for (const home of homes) lodge(home, roof, cloth);
+      add(townDetails(sectorId, homes, visibleGround, x, z), garden, 0, 0, 0);
 
       const centerHeight = visibleGround(x, z);
       // Leave the staggered margins and the seams in the lane free of stems.
@@ -462,6 +476,14 @@ export class AdventureCommons {
           const yaw = (row + col) % 2 === 0 ? 0 : Math.PI;
           const thickness = 0.125 + (Math.sin(seed * 1.89) + 1) * 0.017;
           const slab = paverProfile.clone().scale(width - 0.060, thickness, 1.72 + Math.sin(seed) * 0.044);
+          // Top-face UVs point inward on both verges, even on reversed
+          // slabs. The centre course receives an occasional bearing mark.
+          const uv = slab.attributes.uv;
+          const flip = (col === 2) !== (yaw !== 0);
+          const band = col !== 1 ? 2 : row % 4 === 0 ? 4 : 0;
+          for (const start of topFaces) for (let i = start; i < start+3; i++) {
+            uv.setX(i, band + (flip ? 1 - uv.getX(i) : uv.getX(i)));
+          }
           slab.rotateY(yaw + Math.cos(seed) * 0.019);
           const points = slab.getAttribute('position');
           for (let i = 0; i < points.count; i++) {
@@ -483,7 +505,7 @@ export class AdventureCommons {
         lantern(x + side * 6.9, z - 15.0);
         const px = x + side * 6.05;
         const pz = z + 2;
-        const py = sampleContinentHeight(px, pz);
+        const py = visibleGround(px, pz);
         dressed(stoneDark, px, py + 0.17, pz, 1.33, 0.44, 1.29);
         dressed(stone, px, py + 0.42, pz, 1.18, 0.25, 1.16, side * Math.PI / 12);
         dressed(stone, px, py + 0.59, pz, 1.07, 0.16, 1.07);
@@ -493,21 +515,12 @@ export class AdventureCommons {
         box(timber, px, py + 3.25, pz + 0.161, 0.29, 0.27, 0.23);
         add(cutTimber(0.094, px, detailedMaterials), timber, px, py + 3.25, pz + 0.279);
         box(brass, px, py + 5.10, pz, 0.88, 0.16, 0.44);
-        box(cloth, px - side * 0.66, py + 4.06, pz, 0.94, 1.81, 0.08);
-        box(brass, px - side * 0.66, py + 3.20, pz, 0.94, 0.09, 0.12);
+        box(brass, px-side*.78, py+4.974, pz, 1.56, .108, .164);
+        add(new THREE.OctahedronGeometry(.151), brass, px-side*1.57, py+4.974, pz);
+        add(new THREE.OctahedronGeometry(.222), brass, px, py+5.30, pz);
+        add(campPennant(), cloth, px-side*.846, py+4.04, pz);
       }
-
-      for (let i = 0; i < 30; i++) {
-        const side = i % 2 ? 1 : -1;
-        const tx = x + side * (4.0 + (i * 17 % 13) * 0.82);
-        const tz = z - 20 + (i * 23 % 47) * 0.83;
-        const ty = sampleContinentHeight(tx, tz);
-        const height = 0.28 + (i % 4) * 0.095;
-        box(grass, tx, ty + height * 0.5, tz, 0.055, height, 0.055, side * 0.12);
-        const flower = new THREE.IcosahedronGeometry(0.125, 0);
-        flower.scale(1.0, 0.64, 1.0);
-        add(flower, petals, tx, ty + height + 0.04, tz);
-      }
+      add(campGarden(x, z, visibleGround), garden, 0, 0, 0);
       flushCluster(`camp-${sectorId}`, x, z - 8, 42);
     }
 

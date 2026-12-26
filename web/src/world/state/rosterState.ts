@@ -21,7 +21,7 @@
  */
 
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
-import { refreshGameState, type GamePersist } from '@/app/gameState';
+import { getGameSnapshot, refreshGameState, type GamePersist } from '@/app/gameState';
 import { BARE_HAND_ID } from '@/world/rpg/petCapture';
 import type { EvolutionContext } from '@/world/rpg/evolutionConditions';
 import {
@@ -34,6 +34,8 @@ import {
   type PerformResult,
 } from '@/world/rpg/evolutionSystem';
 import {
+  addEggProgress,
+  createEgg,
   emptyDaycare,
   newPet,
   readDaycare,
@@ -41,11 +43,14 @@ import {
   type DaycareState,
   type PetInstance,
 } from '@/world/rpg/petBreeding';
-import { markCaught, readDexState } from '@/world/rpg/petDex';
-import { ivTotal, readIVs } from '@/world/rpg/petIV';
-import { EV_MAX_PER_STAT, STAT_KEYS, expandedSpeciesById, type EVs } from '@/world/rpg/petStats';
+import { markCaught, markSeen, readDexState } from '@/world/rpg/petDex';
+import { ivTotal, randomIVs, readIVs, seedFromString } from '@/world/rpg/petIV';
+import { EGG_STEPS, EV_MAX_PER_STAT, STAT_KEYS, expandedSpeciesById, type EVs } from '@/world/rpg/petStats';
 import { readTrainingState } from '@/world/rpg/petTraining';
-import type { WildEncounter } from '@/world/rpg/wildEncounter';
+import { rollEncounter, speciesRegion, timeSlotAt, type WildEncounter } from '@/world/rpg/wildEncounter';
+import { FIRST_EGGS, readTrail, trailLength, trailSlot, type FieldTrail } from '@/world/rpg/fieldTrail';
+import { encounterSeed } from '@/world/rpg/sectorRegions';
+import { todayKey } from './dailyQuests';
 import {
   createSkillBook,
   forgetSkill,
@@ -69,7 +74,7 @@ import {
   upgradeSkill,
   type SkillUpgradeState,
 } from '@/world/rpg/skillUpgrade';
-import { countItem, isItemId, itemById, readInventory, removeItem } from '@/world/state/items';
+import { countItem, createStartingInventory, isItemId, itemById, readInventory, removeItem } from '@/world/state/items';
 
 /* ------------------------------------------------------------------ 常量与类型 */
 
@@ -79,7 +84,7 @@ export const ROSTER_VERSION = 1;
 /** 仓库容量上限（51 个物种 + 进化形态冗余 + 重复捕捉空间）。 */
 export const ROSTER_BOX_CAP = 60;
 
-/** 出战队伍上限（与 battleParty.PARTY_SIZE 对齐；本期扩展宠物不参战，仅预留）。 */
+/** 野外出战队伍上限。 */
 export const ROSTER_PARTY_MAX = 6;
 
 /**
@@ -106,7 +111,7 @@ export interface RosterSave {
   v: 1;
   /** 全部扩展宠物实例（仓库）。 */
   instances: PetInstance[];
-  /** 出战队伍 uid 顺序（最多 ROSTER_PARTY_MAX；本期无消费方）。 */
+  /** 野外出战顺序，空数组表示自动编队。 */
   party: string[];
   /** uid 单调递增序号（确定性 uid 生成用，持久化且永不回退）。 */
   seq: number;
@@ -116,8 +121,10 @@ export interface RosterSave {
   skills: Record<string, PetSkillSlot>;
   /** 扩展宠物进化状态（bonusMoves 按 uid / totalEvolved 全局统计）。 */
   evolution: EvolutionState;
-  /** 培育屋（孵化/繁殖）；本期仅预留容器，不接线 UI。 */
+  /** 巡野营地的暖巢与寻迹进度。 */
   daycare: DaycareState;
+  firstEggClaimed?: boolean;
+  trail?: FieldTrail;
   /** 累计放生数（统计用）。 */
   released: number;
 }
@@ -218,7 +225,7 @@ function consumedToCost(consumed: readonly ConsumedItem[]): Record<string, numbe
 
 function readGameRecord(): Record<string, unknown> {
   const raw = readSaveRecord('game');
-  return isPlainObject(raw) ? raw : {};
+  return isPlainObject(raw) ? { ...raw } : { inventory: createStartingInventory() };
 }
 
 /**
@@ -335,6 +342,9 @@ export function readRoster(raw: unknown): RosterSave {
 
   state.evolution = readEvolutionState(source.evolution);
   state.daycare = readDaycare(source.daycare);
+  if (state.daycare.egg) state.daycare.egg.ivs = readIVs(state.daycare.egg.ivs);
+  state.firstEggClaimed = source.firstEggClaimed === true;
+  state.trail = readTrail(source.trail);
   state.released = nonNegInt(source.released, 0);
   return state;
 }
@@ -349,6 +359,13 @@ export function getRosterPets(): readonly PetInstance[] {
   return getRoster().instances;
 }
 
+/** Shared by the camp and combat so the preview always matches the opening lineup. */
+export function fieldParty(roster: RosterSave): PetInstance[] {
+  if (!roster.party.length) return roster.instances.slice(0, ROSTER_PARTY_MAX);
+  return roster.party.map(uid => roster.instances.find(pet => pet.uid === uid))
+    .filter((pet): pet is PetInstance => Boolean(pet));
+}
+
 /** 按 uid 取单只实例。 */
 export function getRosterPet(uid: string): PetInstance | undefined {
   return getRoster().instances.find(pet => pet.uid === uid);
@@ -358,8 +375,7 @@ export function getRosterPet(uid: string): PetInstance | undefined {
  * 取某只宠物的技能四件套；无存档记录时按 speciesId / level 惰性生成（不落盘）。
  * 真正的落盘发生在 unlockSkillNode / learnPetSkill / upgradePetSkill / setPetLoadout。
  */
-export function getPetSkills(uid: string): PetSkillSlot {
-  const roster = getRoster();
+export function getPetSkills(uid: string, roster = getRoster()): PetSkillSlot {
   const existing = roster.skills[uid];
   if (existing) return existing;
   return createPetSkillSlot(uid, roster.instances.find(pet => pet.uid === uid));
@@ -470,6 +486,12 @@ export function captureWildPet(
   });
   if (!created) return { ok: false, reason: '未知的物种' };
 
+  return registerPet(roster, created, inventory);
+}
+
+/** Catch and hatch both register the skills and the dex in the same save as the instance. */
+function registerPet(roster: RosterSave, created: PetInstance, inventory?: ReturnType<typeof readInventory>) {
+  if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
   const uid = uidOf(roster.seq);
   const instance: PetInstance = {
     ...created,
@@ -477,8 +499,8 @@ export function captureWildPet(
     ivs: readIVs(created.ivs),
     evs: readEVs(created.evs),
   };
-  const dex = markCaught(readDexState(record.petDex), encounter.speciesId, {
-    level: encounter.level,
+  const dex = markCaught(readDexState(readGameRecord().petDex), created.speciesId, {
+    level: created.level,
     ivTotal: ivTotal(instance.ivs),
   });
 
@@ -490,11 +512,91 @@ export function captureWildPet(
       skills: { ...roster.skills, [uid]: createPetSkillSlot(uid, instance) },
     },
     (next) => {
-      next.inventory = inventory;
+      if (inventory) next.inventory = inventory;
       next.petDex = dex.state;
     },
   );
   return { ok: true, pet: instance, isNew: dex.isNew };
+}
+
+export function chooseFirstEgg(speciesId: string) {
+  const roster = getRoster();
+  if (roster.firstEggClaimed || roster.daycare.egg || !FIRST_EGGS.some(id => id === speciesId)) return false;
+  const seed = seedFromString('nest|' + speciesId + '|' + roster.seq);
+  roster.daycare.egg = {
+    uid: 'egg-starter', speciesId, seed, natureSeed: (seed ^ 0x5eed) >>> 0,
+    ivs: randomIVs(seed), parents: ['', ''], progress: 0, requiredSteps: EGG_STEPS,
+  };
+  commitRoster({ ...roster, firstEggClaimed: true });
+  return true;
+}
+
+export function pairRosterPets(first: string, second: string) {
+  const roster = getRoster();
+  if (roster.daycare.egg) return { ok: false, message: '暖巢里已经有一枚蛋了。' };
+  const a = roster.instances.find(pet => pet.uid === first);
+  const b = roster.instances.find(pet => pet.uid === second);
+  if (!a || !b) return { ok: false, message: '请选择两只伙伴。' };
+  const seed = seedFromString([first, second, roster.seq, roster.daycare.totalHatched].join('|'));
+  const result = createEgg(a, b, seed);
+  if (!result.egg) return result;
+  roster.daycare.egg = { ...result.egg, uid: 'egg-' + seed.toString(36) };
+  commitRoster(roster);
+  return result;
+}
+
+export function hatchRosterEgg() {
+  const roster = getRoster();
+  const { egg } = roster.daycare;
+  if (!egg || egg.progress < egg.requiredSteps) return { ok: false, reason: '还没有可以孵化的蛋。' };
+  if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '仓库已满，蛋会留在暖巢里。' };
+  const { hatched } = addEggProgress(egg, 0);
+  if (!hatched) return { ok: false, reason: '无法识别这枚蛋。' };
+  roster.daycare.egg = undefined;
+  roster.daycare.totalHatched++;
+  return registerPet(roster, hatched);
+}
+
+export function setFieldTrail(speciesId: string | null) {
+  const roster = getRoster();
+  const timeSlot = timeSlotAt(new Date());
+  if (speciesId !== null && (roster.trail || !trailSlot(speciesId, timeSlot, getGameSnapshot().level))) return false;
+  roster.trail = speciesId === null ? undefined : { speciesId, timeSlot, steps: 0 };
+  commitRoster(roster);
+  return true;
+}
+
+/** Checkpoints advance both activities together. A completed egg never disappears into a full box. */
+export function recordFieldSteps(steps: number) {
+  if (!Number.isSafeInteger(steps) || steps <= 0) return;
+  const roster = getRoster();
+  const { trail, daycare: { egg } } = roster;
+  let changed = false;
+  if (trail && trail.steps < trailLength(trail.speciesId)) {
+    trail.steps = Math.min(trailLength(trail.speciesId), trail.steps + steps);
+    changed = true;
+  }
+  if (egg && egg.progress < egg.requiredSteps) {
+    egg.progress = Math.min(egg.requiredSteps, egg.progress + steps);
+    changed = true;
+  }
+  if (changed) commitRoster(roster);
+}
+
+export function meetTrackedPet(): WildEncounter | null {
+  const roster = getRoster();
+  const { trail } = roster;
+  if (!trail || trail.steps < trailLength(trail.speciesId)) return null;
+  const region = speciesRegion(trail.speciesId);
+  if (!region) return null;
+  const encounter = rollEncounter(region, encounterSeed(region, todayKey(), roster.encounterSeq), {
+    playerLevel: getGameSnapshot().level, timeSlot: trail.timeSlot, trackedSpecies: trail.speciesId,
+  });
+  if (!encounter) return null;
+  commitRoster({ ...roster, trail: undefined, encounterSeq: roster.encounterSeq + 1 }, record => {
+    record.petDex = markSeen(readDexState(record.petDex), encounter.speciesId).state;
+  });
+  return encounter;
 }
 
 /** 遭遇种子序号 +1 并落盘（每次 rollEncounter 成功后调用一次，保证同日同区域种子不重复）。 */

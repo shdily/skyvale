@@ -2,6 +2,20 @@
 
 .pet-dex__eyebrow b { color: var(--pa-gold, #f2cd88); font-variant-numeric: tabular-nums; }
 
+.pet-dex .pet-album__cell { padding-top: 14px; }
+.pet-dex .pet-album__cell-glyph { width: 56px; height: 56px; }
+.pet-dex .pet-album__detail-glyph { width: 84px; height: 84px; }
+.pet-dex .pet-album__evo-node { align-items: center; min-width: 0; flex: 1; padding-inline: 3px; text-align: center; }
+.pet-dex__evo-image {
+  width: 44px; height: 44px; display: grid; place-items: center;
+  color: var(--pa-dim); font-size: 19px;
+}
+.pet-dex .pet-album__cell-glyph,
+.pet-dex .pet-album__detail-glyph {
+  background: radial-gradient(circle, color-mix(in srgb, var(--pet-accent) 46%, transparent), transparent 72%);
+  box-shadow: none;
+}
+
 /* 稀有度圆点（进度条旁的统计徽章用） */
 .pet-dex__rarity-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .pet-dex__rarity-dot--common { background: #9db4c6; }
@@ -41,6 +55,9 @@
 
 /* 移动端：网格列收紧 */
 @media (max-width: 560px) {
-  .pet-album__grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .pet-dex .pet-album__grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .pet-dex .pet-album__chips .chip-group { flex-wrap: wrap; border: none; padding: 0; }
+  .pet-dex .pet-album__chips button { white-space: nowrap; }
+  .pet-dex .pet-album__detail-glyph { width: 64px; height: 64px; }
   .pet-dex__milestone-list { grid-template-columns: 1fr; }
 }

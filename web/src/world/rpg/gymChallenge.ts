@@ -2,7 +2,7 @@
  * 晴岚物语 · 道馆挑战系统（纯函数 + 不可变状态）。
  *
  * 复用 gymLeaders.json 数据与 trainerBattle 的战斗约定（风/潮/岩三角、
- * 四技能、守心回复 20%），但回合结算由本模块的引擎完成，以便挂接
+ * 四项常规技能、满槽合体技），但回合结算由本模块的引擎完成，以便挂接
  * gymRules 的规则钩子（灼烧/横风/塌陷/冻结/丝缠/防御强化等）。
  *
  * 流程状态机：intro → battle → victory/defeat；失败可重试（attempts 累计）。
@@ -13,8 +13,10 @@
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { recordTrainerVictory, refreshGameState, type GameSnapshot } from '@/app/gameState';
 import { species, fighterModifiers, type PetFighter } from '@/world/combat/petBattle';
-import { addItem, readInventory } from '@/world/state/items';
+import { addItem, countItem, readInventory } from '@/world/state/items';
 import { companionById } from './modelCompanions';
+import { battleParty } from './battleParty';
+import { challengeMove, challengeMoveReady, resolveChallengeMove, type ChallengeSkill } from './challengeMoves';
 import gymData from './gymLeaders.json' with { type: 'json' };
 import {
   battleElementOf, deterministicRoll, elemFactor, ruleForGym, validateTeamAgainstRule,
@@ -119,7 +121,7 @@ export function checkGymPrerequisites(
 
 /* ------------------------------------------------------------ 对战状态 */
 
-export type GymSkill = 'pulse' | 'signature' | 'shelter' | 'resonance';
+export type GymSkill = ChallengeSkill;
 export type GymPhase = 'intro' | 'battle' | 'victory' | 'defeat';
 
 /** 馆方出战单位（独立 HP/状态；元素统一为道馆主题映射后的战斗元素）。 */
@@ -162,7 +164,7 @@ function appendLog(log: readonly string[], ...lines: string[]): string[] {
 /** 道馆队伍中未收录于伙伴图鉴的物种使用展示名回落表。 */
 const FALLBACK_NAMES: Readonly<Record<string, string>> = {
   'sprout-fawn': '萌芽鹿', 'petal-moth': '瓣蛾', 'firefly-lamp': '萤灯', 'silk-weaver': '织丝蛛',
-  'leaf-fox': '叶狐', 'sand-scorpion': '沙钳蝎', 'desert-lynx': '沙漠 lynx', 'dune-serpent': '沙丘蛇',
+  'leaf-fox': '叶狐', 'sand-scorpion': '沙钳蝎', 'desert-lynx': '沙漠猞猁', 'dune-serpent': '沙丘蛇',
   'rock-tortoise': '岩龟', 'clay-golem': '陶岩魔', 'golem-king': '岩魔君',
   'frost-fox': '霜狐', 'frost-owl': '霜鸮', 'aurora-deer': '极光鹿', 'glacier-whelp': '冰川幼兽',
 };
@@ -185,23 +187,25 @@ function buildFoeTeam(gym: GymDef, level: number): GymFoeUnit[] {
 }
 
 /**
- * 玩家队伍：优先使用玩家编排的出战序（battleOrder），缺省按 companions 顺序取前 3 只，
+ * 玩家队伍：优先使用玩家编排的出战序（battleOrder），跳过本馆禁用的属性，
  * 与 trainerBattle.beginTrainerBattle 同构；叠加徽章伤害加成。
  *
  * 亲密度 + 生活状态修正统一走 `petBattle.fighterModifiers`（与野外战斗同口径）；
  * 旧存档无 petPark / petStatus 时倍率全为 1、crit 0，数值与接入前逐字段相同。
  * 对外签名不变。
  */
-function buildPlayerTeam(game: GameSnapshot, damageBonus?: Partial<Record<BattleElement, number>>): PetFighter[] {
-  const order: readonly string[] = game.battleOrder && game.battleOrder.length > 0
-    ? [...game.battleOrder]
-    : Object.keys(game.companions);
+function buildPlayerTeam(game: GameSnapshot, rule: GymRule, damageBonus?: Partial<Record<BattleElement, number>>): PetFighter[] {
+  const order = new Set([
+    ...battleParty(game.companions, game.activeCompanion, game.battleOrder),
+    ...Object.keys(game.companions),
+  ]);
   const team: PetFighter[] = [];
   for (const id of order) {
     const pet = companionById(id);
     const rank = game.companions[id];
     if (!pet || !rank) continue;
     const [element, signature] = species[pet.id];
+    if (rule.bannedElements?.includes(element)) continue;
     const bonus = 1 + (damageBonus?.[element as BattleElement] ?? 0);
     const mods = fighterModifiers(game, pet.id);
     team.push({
@@ -236,9 +240,9 @@ export function beginGymChallenge(gymId: string, game: GameSnapshot, options: Gy
   if (!gym) return { ok: false, reason: '道馆不存在。' };
   const prereq = checkGymPrerequisites(gymId, game);
   if (!prereq.ok) return { ok: false, reason: prereq.reason ?? '尚未满足挑战条件。' };
-  const team = buildPlayerTeam(game, options.damageBonusByElement);
-  if (!team.length) return { ok: false, reason: '没有可用的出战伙伴，请先收服伙伴。' };
   const rule = ruleForGym(gym.id);
+  const team = buildPlayerTeam(game, rule, options.damageBonusByElement);
+  if (!team.length) return { ok: false, reason: '没有符合本馆属性限制的伙伴，请先收服其他属性的伙伴。' };
   const teamError = validateTeamAgainstRule(
     rule,
     team.map(pet => ({ id: pet.id, name: pet.name, element: pet.element })),
@@ -277,8 +281,8 @@ export function confirmGymBattle(session: GymSession): GymSession {
 export interface GymTurnOutcome { session: GymSession; events: string[]; }
 
 /** 馆主 AI 技能选择（与 trainerBattle.trainerSkill 同策略）。 */
-function trainerAiSkill(foeUnit: GymFoeUnit, playerPet: PetFighter): { kind: 'attack' | 'swift' | 'shelter'; scale: number; name: string } {
-  if (foeUnit.hp / foeUnit.max < 0.35) return { kind: 'shelter', scale: 0, name: '蓄力守御' };
+function trainerAiSkill(foeUnit: GymFoeUnit, playerPet: PetFighter, turn: number): { kind: 'attack' | 'swift' | 'shelter'; scale: number; name: string } {
+  if (foeUnit.hp / foeUnit.max < 0.35 && turn % 3 === 0) return { kind: 'shelter', scale: 0, name: '蓄力守御' };
   if (playerPet.hp / playerPet.max < 0.4) return { kind: 'swift', scale: 0.9, name: '疾突' };
   if (playerPet.hp / playerPet.max > 0.7) return { kind: 'attack', scale: 1.3, name: '全力一击' };
   return { kind: 'attack', scale: 1.0, name: '挥击' };
@@ -290,6 +294,7 @@ function trainerAiSkill(foeUnit: GymFoeUnit, playerPet: PetFighter): { kind: 'at
  */
 export function stepGymChallenge(session: GymSession, skill: GymSkill): GymTurnOutcome | null {
   if (session.phase !== 'battle' || session.battle.result !== 'battle') return null;
+  if (!challengeMoveReady(session.battle.team[session.battle.playerActive], skill)) return null;
   const gym = gymById(session.gymId);
   if (!gym) return null;
   const rule: GymRule = ruleForGym(gym.id);
@@ -377,11 +382,10 @@ export function stepGymChallenge(session: GymSession, skill: GymSkill): GymTurnO
       ? pet().speed * fieldSpeed * (playerStatus[playerActive].slowTurns > 0 ? 0.5 : 1)
       : 0;
     const foeSpeed = foe().hp > 0 ? foe().speed : 0;
-    const playerFirst = playerSpeed >= foeSpeed || skill === 'shelter';
-
-    const playerScale = skill === 'resonance' ? 2.0 : skill === 'signature' ? 1.3 : skill === 'shelter' ? 0 : 1.0;
-    const playerGuard = skill === 'shelter' ? 0.2 : skill === 'signature' ? 0.5 : 1;
-    const aiSkill = trainerAiSkill(foe(), pet());
+    const move = challengeMove(pet(), skill);
+    const playerFirst = move.priority > 0 || skill === 'shelter' || playerSpeed >= foeSpeed;
+    const playerGuard = playerStatus[playerActive].skip ? 1 : move.guard;
+    const aiSkill = trainerAiSkill(foe(), pet(), session.battle.turn);
     const playerDamageScale = rule.playerDamageScale?.(ruleCtx) ?? 1;
     const leaderDamageScale = rule.leaderDamageScale?.(ruleCtx) ?? 1;
 
@@ -391,18 +395,13 @@ export function stepGymChallenge(session: GymSession, skill: GymSkill): GymTurnO
         events.push(`${pet().name} 被控制住，无法行动`);
         return;
       }
-      if (skill === 'shelter') {
-        const heal = Math.min(pet().max - pet().hp, Math.round(pet().max * 0.2));
-        team[playerActive] = { ...pet(), hp: pet().hp + heal };
-        events.push(`${pet().name} 守心回复 ${heal}`);
-        return;
-      }
       if (foe().hp <= 0) return;
-      const dmg = Math.min(foe().hp, Math.max(1, Math.round(
-        pet().power * playerScale * elemFactor(pet().element, foe().element) * playerDamageScale,
-      )));
-      foes[active] = { ...foe(), hp: foe().hp - dmg };
-      events.push(`${pet().name} 攻击 ${foe().name} −${dmg}`);
+      const { fighter, damage, text } = resolveChallengeMove(
+        pet(), move, foe(), playerDamageScale * (aiSkill.kind === 'shelter' ? .5 : 1),
+      );
+      team[playerActive] = fighter;
+      if (damage) foes[active] = { ...foe(), hp: foe().hp - damage };
+      events.push(text);
     };
     const doFoe = (): void => {
       if (foe().hp <= 0 || pet().hp <= 0) return;
@@ -432,7 +431,10 @@ export function stepGymChallenge(session: GymSession, skill: GymSkill): GymTurnO
   else {
     if (pet().hp <= 0) {
       const next = team.findIndex(candidate => candidate.hp > 0);
-      if (next >= 0) playerActive = next;
+      if (next >= 0) {
+        playerActive = next;
+        events.push(`你改与${pet().name}合体`);
+      }
     }
     if (foe().hp <= 0) {
       const nextFoe = foes.findIndex(unit => unit.hp > 0);
@@ -558,15 +560,18 @@ export interface GymSettlement {
  * ⚠️ 必须在 writeGymProgress / recordTrainerVictory 之后调用（它们写同一条记录），
  * 且本函数自己重读最新记录，避免用过期快照覆盖彼此写入。
  */
-function grantSkillShards(count: number): void {
-  if (count <= 0) return;
+function grantSkillShards(count: number): number {
+  if (count <= 0) return 0;
   const raw = readSaveRecord('game');
   const record: Record<string, unknown> = raw && typeof raw === 'object'
     ? { ...(raw as Record<string, unknown>) }
     : {};
-  record.inventory = addItem(readInventory(record.inventory), 'skill-shard', count);
+  const before = readInventory(record.inventory);
+  const after = addItem(before, 'skill-shard', count);
+  record.inventory = after;
   writeSaveRecord('game', record, true);
   refreshGameState();
+  return countItem(after, 'skill-shard') - countItem(before, 'skill-shard');
 }
 
 /**
@@ -576,7 +581,7 @@ function grantSkillShards(count: number): void {
 export function claimGymVictory(session: GymSession): GymSettlement | null {
   const gym = gymById(session.gymId);
   if (!gym || session.battle.result !== 'won') return null;
-  const turns = Math.max(1, session.battle.turn);
+  const turns = Math.max(1, session.battle.turn - 1);
   const victory = recordTrainerVictory(gym.id, true, gym.reward.cores, gym.badge);
   const book = readGymProgress();
   const prev = book[gym.id];
@@ -593,8 +598,7 @@ export function claimGymVictory(session: GymSession): GymSettlement | null {
   // T23 技能碎片掉落（确定性公式，禁随机）：基础 = 2 + 徽章序号（首馆 2 … 末馆 9），
   // 首通翻倍。可重复挑战 → skill-shard 不会永久锁死技能树进阶/终极节点与技能升级。
   const base = 2 + Math.max(0, gymBadgeIndex(gym.badge));
-  const shardsGained = firstClear ? base * 2 : base;
-  grantSkillShards(shardsGained);
+  const shardsGained = grantSkillShards(firstClear ? base * 2 : base);
   return {
     firstClear,
     coresGained: victory.coresGained,

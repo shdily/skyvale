@@ -33,6 +33,23 @@ try {
     for (const [id,origin] of Object.entries(ADVENTURE_CAMPS)){
       const {x,z}=origin;
       const cluster=camp.group.getObjectByName('camp-'+id);
+      // The lilac scatter belongs to the same draw as the settlement details.
+      const lilac=new THREE.Color('#bdc9df');
+      const positions=[];
+      let batches=0;
+      for (const part of cluster.children) {
+        const {position,color}=part.geometry?.attributes ?? {};
+        if (!color) continue;
+        const count=positions.length;
+        for (let i=0;i<color.count;i++) {
+          if (Math.abs(color.getX(i)-lilac.r)+Math.abs(color.getY(i)-lilac.g)+Math.abs(color.getZ(i)-lilac.b)<1e-5)
+            positions.push(position.getZ(i)-z);
+        }
+        if (positions.length>count) batches++;
+      }
+      assert.equal(batches,1);
+      assert.equal(positions.length,30*20*3);
+      assert.ok(Math.min(...positions)<-19 && Math.max(...positions)>17);
       const surfaces=cluster.children.filter(o=>o.name==='camp-walkway');
       assert(surfaces.length>0,JSON.stringify(cluster.children.map(o=>o.material?.userData.paintFinish)));
       const row={id,compact,slabs:0,peak:0,old:[],contact:[],stride:0};
@@ -69,10 +86,10 @@ try {
         const base=ground(px,pz);
         for(const side of ['l','r']){
           const joint=avatar.rig['ankle_'+side];
-          // One sole may span the recessed joint. Test the lowest point
-          // of actual heel and forefoot support discs, including the rims.
+          // The sole and upper are batched on the ankle. Check the lowest
+          // contact across the merged mesh, independent of child ordering.
           const samples=[];
-          for(const pad of joint.children.slice(1,3)){
+          for(const pad of joint.children.filter(child=>child.isMesh)){
             const pos=pad.geometry.getAttribute('position');
             const pt=new THREE.Vector3();
             for(let i=0;i<pos.count;i++){

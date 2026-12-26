@@ -70,7 +70,7 @@ const fragmentShader = /* glsl */ `
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
     // a little more depth in the darks, and the corners eased
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
-    c *= 1.0 - 0.3 * pow(length(vUv - 0.5) * 1.25, 3.0);
+    c *= 1.0 - 0.161 * pow(length(vUv - 0.5) * 1.25, 3.0);
     outC = vec4(c, 1.0);
   }
 `;

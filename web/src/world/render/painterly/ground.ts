@@ -1,5 +1,6 @@
 // Small Magic v2.2.1 meadow/world.js, MIT, Copyright (c) 2026 Patch.
 import * as THREE from 'three';
+import { INNER_BOUNDS } from '../../graph/outerRanges';
 import { SHARED_AAA_WEATHER } from '../aaaMaterials';
 import { ALPINE_SNOW, MEADOW, painterlyAir } from './air';
 import { GORGE_BEDS } from './gorgeBeds';
@@ -97,7 +98,7 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
         // Broad bedding follows the folds of the mountain. Keep river cuts,
         // the tidal shelf and the K01 waterline on their own material paths.
         float ridge = smoothstep(12.,34.,vLand.y)*(1.-vCoast)*(1.-valley);
-        float easternRange = smoothstep(600.,666.,vLand.x)*smoothstep(38.,88.,vLand.y);
+        float easternRange = smoothstep(600.,666.,vLand.x)*smoothstep(38.,88.,vLand.y)*(1.-ground.a);
         if (ridge > 0.) {
           float layer = vLand.y*.28 + dot(vLand.xz,vec2(.044,-.066)) + patchTone*.49;
           float fold = layer + .054*(mark-.5) + .26*(ground.b-.5);
@@ -126,6 +127,16 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           vec3 shale = mix(vec3(.053,.077,.158),vec3(.485,.303,.261),plane*slab);
           shale = mix(shale,mix(vec3(.035,.112,.129),vec3(.23,.31,.16),vein),forest);
           stone = mix(stone,shale*(.87+.3*mark-.32*joint),easternRange*.71);
+          // A dark basal bed, rosy ledge and pale cap distinguish the outer
+          // ramps from the old gorges. Reuse the existing mineral and cavity
+          // channels so there is no new texture fetch or draw pass.
+          float rim = max(max(${INNER_BOUNDS.minX.toFixed(1)}-vLand.x,vLand.x-${INNER_BOUNDS.maxX.toFixed(1)}),
+                          max(${INNER_BOUNDS.minZ.toFixed(1)}-vLand.z,vLand.z-${INNER_BOUNDS.maxZ.toFixed(1)}));
+          float weathering = smoothstep(4.,43.,rim)*ridge;
+          float ledge = smoothstep(.18,.85,.37*lip+.29*vein+.22*patchTone+.12*mark);
+          vec3 strata = mix(vec3(.46,.62,.91),vec3(1.43,.99,.69),ledge);
+          strata = mix(strata,vec3(.77,1.03,1.32),smoothstep(72.,125.,vLand.y));
+          stone = mix(stone,mix(stone,bedrock,.28)*strata*(.75+.47*ground.b),weathering*.63);
           cliff = max(cliff,ridge*smoothstep(.045,.31,1.-n.y));
           exposureFace = max(exposureFace,easternRange*.94);
           cliff = max(cliff,easternRange*.96);

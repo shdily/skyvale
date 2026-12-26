@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Dialog } from '@/ui/components';
+import { playtest } from '@/app/playtest';
 import { toast } from '@/app/toast';
 import { refreshGameState, type GameSnapshot } from '@/app/gameState';
 import {
@@ -37,14 +38,14 @@ export function ShopPanel({ game, onClose }: ShopPanelProps) {
       toast(result.reason ?? '购买失败', 'warning');
       return;
     }
-    toast(`购入「${itemName}」，花费${SHOP_CURRENCY_LABEL} ×${price}`, 'success');
+    toast(playtest ? `试玩领取「${itemName}」` : `购入「${itemName}」，花费${SHOP_CURRENCY_LABEL} ×${price}`, 'success');
     refreshGameState();
     setVersion((value) => value + 1);
   }, []);
 
   return (
     <Dialog open onClose={onClose} wide bodyScroll title="商店"
-      eyebrow={`我的${SHOP_CURRENCY_LABEL}：${game.cores}`}>
+      eyebrow={playtest ? '自由试玩 · 补给不消耗碎片' : `我的${SHOP_CURRENCY_LABEL} ${game.cores}`}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {shops.map(({ shop, listings }) => (
           <section key={shop.id} className="ec-section" aria-label={shop.title}>
@@ -57,7 +58,7 @@ export function ShopPanel({ game, onClose }: ShopPanelProps) {
             <p className="ec-section__hint">{shop.hint}</p>
             <div className="ec-list">
               {listings.map((listing) => {
-                const affordable = game.cores >= listing.price;
+                const affordable = playtest || game.cores >= listing.price;
                 return (
                   <article key={listing.item.id} className="ec-row">
                     <div className="ec-row__main">
@@ -69,8 +70,9 @@ export function ShopPanel({ game, onClose }: ShopPanelProps) {
                       <span className="ec-owned">持有 {listing.owned}</span>
                       <span className="ec-price">{listing.price} 碎片</span>
                       <button type="button" className="ec-btn" disabled={!affordable}
+                        aria-label={`${playtest ? '领取' : '购买'}${listing.item.name}`}
                         onClick={() => handleBuy(shop.id, listing.item.id, listing.item.name, listing.price)}>
-                        购买
+                        {playtest ? '领取' : affordable ? '购买' : '碎片不足'}
                       </button>
                     </div>
                   </article>

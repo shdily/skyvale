@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { makeSeededRandom } from '@/scene3d/shared/studioKit';
 
-const CLOUD_ATLAS_WIDTH = 1536;
-const CLOUD_ATLAS_HEIGHT = 288;
+const CLOUD_ATLAS_WIDTH = 2048;
+const CLOUD_ATLAS_HEIGHT = 384;
 let cloudAtlasPixels: Uint8Array | undefined;
 
 /** Store optical thickness, two relief gradients and a soft underside occlusion field. */
@@ -12,11 +12,17 @@ export function cloudAtlas(): THREE.DataTexture {
   if (!cloudAtlasPixels) {
     const depth = new Float32Array(width * height);
     const random = makeSeededRandom(79233);
+    // Azimuth, condensation level, half width and rise, then the offset of
+    // the summit and the relative heights of its two shoulders. Vary the
+    // skyline deliberately. A low cluster opens a window beside a tower.
     const banks = [
-      [0.013, 0.29, 0.055, 0.27], [0.148, 0.46, 0.066, 0.37],
-      [0.326, 0.30, 0.037, 0.17], [0.439, 0.55, 0.056, 0.30],
-      [0.575, 0.29, 0.047, 0.21], [0.714, 0.40, 0.067, 0.39],
-      [0.866, 0.34, 0.052, 0.29],
+      [.012, .129, .055, .426, -.23, .46, .71],
+      [.142, .192, .046, .489,  .16, .58, .32],
+      [.304, .116, .040, .272, -.09, .73, .43],
+      [.437, .228, .054, .447, -.29, .42, .82],
+      [.579, .125, .043, .344,  .23, .64, .41],
+      [.713, .162, .060, .538, -.10, .68, .57],
+      [.865, .193, .040, .313,  .25, .78, .34],
     ];
     let floor = 0;
     const puff = (x: number, y: number, w: number, h: number, density: number) => {
@@ -25,9 +31,9 @@ export function cloudAtlas(): THREE.DataTexture {
       const bottom = Math.max(0, Math.floor((y - h) * height));
       const top = Math.min(height - 1, Math.ceil((y + h) * height));
       for (let row = bottom; row <= top; row++) {
-        // Every lobe has the same condensation shelf across a row. A zero
-        // foot still participates in the smooth union with earlier lobes.
+        // The lower rolls dissolve into a common, slightly soft shelf.
         const foot = THREE.MathUtils.smoothstep(row / height, floor-.027, floor+.028);
+        if (foot === 0) continue;
         const py = (row / height - y) / h;
         const yy = py * py;
         for (let col = left; col <= right; col++) {
@@ -37,41 +43,37 @@ export function cloudAtlas(): THREE.DataTexture {
           const index = row * width + (col + width) % width;
           const crest = Math.pow(1 - r, 0.67) * density * foot;
           const previous = depth[index];
-          const merge = Math.max(0, 0.12 - Math.abs(previous - crest));
+          const merge = Math.max(0, Math.min(previous, crest, 0.12 - Math.abs(previous - crest)));
           depth[index] = Math.max(previous, crest) + merge * merge * 1.6;
         }
       }
     };
-    for (const [x, y, w, h] of banks) {
-      floor = y - h * .46;
-      puff(x, y - h * .23, w, h * .46, .57);
-      // Multi-tiered sculpted cumulus cauliflower towers instead of horizontal capsule blobs.
-      for (let i = 0; i < 20; i++) {
-        const u = (random() - 0.5) * 1.65;
-        const side = 1 - Math.abs(u) * 0.68;
-        const rise = (random() - 0.38) * side;
-        const rScale = 0.14 + random() * 0.24;
-        puff(x + u * w, y + rise * h, w * rScale,
-          h * (0.22 + random() * 0.38) * side, 0.52 + random() * 0.44);
-      }
-      const peak = x + (random() - 0.5) * w * 0.52;
-      puff(peak, y + h * 0.44, w * 0.29, h * 0.42, 0.88);
-      puff(peak + w * 0.20, y + h * 0.22, w * 0.21, h * 0.40, 0.80);
-      puff(peak - w * 0.18, y + h * 0.26, w * 0.19, h * 0.38, 0.78);
-      for (let i = 0; i < 16; i++) {
-        const side = random() * 2 - 1;
-        const crown = 1 - Math.abs(side) * 0.70;
-        const dx = peak + side * w * 0.86;
-        let dy = y + h * (0.24 + crown * (0.28 + random() * 0.34));
-        const lobeWidth = w * (0.045 + random() * 0.072);
-        const lobeHeight = h * (0.075 + random() * 0.093);
-        const sampleX = (Math.round(dx * width) + width) % width;
-        for (let step = 0; step < 3; step++) {
-          const sampleY = Math.min(height - 1, Math.max(0, Math.round((dy - lobeHeight * 0.58) * height)));
-          if (depth[sampleY * width + sampleX] >= 0.22) break;
-          dy -= h * 0.058;
+    for (const [x, y, w, h, peak, left, right] of banks) {
+      floor = y;
+      const roll = (dx: number, dy: number, rx: number, ry: number, density: number) =>
+        puff(x + dx*w, y + dy*h, rx*w, ry*h, density);
+      // Grow smaller curls from *inside* the large lobes. Their centres
+      // overlap the parent even at low resolution, so a crown cannot shed
+      // detached specks when the camera moves or the atlas mip changes.
+      const tower = (dx: number, top: number, rx: number, ry: number, count: number) => {
+        const dy = top - ry;
+        roll(dx, dy, rx, ry, .87);
+        for (let i = 0; i < count; i++) {
+          const angle = Math.PI * (i + .22 + .56*random()) / count;
+          const radius = .28 + .19*random();
+          roll(dx + .79*rx*Math.cos(angle), dy + .79*ry*Math.sin(angle),
+            rx*radius, ry*radius, .58 + .17*random());
         }
-        puff(dx, dy, lobeWidth, lobeHeight, 0.54 + random() * 0.34);
+      };
+      roll(0, .094, 1, .215, .59);
+      roll(peak*.55, .315, .604, .318, .67);
+      tower(peak, 1, .405, .397, 5);
+      tower(-.467 + peak*.41, left, .342, left*.48, 3);
+      tower( .467 + peak*.41, right, .363, right*.47, 4);
+      // A few soft foreground lobes turn the light across the lower body.
+      for (let i = -3; i <= 3; i++) {
+        const size = .22 + .053*random() - .023*Math.abs(i);
+        roll(i*.277, .12 + random()*.095, size, size*.98, .72 + .18*random());
       }
     }
     // Clamp Y once per scanline. The X neighbourhood wraps across the west
@@ -83,7 +85,7 @@ export function cloudAtlas(): THREE.DataTexture {
       const mid = row * width;
       const down = line(row - 4), up = line(row + 4);
       const lo = line(row - 3), hi = line(row + 3);
-      const near = line(row + 14), far = line(row + 26);
+      const near = line(row + 18), far = line(row + 34);
       for (let col = 0; col < width; col++) {
         const index = (mid + col) * 4;
         const coverage = depth[mid + col];
@@ -108,7 +110,8 @@ export function cloudAtlas(): THREE.DataTexture {
   const texture = new THREE.DataTexture(cloudAtlasPixels, width, height);
   texture.name = 'sunlit-cumulus-density';
   texture.wrapS = THREE.RepeatWrapping;
-  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;

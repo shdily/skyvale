@@ -322,8 +322,17 @@ export class SciFiSkyDome {
   }
 
   update(dt: number): void {
-    if (!this.reduceMotion) this.clock += dt;
-    this.material.uniforms.uTime.value = this.clock;
+    if (this.reduceMotion) return;
+    const u = this.material.uniforms;
+    this.clock += dt;
+    u.uTime.value = this.clock;
+    // Integrate the extra wind, not the absolute time, so a weather change
+    // after a long flight changes the velocity without teleporting clouds.
+    const layers: THREE.Vector4 = u.uLayers.value;
+    const wind: THREE.Vector3 = u.uWindOffset.value;
+    wind.x += dt * (.002 * layers.y + .004 * layers.w);
+    wind.y += dt * (.025 * layers.y + .032 * layers.w);
+    wind.z -= dt * .016 * layers.z;
   }
 
   setReduceMotion(value: boolean): void {

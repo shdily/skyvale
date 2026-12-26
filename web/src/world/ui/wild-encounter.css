@@ -54,11 +54,14 @@
 .wild-encounter__foe.is-fled { opacity: 0; transform: translateX(46px) scale(.7); }
 
 .wild-encounter__foe-glyph {
-  width: 64px; height: 64px; border-radius: 50%;
+  width: clamp(84px, 17dvh, 146px); aspect-ratio: 1; border-radius: 50%;
   display: grid; place-items: center; font-size: 32px;
-  background: radial-gradient(circle at 35% 30%, #ffffff30, transparent 62%), var(--pet-accent, #4a6378);
-  box-shadow: inset 0 0 0 1px #ffffff26, 0 6px 18px #00000055;
-  animation: we-float 2.6s ease-in-out infinite;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pet-accent) 48%, transparent), transparent 72%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wild-encounter[data-phase="idle"] .wild-encounter__foe-glyph {
+    animation: we-float 2.6s ease-in-out 2;
+  }
 }
 @keyframes we-float {
   0%, 100% { transform: translateY(0); }
@@ -109,14 +112,17 @@
   75% { transform: rotate(16deg) translateY(-1px); }
 }
 
-.wild-encounter__ball.is-caught {
-  background: radial-gradient(circle at 35% 30%, #fff8, transparent 55%), linear-gradient(180deg, #f2cd88 48%, #fff3d0 52%);
-  animation: we-caught .9s ease forwards;
+.wild-encounter[data-phase="caught"] .wild-encounter__foe-glyph {
+  background: radial-gradient(circle at 50% 35%, #fffbe0, #f2cd88);
+  box-shadow: 0 0 24px #f2cd8899, inset 0 0 0 2px #ffffff60;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wild-encounter[data-phase="caught"] .wild-encounter__foe-glyph { animation: we-caught .9s ease; }
 }
 @keyframes we-caught {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.25); }
-  100% { transform: scale(1); box-shadow: 0 0 24px #f2cd8899, inset 0 0 0 2px #ffffff60; }
+  0% { transform: scale(.6); }
+  40% { transform: scale(1.08); }
+  100% { transform: scale(1); }
 }
 
 .wild-encounter__ball.is-broken,

@@ -12,6 +12,7 @@ import {
 } from '@/world/rpg/petStats';
 import { itemById } from '@/world/state/items';
 import { cx } from '@/shared/utils';
+import { SpeciesPortrait } from './SpeciesPortrait';
 import './pet-album.css';
 import './pet-dex-modal.css';
 
@@ -41,18 +42,6 @@ const STATUS_FILTERS: readonly { id: StatusFilter; label: string }[] = [
 ];
 
 const ELEMENT_FILTERS: readonly (Element | 'all')[] = ['all', '风', '潮', '岩'];
-
-/** 形态 → 剪影字符（图鉴格子/详情头像用；未遇到显示 ？）。 */
-const SHAPE_GLYPHS: Record<string, string> = {
-  bird: '🐦', fox: '🦊', sprout: '🌱', wisp: '✨', bug: '🦋',
-  frog: '🐸', fish: '🐟', jelly: '🪼', shell: '🐚', shark: '🦈',
-  snail: '🐌', golem: '🗿', mouse: '🐭', crystal: '💎', crab: '🦀',
-};
-
-function glyphOf(shape: string, revealed: boolean): string {
-  if (!revealed) return '？';
-  return SHAPE_GLYPHS[shape] ?? '✦';
-}
 
 function formatDate(ts: number): string {
   if (!ts) return '—';
@@ -201,7 +190,7 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
                     aria-hidden="true"
                   />
                   <span className="pet-album__cell-glyph" aria-hidden="true">
-                    {glyphOf(entry.species.shape, revealed)}
+                    {revealed ? <SpeciesPortrait speciesId={entry.species.id} /> : '？'}
                   </span>
                   <span className="pet-album__cell-name">
                     {revealed ? entry.species.name : '？？？'}
@@ -214,7 +203,7 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
 
           <div className="pet-album__detail" aria-live="polite">
             {!detail && <p className="pet-album__empty">选择左侧的伙伴查看详情。</p>}
-            {detail && <DexDetailView detail={detail} />}
+            {detail && <DexDetailView detail={detail} dex={dex} />}
           </div>
         </div>
 
@@ -260,7 +249,7 @@ const RARITY_DOT: Record<Rarity, string> = {
 };
 
 /** 详情面板：头像、种族值、招式、进化链、遭遇记录。 */
-function DexDetailView({ detail }: { detail: DexDetail }) {
+function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
   const { species, entry, regionId, chain, moves } = detail;
   const revealed = entry !== null;
   const region = regionById(regionId);
@@ -274,7 +263,7 @@ function DexDetailView({ detail }: { detail: DexDetail }) {
           style={{ '--pet-accent': revealed ? species.accent : '#3a4a5a' } as CSSProperties}
           aria-hidden="true"
         >
-          {glyphOf(species.shape, revealed)}
+          {revealed ? <SpeciesPortrait speciesId={species.id} /> : '？'}
         </span>
         <div className="pet-album__detail-title">
           <h3>No.{String(species.dex).padStart(3, '0')} {revealed ? species.name : '？？？'}</h3>
@@ -343,6 +332,9 @@ function DexDetailView({ detail }: { detail: DexDetail }) {
             <span key={id} style={{ display: 'contents' }}>
               {index > 0 && <span className="pet-album__evo-arrow" aria-hidden="true">→</span>}
               <span className="pet-album__evo-node" data-current={isCurrent || undefined}>
+                <span className="pet-dex__evo-image" aria-hidden="true">
+                  {dex.entries[id] ? <SpeciesPortrait speciesId={id} /> : '？'}
+                </span>
                 <b>{nodeRevealed && nodeSpecies ? nodeSpecies.name : '？？？'}</b>
                 {condition && <span className="cond">{condition}</span>}
               </span>

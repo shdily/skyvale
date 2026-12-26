@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import fight from '../combat/adventureCombat.json' with { type: 'json' };
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { createVolumetricBeamMaterial, disposeSubtree } from '@/scene3d/shared/studioKit';
+import { disposeSubtree } from '@/scene3d/shared/studioKit';
 import { sampleContinentHeight, WATER_LEVEL } from '@/world/render/macroTerrain';
 import { figurePaint } from '@/world/render/painterly/figure';
 import { relicPaint } from '@/world/render/painterly/relic';
 import { guardianFor } from './SanctuaryGuardians';
-import { meadowSprite, nightGuardian, PetPlumage } from './PetPlumage';
+import { buildBossRig, type BossRig } from './BossRig';
+import { meadowSprite } from './PetPlumage';
 import type { WorldEnemyDef } from '@/world/rpg/rpgContent';
 
 export type EnemyState = 'patrol' | 'combat' | 'broken' | 'defeated';
@@ -28,7 +28,7 @@ export class EnemyUnit {
 
   private bodyRoot = new THREE.Group();
   private animParts: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number }[] = [];
-  private hydraHeads: THREE.Group[] = [];
+  private readonly bossRig?: BossRig;
   private readonly coreMat: THREE.MeshLambertMaterial;
   get isGuardian() { return !!this.guardianPose; }
   private readonly guardianPose?: (time: number, impact: number) => void;
@@ -36,7 +36,6 @@ export class EnemyUnit {
   private readonly flashMaterial: THREE.MeshLambertMaterial;
   private readonly restingEmission: number;
   private breakRing: THREE.Mesh;
-  private auraMesh: THREE.Mesh | null = null;
 
   private clock = 0;
   private patrolAngle: number;
@@ -97,23 +96,14 @@ export class EnemyUnit {
       ? relicPaint('crystal', '#a8f4ff', def.accent, 1.35)
       : relicPaint('crystal', '#ffffff', def.accent, 2.8);
     this.flashMaterial = def.isBoss
-      ? relicPaint('enamel', '#47516b', def.accent, 0.045)
+        ? figurePaint('#ffffff', 'story', { vertexColors: true, emissive: def.accent, emissiveIntensity: .012 })
       : guardian || def.archetype === 'slime'
       ? figurePaint('#ffffff', guardian ? 'guardian' : 'plain', { vertexColors: true, emissive: def.accent, emissiveIntensity: .032 })
       : this.coreMat;
     this.restingEmission = this.flashMaterial.emissiveIntensity;
-    if (guardian) this.guardianPose = guardian(this.group, this.bodyRoot, this.flashMaterial, this.coreMat);
+    if (def.isBoss) this.bossRig = buildBossRig(def.archetype, this.bodyRoot, this.flashMaterial, this.coreMat);
+    else if (guardian) this.guardianPose = guardian(this.group, this.bodyRoot, this.flashMaterial, this.coreMat);
     else this.buildSilhouette();
-    if (def.isBoss) {
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(def.archetype === 'overlord-boss' ? 11.4 : 9.4, 0.16, 8, 44),
-        relicPaint('bronze','#deb676',def.accent,0.16),
-      );
-      halo.rotation.x = Math.PI * 0.42;
-      halo.position.y = def.archetype === 'overlord-boss' ? -.85 : 2.0;
-      this.bodyRoot.add(halo);
-      this.animParts.push({ obj: halo, axis: 'z', speed: -0.65 });
-    }
 
     // Golden Stagger / Shield-Broken Ring (visible only when shield HP hits 0 -> ready for Knowledge Finisher!)
     const ringR = def.isBoss ? 11.2 : 4.6;
@@ -225,187 +215,6 @@ export class EnemyUnit {
       this.animParts.push({ obj: innerAstrolabe, axis: 'y', speed: 1.15 });
       this.animParts.push({ obj: outerAstrolabe, axis: 'z', speed: -0.72 });
       this.animParts.push({ obj: heartGem, axis: 'y', speed: 1.8 });
-    } else {
-      this.buildBoss();
-    }
-  }
-
-  private buildBoss(): void {
-    const kind = this.def.archetype;
-    const armor = this.flashMaterial;
-    const metalTrim = relicPaint('bronze','#d4a466');
-    if (kind === 'hydra-boss') {
-      /* === SECTOR I BOSS: 赤焰三首兽 (Colossal 3-headed cyber-hydra) === */
-      const coreBody = new THREE.Mesh(new THREE.IcosahedronGeometry(4.2, 1), armor);
-      const reactor = new THREE.Mesh(new THREE.OctahedronGeometry(2.5, 1), this.coreMat);
-      reactor.position.set(0, 0.2, 3.2);
-      const collarRing = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 10, 32), armor);
-      collarRing.rotation.x = Math.PI / 2;
-      const energyRing = new THREE.Mesh(new THREE.TorusGeometry(7.6, 0.18, 8, 36), this.coreMat);
-      energyRing.rotation.x = Math.PI / 2;
-      this.bodyRoot.add(coreBody, reactor, collarRing, energyRing);
-      this.animParts.push({ obj: collarRing, axis: 'z', speed: 0.7 });
-      this.animParts.push({ obj: energyRing, axis: 'z', speed: -1.1 });
-
-      // Each neck starts inside the central shell and ends in the animated skull.
-      const headOffsets: [number, number, number][] = [
-        [0, 4.6, 2.8],
-        [-5.2, 2.8, 2.2],
-        [5.2, 2.8, 2.2],
-      ];
-      for (const [hx, hy, hz] of headOffsets) {
-        const neckGroup = new THREE.Group();
-        neckGroup.position.set(hx * 0.45, hy * 0.45, 1.2);
-        const spine = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(),
-          new THREE.Vector3(hx * 0.35, hy * 0.28, -0.34),
-          new THREE.Vector3(hx * 0.53, hy * 0.55 + 0.68, hz * 0.36),
-          new THREE.Vector3(hx * 0.55, hy * 0.55 + 1.2, hz),
-        ]);
-        const stalk = new THREE.Mesh(new THREE.TubeGeometry(spine, 12, 0.83, 8, false), armor);
-        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.83, 0.12, 8, 24), metalTrim);
-        collar.position.copy(spine.getPointAt(0.44));
-        collar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), spine.getTangentAt(0.44));
-
-        const skull = new THREE.Mesh(new RoundedBoxGeometry(2.2, 1.65, 3.4, 2, 0.18), armor);
-        skull.position.set(hx * 0.55, hy * 0.55 + 1.2, hz);
-        const jawGlow = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 2.4), this.coreMat);
-        jawGlow.position.set(hx * 0.55, hy * 0.55 + 0.55, hz + 0.65);
-        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.2, 4), metalTrim);
-        crest.rotation.x = -0.7;
-        crest.position.set(hx * 0.55, hy * 0.55 + 2.35, hz - 0.5);
-
-        const mask = new PetPlumage();
-        for (const side of [-1, 1]) {
-          mask.add('#e46242', [side * .86, .29, .83], [.46, .59, .91]);
-          mask.add('#ffce64', [side * 1.06, .36, 1.22], [.32, .29, .48]);
-          mask.add('#361c38', [side * 1.22, .37, 1.42], [.15, .22, .13]);
-          mask.add('#d79642', [side * .8, .82, .43], [.4, 1.19, .29], [-1.18, 0, -side * .43], .57);
-          mask.add('#fbe3b0', [side * .83, -.66, 1.51], [.18, .43, .19], [Math.PI, 0, 0], .68);
-          for (let i = 0; i < 3; i++) {
-            mask.add(i === 1 ? '#ff8943' : '#b43641', [side * 1.1, .42 - .56 * i, -1.06],
-              [.46, 1.31, .41], [-1.12 - .43 * i, 0, -side * .51], .46);
-          }
-        }
-        mask.bake(skull);
-        neckGroup.add(stalk, collar, skull, jawGlow, crest);
-        this.hydraHeads.push(neckGroup);
-        this.bodyRoot.add(neckGroup);
-      }
-
-      this.auraMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(9.5, 5.5, 16, 24, 1, true),
-        createVolumetricBeamMaterial({ color: this.def.accent, opacity: 0.22, edgePower: 2.0, topFade: 1.5, bottomFade: 0.2 }),
-      );
-      this.bodyRoot.add(this.auraMesh);
-    } else if (kind === 'titan-boss') {
-      /* === SECTOR II BOSS: 古木巨像 (Colossal Armored Exo-Titan) === */
-      const torso = new THREE.Mesh(new RoundedBoxGeometry(6.8, 7.6, 4.8, 3, 0.4), armor);
-      const head = new THREE.Mesh(new RoundedBoxGeometry(3.2, 2.4, 3.2, 2, 0.25), metalTrim);
-      head.position.set(0, 5.0, 0.4);
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.65, 0.5), this.coreMat);
-      visor.position.set(0, 5.05, 1.9);
-      const chestReactor = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 1), this.coreMat);
-      chestReactor.position.set(0, 0.6, 2.55);
-      const bezel = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.21, 8, 32), metalTrim);
-      bezel.position.copy(chestReactor.position);
-
-      const grove = new PetPlumage();
-      for (const side of [-1, 1]) {
-        // Pollarded willow shoulders with trailing leaves and a split wooden mask.
-        grove.add('#593733', [side * 1.48, 5.48, .06], [.55, 2.38, .49], [-.38, 0, -side * .62], .46);
-        grove.add('#98623c', [side * 2.46, 6.52, -.56], [.27, 1.66, .26], [-.44, 0, -side * 1.21], .52);
-        grove.add('#593733', [side * 1.24, 4.59, 1.79], [.52, 1.24, .46], [0, 0, -side * .26], -.36);
-        grove.add('#273941', [side * .75, 5.05, 2.11], [.57, .23, .12], [0, 0, side * .26]);
-        grove.add('#fff8ab', [side * .68, 5.06, 2.23], [.13, .19, .05]);
-        for (let i=0; i<6; i++) {
-          const x = side * (3.38 + i * .62);
-          const h = 4.19 + Math.sin(i * .71) * .68;
-          grove.add(i % 2 ? '#558150' : '#42705b', [x, h, .24], [1.12, .76, 1.93]);
-          grove.add(i % 2 ? '#b4bf58' : '#91ac45', [x, h + .38, .68], [.82, .58, 1.43]);
-          grove.add('#87a94b', [x, h - .28, 2.08], [.35, .94, .32], [.21, 0, side * .28], -.68);
-        }
-        for (let i=0; i<3; i++) {
-          grove.add('#895739', [side * (2.8 - .54 * i), -1.83, 2.21], [.51, 2.87 - i * .38, .46],
-            [0, 0, -side * .27], -.32);
-        }
-        const shoulder = new THREE.Mesh(new RoundedBoxGeometry(3.2, 3.8, 4.2, 2, 0.24), armor);
-        shoulder.position.set(side * 4.95, 2.6, 0);
-        const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.85, 6.2, 12), metalTrim);
-        cannon.rotation.x = Math.PI / 2;
-        cannon.position.set(side * 5.4, 3.4, 2.6);
-        const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.14, 8, 16), this.coreMat);
-        muzzle.position.set(side * 5.4, 3.4, 5.75);
-        this.bodyRoot.add(shoulder, cannon, muzzle);
-      }
-
-      grove.bake(this.bodyRoot);
-      const ringA = new THREE.Mesh(new THREE.TorusGeometry(8.6, 0.36, 10, 40), metalTrim);
-      const ringB = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.2, 8, 40), this.coreMat);
-      ringB.rotation.x = Math.PI / 2;
-      this.bodyRoot.add(torso, head, visor, chestReactor, bezel, ringA, ringB);
-      this.animParts.push({ obj: ringA, axis: 'y', speed: 0.65 });
-      this.animParts.push({ obj: ringB, axis: 'z', speed: -0.95 });
-    } else {
-      /* === SECTOR III FINAL BOSS: 长夜领主 (Colossal Cosmic Cyber-Sovereign) === */
-      this.fins = nightGuardian(this.bodyRoot);
-      const heart = new THREE.Mesh(new THREE.OctahedronGeometry(1.84), this.coreMat);
-      heart.position.set(0, -.91, 3.42);
-      const innerShell = new THREE.Group();
-      const rib = new THREE.CylinderGeometry(.105,.105,Math.SQRT2*5.2,6);
-      const axis = new THREE.Vector3(0,1,0);
-      const vertices = [axis,axis.clone().negate(),new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),
-        new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)];
-      for (const [i,a] of vertices.entries()) for (const b of vertices.slice(i+1)) {
-        if (a.dot(b)!==0) continue;
-        const bar = new THREE.Mesh(rib,metalTrim);
-        bar.position.addVectors(a,b).multiplyScalar(2.6);
-        bar.quaternion.setFromUnitVectors(axis,b.clone().sub(a).normalize());
-        innerShell.add(bar);
-      }
-      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(8.2, 0.45, 10, 44), armor);
-      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(10.2, 0.34, 10, 44), metalTrim);
-      // A rear dial stays behind the facial disc from any duel approach.
-      ring2.rotation.x = Math.PI / 12;
-      const ring3 = new THREE.Mesh(new THREE.TorusGeometry(12.0, 0.22, 8, 48), this.coreMat);
-      ring3.rotation.y = Math.PI / 3;
-
-      const satellites = new THREE.Group();
-      const pendant = new THREE.OctahedronGeometry(.75);
-      for (let i=0;i<6;i++) {
-        const a = i * Math.PI / 3;
-        const moon = new THREE.Mesh(pendant, i % 2 ? this.coreMat : metalTrim);
-        moon.position.set(Math.cos(a)*7.8, -3.4, Math.sin(a)*7.8);
-        moon.scale.y = 1.75;
-        satellites.add(moon);
-      }
-      // Keep the dark lattice behind the owl's eyes.
-      innerShell.position.z = -2.15;
-      ring1.position.z = -2.92;
-      ring1.scale.setScalar(.84);
-      ring2.position.z = -5.1;
-      for (let i=0;i<12;i++) {
-        const a=i*Math.PI/6;
-        const mark=new THREE.Mesh(pendant,i%3===0 ? this.coreMat : armor);
-        mark.scale.set(.55,i%3===0 ? 1.42 : .85,.62);
-        mark.rotation.z=a;
-        mark.position.set(-10.2*Math.sin(a),10.2*Math.cos(a),.12);
-        ring2.add(mark);
-      }
-
-      this.auraMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.8, 8.8, 34, 24, 1, true),
-        createVolumetricBeamMaterial({ color: this.def.accent, opacity: 0.34, edgePower: 1.8, topFade: 1.4, bottomFade: 0.15 }),
-      );
-      this.auraMesh.position.y = 4;
-
-      this.bodyRoot.add(heart, innerShell, ring1, ring2, ring3, satellites);
-      this.bodyRoot.add(this.auraMesh);
-      this.animParts.push({ obj: ring1, axis: 'y', speed: 0.72 });
-      this.animParts.push({ obj: ring2, axis: 'z', speed: -0.32 });
-      this.animParts.push({ obj: ring3, axis: 'z', speed: 0.85 });
-      this.animParts.push({ obj: satellites, axis: 'y', speed: -0.45 });
-      this.animParts.push({ obj: innerShell, axis: 'y', speed: 1.2 });
     }
   }
 
@@ -548,7 +357,7 @@ export class EnemyUnit {
 
   setLessonFocused(focused: boolean): void {
     this.breakRing.visible = !focused && this.state === 'broken';
-    if (this.auraMesh) this.auraMesh.visible = !focused;
+    if (this.bossRig?.dial) this.bossRig.dial.visible = !focused;
   }
 
   update(dt: number, playerPos: THREE.Vector3, engaged = false, poseOnly = false): number {
@@ -569,12 +378,19 @@ export class EnemyUnit {
 
     for (let i = 0; i < this.fins.length; i++) {
       const side = i === 0 ? -1 : 1;
-      this.fins[i].rotation.z = this.def.isBoss
-        ? this.reduceMotion ? 0 : side * Math.sin(this.clock * 1.85) * .16
-        : side * Math.sin(this.clock * 6.5) * .26;
+      this.fins[i].rotation.z = side * Math.sin(this.clock * 6.5) * .26;
     }
-    if (this.fins.length && !this.def.isBoss && this.state !== 'broken') {
+    if (this.fins.length && this.state !== 'broken') {
       this.bodyRoot.position.y = Math.sin(this.clock * 3.25) * .13;
+    }
+
+    if (this.bossRig) {
+      const elapsed = Math.max(0, (this.enraged ? RECOVERY * .78 : RECOVERY) - this.recoveryTime);
+      const charge = this.reduceMotion ? 0 : this.attackTime > 0
+        ? 1 - this.attackTime / this.windupLength : Math.max(0, 1 - elapsed / .15);
+      const strike = this.reduceMotion || elapsed >= .38 ? 0 : Math.sin(Math.PI * elapsed / .38);
+      this.bossRig.pose(this.reduceMotion ? 0 : this.clock, this.reduceMotion ? 0 : this.hitFlash / .12,
+        charge, strike, this.state === 'broken');
     }
 
     if (this.guardianPose) {
@@ -590,10 +406,6 @@ export class EnemyUnit {
       for (const part of this.animParts) {
         part.obj.rotation[part.axis] += step * part.speed * spinMult;
       }
-      this.hydraHeads.forEach((head, idx) => {
-        head.rotation.x = Math.sin(this.clock * 2.2 + idx * 1.9) * 0.22;
-        head.rotation.y = Math.cos(this.clock * 1.6 + idx * 2.4) * 0.25;
-      });
     }
 
     // Broken / Vulnerable state: hovers trembling with spinning golden break halo
@@ -719,7 +531,7 @@ export class EnemyUnit {
   }
 
   dispose(): void {
-    if (this.fins.length && !this.def.isBoss) this.coreMat.dispose();
+    if (this.fins.length) this.coreMat.dispose();
     disposeSubtree(this.group);
   }
 }

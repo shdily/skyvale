@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 const [base,out,width='844',mode='open']=process.argv.slice(2);
 const flight=mode==='flight';
-const legacy=mode==='legacy'||flight, fresh=mode==='fresh';
+const legacy=mode==='legacy'||mode==='fusion'||flight, fresh=mode==='fresh';
 const url=new URL(base);
 assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
 url.searchParams.set('playtest',legacy||fresh?'0':'1');
@@ -28,7 +28,7 @@ const btn=name=>page.getByRole('button',{name,exact:true});
 const ready=()=>page.waitForFunction(()=>window.__worldShaderWarmupDone&&window.__worldPerf?.active>0&&!document.querySelector('.world__loading'),null,{timeout:88000});
 const shot=async name=>{
   await page.waitForTimeout(270);
-  await page.screenshot({path:join(out,name+'.png')});
+  if(process.env.SKYVALE_SCREENSHOTS==='1') await page.screenshot({path:join(out,name+'.png')});
   const view=await page.evaluate(()=>{
     const targets=[...document.querySelectorAll('.party__slot,.party-reset,.party-toggle,.duel__team button')].map(b=>{
       const r=b.getBoundingClientRect();
@@ -156,6 +156,7 @@ try{
       await el('.world__crossing').waitFor({state:'hidden'});
       await page.waitForTimeout(700);
       await shot('battle');
+      assert.equal(await page.evaluate(()=>window.__worldPerf.fusionId),'shale');
       await hit(btn('换宠'));await shot('choices');
       const labels=await el('.duel__team button b').allTextContents();
       assert.deepEqual(labels.map(s=>s.split(' · ')[0]),chosen.map(id=>species[id].name));
@@ -163,14 +164,41 @@ try{
       await el('.duel[data-turn="2"][aria-busy="false"]').waitFor();
       assert.ok((await el('.duel__head').innerText()).includes(species['astral-echo'].name));
       await shot('swapped');
-      await hit(btn('撤离'));await hit(btn('撤离战斗'));
+      assert.equal(await page.evaluate(()=>window.__worldPerf.fusionId),'astral-echo');
+      if(mode==='fusion'){
+        for(let turn=3;turn<=5;turn++){
+          await hit(el('.duel__moves [data-skill="shelter"]'));
+          await el('.duel[data-turn="'+turn+'"][aria-busy="false"]').waitFor();
+        }
+        const ultimate=el('.duel__fusion');
+        assert.match(await ultimate.innerText(),/磐曜重击/);
+        if(touch) {
+          await hit(btn('推演'));
+          assert.match(await ultimate.innerText(),/敌 −60/);
+        }
+        report.fusion=await ultimate.boundingBox();
+        assert.ok(report.fusion.width>44 && report.fusion.height>=44);
+        await hit(ultimate);
+        await el('.duel[data-result="won"][aria-busy="false"]').waitFor({timeout:16000});
+        assert.match(await el('.duel__head').innerText(),/共鸣 0\/3/);
+        await hit(btn('继续净化'));
+      } else {
+        await hit(btn('撤离'));await hit(btn('撤离战斗'));
+      }
       await duel.waitFor({state:'hidden'});
-      await page.waitForTimeout(650);await roster();await hit(btn('出战编队'));
-      assert.deepEqual(await team(),chosen);
+      await page.waitForTimeout(650);
+      assert.equal(await page.evaluate(()=>window.__worldPerf.fusionId),null);
+      if(mode!=='fusion') {
+        assert.ok(await page.evaluate(()=>window.__worldPerf.companionVisible));
+        await roster();await hit(btn('出战编队'));
+        assert.deepEqual(await team(),chosen);
+      }
     }
-    await hit(btn('恢复自动'));await shot('reset');
-    assert.equal((await team())[0],'kite');
-    assert.ok(await btn('恢复自动').isDisabled());
+    if(mode!=='fusion') {
+      await hit(btn('恢复自动'));await shot('reset');
+      assert.equal((await team())[0],'kite');
+      assert.ok(await btn('恢复自动').isDisabled());
+    }
   }
   assert.deepEqual(report.errors,[]);
   for(const step of report.steps){

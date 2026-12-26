@@ -35,6 +35,15 @@ const HEAD = /* glsl */ `
   }
 `;
 
+// Absent flowers have zero stem width and petal area. Skip their gust and
+// petal noise before it is evaluated for the nine vertices of each plant.
+const VISIBLE_FLOWER = VISIBLE_ROOT + /* glsl */ `
+  if (seed.w > min(1.0, gGround.b * 1.15)) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+`;
+
 export const FLOWER = /* glsl */ `
   // which flower grows here, and whether one does: kinds keep to their own drifts
   float fZone = aNoise(gW * 0.045 + 70.0), fPick = fract(seed.z * 7.13 + seed.w * 3.7);
@@ -64,8 +73,10 @@ export function flowerUniforms(texture: THREE.DataTexture, map: THREE.Vector4) {
 
 export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map: THREE.Vector4, seeds: Float32Array) {
   const placement = flowerUniforms(texture,map);
+  // The tallest stem leans at most .46 * 1.25 * .42 * 1.5 m from
+  // its root. Add the largest petal quad's half-diagonal and round up.
   const blocks = meadowBlocks(groupRoots(seeds), placement.uTile.value.x,
-    texture.userData.growthMask, placement.uFade.value.toArray());
+    texture.userData.growthMask, placement.uFade.value.toArray(), .6);
   const own = {
     ...blocks.uniforms,
     ...placement,
@@ -80,7 +91,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   const stemM = shadowed(air, {
     side: THREE.DoubleSide, key: 'stem',
     vertexPars: common + 'varying vec3 vWorld; varying float vT;',
-    vertex: ROOT_LOOKUP + VISIBLE_ROOT + LEAN + FLOWER + /* glsl */ `
+    vertex: ROOT_LOOKUP + VISIBLE_FLOWER + LEAN + FLOWER + /* glsl */ `
   vec2 fToEye = normalize(cameraPosition.xz - gW + 1e-4), fSq = vec2(-fToEye.y, fToEye.x);
   float fT = position.y;
   vec3 transformed = vec3(gW.x, gGround.r - 0.015*(1.-fT), gW.y);
@@ -97,7 +108,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   const headM = shadowed(air, {
     side: THREE.DoubleSide, key: 'head', alphaToCoverage: true,
     vertexPars: common + 'uniform vec3 uPetal[5]; varying vec2 vC; flat varying vec3 vKind; varying vec3 vCol; varying vec3 vWorld;',
-    vertex: ROOT_LOOKUP + VISIBLE_ROOT + LEAN + FLOWER + /* glsl */ `
+    vertex: ROOT_LOOKUP + VISIBLE_FLOWER + LEAN + FLOWER + /* glsl */ `
   vec3 transformed = fTop;
   float fSize = (fKind < 0.5 ? 0.085 : fKind < 1.5 ? 0.06 : fKind < 2.5 ? 0.059 : fKind < 3.5 ? 0.051 : 0.07) * (0.8 + 0.4 * seed.w) * step(0.001, fTall);
   vC = position.xy; vKind = vec3(fKind < 0.5 ? 4.0 : fKind < 1.5 ? 8.0 : fKind < 2.5 ? 13.0 : fKind < 3.5 ? 5.0 : 1.0, seed.z, fSize);

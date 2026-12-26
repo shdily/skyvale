@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { SkillTrails, type TrailHint } from './SkillTrails';
 import type { GameSnapshot } from '@/app/gameState';
 import type { EnemyUnit } from '../nodes/EnemySystem';
-import { ModelCompanion } from '../nodes/ModelCompanion';
-import { FoundationCompanion } from '../nodes/FoundationCompanion';
-import { companionById, FOUNDATION_ID } from '../rpg/modelCompanions';
+import { PlayerAdventurer } from '../nodes/PlayerAdventurer';
+import { companionById } from '../rpg/modelCompanions';
 import type { CombatEngine } from './CombatEngine';
 import { moveInfo, type BattleBeat, type PetBattle } from './petBattle';
 import { skillById } from './battleMechanics';
@@ -27,8 +26,10 @@ const statusHex:Record<Status,string> = {
 /** Stay in the active HDR scene. The enemy keeps its world position, lighting and shadows. */
 export class DuelView {
   private readonly root = new THREE.Group();
-  private readonly familiar = new ModelCompanion();
-  private readonly starter: FoundationCompanion;
+  private readonly fighter: PlayerAdventurer;
+  private readonly stance = new THREE.Vector3(0,-1,0);
+  private readonly standing = {speed:0,boosting:false,flying:false,strafe:0,climb:0,yawRate:0};
+  get fusion() { return this.fighter.fusion; }
   private readonly before:THREE.PerspectiveCamera;
   private readonly bearing = new THREE.Vector3();
   private readonly point = new THREE.Vector3();
@@ -38,7 +39,6 @@ export class DuelView {
   private viewAspect=0;
   private shortArena=false;
   private travel=.36;
-  private starterActive=false;
   private time=0;
   private beat?:BattleBeat;
   private elapsed=0;
@@ -77,18 +77,18 @@ export class DuelView {
   get playing() { return !!this.beat; }
 
   constructor(private camera:THREE.PerspectiveCamera,scene:THREE.Scene,private trainer:THREE.Group,
-    readonly enemy:EnemyUnit, private game:GameSnapshot, private effects:CombatEngine, initial:PetBattle, compact:boolean,
+    readonly enemy:EnemyUnit, game:GameSnapshot, private effects:CombatEngine, initial:PetBattle,
     private clear:(from:THREE.Vector3,to:THREE.Vector3,radius:number)=>boolean) {
-    this.starter=new FoundationCompanion(compact);
+    this.fighter=new PlayerAdventurer(false,game.travellerId);
     this.before=camera.clone(false);
     this.wasVisible=trainer.visible;
     trainer.getWorldPosition(this.origin);
     this.bearing.subVectors(this.origin,enemy.group.position).setY(0);
     if (this.bearing.lengthSq()<.01) this.bearing.set(0,0,1);
     this.bearing.normalize();
-    this.root.add(this.starter.group,this.familiar.group);
+    this.root.name = 'duel-fusion';
+    this.root.add(this.fighter.group);
     scene.add(this.root, this.trails.mesh);
-    this.starter.sync(game.knowledge);
     trainer.visible=false;
     enemy.group.visible=true;
     enemy.resetAttack();
@@ -97,10 +97,8 @@ export class DuelView {
 
   private select(s:PetBattle) {
     const pet=companionById(s.team[s.active].id)!;
-    const quality=this.game.companionTraining[pet.id]?.summary.quality;
-    this.starterActive=pet.id===FOUNDATION_ID;
-    this.familiar.setSpecies(this.starterActive?undefined:pet,quality);
-    this.starter.setQuality(quality);
+    const ability=s.team[s.active].role ?? pet.ability;
+    this.fighter.setFusion({id:pet.id,accent:pet.accent,ability});
   }
 
   animate(beat:BattleBeat, impact?:()=>void, finish?:()=>void) {
@@ -115,6 +113,10 @@ export class DuelView {
     this.recoil=0;
     this.prepare(beat);
     if(beat.source==='swap') this.select(beat.state);
+    if(beat.source==='pet' && beat.skill) {
+      if (beat.damage>0) this.fighter.triggerFire();
+      if (beat.skill==='shelter' || beat.skill==='fusion') this.fighter.triggerShieldFlash(this.fusion?.accent ?? '#afffff',1);
+    }
   }
 
   /**
@@ -166,7 +168,7 @@ export class DuelView {
       this.actDur=.5; this.actSharp=4; this.actAmp=1.22; this.actImpactAt=.4;
       scaleSpark(1.05);
       this.actRecoil=.05+.06*tier;
-    } else if(beat.skill==='resonance') {
+    } else if(beat.skill==='resonance' || beat.skill==='fusion') {
       // Charged ultimate: long gather, slow heavy release, massive impact.
       this.actDur=1; this.actWind=.3; this.actWindAmp=.55; this.actLift=.14;
       this.actSharp=1.7; this.actAmp=1.42; this.actImpactAt=.62;
@@ -343,11 +345,9 @@ export class DuelView {
     }
     if(!reduced) this.root.position.y+=Math.sin(this.time*2.6)*.065;
     this.root.rotation.y=Math.atan2(this.target.x-this.point.x,this.target.z-this.point.z);
-    this.root.scale.setScalar(halfH*(this.starterActive?.23:.46)*Math.min(1,camera.aspect*1.45));
-    this.starter.update(dt,this.starterActive,false,false,0,reduced);
-    this.familiar.update(dt,false,reduced);
-    this.familiar.group.position.set(0,0,0);
-    this.starter.group.position.set(0,-.57,0);
+    this.root.scale.setScalar(halfH*.31*Math.min(1,camera.aspect*1.45));
+    this.fighter.setReduceMotion(reduced);
+    this.fighter.updateGround(dt,this.stance,0,this.standing,false,false,false,0,true);
     enemy.update(dt,this.root.position,true,true);
     if (beat) this.trails.draw(beat, this.root.position, this.target, camera, halfH, progress, reduced, this.fxHint);
     if(beat && !this.hit && progress>=(reduced ? .12:this.actImpactAt)){
@@ -361,6 +361,7 @@ export class DuelView {
       const p=beat.state.team[beat.state.active];
       const accent=companionById(p.id)!.accent;
       const foe=beat.source==='foe';
+      if (foe && beat.guarded) this.fighter.triggerShieldFlash(accent,1);
       if (!reduced) {
         const at=!foe && beat.damage>0 ? this.target : this.root.position;
         this.effects.spawnSeededBurst(at,foe?enemy.def.accent:accent,
@@ -390,6 +391,7 @@ export class DuelView {
     }
     this.effects.update(dt,this.origin,this.noFoes);
     if (beat && progress>=1) {
+      if (beat.state.result==='replace' || beat.state.result==='lost') this.fighter.setFusion();
       this.beat=undefined;
       const done=this.finish;
       this.impact=this.finish=undefined;
@@ -404,7 +406,6 @@ export class DuelView {
     this.trainer.visible=this.wasVisible;
     this.trails.dispose();
     this.root.removeFromParent();
-    this.starter.dispose();
-    this.familiar.dispose();
+    this.fighter.dispose();
   }
 }

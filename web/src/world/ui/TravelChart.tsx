@@ -3,12 +3,15 @@ import { VoyageIcon } from './VoyageIcon';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { WORLD_ISLANDS, WORLD_ROUTES, WORLD_SECTORS } from '../graph/worldContent';
 import { EXPEDITION_PLACES, expeditionTrailX } from '../graph/expeditionLayout';
+import { FRONTIER_TRAILS } from '../graph/outerRanges';
+import { RIDGE_HIKE } from '../rpg/ridgeHike';
+import { chartWidth, chartDepth } from './chartPaint';
 import { chartX, chartY, drawTravelChart } from './travelRelief';
 import walkingApproaches from '../graph/walkingApproaches.json' with { type: 'json' };
 import './travelChart.css';
 
-const layerIcons = {routes:'sail',ruins:'guide',wild:'call',trials:'assist'} as const;
-const filters = {routes:'远行', ruins:'遗迹', wild:'栖地', trials:'试炼'} as const;
+const layerIcons = {routes:'sail',hike:'trophy',ruins:'guide',wild:'call',trials:'assist'} as const;
+const filters = {routes:'远行', hike:'远足', ruins:'遗迹', wild:'栖地', trials:'试炼'} as const;
 type Filter = keyof typeof filters;
 // Lay out labels on the chart, independently of the scroll window. Batch
 // all reads before writes so dragging the chart never forces layout work.
@@ -71,6 +74,7 @@ export interface ChartSite {
 
 interface Props {
   sites: ChartSite[];
+  stamps: number;
   origin?: {x:number;z:number};
   current: string;
 }
@@ -79,13 +83,15 @@ const point=(x:number,z:number)=>({left:chartX(x)+'%',top:chartY(z)+'%'});
 const chapterLinks = WORLD_ROUTES.flatMap(({from,to}) => {
   const a = WORLD_ISLANDS.find(o=>o.id===from)?.position;
   const b = WORLD_ISLANDS.find(o=>o.id===to)?.position;
-  return a && b ? [{from, to, x1:chartX(a[0])*8, y1:chartY(a[2])*6.3, x2:chartX(b[0])*8, y2:chartY(b[2])*6.3}] : [];
+  return a && b ? [{from, to, x1:chartX(a[0])*chartWidth/100, y1:chartY(a[2])*chartDepth/100, x2:chartX(b[0])*chartWidth/100, y2:chartY(b[2])*chartDepth/100}] : [];
 });
 
+const trailPoint = (x:number,z:number) => [chartX(x)*chartWidth/100,chartY(z)*chartDepth/100].join(',');
+const outerTracks = FRONTIER_TRAILS.map(line => line.map(([x,z])=>trailPoint(x,z)).join(' '));
 const tracks=EXPEDITION_PLACES.map(place=>{
   const line=Array.from({length:50},(_,i)=>{
     const z=place.approachZ+(place.z-place.approachZ)*i/49;
-    return [chartX(expeditionTrailX(place,z))*8,chartY(z)*6.3].join(',');
+    return trailPoint(expeditionTrailX(place,z),z);
   });
   return {id:place.id,points:line.join(' ')};
 });
@@ -101,7 +107,7 @@ export function TravelSheetSwitch({journal, onChange}: {journal:boolean; onChang
   );
 }
 
-export function TravelChart({sites,origin,current}:Props) {
+export function TravelChart({sites,origin,current,stamps}:Props) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const scroller=useRef<HTMLDivElement>(null);
   const drag = useRef<{x:number;y:number} | null>(null);
@@ -109,7 +115,7 @@ export function TravelChart({sites,origin,current}:Props) {
   const [choice,choose]=useState('');
   const [zoom,setZoom]=useState(false);
   const visible=sites.filter(s=>s.layer===layer);
-  const selected=visible.find(s=>s.id===choice) ?? visible.reduce((best,p)=>{
+  const selected=visible.find(s=>s.id===choice) ?? (layer==='hike' ? visible[Math.min(stamps,visible.length-1)] : undefined) ?? visible.reduce((best,p)=>{
     const camp=worldCenter();
     return Math.hypot(p.x-camp.x,p.z-camp.z)<Math.hypot(best.x-camp.x,best.z-camp.z)?p:best;
   });
@@ -128,7 +134,11 @@ export function TravelChart({sites,origin,current}:Props) {
       box.top+box.height*chartY(z)/100-parent.top-parent.height/2);
   }
   useLayoutEffect(()=>{ if(canvas.current) drawTravelChart(canvas.current); },[]);
-  useLayoutEffect(()=>{centerAt(selected.x,selected.z);},[zoom,layer]);
+  useLayoutEffect(()=>{
+    if (layer !== 'hike') return centerAt(selected.x,selected.z);
+    const first=RIDGE_HIKE[0], last=RIDGE_HIKE[RIDGE_HIKE.length-1];
+    centerAt((first.x+last.x)/2,(first.z+last.z)/2);
+  },[zoom,layer]);
   useLayoutEffect(()=>{
     const paper=canvas.current?.parentElement;
     if(!paper)return;
@@ -162,9 +172,9 @@ export function TravelChart({sites,origin,current}:Props) {
         drag.current={x:event.clientX,y:event.clientY};
       }}
       onLostPointerCapture={()=>{drag.current=null;}}>
-      <div className={'travel-chart__paper'+(zoom?' is-zoomed':'')}>
+      <div style={{aspectRatio: chartWidth / chartDepth}} className={'travel-chart__paper'+(zoom?' is-zoomed':'')}>
         <canvas ref={canvas} aria-hidden="true" />
-        <svg aria-hidden="true" viewBox="0 0 800 630" className="travel-chart__ink">
+        <svg aria-hidden="true" viewBox={`0 0 ${chartWidth} ${chartDepth}`} className="travel-chart__ink">
           <g transform="translate(56 55)" stroke="#60472c" strokeWidth="1">
             <circle r="26" fill="#ffefce" opacity=".82"/><circle r="19" fill="none"/>
             <path d="M0-30 6-5 25 0 5 5 0 25 -5 5 -25 0 -6-5Z" fill="#fff2cd"/>
@@ -174,15 +184,26 @@ export function TravelChart({sites,origin,current}:Props) {
           {layer==='ruins' && chapterLinks.map(({from,to,...points})=>
             <line key={from} {...points} stroke={selected.id===from||selected.id===to?'#fff9d7':'#ffebaaac'}
               strokeWidth={selected.id===from||selected.id===to?3:1.6} strokeDasharray="3 4"/>)}
-          {approach && <polyline points={approach.map(([x,z])=>[chartX(x)*8,chartY(z)*6.3].join(',')).join(' ')}
+          {approach && <polyline points={approach.map(([x,z])=>trailPoint(x,z)).join(' ')}
             fill="none" stroke="#fffaad" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round"/>}
+          {layer==='routes' && outerTracks.map(points=><polyline key={points} points={points}
+            stroke="#fff1b0" strokeWidth="3" strokeDasharray="4 5" strokeLinecap="round" fill="none"/>)}
+          {layer==='hike' && RIDGE_HIKE.slice(1).map((stop,i)=>{
+            const from=RIDGE_HIKE[i];
+            const points=trailPoint(from.x,from.z)+' '+trailPoint(stop.x,stop.z);
+            return <g key={stop.id}>
+              <polyline points={points} stroke="#244d56" strokeWidth="7" />
+              <polyline points={points} stroke={i+1<stamps?'#71efd4':'#ffed9c'} strokeWidth="4"
+                strokeDasharray={i+1<stamps?'none':'5 3'}/>
+            </g>;
+          })}
           {layer==='routes' && tracks.map(t=><polyline key={t.id} points={t.points} stroke={t.id===selected.id?'#fffb9b':'#ffedbc'}
             strokeWidth={t.id===selected.id?4:1.4} strokeDasharray="3 5" strokeLinecap="round" fill="none"/>)}
         </svg>
         {WORLD_SECTORS.map(s=><b key={s.id} className="travel-chart__region"
           style={point(s.center[0],-150)}>{s.name}</b>)}
         {origin && <span role="img" aria-label="当前位置" className="travel-chart__player" style={point(origin.x,origin.z)}/>}
-        {visible.map(p=><button type="button" key={p.id} data-site={p.id} data-kind={p.kind}
+        {visible.map((p,i)=><button type="button" key={p.id} data-site={p.id} data-kind={p.kind}
           className="travel-chart__pin" style={point(p.x,p.z)}
           aria-pressed={p.id===selected.id} aria-label={'标记 · '+p.name} title={p.name}
           onClick={e=>{
@@ -190,7 +211,7 @@ export function TravelChart({sites,origin,current}:Props) {
             e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});
           }}>
           <AtlasMark kind={p.kind} id={p.id} chapter={p.chapter}/>
-          {p.layer!=='ruins' && <span>{p.name}</span>}
+          {p.layer!=='ruins' && <span>{p.layer==='hike' && (i<stamps?'✓ ':i+1+' · ')}{p.name}</span>}
         </button>)}
       </div>
     </div>
@@ -207,11 +228,11 @@ export function TravelChart({sites,origin,current}:Props) {
             <path d="M5 21V4q4-3 8-1t7 0v10q-3 2-7 0t-8 1M2 21h7"/>
           </svg>{selected.action}</button>
         {selected.warp && <button type="button" className="travel-chart__warp" disabled={selected.warpLocked}
-          aria-label={selected.warpLocked ? '传送未解锁 · '+selected.name : '传送至'+selected.name}
+          aria-label={layer==='hike' ? '回到上站' : selected.warpLocked ? '传送未解锁 · '+selected.name : '传送至'+selected.name}
           onClick={selected.warp}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7">
             <path d="m12 2 5 7-5 8-5-8zM7 14c-7 1-6 7 5 7s12-6 5-7"/>
-          </svg>{selected.warpLocked ? '待解锁' : '传送'}
+          </svg>{layer==='hike' ? '回到上站' : selected.warpLocked ? '待解锁' : '传送'}
         </button>}
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Scene3DManager } from '@/scene3d/manager/Scene3DManager';
 import './scene-passage.css';
+import './first-light.css';
 
 type Arrival = { destination: string; submitted: boolean };
 
@@ -52,6 +53,21 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
   return (
     <div className={'sea-passage' + (opening ? ' world__loading' : cancel ? ' world__crossing' : '') + (revealed ? ' sea-passage--landed' : '')}
       aria-hidden={revealed || undefined} data-destination={destination}>
+      {opening ? <>
+        <img className="first-light" alt="" src={import.meta.env.BASE_URL + 'art/first-light.png'} />
+        <div className="first-light__air" aria-hidden="true">
+          {Array.from({length: 16}, (_,i) => <i key={i} style={{left: (i*37%100)+'%', top:(74+i*13%26)+'%',
+            animationDelay:-i*1.2+'s',animationDuration: (8+i%7)+'s'}}/>)}
+        </div>
+        <div className="first-light__title">
+          <svg viewBox="0 0 180 38" aria-hidden="true" fill="none" stroke="currentColor">
+            <path d="M0 19h64l7 3 5-3M104 19l5 3 7-3h64M68 16h6m32 0h6" strokeWidth=".8"/>
+            <circle cx="90" cy="19" r="11" strokeWidth=".7"/>
+            <path d="m90 0 2.6 16 13 3-13 3L90 38l-2.6-16-13-3 13-3Z" fill="currentColor"/>
+          </svg>
+          <strong>{destination}</strong><span>Skyvale</span>
+        </div>
+      </> : <>
       <svg className="sea-passage__art" viewBox="0 0 960 450" preserveAspectRatio="xMidYMid slice"
         aria-hidden="true" focusable="false">
         <defs>
@@ -150,6 +166,7 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
         <div aria-hidden="true"><i/>✦<i/></div>
         <strong>{destination}</strong>
       </div>
+      </>}
       <div onKeyDown={e => { if (cancel && e.key === 'Tab') e.preventDefault(); }} className="sea-passage__actions" role={cancel ? 'group' : undefined} aria-label={cancel ? '秘境通行' : undefined}>
       <div className="passage-panel">
         {opening && <div className="passage-lesson">

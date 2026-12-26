@@ -1,0 +1,36 @@
+/* The dialog portal and field controls inherit the same local dyes. The
+   selector only changes when crossing a region or changing the clock. */
+body:has(.world--adventure) {
+  --pine: #12736f;
+  --lake: #3e9da4;
+  --inlet: #284b58;
+  --reed: #93b3a4;
+  --mist: #d7f2ed;
+  --vellum: #f3faf8;
+  --page-edge: #c9e2df;
+  --metal: #ba834a;
+  --tarnish: #976037;
+  --wax: #ad4341;
+  --rose: #e38563;
+  --chalk: #f9fefb;
+  --parchment: linear-gradient(158deg,var(--chalk),var(--vellum) 70%,var(--page-edge));
+  --gilt: linear-gradient(110deg,#ffe792,#ffd05d);
+  --scenery: linear-gradient(147deg,var(--pine),var(--lake) 58%,var(--inlet));
+  --map-rail: url('./ridge-line.svg') right bottom / auto 100% no-repeat,var(--scenery);
+  --rim-shadow: 0 0 0 1.5px #69432bc9,0 3px #644331a6,0 7px 14px #17283538;
+}
+body:has(.world--adventure[data-land=sector-arch]) {
+  --pine: #386777; --lake: #538aa4; --inlet: #234161; --reed: #88adbc; --mist: #dfecf3;
+}
+body:has(.world--adventure[data-land=sector-deep]) {
+  --pine: #545577; --lake: #84719d; --inlet: #41415e; --reed: #aca4c4; --mist: #ebe6f6;
+}
+body:has(.world--adventure[data-weather=sunset]) {
+  --pine: #8e5552; --lake: #b76b55; --inlet: #633e4b; --reed: #ca9680; --mist: #fae5d2;
+}
+body:has(.world--adventure[data-clock=night]) {
+  --pine: #343e69; --lake: #565d92; --inlet: #232844; --reed: #959ac2; --mist: #dfe3f2;
+  --chalk: #f2f1ef; --vellum: #e4e4e5; --page-edge: #c6cbd7;
+  --metal: #ad804c; --gilt: linear-gradient(#f8dfb3,#e4b678);
+  --rim-shadow: 0 0 0 1.5px #26263e,0 3px #211e39c4,0 7px 14px #1114235c;
+}

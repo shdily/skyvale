@@ -89,7 +89,11 @@ function testPath(planner, actor, origin, goal, cache) {
     let rejected = false;
     for (let i=1; i<path.length && !rejected; i++) {
       const a = path[i-1], b = path[i];
-      planner.feet.copy(a);
+      // Each proposal starts on dry ground. A rejected edge can leave the
+      // previous probe in free fall and poison every subsequent route.
+      if (planner.jumping || planner.elevated || planner.saveOnBank) {
+        assert.ok(planner.restoreGroundPosition(a.x,a.z,0));
+      } else planner.feet.copy(a);
       const count = Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/0.09);
       for (let n=1; n<=count; n++) {
         if (planner.walkTo(a.x+(b.x-a.x)*n/count,a.z+(b.z-a.z)*n/count)) continue;
@@ -218,8 +222,17 @@ try {
           }
         }
         const landed=rider.getPlayerPosition();
-        assert.equal(rider.immersion,0);
-        assert.ok(planner.restoreGroundPosition(landed.x,landed.z,0));
+        // X/Z are fixed on landing, including the intentional lake approach.
+        // Swimming retains the last dry checkpoint for a later reload.
+        if (dryRun) {
+          assert.equal(rider.immersion,0);
+          assert.ok(planner.restoreGroundPosition(landed.x,landed.z,0));
+        } else {
+          assert.ok(rider.immersion>1 && rider.immersion<=1.31);
+          assert.ok(!planner.restoreGroundPosition(landed.x,landed.z,0));
+          rider.getCheckpointPosition(save);
+          assert.ok(Math.hypot(save.x-x,save.z-z)<.001 && planner.restoreGroundPosition(save.x,save.z,0));
+        }
         if (dryRun) {
           assert.ok(turns>0 && zeroAt>=24 && zeroAt<=33);
           assert.ok(!rider.startGlide(range),'Exhausted rider immediately relaunched');
@@ -253,7 +266,12 @@ try {
       const entry=actor.getCheckpointPosition(new THREE.Vector3());
       assert.ok(entry.y>=-1.31 && planner.restoreGroundPosition(entry.x,entry.z,0));
       assert.ok(!planner.restoreGroundPosition(p.x,p.z,0));
-      assert.ok(!actor.dodge() && !actor.setRiding(true) && !actor.startCompanionFlight() && !actor.startGlide(28) && !actor.startBattleLift());
+      assert.ok(!actor.dodge() && !actor.setRiding(true) && !actor.startCompanionFlight() && !actor.startBattleLift());
+      // An outdoor glide can take off from water. Unlike a trial arc, it
+      // preserves the dry bank instead of adopting the submerged coordinates.
+      assert.ok(actor.startGlide(28));
+      assert.ok(actor.getCheckpointPosition(new THREE.Vector3()).distanceTo(entry)<.001);
+      assert.ok(actor.cancelCompanionFlight() && actor.immersion>1);
       actor.setMoveInput(0,-1);
       for(let i=0;i<frames;i++) actor.update(1/60);
       const back=actor.getPlayerPosition();

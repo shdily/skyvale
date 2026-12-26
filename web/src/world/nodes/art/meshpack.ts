@@ -1,0 +1,84 @@
+import * as THREE from 'three';
+import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
+
+/** See scripts/art/meshpack.py. Each record holds XYZ snorm16, paint slot and
+ * lightness. Smooth normals come from the sculpt's shared vertex topology. */
+interface PackedMesh {
+  count: number;
+  scale: number;
+  paints: string[];
+  data: string;
+  albedo?: string;
+}
+
+function decompress(payload: string) {
+  const raw = atob(payload);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return gunzipSync(bytes);
+}
+
+export function unpackMesh(part: PackedMesh, palette: Readonly<Record<string, string>> = {}) {
+  const colors = part.paints.map(key => new THREE.Color(palette[key] ?? key));
+  const finishes = part.paints.map(key => {
+    if (key === 'skin') return -1;
+    if (key === 'hair' || key === 'streak') return -2;
+    if (key === 'jewel' || key === 'trim' || key === '#ffbf42') return -3;
+    if (key === 'iris') return -4;
+    if (key === 'coat' || key === 'lining' || key === 'cape' || key === '#fff8e6') return -5;
+    return key === 'boot' || key === 'glove' ? -6 : 0;
+  });
+  const albedo = part.albedo ? decompress(part.albedo) : undefined;
+  const data = decompress(part.data);
+  const coords = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const xyz = new Float32Array(part.count * 3);
+  const surface = new Float32Array(part.count * 2);
+  const rgb = new Float32Array(part.count * 3);
+  for (let i = 0; i < part.count; i++) {
+    const offset = i * 8;
+    xyz[3*i] = coords.getInt16(offset, true) * part.scale;
+    xyz[3*i+1] = coords.getInt16(offset + 2, true) * part.scale;
+    xyz[3*i+2] = coords.getInt16(offset + 4, true) * part.scale;
+    const slot = data[offset + 6];
+    const paint = colors[slot];
+    const finish = surface[i*2] = finishes[slot];
+    // Coordinates are local to a joint. Even a moving shoulder keeps its
+    // weave registered to the cloth instead of sliding through a world texture.
+    surface[i*2+1] = xyz[3*i] + .63 * xyz[3*i+2] + .26 * xyz[3*i+1];
+    const shade = data[offset + 7] / 128;
+    rgb[3*i] = paint.r * shade;
+    rgb[3*i+1] = paint.g * shade;
+    rgb[3*i+2] = paint.b * shade;
+    if (albedo && albedo[4*i+3]) {
+      // Linear-light vertex paint baked from local-space material samples.
+      const weight = albedo[4*i+3] / 255;
+      for (let c = 0; c < 3; c++) {
+        const tint = (albedo[4*i+c] / 255) ** 2;
+        rgb[3*i+c] = THREE.MathUtils.lerp(rgb[3*i+c], tint * shade, weight);
+      }
+    }
+    if (finish === -1 && xyz[3*i+2] > .19) {
+      // Gradual cheek colour in local head space, following the curved skin.
+      const dx = (Math.abs(xyz[3*i]) - .241) / .105;
+      const dy = (xyz[3*i+1] - .259) / .065;
+      const blush = Math.exp(-dx*dx-dy*dy);
+      rgb[3*i] += (.99 - paint.r) * .27*blush;
+      rgb[3*i+1] *= 1 - .178*blush;
+      rgb[3*i+2] *= 1 - .125*blush;
+    } else if (finish === -4) {
+      const v = THREE.MathUtils.smoothstep(xyz[3*i+1], -.115, .045);
+      rgb[3*i] *= 1.18 - v;
+      rgb[3*i+1] *= 1.32 - 1.12*v;
+      rgb[3*i+2] *= 1.24 - .78*v;
+    }
+  }
+  const indices = new Uint16Array((data.length - part.count * 8) / 2);
+  for (let i = 0; i < indices.length; i++) indices[i] = coords.getUint16(part.count * 8 + i * 2, true);
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(surface, 2));
+  geo.computeVertexNormals();
+  return geo;
+}

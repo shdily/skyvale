@@ -32,12 +32,14 @@ import { terrainSampler } from './terrainSampler';
 import { HARBOR_ATMOSPHERE_GLSL } from './harborAtmosphere';
 import { FALL_MOTION_GLSL, WATER_LEVEL, WATER_SURFACE_GLSL, WATER_SWELL_GLSL } from './waterSurface';
 import { paintedGround } from './painterly/ground';
-import { CRUISE, WORLD_ISLANDS, WORLD_ROUTES } from '@/world/graph/worldContent';
+import { WORLD_ISLANDS, WORLD_ROUTES } from '@/world/graph/worldContent';
+import { FRONTIER_SITES, INNER_BOUNDS } from '@/world/graph/outerRanges';
+import { gradeFrontier, frontierTrail } from './frontierRelief';
 import { WORLD_ENEMIES, WORLD_NPCS } from '@/world/rpg/rpgContent';
 import { ADVENTURE_CAMPS, ADVENTURE_GATES } from './adventureLocations';
 import { SANCTUARIES } from '@/world/rpg/sanctuaries';
 import { gradeWindPass, RIDGE_EDGE } from '@/world/graph/windReach';
-import { EXPEDITION_PLACES, expeditionTrailX, PREVIOUS_SOUTH_EDGE } from '@/world/graph/expeditionLayout';
+import { EXPEDITION_PLACES, expeditionDivide, expeditionTrailX, PREVIOUS_SOUTH_EDGE } from '@/world/graph/expeditionLayout';
 import { MIRROR_BASIN_LOOKOUT, RIVER_GORGES, gorgeRockWetness, shapeRiverGorges } from '@/world/graph/riverGorges';
 import { isReviewSession } from './waterVariant';
 
@@ -403,7 +405,7 @@ function shapeExpeditionShelf(x: number, z: number, height: number): number {
     result = THREE.MathUtils.lerp(THREE.MathUtils.lerp(result, walkingHeight, trail), place.shelfY, shelf);
   }
   // Deep tributaries break up the southern shelves at the regional divides.
-  const divide = Math.min(Math.abs(x - (111 + Math.sin(z * 0.034) * 13)), Math.abs(x - (333 + Math.cos(z * 0.029) * 16)));
+  const divide = expeditionDivide(x,z);
   const gorge = THREE.MathUtils.smoothstep(z, PREVIOUS_SOUTH_EDGE - 10, PREVIOUS_SOUTH_EDGE + 28)
     * (1 - THREE.MathUtils.smoothstep(divide, 6, 24));
   return THREE.MathUtils.lerp(result, WATER_LEVEL - 4, gorge);
@@ -482,7 +484,7 @@ export function sampleContinentHeight(x: number, z: number): number {
     const blend = 1 - THREE.MathUtils.smoothstep(d, t.innerR, t.outerR);
     h = h + (t.targetY - h) * blend;
   }
-  return gradeWindPass(x,z,gradeCourt(x,z,shapeShowcaseBasins(x,z,h)));
+  return gradeFrontier(x,z,gradeWindPass(x,z,gradeCourt(x,z,shapeShowcaseBasins(x,z,h))));
 }
 
 function sampleSlope(x: number, z: number): number {
@@ -530,7 +532,7 @@ function sampleContinentData() {
       const avg4 = (hGrid[iz * S + xm] + hGrid[iz * S + xp] + hGrid[zm * S + ix] + hGrid[zp * S + ix]) * 0.25;
       const cavity = THREE.MathUtils.clamp(0.62 + (h - avg4) * 0.16, 0.12, 1.0);
 
-      let trail = 0;
+      let trail = frontierTrail(wx,wz);
       if (wz > 42 && wz < 233) {
         for (const place of EXPEDITION_PLACES) {
           const start = place.approachZ + 10;
@@ -587,7 +589,7 @@ function visualContinentHeight(x: number, z: number): number {
 
 export function continentAxes(compact: boolean) {
   // Keep the old grid knots. Midpoints around the three river cuts resolve the cliff lips and narrow basins.
-  const { minX, maxX, maxZ } = CRUISE.bounds;
+  const { minX, maxX, maxZ } = INNER_BOUNDS;
   const oldXs = terrainGridAxis(160, 15, TERRAIN_CX - TERRAIN_W / 2, minX, maxX, TERRAIN_CX + TERRAIN_W / 2);
   const oldZs = terrainGridAxis(96, 12, -TERRAIN_D / 2, RIDGE_EDGE, PREVIOUS_SOUTH_EDGE, TERRAIN_D / 2);
   const extendedZs = oldZs.slice(0, 85).concat(
@@ -631,6 +633,10 @@ export function continentAxes(compact: boolean) {
   xs = refineOuterBand(xs, x => x > maxX || (x < minX && x > -272), compact ? 6 : 2.8);
   xs = refineOuterBand(xs, x => x < -272, compact ? 10 : 6.4);
   zs = refineOuterBand(zs, z => z < RIDGE_EDGE, compact ? 7 : 3.2);
+  // New knots only in the previous outer strips. Splitting the entire atlas
+  // would disturb the calibrated crossing triangles and cost fill in town.
+  xs = refineOuterBand(xs, x => x < -272 && x > -423, compact ? 6 : 3.8);
+  zs = refineOuterBand(zs, z => z > maxZ && z < 372, compact ? 5.6 : 3.7);
   // A knot at the small bench keeps the rendered footing level with the walking surface.
   for (const offset of [-1.22, 0]) {
     const knot = MIRROR_BASIN_LOOKOUT.x + offset;
@@ -797,17 +803,23 @@ export class MacroContinentTerrain {
           uv += slope * vec2(0.052, 0.074) * (0.45 + 0.55 * nearWave);
           return texture2D(uHarborReflection, clamp(uv, 0.002, 0.998)).rgb;
         }
+        vec4 riverSample(vec2 p) {
+          vec2 uv = (p-vec2(${TERRAIN_CX.toFixed(1)},0.))/vec2(${TERRAIN_W.toFixed(1)},${TERRAIN_D.toFixed(1)}) + .5;
+          return texture2D(uDataTex,clamp(uv,.002,.998));
+        }
+        float riverHeight(vec2 rg) {
+          return mix(${HEIGHT_MIN.toFixed(1)},${HEIGHT_MAX.toFixed(1)},dot(rg,vec2(65280.,255.))/65535.);
+        }
         #define PAINTED_HARBOR
         ${isReviewSession() ? '#define REVIEW_WASH' : ''}
         ${CREEK_WATER}
         ${AIR}
-        ${PAINTED_WATER}
         ${WATER_SURFACE_GLSL}
+        ${PAINTED_WATER}
         ${compact || softwareRendering ? '' : HARBOR_ATMOSPHERE_GLSL}
         void main() {
-          vec2 uv = clamp(vec2((vWorldPos.x - ${TERRAIN_CX.toFixed(1)}) / ${TERRAIN_W.toFixed(1)} + 0.5, vWorldPos.z / ${TERRAIN_D.toFixed(1)} + 0.5), 0.002, 0.998);
-          vec4 d = texture2D(uDataTex, uv);
-          float bedH = mix(${HEIGHT_MIN.toFixed(1)}, ${HEIGHT_MAX.toFixed(1)}, (d.r * 255.0 * 256.0 + d.g * 255.0) / 65535.0);
+          vec4 d = riverSample(vWorldPos.xz);
+          float bedH = riverHeight(d.rg);
           float depth = creekDepth(vWorldPos.xz, uWaterLevel - bedH);
           if (depth <= 0.0) discard;
 
@@ -2008,6 +2020,34 @@ export class PineAndCrystalGroves {
       }
     }
 
+    // Use the existing instance tiles, depth cards and camera clearance for
+    // the shelterbelts. A separate seed leaves every old grove untouched.
+    const outerRand = makeSeededRandom(810653);
+    for (const site of FRONTIER_SITES) {
+      const coast = !!site.shore;
+      const count = coast ? 4 : 8;
+      for (let k=0; k<count; k++) {
+        const flank = k%2 ? 1 : -1;
+        const turn = site.yaw + flank*(.89+outerRand()*1.07);
+        const distance = coast ? 9.5+outerRand()*5 : 11.5+outerRand()*10;
+        const x = site.x-Math.sin(turn)*distance;
+        const z = site.z-Math.cos(turn)*distance;
+        if (frontierTrail(x,z)>0) continue;
+        const y = visibleGround(x,z);
+        const grade = Math.max(Math.abs(visibleGround(x+1,z)-visibleGround(x-1,z)),
+          Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1)))*.5;
+        if (y<WATER_LEVEL+.65 || grade>.69) continue;
+        const yaw = outerRand()*2*Math.PI;
+        const s = (coast ? .48 : .62) + outerRand()*.48;
+        if (k===1 || k===6) {
+          boulderPositions.push({x,y,z,sx:s*1.9,sy:s*1.12,sz:s*1.54,yaw});
+        } else if (site.sectorId==='sector-deep' && k%3===0) {
+          crystalPositions.push({x,y,z,s:s*1.65,rot:yaw});
+        } else {
+          treePositions.push({x,y:y-.14,z,s,yaw,leanX:.025*flank,leanZ:-.04});
+        }
+      }
+    }
     this.crowns.push(...treePositions,...oakPositions);
 
     // Three oblique headland ribs, with broken slabs below their exposed ends.

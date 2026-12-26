@@ -1,4 +1,5 @@
 import { PAINTED_WATER } from './painterly/water';
+import { CURRENT_FLOW, fallTime, flowTexture, SPLASH_VERTEX, splashFans } from './currentFlow';
 import * as THREE from 'three';
 import { RIVER_GORGES, gorgeCenterX, gorgePoolCross, gorgePoolEnd, gorgePoolHalfWidth, gorgePoolLevel, gorgePoolOutletInset, gorgePoolShoreX, gorgePoolStart, type RiverGorge } from '@/world/graph/riverGorges';
 import { gorgeFlowLanes, gorgeSpillSeams, joinGorgeOutlet } from '@/world/graph/gorgeHydraulics';
@@ -19,15 +20,20 @@ function waterMesh(gorge: RiverGorge, heightAt: HeightAt, compact: boolean): THR
   const index: number[] = [];
 
   const grid = (rows: number, columns: number, kind: number, phase: number, pace: number,
-    pointAt: (u: number, v: number) => Point, leftRock = false, rightRock = false) => {
+    pointAt: (u: number, v: number) => Point, leftRock = false, rightRock = false,
+    chute?: { top: number; run: number; span: number }) => {
     const from = positions.length / 3;
     for (let row = 0; row <= rows; row++) {
       for (let column = 0; column <= columns; column++) {
         const u = column / columns;
         const v = row / rows;
-        positions.push(...pointAt(u, v));
+        const [x, y, z] = pointAt(u, v);
+        positions.push(x, y, z);
         uv.push(u, v);
-        flow.push(kind, phase, pace);
+        // Plunge pools read actual bed relief. Film follows the height of its own lane.
+        const pool = kind === 1 || kind === 6 || kind === 7;
+        if (chute) flow.push(kind, phase, fallTime(Math.max(0, chute.top-y), chute.run*v), chute.span);
+        else flow.push(kind, phase, pace, pool ? Math.max(.04, y-heightAt(x,z)) : 0);
         banks.push(Number(leftRock), Number(rightRock));
         if (row === rows || column === columns) continue;
         const i = from + row * (columns + 1) + column;
@@ -85,16 +91,22 @@ function waterMesh(gorge: RiverGorge, heightAt: HeightAt, compact: boolean): THR
       const curl = (branch - (mouths.length - 1) * 0.5) * 0.92 + Math.cos(phase + branch * 1.34) * 0.42;
       const branchPhase = phase + branch * 2.11;
       const curtain = backwash ? (brokenLip ? -3 : -1) : brokenLip ? -2 : 0;
-      grid(rows, compact ? 4 : brokenLip ? 14 : 8, curtain, branchPhase, 0.85 + (drop.crestY - drop.floorY) * 0.035, (u, v) => {
+      grid(rows, compact ? 8 : 22, curtain, branchPhase, 1, (u, v) => {
         const lane = sections[Math.round(v * rows)][branch];
         const across = u * 2 - 1;
         // Gently flare the base of the cascade into the impact foam cushion so no dry gap opens between curtain and shore.
         const footFlare = backwash ? 1 + THREE.MathUtils.smoothstep(v, 0.68, 1) * 0.14 : 1;
-        const spanX = lane.x + across * lane.halfWidth * footFlare;
+        // The west stream bends away from the central rib before the rock
+        // rises. Tuck its edge under the rib until the two jets fan out.
+        const undercut = backwash && branch === 0
+          ? THREE.MathUtils.smoothstep(u, 0.53, 1) * (1 - THREE.MathUtils.smoothstep(v, 0.54, 0.86))
+          : 0;
+        const spanX = lane.x + across * lane.halfWidth * footFlare + undercut * 2.45;
         const contact = backwash
           ? THREE.MathUtils.smoothstep(v, 0.66, 1) * (1.35 + Math.sin(u * 8.5 + branchPhase) * 0.55 + Math.cos(u * 15.0 - branchPhase) * 0.24)
           : 0;
-        const spanZ = lane.z + across * curl * Math.sin(v * Math.PI) + Math.sin(u * 7 + branchPhase) * 0.25 + contact;
+        const spanZ = lane.z + (across * curl + undercut * 1.4) * Math.sin(v * Math.PI)
+          + Math.sin(u * 7 + branchPhase) * 0.25 + contact;
         const outlet = joinGorgeOutlet(gorge, tier, spanX, spanZ, v);
         const serration = Math.sin(u * 11.4 + branchPhase) * 0.38 + Math.sin(u * 21.7 - branchPhase) * 0.18;
         const lip = brokenLip ? 1 - THREE.MathUtils.smoothstep(v, 0.0, 0.26) : 0;
@@ -115,7 +127,15 @@ function waterMesh(gorge: RiverGorge, heightAt: HeightAt, compact: boolean): THR
           surface = Math.min(surface, Math.max(level + 0.07, channel + 0.69 + bulge * 0.44));
         }
         return [x, surface, z];
-      }, branch > 0, branch + 1 < mouths.length);
+      }, branch > 0, branch + 1 < mouths.length, {
+        top: drop.crestY + .62, run: drop.pool-drop.lip, span: mouth.halfWidth * 2,
+      });
+
+      const quantity = Math.round(19 * mouth.halfWidth);
+      splashFans(quantity, branchPhase, 0, 1, (cross, offset) =>
+        [mouth.x + mouth.halfWidth * cross * .9, level + .08, Math.max(drop.pool, mouth.z) + offset + (backwash ? 1 : .2)],
+        positions, uv, index, flow, 9);
+      for (let j = 0; j < quantity * 4; j++) banks.push(0, 0);
 
       if (backwash) {
         const a = gorgePoolCross(gorge, tier, mouth.x, mouth.z);
@@ -255,7 +275,7 @@ function waterMesh(gorge: RiverGorge, heightAt: HeightAt, compact: boolean): THR
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
+  geometry.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4));
   geometry.setAttribute('aBanks', new THREE.Float32BufferAttribute(banks, 2));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();
@@ -263,24 +283,25 @@ function waterMesh(gorge: RiverGorge, heightAt: HeightAt, compact: boolean): THR
 }
 
 const vertex = /* glsl */ `
-  attribute vec3 aFlow;
+  attribute vec4 aFlow;
   attribute vec2 aBanks;
   uniform float uTime;
   uniform float uWaterDetail;
   varying vec2 vUv;
-  varying vec3 vFlow;
+  varying vec4 vFlow;
   varying vec2 vBanks;
   varying float vDepth;
   varying vec3 vWaterWorld;
   ${FALL_MOTION_GLSL}
   ${WATER_SWELL_GLSL}
+  ${SPLASH_VERTEX}
   void main() {
     vUv = uv;
     vFlow = aFlow;
     vBanks = aBanks;
     vec3 p = position;
     if (aFlow.x < 0.5) {
-      vec2 motion = fallingWaterOffset(uv, uv.y, uTime * aFlow.z, aFlow.y);
+      vec2 motion = fallingWaterOffset(uv, uv.y, uTime, aFlow.y);
       float holdBanks = 1.0 - max(aBanks.x * (1.0 - smoothstep(0.0, 0.22, uv.x)), aBanks.y * smoothstep(0.78, 1.0, uv.x));
       p.xz += motion * holdBanks * (0.38 + uWaterDetail * 0.74);
     } else if (aFlow.x < 1.5 || (aFlow.x > 5.5 && aFlow.x < 7.5)) {
@@ -298,6 +319,11 @@ const vertex = /* glsl */ `
     }
     vWaterWorld = (modelMatrix * vec4(p, 1.0)).xyz;
     vec4 view = viewMatrix * vec4(vWaterWorld, 1.0);
+    if (aFlow.x > 8.5) {
+      vec4 spray = launchSpray(position, uv, aFlow.yzw, uTime);
+      view.xyz = spray.xyz;
+      vFlow.y = spray.w;
+    }
     vDepth = -view.z;
     gl_Position = projectionMatrix * view;
   }
@@ -313,12 +339,13 @@ const fragment = /* glsl */ `
   uniform sampler2D uBedColor, uBedRelief;
   uniform float uBedReady;
   varying vec2 vUv;
-  varying vec3 vFlow;
+  varying vec4 vFlow;
   varying vec2 vBanks;
   varying float vDepth;
   varying vec3 vWaterWorld;
   ${PAINTED_WATER}
   ${WATER_SURFACE_GLSL}
+  ${CURRENT_FLOW}
 
   float hash(vec2 grid) {
     vec3 n = fract(vec3(grid.xyx) * 0.1031);
@@ -347,18 +374,14 @@ const fragment = /* glsl */ `
     vec3 cold = vec3(0.022, 0.145, 0.275);
     vec3 skylit = vec3(0.16, 0.39, 0.52);
     vec3 white = mix(vec3(0.93, 0.97, 0.99), uSun, 0.16);
-    vec2 wave = waterSlope(vWaterWorld.xz - vec2(0.0, uTime * 0.4), uTime, uWaterDetail);
-    vec3 surface = normalize(vec3(-wave.x, 1.0, -wave.y));
-    vec3 view = normalize(cameraPosition - vWaterWorld);
-    float viewAngle = max(0.001, dot(view, surface));
-    float sunGlitter = waterSunGlitter(surface, view, normalize(uLightDirection), 0.17);
-    vec2 bedUV = (vWaterWorld.xz + wave * 0.58) * 0.63;
-    vec2 bedDx = dFdx(vWaterWorld.xz) * 0.63;
-    vec2 bedDy = dFdy(vWaterWorld.xz) * 0.63;
     vec3 tint;
     float alpha;
 
-    if (vFlow.x > 7.5) {
+    if (vFlow.x > 8.5) {
+      vec2 d = uv * 2. - 1.;
+      tint = white * 1.23;
+      alpha = (1.-smoothstep(.12,1.,dot(d,d))) * vFlow.y;
+    } else if (vFlow.x > 7.5) {
       // Sculpted foaming crest-lip roll arching organically over waterfall drops.
       float u = uv.x + sin(uv.y * 6.0 + phase) * 0.032;
       float streak = noise(vec2(u * 13.0 + phase, uv.y * 3.8 - t * 0.95));
@@ -371,38 +394,28 @@ const fragment = /* glsl */ `
       float entrainment = smoothstep(0.25, 0.55, streak + 0.14 * cells);
       alpha = crestBand * edgeMask * entrainment * (0.41 + frothy * 0.43);
     } else if (vFlow.x < 0.5) {
-      // uv.y follows a lane from its lip to the pool. Equal travel-time
-      // intervals lengthen downstream. Keep the thin filaments inside the
-      // silhouette of that lane and retire them below one screen pixel.
-      float travel = sqrt(.028 + clamp(uv.y,0.,1.));
-      float foot = smoothstep(.6,1.,uv.y);
-      float lip = 1.-smoothstep(.0,.13,uv.y);
-      float shift = waterWash(vec2(uv.x*5.+phase, travel*3.-t*.66));
-      float strand = uv.x + .046*(shift-.5) + .012*sin(phase+uv.y*8.);
-      float fold = waterWash(vec2(uv.x*6.+phase,travel*2.6-t*.58));
-      vec2 lane = vec2(18.*strand+phase,travel*5.4-t*1.48);
-      float silk = .62*waterWash(lane*vec2(1.,.48))+.38*fold;
-      float froth = waterWash(lane*vec2(2.6,1.8)+silk*1.5);
-      float thread = waterWash(lane*vec2(4.4,.7)+.65*froth);
-      float px = max(.001,fwidth(strand));
-      float thin = smoothstep(.64,.81,thread)*min(1.,.004/px);
-      float lace = smoothstep(.55,.78,.35*silk+.29*froth+.22*shift+.14*fold+.17*foot+.09*lip);
-      float edge = min(uv.x,1.-uv.x) + (shift-.5)*(.052+.12*foot);
-      float fringe = 1.-smoothstep(.03,.14,edge);
-      vec3 body = mix(cold,skylit,.12+.88*smoothstep(.32,.69,silk+.18*(shift-.5)));
-      body = mix(body,vec3(.36,.67,.68),.32*smoothstep(.36,.75,froth));
-      tint = mix(body,white,clamp(lace+.38*thin+.18*fringe,0.,1.));
-      alpha = smoothstep(.0,.046+px,edge)*mix(.62,.98,silk)*mix(1.,.44+.56*thin,fringe);
+      vec4 sheet = fallingSheet(uv,vFlow.z,vFlow.w,phase,uTime,cold,skylit,white);
+      tint = sheet.rgb;
+      alpha = sheet.a;
       if (vFlow.x < -1.5) alpha *= smoothstep(-0.035,0.07,uv.y + 0.03*sin(uv.x*27.+phase));
       if (vFlow.x < -2.5 || (vFlow.x > -1.5 && vFlow.x < -0.5))
         alpha *= 1.-smoothstep(0.84,1.,uv.y);
     } else if (vFlow.x < 1.5 || vFlow.x > 5.5) {
+      // Refracted gravel and six-band normals are only needed by the pools.
+      vec2 wave = waterSlope(vWaterWorld.xz - vec2(0., uTime*.53), uTime, uWaterDetail);
+      vec3 surface = normalize(vec3(-wave.x, 1., -wave.y));
+      vec3 view = normalize(cameraPosition - vWaterWorld);
+      float viewAngle = max(.001, dot(view, surface));
+      float sunGlitter = waterSunGlitter(surface, view, normalize(uLightDirection), .17);
+      vec2 bedUV = (vWaterWorld.xz + wave*.58)*.63;
+      vec2 bedDx = dFdx(vWaterWorld.xz)*.63;
+      vec2 bedDy = dFdy(vWaterWorld.xz)*.63;
       float ripple = noise(vec2(uv.x * 21.0 + phase, uv.y * 17.0 - t));
       float rim = 1.0 - smoothstep(0.12, 0.68, across);
       float caustics = smoothstep(0.070, 0.21, length(wave));
       float lace = smoothstep(0.72, 0.96, ripple + caustics * 0.23)
         * (1.0 - smoothstep(0.04, 0.30, across));
-      float poolDepth = mix(4.2, 0.40, rim);
+      float poolDepth = clamp(vFlow.w,.12,6.);
       vec3 shallow = vec3(0.048, 0.46, 0.49);
       if (uBedReady > 0.0 && rim > 0.18) {
         vec3 bed = textureGrad(uBedColor, bedUV, bedDx, bedDy).rgb;
@@ -410,14 +423,16 @@ const fragment = /* glsl */ `
         shallow = mix(shallow, shallow * (0.67 + bed * relief.a * 1.8), rim * 0.78);
       }
       tint = waterAbsorption(vec3(0.013, 0.21, 0.34), shallow, poolDepth, viewAngle);
-      tint = mix(tint, mix(uFog, skylit, 0.76), waterFresnel(viewAngle) * 0.53);
+      vec3 reflected = reflect(-view,surface);
+      vec3 sky = mix(uFog,skylit,smoothstep(.05,.77,reflected.y));
+      tint = mix(tint,sky,waterFresnel(viewAngle)*.73);
       tint += uSun * sunGlitter * (0.13 + 0.22 * uWaterDetail);
       tint += skylit * (ripple * 0.16 + rim * caustics * 0.22);
       tint = mix(tint, white, lace * 0.68 + caustics * 0.06);
       if (vFlow.x > 5.5) {
         float shelf = 1.0 - smoothstep(0.08, 0.38, across + (ripple - 0.5) * 0.22);
         float deepWing = smoothstep(0.17, 0.52, across) * smoothstep(0.08, 0.34, uv.y);
-        tint = mix(tint, vec3(0.010, 0.215, 0.44), deepWing * (0.58 + ripple * 0.18));
+        tint = mix(tint, vec3(.008,.138,.245), deepWing * (.31 + ripple * .13));
         tint += vec3(0.032, 0.135, 0.115) * shelf * (0.60 + ripple * 0.38);
         float plungeHead = 1.0 - smoothstep(0.06, 0.32, uv.y + (ripple - 0.5) * 0.10);
         float sparkles = smoothstep(0.84, 0.98, noise(vec2(uv.x * 78.0 + phase, uv.y * 54.0 - t * 2.2))) * plungeHead;
@@ -434,15 +449,16 @@ const fragment = /* glsl */ `
     } else if (vFlow.x < 2.5) {
       float curl = waterWash(vec2(uv.x*9.+phase,uv.y*6.-t*0.7));
       float boil = waterWash(vWaterWorld.xz*vec2(1.14,.82) + vec2(phase,-t*.95));
-      float eddy = .58*curl + .42*boil;
+      float bubbles = froth(vWaterWorld.xz,t);
+      float eddy = .42*curl + .28*boil + .30*bubbles;
       float fan = (1.-smoothstep(.15,.96,uv.y + (eddy-.5)*.47))
         * smoothstep(0.,.065,uv.y) * (1.-smoothstep(.86,1.,uv.y));
       float ridge = cos(uv.y*25. + pow(abs(uv.x-.5),2.)*12. + eddy*5. - t*2.);
       float crest = smoothstep(.49,.82,ridge) * smoothstep(.24,.66,eddy);
       float edge = smoothstep(.0,.16,across)*smoothstep(.01,.33,across+(curl-.5)*.26);
       float pocket = smoothstep(.26,.62,eddy + crest*.21);
-      tint = mix(skylit*vec3(.81,1.08,1.), white, .19+.81*crest);
-      alpha = fan*edge*(.18 + .24*pocket + .53*crest);
+      tint = mix(skylit*vec3(.81,1.08,1.), white, .18+.52*crest+.30*bubbles);
+      alpha = fan*edge*(.14 + .21*pocket + .42*crest + .22*bubbles);
     } else if (vFlow.x < 3.5) {
       // Wispy cloud-eroded soft plunge mist (ZERO hard polygon slab borders cutting into flanking cliffs!)
       float aspect = length(vec2((uv.x - 0.5) * 2.45, (uv.y - 0.38) * 2.30));
@@ -464,7 +480,8 @@ const fragment = /* glsl */ `
       float footprint = max(.001, fwidth(weave));
       float threads = (1.-smoothstep(.08,.28+.14*footprint,abs(sin(weave))))
         * min(1.,.94/footprint) * smoothstep(.24,.68,curl+.31*grit);
-      float pocket = .44*grit+.24*curl+.32*swirl;
+      float bubbles = froth(vWaterWorld.xz,t);
+      float pocket = .32*grit+.18*curl+.24*swirl+.26*bubbles;
       float breakUp = smoothstep(.38,.69,pocket+.11*threads);
       float taper = smoothstep(0.,mix(.20,.08,impact),uv.y) * (1.-smoothstep(.53,.98,uv.y));
       float edge = smoothstep(.0,.24,across) * smoothstep(.01,.53,across+(grit-.55)*.46+(curl-.5)*.32);
@@ -520,6 +537,7 @@ export class GorgeWater {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 }, uSun: { value: new THREE.Color() },
+      uEddies: { value: flowTexture() },
       uLightDirection: { value: new THREE.Vector3(0.4, 0.75, 0.3).normalize() },
       uFog: { value: new THREE.Color() }, uDensity: { value: 0.0025 },
       uWaterDetail: { value: 1 }, uBedColor: { value: null }, uBedRelief: { value: null }, uBedReady: { value: 0 },
@@ -577,6 +595,7 @@ export class GorgeWater {
       spray?.geometry.dispose();
       spray?.dispose();
     }
+    this.material.uniforms.uEddies.value.dispose();
     this.material.dispose();
     this.mistMaterial?.dispose();
     this.group.clear();

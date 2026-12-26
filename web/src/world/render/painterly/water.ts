@@ -13,13 +13,44 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
                 vec3 skyLow, vec3 skyHigh, vec3 sun, vec3 lightColor) {
   vec2 xz = point.xz;
   vec3 V = normalize(cameraPosition - point);
-  vec2 f = xz * vec2(0.55, 1.6) + vec2(time * 0.35, 0.0);
-  float r1 = waterWash(f), r2 = waterWash(f * 2.3 + 9.0 - vec2(time * 0.2, 0.0));
-  vec3 N = normalize(vec3((r1 - 0.5) * 0.22, 1.0, (r2 - 0.5) * 0.22));
+  #ifdef PAINTED_HARBOR
+    // Advect in river coordinates. The flow bends with riverCenterZ as
+    // the eastern watercourses descend into the bay to the west.
+    float bend = 44.*sin(xz.x*.011+.5) + 22.*cos(xz.x*.0055);
+    float inland = smoothstep(-78.,-36.,xz.x);
+    float stream = inland*(1.-smoothstep(26.,58.,abs(xz.y-26.-bend)));
+    // Ease from open sea to the river over a wide enough interval that
+    // the longitudinal coordinates stay monotone at the largest bend.
+    vec2 flow = vec2(xz.x,xz.y-bend*inland*smoothstep(-78.,29.,xz.y));
+    vec2 f = flow * vec2(.59,1.61) + vec2(time*.52,0.);
+    float r1 = noise2(f);
+    float r2 = noise2(f*2.38 + vec2(2.43,-.48)*r1 - vec2(time*.26, time*.062));
+    vec2 riffle = flow*vec2(2.64,7.64) + vec2(time*1.63,time*.31);
+    float grain = noise2(riffle+vec2(2.12*r1,1.72*r2));
+    float filtered = 1.-smoothstep(.38,1.65,max(fwidth(riffle.x),fwidth(riffle.y)));
+    float cap = (grain-.5)*filtered;
+    vec3 N = normalize(vec3((r1-.5)*.19+.08*cap, 1., (r2-.5)*.24+.11*cap));
+    vec3 bed = waterAbsorption(deep,shallow*vec3(1.16,1.47,1.32),depth,max(.37,V.y));
+  #else
+    vec2 f = xz * vec2(0.55, 1.6) + vec2(time * 0.35, 0.0);
+    float r1 = waterWash(f), r2 = waterWash(f * 2.3 + 9.0 - vec2(time * 0.2, 0.0));
+    vec3 N = normalize(vec3((r1 - 0.5) * 0.22, 1.0, (r2 - 0.5) * 0.22));
+    vec3 bed = mix(shallow, deep, smoothstep(0.0, 0.6, depth));
+  #endif
   float fres = pow(1.0 - max(dot(V, N), 0.0), 3.0);
-  vec3 bed = mix(shallow, deep, smoothstep(0.0, 0.6, depth));
   vec3 ray = reflect(-V, N);
   vec3 refl = mix(skyLow, skyHigh, clamp(ray.y * 1.4, 0.0, 1.0));
+  #ifdef PAINTED_HARBOR
+    // Two height-field probes catch the near and far banks in the
+    // reflected direction without rendering a second scene for the river.
+    if (stream > .02 && uCreekVisibility < 1.) {
+      float nearH = riverHeight(riverSample(xz+ray.xz*13.).rg) - point.y - 13.*ray.y;
+      float farH = riverHeight(riverSample(xz+ray.xz*31.).rg) - point.y - 31.*ray.y;
+      float cover = smoothstep(-1.2,2.,max(nearH,farH)+cap*1.5);
+      vec3 bank = mix(vec3(.023,.127,.117),vec3(.091,.244,.152),r1);
+      refl = mix(refl,bank*(skyLow+lightColor*.45),.81*stream*cover);
+    }
+  #endif
   #ifdef PAINTED_REFLECTION
     refl = reflectedInk(xz, f, N.xz);
   #endif
@@ -70,33 +101,27 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     // A grazing ray reads the reflected architecture. The blue-green bed shows through at the feet.
     col = mix(bedLit, refl, clamp(0.35 + fres * 0.61, 0.0, 0.96));
   #endif
-  col += vec3(1.0) * smoothstep(0.6, 0.74, r1 * 0.6 + r2 * 0.4) * 0.07;
-  col += lightColor * smoothstep(0.93, 0.97, waterWash(xz * vec2(3.0, 9.0) + vec2(time * 1.1, time * 0.3))) * pow(max(dot(ray, sun), 0.0), 6.0) * 5.0;
-  float foam = 1.0 - smoothstep(0.02, 0.09, depth + (waterWash(xz * 4.0 + time * 0.25) - 0.5) * 0.06);
-  col = mix(col, vec3(1.25), foam * 0.75);
   #ifdef PAINTED_HARBOR
+    float crest = smoothstep(.59,.88,.52*r1+.39*r2+.09*grain);
+    float shine = waterSunGlitter(N,V,sun,uWetnessAmount);
+    float sparkle = smoothstep(.81,.98,grain)*filtered*pow(max(dot(ray,sun),0.),8.);
+    col += vec3(.034,.079,.093)*crest + lightColor*(shine*.41+sparkle*.86);
+    // A thin moving tideline breaks around shallow stones before blending
+    // back into the deeper channel. Fog and the bridge shelter apply later.
+    float front = depth + (r1-.5)*.24 + (r2-.5)*.18 + .14*cap;
+    float fringe = 1.-smoothstep(.095,.29,front);
+    float edge = (1.-smoothstep(.013,.113,abs(front-.37)))*smoothstep(.38,.75,grain);
+    col = mix(col,vec3(.68,.9,.87)*(.3+.68*skyLow),fringe*.71+edge*.41);
     #ifdef REVIEW_WASH
       col += lightColor * 0.05 * smoothstep(0.78,0.92,waterWash(xz*vec2(2.3,7.0)+time*0.18));
     #endif
     col = creekWash(col, xz, depth, N.xz, fres, refl);
+  #else
+    col += vec3(1.0) * smoothstep(0.6, 0.74, r1 * 0.6 + r2 * 0.4) * 0.07;
+    col += lightColor * smoothstep(0.93, 0.97, waterWash(xz * vec2(3.0, 9.0) + vec2(time * 1.1, time * 0.3))) * pow(max(dot(ray, sun), 0.0), 6.0) * 5.0;
+    float foam = 1.0 - smoothstep(0.02, 0.09, depth + (waterWash(xz * 4.0 + time * 0.25) - 0.5) * 0.06);
+    col = mix(col, vec3(1.25), foam * 0.75);
   #endif
   return col;
-}
-`;
-
-/** Opaque brush body, broken highlights and a scalloped silhouette in fall coordinates. */
-export const PAINTED_FALL = /* glsl */ `
-vec4 paintFall(vec2 uv,float time,float phase,vec3 shade,vec3 litSide,vec3 foam) {
-  float travel=sqrt(max(0.,uv.y));
-  float drift=0.027*sin(uv.y*8.+phase)+0.015*sin(17.*uv.y-time+phase);
-  vec2 p=vec2((uv.x+drift)*13.+phase,travel*4.5-time*0.85);
-  float curl=waterWash(p*0.61), mark=waterWash(p+vec2(curl*1.4,0.));
-  float broken=waterWash(p*vec2(2.7,2.1)+mark*1.6);
-  float aa=min(0.15,fwidth(mark));
-  vec3 body=mix(shade,litSide,smoothstep(0.42-aa,0.57+aa,mark));
-  float foot=smoothstep(0.55,1.,uv.y), lip=1.-smoothstep(0.02,0.17,uv.y);
-  float white=smoothstep(0.66,0.75,0.65*mark+0.35*broken+0.16*foot+0.1*lip);
-  float edge=min(uv.x,1.-uv.x)+(curl-0.5)*(0.09+foot*0.10);
-  return vec4(mix(body,foam,white), smoothstep(0.,0.065,edge)*(0.6+0.37*mark));
 }
 `;

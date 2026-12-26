@@ -34,7 +34,7 @@ try{
     await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.view && window.__worldPerf?.active>0);
     await page.evaluate(()=>{window.__worldSetWeather('rain',true);window.__worldPlacePlayer(166,102,0,.11,10)});
     await page.waitForTimeout(750);
-    await page.screenshot({path:join(out,compact?'compact.png':'desktop.png')});
+    if (process.env.SKYVALE_SCREENSHOTS==='1') await page.screenshot({path:join(out,compact?'compact.png':'desktop.png')});
     const run=await page.evaluate(()=>{
       const {scene,r}=window.view;
       const field=scene.getObjectByName('painterly-grass');

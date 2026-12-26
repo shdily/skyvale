@@ -174,7 +174,7 @@ float airDistance(float distanceM, float endY) {
   float column = distanceM * (1.-.54*uHighland*fraction*smoothstep(0.,200.,distanceM));
   // On clear days the first valley is more transparent than the horizon.
   // Integrate a gradual return to the distant air mass, including in the lake.
-  return column * (1.-.52*uClearDay*(1.-smoothstep(48.,290.,distanceM)));
+  return column * (1.-.669*uClearDay*(1.-smoothstep(57.,318.,distanceM)));
 }
 vec3 lowSun(vec3 beam) {
   return beam * mix(vec3(1.), vec3(${SUNSET_BEAM.toArray().join(',')}), uDusk);
