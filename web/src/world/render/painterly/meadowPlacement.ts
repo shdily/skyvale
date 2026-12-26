@@ -28,6 +28,8 @@ const roots = /* glsl */ `
   float gDist = distance(gW, cameraPosition.xz);
   vec2 gUv = (gW - uMap.xy) * uMap.z;
   vec4 gGround = texture2D(tGround, gUv);
+  float gBank = smoothstep(-.02,.57,streamBank(gW));
+  gGround.gb *= gBank;
   float gIn = step(0.0, gUv.x) * step(gUv.x, 1.0) * step(0.0, gUv.y) * step(gUv.y, 1.0);
   // 越远越稀，每根草按自己的随机数在稍远或稍近的距离才消失，所以没有一条整齐的边界
   float gKeep = 1.0 - smoothstep(uFade.x, uFade.y, gDist + (seed.z - 0.5) * uFade.z);

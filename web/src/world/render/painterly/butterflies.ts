@@ -90,7 +90,7 @@ export function createButterflies(air: PainterlyAir, ground: THREE.DataTexture, 
       transformed.xz += scatter * alarm * (.48+.55*seed.w);
       transformed.y += alarm * (1.15+.56*seed.z);
       flight = max(flight,alarm);
-      float present = smoothstep(0.18, 0.27, min(gGround.b, landing.b)) * gIn * gKeep;
+      float present = smoothstep(.02,.17,fTall) * (1.-frost) * smoothstep(0.18, 0.27, min(gGround.b, landing.b)) * gIn * gKeep;
       float size = (0.097 + 0.046 * seed.z) * present;
       float wingBeat = mix(sin(uNow * 5.2 + seed.x * 90.0),
         sin(uNow * 6.283185 * (8.0 + 4.0 * seed.z) + seed.y * 73.0), flight);

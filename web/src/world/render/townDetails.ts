@@ -63,23 +63,105 @@ export function townDetails(id: string, homes: LodgeSite[], ground: HeightAt, x:
     const {x:cx,z:cz,half,top,d, use} = home;
     const front = cz+d, floor = home.floor;
     const trim = use==='companions' ? primary : use==='forge' ? third : secondary;
-    // A painted cupola and a four-pointed rose window sit on the ridge.
-    part(disc,deep,cx,top+1.95,cz+1.61,.475,.18,.475);
-    part(disc,ivory,cx,top+2.216,cz+1.61,.352,.455,.352);
-    part(disc,honey,cx,top+2.47,cz+1.61,.53,.109,.53);
-    const spire = new THREE.ConeGeometry(.576,.9,12);
-    part(spire,trim,cx,top+2.96,cz+1.61,1,1,1);
-    spire.dispose();
-    part(ball,honey,cx,top+3.426,cz+1.61,.116,.14,.116);
-    part(disc,honey,cx,top+.822,front+.17,.54,.123,.54,0,0,Math.PI*.5);
-    part(disc,deep,cx,top+.822,front+.242,.465,.058,.465,0,0,Math.PI*.5);
-    part(disc,trim,cx,top+.822,front+.29,.394,.068,.394,0,0,Math.PI*.5);
-    star(cx,top+.822,front+.34,.363);
+    const crown=top+home.ridge;
+    const mirror=id==='sector-arch' ? -1 : 1;
+    if(use==='forge') {
+      // Two staggered flues with a contrasting course and a recessed opening.
+      for(const i of [0,1]) {
+        const x=cx+mirror*(i ? -1.48 : 2.16), z=cz+(i ? -2.62 : -.47);
+        const y=crown+(i ? .98 : 2.04);
+        part(cube,'#934c3b',x,(y+top)/2,z,1.02,y-top,1.13);
+        for(let j=0;j<6;j++)part(cube,j%2 ? '#b66040' : '#774036',x,y-.27*j,z,1.09,.112,1.18);
+        part(cube,deep,x,y+.04,z,1.36,.21,1.43);
+        part(cube,'#d17b52',x,y+.18,z,1.22,.13,1.28);
+        part(cube,'#402837',x,y+.25,z,.88,.025,.93);
+      }
+      for(const s of [-1,1]) {
+        part(cube,timber,cx+.177*s,top+.77,front+.21,.122,1.31,.18,0,-s*.66);
+        part(cube,honey,cx+.48*s,top+1.18,front+.26,.7,.32,.17,0,-s*.66);
+      }
+    } else if(use==='routes') {
+      // The four clock faces can also be seen when returning from the hills.
+      const z=cz+d*.65, radius=.97;
+      part(cube,deep,cx,crown+.67,z,radius*2,2.94,radius*2);
+      for(const height of [.28,1.98,2.21])part(cube,honey,cx,crown+height,z,2.18,.11,2.18);
+      for(let j=0;j<4;j++) {
+        const a=Math.PI*.5*j, dx=Math.sin(a),dz=Math.cos(a);
+        const hand=(size:number,turn:number,t:number)=>{
+          part(cube,deep,cx+dx*t-dz*Math.sin(turn)*size/2,crown+1.15+Math.cos(turn)*size/2,
+            z+dz*t+dx*Math.sin(turn)*size/2,.075,size,.04,a,turn);
+        };
+        part(disc,honey,cx+dx,crown+1.15,z+dz,.727,.148,.727,a,0,Math.PI/2);
+        part(disc,ivory,cx+dx*1.08,crown+1.15,z+dz*1.08,.61,.047,.61,a,0,Math.PI/2);
+        hand(.38,.95,1.13);
+        hand(.5,-1.19,1.14);
+      }
+      const spire=new THREE.ConeGeometry(1.92,1.87,4);
+      part(spire,trim,cx,crown+3.06,z,1,1,1,Math.PI/4);
+      spire.dispose();
+      part(jewel,honey,cx,crown+4.05,z,.19,.34,.19);
+      part(disc,deep,cx,top+.91,front+.15,.64,.18,.64,0,0,Math.PI/2);
+      star(cx,top+.91,front+.33,.55);
+    } else {
+      // Round petal window, timber braces and a climbing vine along both verges.
+      const y=top+.94;
+      for(let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        part(ball,i%2===0 ? ivory : honey,cx+Math.sin(a)*.54,y+Math.cos(a)*.54,front+.22,.193,.32,.117,0,-a);
+      }
+      part(disc,deep,cx,y,front+.23,.426,.18,.426,0,0,Math.PI/2);
+      star(cx,y,front+.35,.366);
+      for(const s of [-1,1]) {
+        for(let j=0;j<14;j++) {
+          const x=cx+s*(1.82+j*.192), h=crown-(1.82+j*.192)*Math.tan(home.pitch)-.24;
+          part(leaf,j%2 ? '#298862' : '#87ad44',x,h,front+.62,.23,.18,.16,0,j);
+          if(j%3===0)part(ball,j%2 ? '#ffcfa4' : trim,x,h-.09,front+.73,.143,.14,.1);
+        }
+        part(cube,timber,cx+s*(half*.55),top-.66,front+.18,.16,1.64,.18,0,s*.83);
+      }
+      for(const t of [-1,1])part(jewel,honey,cx,crown+.52,cz+t*d,.172,.51,.172);
+    }
     for (const side of [-1,1]) {
       const eave = cx + side*(half*.5+.21);
-      part(cube,trim,eave,top+.796,front+.553,(half+.57)/Math.cos(.5),.192,.088,0,-side*.5);
-      part(cube,honey,eave,top+.875,front+.608,(half+.57)/Math.cos(.5),.041,.052,0,-side*.5);
-      boxGarden(cx+side*1.87,floor+1.39,front+.275,0);
+      part(cube,trim,eave,top+home.roofY,front+.553,(half+.57)/Math.cos(home.pitch),.192,.088,0,-side*home.pitch);
+      part(cube,honey,eave,top+home.roofY+.079,front+.608,(half+.57)/Math.cos(home.pitch),.041,.052,0,-side*home.pitch);
+      const windowX=cx+side*home.windowX;
+      if(use==='forge') {
+        // Dark iron straps, flared corbels and copper rivets frame the kiln.
+        const iron='#413448', copper='#cf7450';
+        const beam=cx+side*(half-.37);
+        part(cube,iron,beam,floor+2.68,front+.172,.39,4.14,.19);
+        for(const height of [.95,2.85,4.32]) {
+          part(cube,copper,beam,floor+height,front+.29,.49,.285,.115);
+          for(const dx of [-.156,.156])part(jewel,honey,beam+dx,floor+height,front+.358,.053,.061,.037);
+        }
+        part(cube,iron,windowX,top-.49,front+.17,half-1.6,.31,.23);
+        part(cube,iron,windowX+side*.485,top-1.06,front+.218,.227,1.411,.142,0,-side*.79);
+        part(cube,iron,windowX,floor+2.64,front+.325,1.57,.20,.374);
+        for(const dx of [-.26,.26])part(cube,iron,windowX+dx,floor+2,front+.292,.068,1.11,.056);
+        part(cube,copper,windowX,floor+1.44,front+.33,1.42,.16,.32);
+        for(let j=-1;j<=1;j++)part(cube,j===0 ? honey : copper,windowX+j*.331,floor+1.611,front+.35,.31,.17,.185);
+      } else if(use==='routes') {
+        // The upper transoms and gilded shutters echo the clock tower.
+        part(cube,trim,windowX,top-1.11,front+.19,1.65,1.44,.14);
+        part(cube,deep,windowX,top-1.12,front+.274,1.36,1.17,.08);
+        for(let j=-1;j<=1;j++) {
+          part(cube,ivory,windowX+j*.394,top-1.1,front+.322,.31,.93,.04);
+          part(cube,honey,windowX+j*.394,top-1.1,front+.36,.32,.062,.04);
+        }
+        part(cube,timber,windowX,top-1.92,front+.28,1.82,.141,.49);
+        part(cube,trim,windowX,floor+1.4,front+.283,1.63,.225,.265);
+        for(const x of [-.586,.586])part(jewel,honey,windowX+x,floor+1.4,front+.442,.088,.13,.059);
+      } else {
+        boxGarden(windowX,floor+1.39,front+.275,0);
+        for(let j=0;j<3;j++) {
+          const u=cx+side*(half-.23), y=floor+1.3+j*.87;
+          part(cube,timber,u,y+.31,front+.21,.093,.88,.085,0,side*(j%2?.27:-.27));
+          part(leaf,'#669839',u-.16*side,y+.18,front+.31,.24,.102,.112,0,-side*.48);
+          part(leaf,'#238566',u+.11*side,y+.43,front+.31,.19,.113,.131,0,side*.51);
+          part(ball,j%2 ? trim : honey,u,y+.67,front+.374,.147,.143,.132);
+        }
+      }
       // Side windows are against existing solid plaster, outside the doors.
       const wx = cx + side*(half+.14);
       for (const offset of [-1.77,1.77]) {
@@ -94,17 +176,18 @@ export function townDetails(id: string, homes: LodgeSite[], ground: HeightAt, x:
           for (const y of [-.47,.47]) part(cube,honey,wx+side*.09,wy+y,wz+hinge*.856,.269,.05,.052,face);
         }
         part(cube,ivory,wx+side*.039,wy+.738,wz,2.12,.151,.395,face);
-        boxGarden(wx+side*.119,wy-.731,wz,side);
+        if(use==='companions')boxGarden(wx+side*.119,wy-.731,wz,side);
+        else part(cube,trim,wx+side*.07,wy-.72,wz,1.69,.154,.31,face);
       }
     }
     for (let i=-4; i<=4; i++) {
-      part(ball,i%2 ? ivory : trim,cx+i*.401,floor+2.464,front+1.276,.221,.203,.091);
+      part(ball,i%2 ? ivory : trim,cx+i*.401,floor+home.lintel-.166,front+1.276,.221,.203,.091);
     }
   }
   // A ribbon of pennants follows the sides of the plaza. Keep the centre
   // clear of overhead signs so the camera can orbit in either direction.
   for (const s of [-1,1]) {
-    const a=x+s*6.05, b=x+s*6.9;
+    const a=x+s*6.05, b=x+s*(id==='sector-deep' && s===1 ? 3.72 : 6.9);
     const y0=ground(a,z+2)+4.89, y1=ground(b,z-15)+3.36;
     const at=(t:number) => new THREE.Vector3(a+(b-a)*t, y0+(y1-y0)*t-.973*Math.sin(Math.PI*t),z+2-17*t);
     const strand = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0,.25,.5,.75,1].map(at)),28,.021,5,false);

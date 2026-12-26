@@ -11,6 +11,8 @@ import { relicPaint } from './painterly/relic';
 import { buildGreatHall, buildQuayCourt, buildStarBridge, buildStormCourt } from './strongholdHalls';
 import { LAKE_AXIS, LAKE_BANK, LAKE_PATH, LAKE_SPAN_START, bankTurn, pathLength, LAKE_HALL, LAKE_TOWERS, LAKE_Y, QUAY_HALL, STORM_TOWERS, STORM_WALLS, OCEAN_GATE } from './strongholdSites';
 import { seaSwifts } from './painterly/seaSwifts';
+import { windStone } from './painterly/windStone';
+import { summitHeraldry, tempestHeraldry } from './citadelHeraldry';
 import { LAKE_ROCKS, OBSERVATORY } from './mirrorBasin';
 import { painterlyAir } from './painterly/air';
 import { GATE_FLOOR, HARBOR_TOWERS, KEEP_DRUM_FOOT, gateGallery } from './painterly/harborFort';
@@ -913,6 +915,8 @@ export class GrandWorldLandmarks {
 
     dawnBatch.masonry.build(dawnGroup, pieceMaterial, !compact);
     dawnBatch.flush(dawnGroup, mats, compact ? undefined : HARBOR_SHADOW_CASTERS);
+    const heraldry = windStone();
+    dawnGroup.add(summitHeraldry(heraldry, sampleContinentHeight, compact));
     this.group.add(dawnGroup);
     this.sectors.push({ group: dawnGroup, center: new THREE.Vector3(-82, 12, -20), radius: 180 });
 
@@ -1140,7 +1144,7 @@ export class GrandWorldLandmarks {
       // Leave the two approaches open. Extend the skerries below the stream bed.
       for (const [rx, rz, sc] of [
         [157, 84, 1.15], [158, 90, 0.95], [176, 83, 1.25], [174, 89, 1.05], [177, 73, 1.10], [155, 73, 1.08],
-        [159, 93, 0.72], [151, 95, 0.86], [173, 93, 0.78], [177, 96, 0.92], [181, 91, 1.04], [149, 87, 0.96],
+        [159, 93, 0.72], [151, 95, 0.86], [173, 93, 0.78], [177, 96, 0.92], [182, 88.8, 0.87], [149, 87, 0.96],
         [161, 86, 0.62], [171, 87, 0.68], [157, 81.6, 0.92], [178, 81.7, 0.98], [159, 71, 0.85], [173, 70, 0.88],
       ] as const) {
         const radius = 1.38 * sc;
@@ -1242,6 +1246,7 @@ export class GrandWorldLandmarks {
     }
     tideBatch.masonry.build(tideGroup, pieceMaterial, !compact);
     tideBatch.flush(tideGroup, mats);
+    tideGroup.add(tempestHeraldry(heraldry, sampleContinentHeight, compact));
     this.group.add(tideGroup);
     this.sectors.push({ group: tideGroup, center: new THREE.Vector3(468, 30, -102), radius: 155 });
   }

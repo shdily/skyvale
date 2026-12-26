@@ -127,7 +127,13 @@ function makeCrystalMaterial(baseHex: string, tipHex: string, glowHex: string): 
         float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.4);
         float h = smoothstep(0.08, 0.92, vUv.y);
         float facet = 0.55 + 0.45 * max(dot(n, normalize(vec3(0.4, 0.8, 0.5))), 0.0);
+        // Split the crystal at a few internal planes. Keep a translucent
+        // cool core rather than an even emission across the entire prism.
+        float cut = vUv.y + .14 * abs(fract(6.*vUv.x)-.5);
+        float band = fract(cut * 3.46);
+        float seam = (1.-smoothstep(.012,.056+fwidth(cut),abs(band-.39)));
         vec3 col = mix(uBase, uTip, h * 0.85) * facet;
+        col += uGlow*(.13*seam+.09*smoothstep(.48,.87,band))*facet;
         col += uGlow * (fres * 0.95 + pow(h, 2.2) * 0.55);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -667,11 +673,16 @@ export class SanctuaryStage {
     size: number,
     riseSpeed: number,
   ): void {
+    const petals = this.def.id === 'mirror-illusion';
+    const mist = this.def.id === 'waterfall-grotto';
     const pos = new Float32Array(count * 3);
     const phase = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       pos[i * 3] = (hash2(i, 1.9) - 0.5) * spreadX;
-      pos[i * 3 + 1] = minY + hash2(i, 4.7) * (maxY - minY);
+      // Lower motes drift where the player can see them. The upper half
+      // of the chamber remains sparse and the door silhouettes stay clear.
+      const level = hash2(i, 4.7);
+      pos[i * 3 + 1] = minY + level * level * (maxY - minY);
       pos[i * 3 + 2] = minZ + hash2(i, 8.3) * (maxZ - minZ);
       phase[i] = hash2(i, 13.1) * Math.PI * 2;
     }
@@ -681,13 +692,13 @@ export class SanctuaryStage {
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: petals ? THREE.NormalBlending : THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
         uTex: { value: getGlowOrbTexture() },
         uColor: { value: new THREE.Color(colorHex) },
         uSize: { value: size },
-        uRise: { value: riseSpeed },
+        uRise: { value: petals ? -riseSpeed : riseSpeed },
         uSpanY: { value: maxY - minY },
         uMinY: { value: minY },
       },
@@ -698,15 +709,20 @@ export class SanctuaryStage {
         uniform float uRise;
         uniform float uSpanY;
         uniform float uMinY;
-        varying float vAlpha;
+        varying float vAlpha, vTurn;
         void main() {
           vec3 p = position;
-          p.y = uMinY + mod((p.y - uMinY) + uTime * uRise, uSpanY);
+          float progress = mod(sqrt(max(.0,(p.y-uMinY)/uSpanY)) + uTime*uRise/uSpanY,1.);
+          p.y = uMinY + progress*progress*uSpanY;
+          vTurn = aPhase + uTime * (.75 + .21*sin(aPhase));
           p.x += sin(uTime * 0.72 + aPhase) * 1.15;
           p.z += cos(uTime * 0.58 + aPhase * 1.4) * 0.95;
           vAlpha = 0.30 + 0.52 * (0.5 + 0.5 * sin(uTime * 2.2 + aPhase * 3.0));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp((uSize * 115.0) / max(-mv.z, 1.0), 2.0, 14.0);
+          vAlpha *= smoothstep(.0,.09,progress)*(1.-smoothstep(.94,1.,progress))
+            *smoothstep(.55,2.6,-mv.z)*(1.-smoothstep(29.,62.,-mv.z));
+          float scale = .74+.52*sin(aPhase*2.7)*sin(aPhase*2.7);
+          gl_PointSize = clamp(uSize * scale * ${petals ? '151.' : '115.'} / max(-mv.z, 1.0), 2.0, 16.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -714,11 +730,24 @@ export class SanctuaryStage {
         precision highp float;
         uniform sampler2D uTex;
         uniform vec3 uColor;
-        varying float vAlpha;
+        varying float vAlpha, vTurn;
         void main() {
-          vec4 t = texture2D(uTex, gl_PointCoord);
-          if (t.a < 0.02) discard;
-          gl_FragColor = vec4(uColor * 1.25, t.a * vAlpha * 0.80);
+          ${petals ? `
+          // A notched petal turns edge-on as it descends.
+          vec2 q = gl_PointCoord*2.-1.;
+          float co = cos(vTurn), si = sin(vTurn);
+          vec2 p = mat2(co,si,-si,co)*q;
+          p.x /= .45+.22*cos(vTurn*1.63);
+          p.y += .15*max(0.,1.-abs(p.x)*3.);
+          float r = length(p*vec2(1.-.18*p.y,1.22));
+          vec3 pink = mix(vec3(.75,.235,.43),vec3(1.,.85,.91),smoothstep(-.7,.7,p.y));
+          gl_FragColor = vec4(pink,(1.-smoothstep(.63,1.,r))*vAlpha);
+          ` : `
+          float halo = texture2D(uTex, gl_PointCoord).a;
+          float core = 1.-smoothstep(.025,.175,length(gl_PointCoord-.5));
+          vec3 light = mix(uColor,vec3(1.,.95,.78),core*.53);
+          gl_FragColor = vec4(light*1.32, (halo*.71+core*.56)*vAlpha*${mist ? '.54' : '.89'});
+          `}
         }
       `,
     });

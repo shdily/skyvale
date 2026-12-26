@@ -153,7 +153,7 @@ export class AdventureCommons {
   readonly group = new THREE.Group();
   readonly obstacles: {
     x: number; z: number; radius: number;
-    lodge: { half: number; depth: number; floor: number };
+    top?: number; lodge?: { half: number; depth: number; floor: number };
   }[] = [];
   readonly lane = new CampPaving();
   readonly paving: { x: number; z: number; radius: number }[] = [];
@@ -251,6 +251,7 @@ export class AdventureCommons {
 
     const lantern = (x: number, z: number) => {
       const y = visibleGround(x, z);
+      this.obstacles.push({x,z,radius:.35,top:y+3.55});
       dressed(stoneDark, x, y + 0.10, z, 0.80, 0.34, 0.79);
       dressed(stone, x, y + 0.34, z, 0.70, 0.31, 0.68, Math.PI);
       post(x, y + 1.42, z, 0.19, 2.70, 0.19);
@@ -281,7 +282,7 @@ export class AdventureCommons {
       }
       for(let v=home.d;v<home.foot+.6;v+=1.04){
         const [px,pz]=home.at(0,v);
-        this.paving.push({x:px,z:pz,radius:1.57});
+        this.paving.push({x:px,z:pz,radius:home.porch+.2});
       }
     };
     const lodge = (home:LodgeSite, roof:THREE.Material, fabric:THREE.Material) => {
@@ -290,7 +291,10 @@ export class AdventureCommons {
       const width = half*2;
       const wallTop = home.top;
       const front = z + depth * 0.5;
-      const pitch = 0.50;
+      const {pitch,ridge,windowX}=home;
+      const lift=home.lintel-2.63;
+      const patina = home.use==='forge' ? new THREE.Color(.66,.62,.74) :
+        home.use==='routes' ? new THREE.Color(1.28,1.5,1.14) : undefined;
       dressed(stoneDark, x, y + 0.02, z, width + 0.78, 0.69, depth + 0.65);
       dressed(stoneDark, x, y + 0.34, z, width + 0.30, 0.49, depth + 0.25, Math.PI);
       room(home);
@@ -338,7 +342,7 @@ export class AdventureCommons {
       for(const s of [-1,1])box(timber,x+s*(half-.024),y+3.33,z,.15,.16,depth+.10);
       for (const side of [-1, 1]) {
         const corner = x + side * (half - 0.09);
-        post(corner, y + 2.68, front + 0.06, 0.32, 3.51, 0.34, side < 0 ? 0 : Math.PI);
+        post(corner, (wallTop+y+.92)*.5, front + 0.06, 0.32, wallTop-y-.92, 0.34, side < 0 ? 0 : Math.PI);
         box(timber, corner, y + 3.27, front + 0.164, 0.35, 0.25, 0.18);
         add(cutTimber(0.095, x + side, detailedMaterials), timber, corner, y + 3.27, front + 0.26);
 
@@ -346,7 +350,7 @@ export class AdventureCommons {
         const cs = Math.cos(tilt);
         const sn = Math.sin(tilt);
         const roofX = x + side * (half / 2 + 0.21);
-        const roofY = wallTop + 0.80;
+        const roofY = wallTop + home.roofY;
         const run = (half + 0.56) / cs;
         const span = depth + 0.85;
         box(roof, roofX, roofY, z, run, 0.23, span, tilt);
@@ -365,7 +369,7 @@ export class AdventureCommons {
             const end = row % 2 ? Math.min(span, (col + 0.5) * tileWidth) : (col + 1) * tileWidth;
             const tile = beveledPanel(courseWidth * 1.05, end - start - 0.020, 0.072, 0.024, tileRim).rotateX(-Math.PI / 2);
             add(tile, roof, roofX + along * cs - raised * sn, roofY + along * sn + raised * cs,
-              z - span / 2 + (start + end) / 2, tilt);
+              z - span / 2 + (start + end) / 2, tilt, 0, patina);
           }
         }
         const eave = side * (run / 2 - 0.045);
@@ -379,7 +383,7 @@ export class AdventureCommons {
       const gableWidth = width - 0.19;
       const cladding = (count: number, cz: number, side: number) => {
         const slope = Math.tan(pitch);
-        const pitchTop = 0.85 + (half / 2 + 0.21) * slope;
+        const pitchTop = ridge;
         const boardHeight = (offset: number) => Math.max(0.070, pitchTop - slope * Math.abs(offset));
         const angle = side > 0 ? 0 : Math.PI;
         const shadow = new THREE.Color(0.47, 0.41, 0.36);
@@ -406,20 +410,20 @@ export class AdventureCommons {
       box(timber, x, wallTop - 0.04, front + 0.10, width + 0.19, 0.18, 0.20);
       for (const side of [-1, 1]) {
         const diagonal = beveledPanel(1.08, 0.17, 0.14, 0.018, SIDE_RIM).rotateZ(side * 0.56);
-        add(diagonal, timber, x + side * (half - 0.54), y + 3.96, front + 0.11);
+        add(diagonal, timber, x + side * (half - 0.54), wallTop - .45, front + 0.11);
         const lowerRail = beveledPanel(1.19, 0.11, 0.11, 0.017, SIDE_RIM);
         add(lowerRail, timber, x + side * (half - 0.69), y + 1.48, front + 0.10);
       }
-      box(timber, x, wallTop + 1.75, z, 0.24, 0.23, depth + 1.00);
+      box(timber, x, wallTop + ridge + .08, z, 0.24, 0.23, depth + 1.00);
       const ridgeTiles = detailedMaterials ? 11 : 7;
       const ridgeStep = (depth + 0.85) / ridgeTiles;
       for (let i = 0; i < ridgeTiles; i++) {
         const cap = beveledPanel(0.40, ridgeStep - 0.020, 0.095, 0.052,
           detailedMaterials ? FULL_RIM : SIDE_RIM).rotateX(-Math.PI / 2);
-        add(cap, roof, x, wallTop + 1.89, z + (i - (ridgeTiles - 1) / 2) * ridgeStep);
+        add(cap, roof, x, wallTop + ridge + .22, z + (i - (ridgeTiles - 1) / 2) * ridgeStep);
       }
 
-      for (const dx of [-1.87, 1.87]) {
+      for (const dx of [-windowX, windowX]) {
         box(timber, x + dx, y + 2.67, front + 0.06, 0.98, 1.04, 0.19);
         box(paper, x + dx, y + 2.69, front + 0.18, 0.68, 0.76, 0.055);
         box(timber, x + dx, y + 2.69, front + 0.23, 0.10, 0.80, 0.04);
@@ -429,13 +433,13 @@ export class AdventureCommons {
         }
         add(beveledPanel(1.48, 0.115, 0.24, 0.022), stone, x + dx, y + 2.12, front + 0.10);
       }
-      box(timber, x, y + 3.43, z + 4.76, 3.75, 0.105, 0.14);
+      box(timber, x, y + 3.43 + lift, front + 1.06, 3.75, 0.105, 0.14);
       const canvas = beveledPanel(3.68, 1.70, 0.062, 0.024).rotateX(-Math.PI / 2 + 0.19);
-      add(canvas, fabric, x, y + 3.52, z + 4.08);
-      box(fabric, x, y + 3.23, z + 4.94, 3.68, 0.29, 0.09);
+      add(canvas, fabric, x, y + 3.52 + lift, front + .38);
+      box(fabric, x, y + 3.23 + lift, front + 1.24, 3.68, 0.29, 0.09);
       for (const side of [-1, 1]) {
         const bracket = beveledPanel(0.12, 0.79, 0.11, 0.011, SIDE_RIM).rotateX(-0.89);
-        add(bracket, timber, x + side * 1.58, y + 3.20, front + 0.44);
+        add(bracket, timber, x + side * 1.58, y + 3.20 + lift, front + 0.44);
       }
     };
 
@@ -502,10 +506,11 @@ export class AdventureCommons {
 
       for (const side of [-1, 1]) {
         lantern(x + side * 4.0, z + 3.0);
-        lantern(x + side * 6.9, z - 15.0);
+        lantern(x + side * (sectorId==='sector-deep' && side===1 ? 3.72 : 6.9), z - 15.0);
         const px = x + side * 6.05;
         const pz = z + 2;
         const py = visibleGround(px, pz);
+        this.obstacles.push({x:px,z:pz,radius:.62,top:py+5.55});
         dressed(stoneDark, px, py + 0.17, pz, 1.33, 0.44, 1.29);
         dressed(stone, px, py + 0.42, pz, 1.18, 0.25, 1.16, side * Math.PI / 12);
         dressed(stone, px, py + 0.59, pz, 1.07, 0.16, 1.07);

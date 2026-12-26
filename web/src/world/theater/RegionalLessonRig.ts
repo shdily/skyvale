@@ -32,6 +32,8 @@ export function stationApproachView(
   const { lookAt } = view;
   const arm = view.position.clone().sub(lookAt);
   if (station.chapterId === '1.4') arm.applyAxisAngle(Y_AXIS, -Math.PI * .58);
+  // See the full wave from the river side of the blue-roofed lodge.
+  if (station.chapterId === '2.5') arm.applyAxisAngle(Y_AXIS, -.95);
   const length = Math.hypot(arm.x,arm.z);
   let reach = 1;
   for (const {x,z,radius} of barriers) {
@@ -43,7 +45,8 @@ export function stationApproachView(
     reach=Math.min(reach,Math.max(.52,(along-Math.sqrt(chord))/length));
   }
   const position = lookAt.clone().addScaledVector(arm,reach);
-  position.y = Math.max(view.position.y, sampleContinentHeight(position.x,position.z)+4.5);
+  const lift = station.chapterId === '2.5' ? 3 : 0;
+  position.y = Math.max(view.position.y + lift, sampleContinentHeight(position.x,position.z)+4.5);
   return { position, lookAt, reach };
 }
 

@@ -1,0 +1,500 @@
+import * as THREE from 'three';
+import { MasonryBatch, createPieceMaterial } from './painterly/masonry';
+import { CourtBuilder, windStone } from './painterly/windStone';
+import {
+  CASTLE, PAVING, SIDES, BAYS, GATES, TOWERS, WALLS, GARDEN, TREES, LAMPS,
+  NAVE, THRONE, DAIS, STAIR, archHeight, type Tower,
+} from './highCastleLayout';
+
+const pi=Math.PI;
+const ivory='#f6e4c3', limestone='#e2cdad', buff='#b59986', grey='#7a6b76', chalk='#fff4d2';
+const gold='#efb650', brass='#b57435', ink='#302a4c', indigo='#263d78', slate='#35639a';
+const garnet='#a9294b', ruby='#d8444c', aqua='#3faebd', amber='#ffbf5d';
+const glass=[aqua,'#6191e4',amber,'#e65e78'];
+type Point = readonly [number,number,number];
+type Gate = typeof GATES[number];
+
+/** 云冠王城. The crowns, vaults, windows and cloth are a handful of indexed
+ * surfaces. The rectangular courses share a second, instanced paint pass. */
+export class HighCastle {
+  readonly group=new THREE.Group();
+  private readonly ceramics=windStone();
+  private readonly masonry=createPieceMaterial();
+
+  constructor(compact:boolean) {
+    this.group.position.set(CASTLE.x,CASTLE.y,CASTLE.z);
+    this.group.name='云冠王城';
+    const build=(name:string,draw:(work:CastleWorks)=>void)=>{
+      const work=new CastleWorks(compact);
+      draw(work);
+      const mesh=work.stone.mesh(this.ceramics,name);
+      mesh.castShadow=!compact;
+      this.group.add(mesh);
+      work.tiles.build(this.group,this.masonry,!compact);
+    };
+    build('王城·外郭',work=>{
+      for(const wall of WALLS) work.wall(wall);
+      work.portal(GATES[0]);
+      for(const tower of TOWERS) if(tower.ledge<30) work.tower(tower);
+    });
+    build('王城·云冠',work=>{
+      work.portal(GATES[1]);
+      work.keep();
+      for(const tower of TOWERS) if(tower.ledge>=30) work.tower(tower);
+    });
+    build('王城·星穹殿',work=>work.hall());
+    build('王城·双泉庭',work=>work.garden());
+  }
+
+  dispose() {
+    this.group.traverse(object=>{
+      if(object instanceof THREE.InstancedMesh) object.dispose();
+      if(object instanceof THREE.Mesh) object.geometry.dispose();
+    });
+    this.ceramics.dispose();
+    this.masonry.dispose();
+    this.group.clear();
+    this.group.removeFromParent();
+  }
+}
+
+class CastleWorks {
+  readonly stone=new CourtBuilder();
+  readonly tiles=new MasonryBatch('cut');
+  constructor(private readonly compact:boolean) {}
+
+  // Large walls use continuous UV courses. An individual stone block texture
+  // stretched across the whole facade would lose the mortar and the joints.
+  private masonry(x:number,z:number,w:number,d:number,top:number,color=limestone) {
+    const a=this.stone;
+    const l=x-w/2,r=x+w/2,b=z-d/2,f=z+d/2;
+    for(const side of SIDES) {
+      const p=x-w/2*side,q=x+w/2*side,u=z+d/2*side,v=z-d/2*side;
+      a.quad([p,-.6,u],[q,-.6,u],[q,top,u],[p,top,u],color,0,0,0,w,top+.6);
+      a.quad([q,-.6,u],[q,-.6,v],[q,top,v],[q,top,u],color,0,0,0,d,top+.6);
+    }
+    a.quad([l,top,f],[r,top,f],[r,top,b],[l,top,b],color,1);
+  }
+
+  /** A hanging pennant. Keep the heading fixed and share the project's
+   * uNow-driven wind, so that distant banners require no JS animation. */
+  private standard(x:number,y:number,z:number,w:number,h:number,color:string,yaw=0) {
+    const point=(u:number,v:number):Point=>{
+      const along=w*(u-.5);
+      const billow=.11*Math.sin(5*pi*u)*v;
+      return [x+along*Math.cos(yaw)+billow*Math.sin(yaw),
+        y-h*v*(1-.13*Math.abs(u-.5)*2),z-along*Math.sin(yaw)+billow*Math.cos(yaw)];
+    };
+    this.tiles.inlay(x,y,z,w+.52,.13,.17,yaw,gold);
+    const n=this.compact ? 2 : 6;
+    for(let k=0;k<n;k++){
+      const a=k/n,b=(k+1)/n;
+      const tl=point(a,0),tr=point(b,0),bl=point(a,1),br=point(b,1);
+      this.stone.quad(bl,br,tr,tl,color,8,a,1,b-a,-1);
+      this.stone.quad(br,bl,tl,tr,color,8,b,1,a-b,-1);
+    }
+  }
+
+  /** Leaded radial petals, with the gilded spokes left as visible gaps. */
+  private rose(x:number,y:number,z:number,r:number,face=1) {
+    const n=this.compact?12:16;
+    const point=(radius:number,turn:number,offset:number):Point=>{
+      const a=turn*2*pi/n;
+      return [x+face*radius*Math.cos(a)*r,y+radius*Math.sin(a)*r,z+face*offset];
+    };
+    const ring=(inner:number,outer:number,offset:number,color:string)=>{
+      for(let i=0;i<n;i++) this.stone.quad(point(inner,i,offset),point(outer,i,offset),
+        point(outer,i+1,offset),point(inner,i+1,offset),color,2);
+    };
+    ring(.001,.99,.02,brass);
+    ring(.93,1,.07,ivory);
+    ring(.87,.93,.09,ink);
+    ring(.84,.87,.11,gold);
+    for(let i=0;i<n;i++) {
+      const a=point(.22,i+.5,.08),b=point(.52,i+.04,.08);
+      const c=point(.84,i+.5,.08),d=point(.52,i+.96,.08);
+      this.stone.quad(a,b,c,d,glass[i%4],6);
+      this.stone.quad(point(.8,i-.43,.06),point(.84,i,.06),point(.8,i+.43,.06),
+        point(.54,i,.06),i%2===0?amber:aqua,6);
+      this.stone.quad(point(.001,i,.12),point(.18,i,.12),point(.18,i+1,.12),
+        point(.001,i+1,.12),amber,6);
+    }
+    ring(.18,.22,.1,ink);
+  }
+
+  /** A rib built along the same two arcs as the portal collider. The optional
+   * infill closes the haunches and soffit of a real, walk-through opening. */
+  private vault(z:number,spring:number,r:number,rise:number,depth:number,
+                width:number,trim:string,lintel?:number) {
+    const n=this.compact?12:20;
+    const front=z+depth/2,back=z-depth/2;
+    const arc=(i:number,f:number,d:number):Point=>{
+      const t=(2*i/n)-1;
+      const u=Math.sign(t)*(1-(1-Math.abs(t))**2);
+      return [u*(r+f),spring+(rise+f)*archHeight(u),d];
+    };
+    for(let i=0;i<n;i++){
+      const a=arc(i,0,front),b=arc(i+1,0,front),c=arc(i+1,0,back),d=arc(i,0,back);
+      const tint=i%2===0?ivory:limestone;
+      const e=arc(i,width,front),f=arc(i+1,width,front),g=arc(i+1,width,back),h=arc(i,width,back);
+      this.stone.quad(a,d,c,b,trim,0,0,0,depth,b[0]-a[0]);
+      this.stone.quad(a,b,f,e,tint,2);
+      this.stone.quad(c,d,h,g,tint,2);
+      this.stone.quad(e,f,g,h,trim,2);
+      if(lintel!==undefined) {
+        const left:Point=[a[0],lintel,front-.16],right:Point=[b[0],lintel,front-.16];
+        const l:Point=[d[0],lintel,back+.16],rr:Point=[c[0],lintel,back+.16];
+        const u=a[0]+r,w=b[0]-a[0],height=lintel-a[1];
+        this.stone.quad([a[0],a[1],front-.16],[b[0],b[1],front-.16],right,left,limestone,0,u,a[1],w,height);
+        this.stone.quad([c[0],c[1],back+.16],[d[0],d[1],back+.16],l,rr,limestone,0,u,b[1],w,height);
+      }
+    }
+  }
+
+  portal(g:Gate) {
+    const b=this.tiles;
+    const isKeep=g.z<0, wallWidth=g.half-g.radius;
+    const front=g.z+g.depth/2;
+    for(const sign of SIDES){
+      const x=sign*(g.radius+wallWidth/2);
+      this.masonry(x,g.z,wallWidth,g.depth,g.top);
+      this.masonry(sign*(g.radius+.52),g.z,1.04,g.depth+.72,g.spring,ivory);
+      b.inlay(sign*(g.radius+.23),g.spring*.5,g.z,.28,g.spring,g.depth+.79,0,brass);
+      b.inlay(sign*(g.radius+.75),g.spring-.13,g.z,1.5,.52,g.depth+1.12,0,gold);
+      if(isKeep) {
+        this.masonry(sign*11.8,g.z,1.4,4.4,30,ivory);
+        this.standard(sign*9.4,22,front+.7,3.1,13.5,garnet);
+        for(const face of SIDES) this.window(sign*14.55,7,g.z+face*g.depth*.5,face>0?0:pi,3.15,12,glass[face+1]);
+      }
+    }
+    this.vault(g.z,g.spring,g.radius,g.rise,g.depth+.32,.9,buff,g.top);
+    b.box(0,g.top-.16,g.z,g.half*2,.48,g.depth+.76,0,ivory);
+    b.inlay(0,g.top-.71,g.z,g.half*2,.29,g.depth+.68,0,gold);
+    if(isKeep) {
+      for(const face of SIDES) this.rose(0,25.35,g.z+face*(g.depth/2+.08),4.68,face);
+    } else {
+      for(let i=-4;i<=4;i++) b.box(1.86*i,g.top+.77,g.z,1.1,1.55,g.depth+.28,0,limestone);
+      b.inlay(0,g.top-1.48,front+.18,1.62,1.62,.45,0,gold,0,pi/4);
+      b.inlay(0,g.top-1.48,front+.43,1.06,1.06,.16,0,indigo,0,pi/4);
+    }
+  }
+
+  /** A pointed lancet with a recessed reveal. yaw is the outward normal. */
+  private window(x:number,y:number,z:number,yaw:number,w:number,h:number,color:string) {
+    const point=(u:number,v:number,offset:number):Point=>[
+      x+u*Math.cos(yaw)+offset*Math.sin(yaw),y+v,z-u*Math.sin(yaw)+offset*Math.cos(yaw),
+    ];
+    const arc=(width:number,high:number,offset:number,tint:string,finish:number)=>{
+      const n=this.compact?4:8;
+      for(let i=0;i<n;i++){
+        const a=2*i/n-1,b=2*(i+1)/n-1;
+        const bottom=h*.68;
+        const bl=point(a*width,bottom,offset),br=point(b*width,bottom,offset);
+        const tl=point(a*width,bottom+high*archHeight(a),offset);
+        const tr=point(b*width,bottom+high*archHeight(b),offset);
+        // At the left spring the bottom and top coincide. Duplicating the
+        // third vertex keeps the normal of that triangle well defined.
+        this.stone.quad(bl,br,tr,i===0?tr:tl,tint,finish,i/n,0,1/n,1);
+      }
+    };
+    const half=w/2;
+    const surround=point(0,h*.34,.04),pane=point(0,h*.34,.18);
+    this.tiles.box(...surround,w+.46,h*.68+.46,.28,yaw,ink);
+    this.tiles.pane(...pane,w,h*.68,.11,yaw,color);
+    arc(half+.23,h*.32+.34,.17,ink,2);
+    arc(half,h*.32,.22,color,6);
+    this.tiles.inlay(...point(0,-.18,.21),w+.95,.33,.59,yaw,ivory);
+    if(h>8){
+      this.tiles.inlay(...point(0,h*.41,.27),.11,h*.86,.14,yaw,gold);
+      this.tiles.inlay(...point(0,h*.43,.28),w,.15,.16,yaw,brass);
+      this.tiles.inlay(...point(0,h*.675,.28),w,.09,.16,yaw,gold);
+    }
+  }
+
+  private spire(x:number,y:number,z:number,r:number,rise:number,tint:string,n:number) {
+    const a=this.stone;
+    a.lathe(x,y,z,[[r*.74,-.4],[r*1.02,-.16],[r*1.02,.14],[r,.23]],gold,2,n);
+    // Bell eaves, a concave slate skirt, and a narrower second cap.
+    a.lathe(x,y,z,[[r,.18],[r*.76,rise*.17],[r*.40,rise*.48],[r*.29,rise*.65],
+      [r*.39,rise*.63],[r*.17,rise*.84],[.08,rise]],tint,3,n);
+    a.lathe(x,y,z,[[r*.39,rise*.615],[r*.41,rise*.63],[r*.355,rise*.666]],gold,2,n);
+    a.lathe(x,y+rise,z,[[.08,-.8],[.45,0],[.12,.49],[.08,1.6],[.001,1.9]],gold,2,8);
+  }
+
+  tower({x,z,r,ledge,top,crown}:Tower) {
+    const a=this.stone;
+    const n=this.compact?(ledge>=30?12:8):16;
+    const y=ledge-(crown?12:7.8);
+    const course=(level:number,radius:number,color:string,h:number)=>{
+      a.lathe(x,level,z,[[radius-.69,-.18],[radius,0],[radius,h],[radius-.69,h+.08]],color,2,n);
+    };
+    a.lathe(x,0,z,[[r+.9,-.82],[r+.9,1.3],[r+.08,3.4],[r,y-.4],[r+.72,y+.32],
+      [r+.72,ledge-1],[r+1,ledge-.48],[r+1,ledge+.1]],limestone,0,n);
+    course(1.23,r+.97,grey,.26);
+    course(3.38,r+.3,ivory,.34);
+    course(y-.8,r+.38,grey,.37);
+    course(y+.26,r+.94,ivory,.33);
+    course(y+.7,r+.97,gold,.18);
+    course(ledge-1.34,r+.94,brass,.2);
+    const faceCount=n/2;
+    const outer=(r+.72)*Math.cos(pi/n);
+    for(let i=0;i<faceCount;i++){
+      const angle=2*pi*i/faceCount+pi/n;
+      const at=(rad:number,h:number):Point=>[x+rad*Math.sin(angle),h,z+rad*Math.cos(angle)];
+      const color=glass[(i+Math.abs(Math.round(x)))%glass.length];
+      this.window(...at(outer,y+1.65),angle,crown?2.5:1.32,crown?8.4:4.2,color);
+      if(!this.compact||crown) {
+        this.tiles.box(...at(outer+.08,y-.24),.63,2.12,1.05,angle,ivory);
+      }
+      if(y>16 && i%2===0){
+        const radius=r*Math.cos(pi/n);
+        this.window(...at(radius,y-11.4),angle,1.46,7.7,amber);
+      }
+    }
+    if(ledge>=35) {
+      const gallery=y-13.1;
+      course(gallery,r+.57,grey,.59);
+      course(gallery+.58,r+.61,gold,.23);
+      course(gallery+.88,r+.5,ivory,.43);
+      if(crown) {
+        for(const sign of SIDES) {
+          this.standard(x+sign*3.16,gallery-1,z-r-.4,3.63,15.9,indigo,pi);
+          this.window(x+sign*12,7,-48,pi,3.85,16.86,amber);
+        }
+      }
+    }
+    if(x!==0&&z===46) {
+      this.standard(x,y-1.5,z+r+.52,3.15,Math.min(y-3,9),Math.abs(x)>40?indigo:garnet);
+    }
+    if(ledge>=35){
+      // Satellite pinnacles project on corbels around the upper drum.
+      const count=crown?6:(this.compact?2:4);
+      for(let i=0;i<count;i++){
+        const angle=2*pi*(i+.5)/count;
+        const dx=x+Math.sin(angle)*(r+.32),dz=z+Math.cos(angle)*(r+.32);
+        const radius=crown?1.86:1.22;
+        a.lathe(dx,ledge,dz,[[.05,-10],[radius,-6.5],[radius,1.4]],ivory,0,8);
+        this.spire(dx,ledge+1.32,dz,radius+.43,crown?10.4:6.7,indigo,8);
+      }
+    }
+    this.spire(x,ledge,z,r+1.16,top-ledge,crown||z===46?indigo:slate,n);
+    if(crown||z===46||z===-43) {
+      this.tiles.inlay(x,top+1.2,z,.12,3.9,.12,0,gold);
+      this.standard(x+1.7,top+2.86,z,3.3,2.34,crown?ruby:garnet);
+    }
+  }
+
+  wall({x,z,w,d,h}:typeof WALLS[number]) {
+    const b=this.tiles,long=d>w;
+    const length=long?d:w;
+    const at=(u:number,y:number,side=0):Point=>long?[x+side,y,z+u]:[x+u,y,z+side];
+    const yaw=long?pi/2:0;
+    this.masonry(x,z,w,d,h);
+    b.box(x,1,z,w+.64,2.5,d+.64,0,buff);
+    b.box(x,h-.96,z,w+.55,.59,d+.55,0,grey);
+    b.box(x,h-.28,z,w+.94,.57,d+.94,0,ivory);
+    const bays=Math.floor(length/(this.compact?3.25:2.5));
+    const step=length/bays;
+    for(let i=1;i<bays;i++) {
+      const u=-length/2+step*i;
+      b.box(...at(u,h+.67),1.32,1.38,3.42,yaw,limestone);
+      if(i%(this.compact?3:2)!==0) continue;
+      for(const s of SIDES) {
+        b.inlay(...at(u,h-3.36,1.52*s),.39,2.29,.16,yaw,ink);
+        if(!this.compact) b.box(...at(u,h-4.57,1.61*s),.94,.22,.51,yaw,ivory);
+      }
+    }
+    if(long){
+      for(const v of [-38.5,-14.5,6.5,30]){
+        const sx=Math.sign(x);
+        this.masonry(x-sx*2.3,v,2,2,h*.95,buff);
+        b.box(x-sx*2.3,h*.94,v,2.1,.4,2.1,0,ivory);
+        this.standard(x-sx*3.48,h-.44,v,2.45,6.8,garnet,-sx*pi/2);
+      }
+    }
+  }
+
+  keep() {
+    const b=this.tiles, a=this.stone;
+    this.masonry(0,-46.5,44,3,31);
+    b.box(0,NAVE/2-.3,-24,44,NAVE+.6,45,0,buff);
+    for(const sign of SIDES) {
+      const x=sign*21.5;
+      this.masonry(x,-24.75,3,40.5,31);
+      for(const z of BAYS) {
+        this.masonry(sign*23.85,z,2.1,2.3,19.26,buff);
+        b.box(sign*23.85,19.34,z,2.28,.61,2.49,0,ivory);
+        b.box(sign*23.52,22,z,1.47,5,1.86,0,ivory);
+        this.spire(sign*23.52,24.46,z,1.5,4.7,slate,8);
+      }
+      for(let i=0;i<3;i++) {
+        const z=BAYS[i]-4.5;
+        this.window(sign*23,7,z,sign*pi/2,4.12,15.65,glass[i]);
+        this.window(sign*20,7,z,-sign*pi/2,4.12,15.65,glass[i]);
+      }
+      b.box(x,27,-24.75,3.72,.61,40.5,0,ivory);
+      b.inlay(x,27.52,-24.75,3.75,.18,40.5,0,gold);
+      b.box(x,30.61,-24.75,4.26,.83,40.5,0,buff);
+      // A continuous ridge running north to south and two deep, tiled pitches.
+      const slope=Math.atan2(24,13),span=Math.hypot(24,13);
+      b.box(sign*12,37.36,-24.9,48,span,.91,sign*pi/2,indigo,true,-slope);
+      for(const z of [-48.82,-.91]){
+        b.inlay(sign*12,37.6,z,span,.72,.75,0,gold,0,-sign*(pi/2-slope));
+      }
+      const front=sign>0?-1.52:-47.92;
+      const peak:Point=[0,44,front];
+      a.quad([-23*sign,30.85,front],[23*sign,30.85,front],peak,peak,ivory,0,0,0,46,13);
+      for(let i=0;i<6;i++){
+        const ht=9.3-i*1.26;
+        b.box(sign*(1.3+2.3*i),31.35+ht/2,-1.46,1.31,ht,.58,0,indigo);
+      }
+    }
+    b.inlay(0,44.06,-24.9,1.17,.8,48.26,0,brass);
+    // The crest repeats the lozenge of the guardhouse, framed by wings
+    // carved in relief in the triangular pediment.
+    b.inlay(0,35.93,-1,4.82,4.82,.49,0,gold,0,pi/4);
+    b.inlay(0,35.93,-.68,4.06,4.06,.34,0,indigo,0,pi/4);
+    b.inlay(0,35.93,-.45,2.73,2.73,.34,0,gold,0,pi/4);
+    b.pane(0,35.93,-.22,1.27,1.27,.33,0,amber);
+    for(const sign of SIDES) for(let i=0;i<3;i++) {
+      b.inlay(sign*(4.39-i*.46),36.67-i*1.14,-.73,4.38-i*.53,.62,.41,0,gold,0,sign*.45);
+    }
+    this.spire(0,43.76,-3.35,2.14,6.78,slate,8);
+  }
+
+  private stairs(stair:typeof STAIR,base:number,end:number) {
+    for(let i=0;i<stair.count;i++){
+      const width=(stair.half-stair.tread*i)*2;
+      const front=stair.start-stair.tread*i;
+      const y=base+(i+.5)*stair.rise;
+      const mid=(end+front)/2;
+      this.tiles.box(0,y,mid,width,stair.rise,front-end,0,i%2===0?ivory:limestone);
+      if(base===NAVE) {
+        this.tiles.inlay(0,y+.008,mid,4.84,stair.rise+.02,front-end+.015,0,garnet);
+        for(const sign of SIDES) this.tiles.inlay(2.23*sign,y+.02,mid,.12,stair.rise+.02,front-end+.038,0,gold);
+      }
+    }
+  }
+
+  private chandelier(z:number) {
+    const a=this.stone;
+    const n=this.compact?8:12;
+    a.lathe(0,0,z,[[.06,14.5],[.8,15.75],[.16,17.5]],aqua,6,n);
+    a.lathe(0,0,z,[[.7,16.1],[.13,17.8],[.08,30]],gold,2,n);
+    for(let i=0;i<n;i++){
+      const yaw=i*2*pi/n;
+      const pos=(r:number,h:number):Point=>[r*Math.sin(yaw),h,z+r*Math.cos(yaw)];
+      this.tiles.inlay(...pos(1.4,17.54),.08,3.86,.08,yaw,gold,-pi/4);
+      a.lathe(...pos(2.68,16.1),[[.1,0],[.28,.39],[.04,1.34]],amber,6,6);
+    }
+    a.band(0,15.88,z,2.94,.53,.38,gold,n);
+    a.band(0,16.28,z,2.86,.35,.14,brass,n);
+  }
+
+  hall() {
+    const a=this.stone,b=this.tiles;
+    b.box(0,30.22,-24.75,40,1.14,40.5,0,ink);
+    this.pave(0,-23.27,40,43.48,NAVE+.018,'#d8cab9');
+    b.inlay(0,NAVE+.028,-16.76,4.85,.024,30.52,0,garnet);
+    for(const sign of SIDES){
+      b.inlay(2.23*sign,NAVE+.047,-16.76,.12,.015,30.52,0,gold);
+      for(const x of [7,13.5,18.5]) {
+        b.inlay(sign*x,NAVE+.03,-24.75,.34,.021,40.5,0,indigo);
+        b.inlay(sign*(x-.26),NAVE+.03,-24.75,.11,.021,40.5,0,brass);
+      }
+      b.inlay(sign*19.93,5,-24.75,.37,.45,40.5,0,indigo);
+      b.inlay(sign*19.93,5.37,-24.75,.39,.22,40.5,0,gold);
+      b.inlay(sign*12.5,17.46,-24.75,1.46,.6,40.5,0,brass);
+      b.inlay(sign*12.5,28.8,-24.75,1.6,1.8,40.5,0,indigo);
+      for(const z of BAYS) {
+        const x=sign*12.5;
+        a.lathe(x,0,z,[[1.21,2.54],[1.21,3.27],[.84,3.56],[.69,15.8],
+          [1.18,16.62],[1.18,17.62],[.72,17.88],[.72,29.84]],ivory,0,10);
+        for(const level of [3.45,4.06,15.74,16.84]) a.band(x,level,z,level<16?.93:1.27,.32,.24,gold,10);
+        b.box(sign*16.16,22.59,z,.56,13.59,.58,0,brass,false,0,-sign*.57);
+        this.standard(x,16.39,z+1.04,2.74,9.52,(z===-29||z===-11)?garnet:indigo);
+      }
+      this.window(sign*13.88,6.3,-44.98,0,4.7,15.84,'#d96786');
+      this.standard(sign*8.55,24.8,-44.46,3.65,15.3,garnet);
+    }
+    for(const z of BAYS) {
+      this.vault(z,17.52,11.85,10.65,.94,1.17,brass);
+      b.inlay(0,29.52,z,40,.48,1.52,0,gold);
+    }
+    for(const z of [-15.5,-33.5]) this.chandelier(z);
+    this.rose(0,18.65,-44.91,8);
+    this.stairs(DAIS,NAVE,-45);
+    // The sun throne is scaled to a seated traveller. Its carved back fans
+    // up into the low edge of the great rose window behind the dais.
+    b.inlay(0,THRONE+1.92,-42.96,3.46,4.0,.61,0,brass);
+    b.inlay(0,THRONE+1.75,-42.58,2.44,3.45,.41,0,garnet);
+    b.inlay(0,THRONE+.38,-41.69,3.38,.73,2.61,0,gold);
+    b.inlay(0,THRONE+.83,-41.73,2.45,.25,2.57,0,ruby);
+    for(let i=-4;i<=4;i++){
+      const h=7.82-Math.abs(i)*.68;
+      a.lathe(i*.47,THRONE,-43.45,[[.32,0],[.27,h-.82],[.04,h]],i%2===0?gold:brass,2,6);
+    }
+    for(const sign of SIDES) {
+      b.inlay(sign*1.44,THRONE+1.04,-41.7,.46,.9,2.57,0,brass);
+      a.lathe(sign*1.43,THRONE,-40.6,[[.12,1.41],[.29,1.8],[.01,2.33]],aqua,6,6);
+    }
+  }
+
+  private pave(x:number,z:number,w:number,d:number,y:number,color:string){
+    this.stone.quad([x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],[x-w/2,y,z-d/2],color,1);
+  }
+
+  private fountain(x:number,z:number) {
+    const a=this.stone, r=GARDEN.r, n=this.compact?12:20;
+    a.lathe(x,0,z,[[r,.11],[r,.43],[r-.36,.48],[r-.46,.86],[r-.72,1.03],[r-.89,.72]],ivory,0,n);
+    a.band(x,.52,z,r-.21,.38,.14,gold,n);
+    a.lathe(x,0,z,[[r-.8,.81],[.1,.81]],aqua,6,n);
+    a.lathe(x,0,z,[[1.66,.75],[1.18,1.23],[.65,1.46],[.39,2.49],[1.86,3],
+      [2.02,3.24],[1.73,3.36],[.57,3.28],[.43,4.21],[.82,4.64]],chalk,2,n);
+    a.band(x,2.98,z,1.94,.25,.14,gold,n);
+    a.lathe(x,4.6,z,[[.16,0],[.83,.94],[.001,2.03]],'#72dbe3',6,6);
+    // Eight curved streams, two ribbons apiece so they read from both sides.
+    for(let i=0;i<8;i++) {
+      const angle=i*pi/4;
+      const at=(t:number,s:number):Point=>{
+        const radius=1.75+1.41*t;
+        return [x+radius*Math.sin(angle)+s*Math.cos(angle),3.35+.28*t-2.85*t*t,
+          z+radius*Math.cos(angle)-s*Math.sin(angle)];
+      };
+      const segments=this.compact?3:6;
+      for(let k=0;k<segments;k++){
+        const u=k/segments,v=(k+1)/segments;
+        const left=at(u,-.1),right=at(u,.1),l=at(v,-.1),rr=at(v,.1);
+        a.quad(left,right,rr,l,'#82ccda',6);
+        a.quad(l,rr,right,left,'#82ccda',6);
+      }
+    }
+  }
+
+  garden() {
+    const a=this.stone,b=this.tiles;
+    this.pave(0,-4.3,97.2,100.6,PAVING,'#c7b49e');
+    this.pave(0,56,13,20,PAVING,limestone);
+    this.pave(0,29.5,11,33,PAVING+.013,ivory);
+    this.stairs(STAIR,PAVING,-1.5);
+    for(const sign of SIDES){
+      b.inlay(sign*5.36,PAVING+.016,39.5,.36,.028,53,0,indigo);
+      b.inlay(sign*5.08,PAVING+.018,39.5,.11,.028,53,0,gold);
+      this.fountain(sign*GARDEN.x,GARDEN.z);
+      for(const z of LAMPS) {
+        const x=sign*7.8;
+        a.lathe(x,0,z,[[.61,-.2],[.61,.58],[.27,.9],[.15,2.57],[.56,2.92]],grey,2,8);
+        a.lathe(x,0,z,[[.4,2.88],[.32,3.76]],amber,6,8);
+        a.lathe(x,0,z,[[.62,3.65],[.36,3.88],[.03,4.35]],gold,2,8);
+      }
+      for(let i=0;i<TREES.length;i++) {
+        const [u,z]=TREES[i],x=sign*u;
+        const h=5.12+(i%3)*1.36;
+        a.lathe(x,0,z,[[1.21,.09],[1.39,.83],[1.12,.97],[.02,.94]],buff,0,8);
+        a.band(x,.78,z,1.42,.38,.15,ivory,8);
+        a.lathe(x,0,z,[[.71,.96],[1.26,1.34],[1.18,h*.53],[.97,h*.74],[.04,h]],
+          i%2===0?'#27635d':'#467549',4,8,i,.11);
+      }
+    }
+  }
+}

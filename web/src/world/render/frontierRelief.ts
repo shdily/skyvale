@@ -1,4 +1,4 @@
-import { FRONTIER_SITES, FRONTIER_TRAILS, INNER_BOUNDS } from '../graph/outerRanges';
+import { FRONTIER_SITES, FRONTIER_TRAILS, INNER_BOUNDS, SETTLEMENTS } from '../graph/outerRanges';
 import { expeditionDivide } from '../graph/expeditionLayout';
 import { terrainNoise } from './terrainNoise';
 import { WATER_LEVEL } from './waterSurface';
@@ -16,25 +16,30 @@ const outside = (x:number,z:number) => Math.max(INNER_BOUNDS.minX-x,x-INNER_BOUN
 // X,Z, half width/depth, rise above foothills and horizontal fault shear.
 type Ridge = readonly [number,number,number,number,number,number];
 const northWest:Ridge[] = [
+  [-507,-377,98,122,84,.51],[-409,-462,79,76,95,-.3],
   [-218,-247,48,102,64,.31], [-272,-324,67,88,91,-.53],
   [-381,-218,65,107,72,-.43], [-292,-156,47,56,47,-.45],
   [-398,-342,51,71,76,.2],
 ];
 const southWest:Ridge[] = [
+  [-495,204,74,102,64,.34],[-438,430,119,94,81,-.71],
   [-377,109,59,91,71,-.48], [-262,231,64,87,54,.42],
   [-309,318,71,75,77,-.61], [-192,289,48,96,43,-.06],
 ];
 const northern:Ridge[] = [
+  [156,-487,96,63,93,.04],[612,-481,107,89,81,.36],
   [-87,-367,109,65,84,.41],[56,-379,82,76,93,-.52],
   [143,-380,62,67,54,-.22],[312,-372,73,69,73,-.72],
   [439,-355,92,53,66,.65],[554,-378,67,69,52,.44],
 ];
 const southern:Ridge[] = [
+  [223,480,115,81,75,.32],[-216,481,110,100,66,-.42],
   [-119,362,61,67,69,-.55],[46,372,77,80,64,.19],
   [248,366,102,69,57,-.64],[390,373,72,64,83,.29],
   [597,361,70,58,69,.49],
 ];
 const east:Ridge[] = [
+  [943,-422,118,134,113,.48],[923,-216,110,154,94,-.14],[958,295,109,141,96,.39],
   [658,-301,58,124,86,-.22],[799,-295,77,90,74,.41],
   [759,-139,66,139,94,-.46],[632,-41,41,91,43,.1],
   [719,83,62,111,78,.09],[842,25,46,121,71,.45],
@@ -158,9 +163,9 @@ function ridgeHeight(x:number,z:number,h:number,range:Ridge[]) {
   const rise=shelf+.26*Math.min(145,h)+12*strike+6*fault+grain*3.4+relief;
   // Tilted sedimentary beds break the slopes into walkable benches. Ease the
   // tallest peaks below the 16-bit chart's upper elevation without flat caps.
-  const bedding=(rise+.076*x-.13*z+3.8*fault)/10;
+  const bedding=(rise+.076*x-.13*z+8.5*fault+4.1*grain)/12;
   const phase=bedding-Math.floor(bedding);
-  const stepped=rise+(blend(phase,.26,.73)-phase)*6.6;
+  const stepped=rise+(blend(phase,.26,.73)-phase)*(2.3+strike*2.1);
   return stepped<134 ? stepped : 134+34*Math.tanh((stepped-134)/34);
 }
 
@@ -224,6 +229,14 @@ export function gradeFrontier(x:number,z:number,h:number) {
     const radius=Math.sqrt(dx*dx+dz*dz);
     const pad=1-blend(radius,site.shore?8.5:11,site.shore?15:24);
     y+=(site.y-y)*pad;
+  }
+  // Extend a level apron past the last wall so compact terrain triangles
+  // cannot intrude through thresholds. Feather its edges into the hills.
+  for (const site of SETTLEMENTS) {
+    const dx=Math.abs(x-site.x)-site.halfX, dz=Math.abs(z-site.z)-site.halfZ;
+    if (dx>43 || dz>43) continue;
+    const d=Math.hypot(Math.max(0,dx),Math.max(0,dz));
+    y+=(site.y-y)*(1-blend(d,9,43));
   }
   return y;
 }

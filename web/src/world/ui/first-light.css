@@ -2,15 +2,24 @@
    sanctuary keeps its lightweight navigable crossing and cancel action. */
 .world__loading {
   --inset: max(6vw,env(safe-area-inset-left),env(safe-area-inset-right));
+  touch-action:none;
   & .first-light, & .first-light__air { position:absolute;inset:0;width:100%;height:100%; }
-  & .first-light { object-fit:cover;object-position:69% 48%; }
+  & .first-light {
+    object-fit:cover;object-position:50% 48%;
+    animation:passage-drift 13s ease-in-out infinite alternate;
+    &[src$="first-light.png"] {object-position:69% 48%;}
+    &.is-waiting {opacity:0;}
+    &.is-arriving {animation:passage-drift 13s ease-in-out infinite alternate,passage-arrival 1.1s ease-in-out both;}
+  }
   & .first-light__air {
     overflow:hidden;
-    background:linear-gradient(0deg,#061629f5,transparent 26%),linear-gradient(78deg,#021a34b3,transparent 54%);
+    background:linear-gradient(0deg,#061629f5,transparent 30%),linear-gradient(78deg,#021a34c9,transparent 57%);
     & i {
       position:absolute;width:4px; aspect-ratio:1; border-radius:70% 10%; opacity:0;
       background:#ffe7a4;box-shadow:0 0 10px 3px #ffc65591;
       animation:passage-pollen 10s linear infinite;
+      &:nth-child(3n) {width:6px;background:#ffdab9;box-shadow:0 0 9px 2px #ffbd787a;}
+      &:nth-child(4n) {border-radius:50%;background:#fff;box-shadow:0 0 7px 3px #a6ecffaf;}
     }
   }
   & .first-light__title {
@@ -19,6 +28,7 @@
     font:700 clamp(36px,min(6.4vw,12dvh),150px)/1.2 "STKaiti","KaiTi","Songti SC","SimSun",serif;
     text-shadow:0 .035em .08em #0e2947,0 .08em .43em #052140;
     & svg {width:2.25em;color:#ffdf9c;filter:drop-shadow(0 1px 7px #022249);}
+    & svg path:last-child {transform-origin:90px 19px;animation:passage-compass 7s ease-in-out infinite;}
     & strong {font:inherit;letter-spacing:.08em;padding-left:.08em;}
     & span {color:#ffe8b6;font:500 .235em/1 Georgia,serif;text-transform:uppercase;letter-spacing:.68em;padding-left:.68em;}
   }
@@ -31,6 +41,12 @@
   & .passage-progress {margin:0;gap:1em;align-items:baseline;display:flex;white-space:nowrap;}
   & .passage-progress strong {font:500 1.6em/1 Georgia,serif;color:#ffe6a8;font-variant-numeric:tabular-nums;}
   & .passage-wait { grid-column:1/-1; }
+}
+@keyframes passage-drift { to {transform:translate(-1.5%,.7%) scale(1.1);} }
+@keyframes passage-arrival { from {opacity:0} to {opacity:1} }
+@keyframes passage-compass {
+  0%,100% {transform:rotate(-19deg) scale(.92);}
+  44%,56% {transform:rotate(19deg) scale(1.15);}
 }
 @keyframes passage-pollen {
   0% {transform:translate(-4vw,5vh) rotate(5deg);opacity:0}
@@ -50,5 +66,7 @@
   .world__loading .first-light__title {top:68%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;font-size:10vw;}
   .world__loading .first-light__air {background:linear-gradient(transparent 42%,#091c3980 65%,#0a1d36e8);}
 }
-:root[data-motion="reduced"] .first-light__air i {animation:none}
-@media (prefers-reduced-motion:reduce) { .first-light__air i {display:none} }
+:root[data-motion="reduced"] .world__loading :is(.first-light,.first-light__air i,.first-light__title svg path:last-child) {animation:none;}
+@media (prefers-reduced-motion:reduce) {
+  .world__loading :is(.first-light,.first-light__air i,.first-light__title svg path:last-child) {animation:none;}
+}

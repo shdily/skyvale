@@ -27,6 +27,14 @@ const shots = {
 
 // Supplemental detail views are opt-in. The default review stays at the 16 fixed cameras.
 const details = {
+  // Bank heads, outfalls, still water, a station approach and the lunar reflection.
+  'spring-trail': { x:17, z:54, yaw:0, tilt:.52, zoom:7 },
+  'spring-bend': { x:16, z:47, yaw:0, eye:[12.9,5.7,54.6], target:[17.6,4.15,54.2] },
+  'spring-outfall': { x:12, z:47, yaw:0, eye:[10.6,.75,61.6], target:[16,1.06,57.13] },
+  'woodland-rill': { x:179.5, z:87, yaw:0, eye:[176.1,1.9,94.9], target:[181,2.35,91.6] },
+  'upper-pool': { x:415, z:-40, yaw:0, eye:[410,3.7,-30.2], target:[409,1.8,-36] },
+  'vault-front': { x:442.25, z:36.9, yaw:0, tilt:.08, zoom:9 },
+  'lunar-petals': { sanctuary:'mirror-illusion', x:0, z:42, yaw:0, eye:[3.4,1.4,29], target:[7,.33,21.6] },
   'lake-west': {x:195,z:-52,yaw:-.80,tilt:-.045,zoom:7,weather:'clear'},
   'lake-east': {x:258,z:-56,yaw:.49,tilt:.04,zoom:7,weather:'clear'},
   'lake-dusk': {x:224,z:-41.5,yaw:-.19,eye:[222.5,4.37,-32.5],target:[238,11.5,-91],weather:'sunset'},

@@ -122,6 +122,22 @@ export function createReflectedPool(lowSpec: boolean, scene: 'mirror' | 'grotto'
           float wet = (1.0-smoothstep(0.0,0.62,edge))
             * (1.0-smoothstep(12.0,56.0,distance(p,cameraPosition.xz)));
           c = mix(c,lunarBed(refractXZ,depth),0.32*wet);
+          // Fallen blossoms collect in pockets beside the wet steps.
+          // Paint on the surface so they do not double up in the reflection.
+          if (edge < 4. && abs(p.y)<52. && abs(p.x)<13.) {
+            vec2 eddy = refractXZ*1.47;
+            vec2 id = floor(eddy);
+            float seed = pondHash(id);
+            vec2 fleck = fract(eddy)-.5+.55*(vec2(seed,pondHash(id+9.))-.5);
+            float a = seed*6.283+.2*sin(uTime*.6+seed*23.);
+            fleck = mat2(cos(a),sin(a),-sin(a),cos(a))*fleck;
+            float petal = length(fleck*vec2(1.62,1.));
+            float clusterMask = smoothstep(.41,.69,waterWash(.54*p))*step(.4,seed);
+            float px = clamp(fwidth(petal),.005,.14);
+            float cover = (1.-smoothstep(.10-px,.10+px,petal))*min(1.,.045/px);
+            vec3 blush = mix(vec3(.64,.23,.49),vec3(1.,.75,.93),seed);
+            c = mix(c,blush,cover*clusterMask*.88*(1.-smoothstep(2.,4.,edge)));
+          }
           c = mix(c,vec3(0.045,0.082,0.185),smoothstep(94.0,123.0,length(p)));
           `}
           gl_FragColor=vec4(c,1.0);

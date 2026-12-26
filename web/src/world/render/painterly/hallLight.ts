@@ -58,6 +58,14 @@ vec3 vaultLight(vec3 p, vec3 face, vec3 ambient, inout float direct, vec4 plan, 
   float fromGlass=max(0.,dot(face,normalize(back+vec3(.0001))));
   float backFall=(1.-smoothstep(.7,8.,rear))*(1.-smoothstep(1.1,6.2,x));
   color+=glass*(wash+backFall*(.18+.55*fromGlass));
+  // A low projection from the end window repeats its rosette on the
+  // flagstones. The mullions stay soft and the light stops at the piers.
+  vec2 rose=vec2(p.x,(rear-2.55)*.75);
+  float radius=length(rose);
+  float petals=abs(cos(4.*atan(rose.x,rose.y+.0001)));
+  float tracery=smoothstep(.08,.21,petals) * smoothstep(.05,.15,abs(radius-1.25));
+  float pool=(1.-smoothstep(1.35,2.15,radius))*(.23+.77*tracery);
+  color+=glass*pool*max(0.,face.y)*foot*.81;
   vec3 relic=vec3(-p.x,2.1-p.y,detail.y-p.z);
   float falloff=1./(1.+.44*dot(relic,relic));
   color+=glass*falloff*(.27+1.46*max(0.,dot(face,normalize(relic+vec3(.0001)))));

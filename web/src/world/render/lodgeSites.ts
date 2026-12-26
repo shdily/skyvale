@@ -1,8 +1,9 @@
+import { guideCitizenCompanion } from './citizens';
 import { ADVENTURE_CAMPS } from './adventureLocations';
 import { sampleContinentHeight as ground, WATER_LEVEL } from './macroTerrain';
 
 export type LodgeUse = 'companions' | 'forge' | 'routes';
-export const LODGE_DOOR = 1.06;
+export const LODGE_DOOR = 1.32;
 export const PORCH_EDGE = 1.37;
 export const LANDING = .56;
 
@@ -12,7 +13,15 @@ export const LANDING = .56;
 function site(id:string, sector:string, name:string, use:LodgeUse,
               x:number, z:number, half:number, yaw=0) {
   const lake = yaw !== 0;
-  const depth = lake ? 6.4 : 7.4;
+  const depth = lake ? 6.4 : use==='forge' ? 9.2 : use==='companions' ? 8.7 : 8.35;
+  const door = lake ? 1.06 : LODGE_DOOR;
+  const lintel = lake ? 2.63 : 3.28;
+  const porch = lake ? PORCH_EDGE : 1.7;
+  const windowX = lake ? 2.86 : (half+door)*.5;
+  const pitch = (use==='routes' ? .61 : use==='forge' ? .405 : .51)
+    + (sector==='sector-deep' ? .05 : sector==='sector-arch' ? -.025 : 0);
+  const ridge = half*Math.tan(pitch)+.09;
+  const roofY = ridge-(half*.5+.21)*Math.tan(pitch);
   const d = depth/2, c = Math.cos(yaw), s = Math.sin(yaw);
   const at = (u:number,v:number): [number,number] => [x+c*u+s*v,z+c*v-s*u];
   const elevation = (u:number,v:number)=>ground(...at(u,v));
@@ -23,25 +32,26 @@ function site(id:string, sector:string, name:string, use:LodgeUse,
     floor=Math.max(floor,h+.23);
     low=Math.min(low,h);
   }
-  const stairRun=lake?3.58:1.18;
+  const stairRun=lake?3.58:1.56;
   const foot=d+LANDING+stairRun;
   const apron=elevation(0,foot);
   const steps=Math.max(3,Math.ceil((floor-apron)/.225));
   const rise=(floor-apron)/steps;
-  const top=floor+(lake?3.45:3.73);
+  const top=floor+(lake?3.45:use==='routes'?5.18:use==='forge'?4.98:4.62);
+  const roofTop=top+(lake?3.8:ridge+(use==='routes'?4.45:use==='forge'?2.34:1.12));
   const counter=-d+1.56;
   return { id,sector,name,use,lake,x,z,half,depth,d,c,s,yaw,at,top,floor,low,
-    stairRun,foot,steps,rise,apron,counter };
+    stairRun,foot,steps,rise,apron,counter,door,lintel,porch,windowX,pitch,ridge,roofY,roofTop };
 }
 
 export const CAMP_HOMES = Object.entries(ADVENTURE_CAMPS).flatMap(([sector,{x,z}])=>{
   const prefix=sector==='sector-start'?'铃风':sector==='sector-arch'?'白汀':'暮岩';
   return [
-    site(sector+'-nest',sector,prefix+'育灵屋','companions',x-14.8,z-8,3),
+    site(sector+'-nest',sector,prefix+'育灵屋','companions',x-14.8,z-8,4.1),
     // The eastern station at (440,20) reserves a 16 m plinth. Keep a full
     // walking lane between it and the raised threshold of the workshop.
-    site(sector+'-forge',sector,prefix+'工坊','forge',x+(sector==='sector-deep'?8.8:16),z-12.7,3.3),
-    site(sector+'-chart',sector,prefix+'驿站','routes',x-(sector==='sector-start'?20.3:25),z-(sector==='sector-start'?19:22),2.7),
+    site(sector+'-forge',sector,prefix+'工坊','forge',x+(sector==='sector-deep'?9.2:16),z-12.7,4.38),
+    site(sector+'-chart',sector,prefix+'驿站','routes',x-(sector==='sector-start'?23.35:25),z-(sector==='sector-start'?20.8:22),3.68),
   ];
 });
 export const LAKE_HOME=site('mirror-lodge','sector-arch','镜湖观测所','routes',156,-124,4.4,.42);
@@ -50,7 +60,7 @@ export type LodgeSite = (typeof LODGES)[number];
 
 export function nearLodge(x:number,z:number,span=8) {
   // Reject the open sea, dungeons and mountains before any local transforms.
-  if(z>29+span || z<-124-span || x<-44.3-span || x>427+span ||
+  if(z>29+span || z<-124-span || x<-47.35-span || x>427+span ||
       (z<1-span && Math.abs(z+124)>span))return;
   let found:LodgeSite|undefined, best=Infinity;
   for(const a of LODGES){
@@ -83,7 +93,7 @@ export function crowdsLodge(x:number,z:number,scale:number) {
     const u=Math.abs(lateral(a,x,z)),v=inwardZ(a,x,z);
     const side=Math.max(0,u-a.half-.6),end=Math.max(0,Math.abs(v)-a.d-.62);
     if(side*side+end*end<reach*reach)return true;
-    if(v>a.d && Math.max(0,u-PORCH_EDGE)**2+Math.max(0,v-a.foot)**2<reach*reach)return true;
+    if(v>a.d && Math.max(0,u-a.porch)**2+Math.max(0,v-a.foot)**2<reach*reach)return true;
   }
   return false;
 }
@@ -105,7 +115,7 @@ export function lodgeFloor(x:number,z:number) {
   if(!a)return;
   const u=Math.abs(lateral(a,x,z)), v=inwardZ(a,x,z);
   if(u<=a.half && Math.abs(v)<=a.d)return a.floor;
-  if(u>PORCH_EDGE || v<a.d || v>a.foot)return;
+  if(u>a.porch || v<a.d || v>a.foot)return;
   // Follow the nosing of each tread. Interpolate the risers for the
   // moving camera, with no discontinuity where the apron meets the path.
   return a.floor-Math.max(0,v-a.d-LANDING)/a.stairRun*(a.floor-a.apron);
@@ -123,17 +133,17 @@ export function hitsLodge(x:number,z:number,r:number,y?:number) {
   }
   if(u>hw+r+.82 || v< -d-r-.72 || v>d+r+1.38)return false;
   if(y!==undefined){
-    if(y>a.top+1.5+(a.lake?2.3:.76)+r)return false;
+    if(y>a.roofTop+r)return false;
     if(y>a.top-r-.24 && u<hw+.64+r && Math.abs(v)<d+.48+r)return true;
-    if(h>2.43-r && u<1.9+r && v>d-.46-r)return true;
+    if(h>a.lintel-.2-r && u<1.9+r && v>d-.46-r)return true;
     if(y<a.floor-r && u<hw+r+.26 && Math.abs(v)<d+.38+r)return true;
   }
   // Separate the side walls, gable ends and jambs. A single exclusion
   // circle would either close the door or admit the player at a corner.
   if(Math.abs(v)<d+.22+r && u>hw-.25-r && u<hw+.27+r)return true;
   if(u<hw+.23+r && v< -d+.24+r && v> -d-.27-r)return true;
-  if(v>d-.26-r && v<d+.28+r && u>LODGE_DOOR-r && u<hw+.24+r)return true;
-  if(u>LODGE_DOOR-r && u<LODGE_DOOR+.21+r && v>d-1.14-r && v<d+.12+r)return true;
+  if(v>d-.26-r && v<d+.28+r && u>a.door-r && u<hw+.24+r)return true;
+  if(u>a.door-r && u<a.door+.21+r && v>d-1.14-r && v<d+.12+r)return true;
   if(u<1.49+r && Math.abs(v-a.counter)<.46+r && h<1.31+r)return true;
   if(u<hw && u>hw-.62-r && Math.abs(v+.46)<1.62+r && h<1.97+r)return true;
   if(v< -d+.62+r && v> -d && u<1.81+r && h<2.35+r)return true;
@@ -147,7 +157,7 @@ export function guideLodgeCompanion(owner:{position:{x:number;z:number};rotation
                                     offset:{x:number;z:number}) {
   const {x,z}=owner.position;
   const a=nearLodge(x,z,10);
-  if(!a)return;
+  if(!a)return guideCitizenCompanion(owner,offset);
   const u=lateral(a,x,z),v=inwardZ(a,x,z);
   if(Math.abs(u)>a.half+.6||v< -a.d||v>a.foot+2.65)return;
   const angle=owner.rotation.y-a.yaw,c=Math.cos(angle),s=Math.sin(angle);

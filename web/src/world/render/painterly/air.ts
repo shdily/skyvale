@@ -144,13 +144,31 @@ float alpineSnow(vec3 point, float drift) {
 }
 `;
 
-export const MEADOW = /* glsl */ `
+// Broad, overlapping ranges avoid hard palette seams between the islands.
+// Use the same colour field for near blades and the distant ground wash.
+export const MEADOW_REGIONS = /* glsl */ `
+vec3 meadowRegions(vec2 p) {
+  float woodland = smoothstep(96.,166.,p.x)*(1.-smoothstep(282.,353.,p.x));
+  float coast = max(smoothstep(318.,412.,p.x),1.-smoothstep(-240.,-102.,p.x));
+  float gold = smoothstep(123.,218.,p.y)*(1.-smoothstep(50.,185.,p.x));
+  return vec3(woodland,coast,gold);
+}
+`;
+
+export const MEADOW = MEADOW_REGIONS + /* glsl */ `
 void meadow(vec2 xz, out vec3 root, out vec3 tip) {
   float a = aNoise(xz * 0.03 + 3.0) * 0.65 + aNoise(xz * 0.09 + 31.0) * 0.35, lush = aNoise(xz * 0.07 + 17.0), dry = aNoise(xz * 0.016 + 40.0);
   tip = mix(uG1, uG2, smoothstep(0.3, 0.72, a));
   tip = mix(tip, uG3, smoothstep(0.6, 0.86, dry) * 0.45);
   tip = mix(tip, uG4, smoothstep(0.58, 0.9, lush) * 0.6);
-  root = tip * vec3(0.2, 0.42, 0.5);
+  vec3 region = meadowRegions(xz);
+  vec3 sage = mix(vec3(.048,.239,.112),vec3(.275,.481,.18),a);
+  vec3 dune = mix(vec3(.128,.274,.196),vec3(.466,.524,.207),dry);
+  vec3 straw = mix(vec3(.378,.414,.075),vec3(.84,.586,.117),.32*a+.68*dry);
+  tip = mix(tip,sage,.62*region.x);
+  tip = mix(tip,dune,.67*region.y);
+  tip = mix(tip,straw,region.z*(.37+.44*dry));
+  root = tip * vec3(.23,.38,.57) + vec3(.003,.009,.012)*lush;
 }
 `;
 

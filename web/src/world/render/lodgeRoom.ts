@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LANDING, LODGE_DOOR, PORCH_EDGE, type LodgeSite } from './lodgeSites';
+import { LANDING, PORCH_EDGE, type LodgeSite } from './lodgeSites';
 import { SURFACE } from './painterly/lodgePaint';
 
 type Kind=(typeof SURFACE)[keyof typeof SURFACE];
@@ -14,7 +14,8 @@ export function furnishLodge(a:LodgeSite) {
   const dyes=use==='forge'?['#6f3340','#984831']:use==='companions'?['#266869','#317556']:['#344884','#307d86'];
   const colors=['#a0613c','#77412c','#fff0ce','#efbe72',dyes[a.sector==='sector-arch'?1:0],
     '#dac7ab','#8c7266','#ffdc8a','#459294','#6d4230','#ffe7ae','#61b97a','#fff1c8','#547397','#89f6fc'].map(c=>new THREE.Color(c));
-  const h=top-floor,door=LODGE_DOOR;
+  const h=top-floor, {door,lintel,porch}=a;
+  const lift=lintel-2.63;
   const pos:number[]=[],norm:number[]=[],local:number[]=[],uv:number[]=[],ink:number[]=[];
   const plan:number[]=[],indices:number[]=[];
   const place=(m:Kind,g:THREE.BufferGeometry,u:number,y:number,v:number,roll=0,angle=0,tone?:THREE.Color,
@@ -78,9 +79,9 @@ export function furnishLodge(a:LodgeSite) {
     const v=d+(i?LANDING+(i-.5)*tread:LANDING/2-.04);
     const surface=i?-(i-1)*a.rise-a.rise*.48:0;
     const base=surface-bottom+.1;
-    part(stoneDark,0,surface-base/2-.07,v,PORCH_EDGE*2-.10,base,len-.003);
-    for(const s of [-1,1])part(stone,s*PORCH_EDGE*.5,surface-.045,v,
-      PORCH_EDGE-.014,.09,len-.008,0,0,i%2?undefined:honey);
+    part(stoneDark,0,surface-base/2-.07,v,porch*2-.10,base,len-.003);
+    for(const s of [-1,1])part(stone,s*porch*.5,surface-.045,v,
+      porch-.014,.09,len-.008,0,0,i%2?undefined:honey);
   }
 
   if(lake){
@@ -122,16 +123,16 @@ export function furnishLodge(a:LodgeSite) {
   }
 
   part(coat,0,h/2-.1,-d+.11,w*2,h+.20,.22);
-  part(coat,0,(h+2.63)/2,d-.11,door*2,h-2.63,.22);
-  part(frame,0,2.68,d,door*2+.45,.20,.45);
+  part(coat,0,(h+lintel)/2,d-.11,door*2,h-lintel,.22);
+  part(frame,0,lintel+.05,d,door*2+.45,.20,.45);
   for(const s of [-1,1]){
     part(coat,s*(w-.11),h/2-.1,0,.22,h+.20,2*d-.40);
     part(coat,s*(w+door)/2,h/2-.1,d-.11,w-door,h+.20,.22);
-    part(frame,s*(door+.10),1.33,d-.05,.20,2.73,.53);
+    part(frame,s*(door+.10),1.33+lift*.5,d-.05,.20,2.73+lift,.53);
     // Twin leaves open inward along the jambs with separate strap hinges.
-    for(let n=0;n<5;n++)part(timber,s*(door+.07),1.24,d-.29-.184*n,
-      .177,2.42,.103,0,Math.PI/2,n%2?dark:undefined);
-    for(const y of [.39,1.99])part(brass,s*door,y,d-.65,.067,.087,.85);
+    for(let n=0;n<5;n++)part(timber,s*(door+.07),1.24+lift*.5,d-.29-.184*n,
+      .177,2.42+lift,.103,0,Math.PI/2,n%2?dark:undefined);
+    for(const y of [.39,1.99+lift])part(brass,s*door,y,d-.65,.067,.087,.85);
     part(brass,s*(door-.04),1.14,d-.98,.11,.20,.105);
     part(frame,s*(w-.225),.20,0,.17,.40,d*2-.40);
     part(frame,s*(w-.225),h-.12,0,.24,.30,d*2-.40);
@@ -149,7 +150,7 @@ export function furnishLodge(a:LodgeSite) {
     part(timber,s*(w-.28),.977,0,.132,.086,2*d-.34);
     if(s===1)part(timber,0,.976,-d+.271,2*w-.43,.089,.132);
     // Occupied windows with lintel, muntins, two shutters and a sill.
-    const windowX=s*(lake?2.86:1.91);
+    const windowX=s*a.windowX;
     for(const face of lake?[1,-1]:[-1]){
       const front=d+(face>0?.03:-.24);
       part(frame,windowX,1.98,front,1.13,1.34,.11);
@@ -164,14 +165,14 @@ export function furnishLodge(a:LodgeSite) {
   // inside banners. Leave the centre clear for the swinging sign.
   if(!lake)for(const s of [-1,1]){
     const z=d+1.297;
-    part(fabric,s*1.095,2.57,z,1.48,.285,.032);
-    part(brass,s*1.095,2.65,z+.021,1.47,.026,.021);
+    part(fabric,s*1.095,2.57+lift,z,1.48,.285,.032);
+    part(brass,s*1.095,2.65+lift,z+.021,1.47,.026,.021);
     for(let i=0;i<4;i++){
       const x=s*(.542+.367*i);
-      place(fabric,new THREE.CylinderGeometry(.186,.186,.034,8).rotateX(Math.PI/2),x,2.47,z);
-      part(brass,x,2.433,z+.023,.081,.081,.021,.785);
+      place(fabric,new THREE.CylinderGeometry(.186,.186,.034,8).rotateX(Math.PI/2),x,2.47+lift,z);
+      part(brass,x,2.433+lift,z+.023,.081,.081,.021,.785);
     }
-    const x=s*1.87;
+    const x=s*a.windowX;
     part(board,x,1.423,d+.31,.96,.105,.21);
     for(const t of [-1,1])part(bronze,x+t*.31,1.362,d+.20,.08,.14,.29);
     if(use==='companions'){
@@ -285,8 +286,8 @@ export function furnishLodge(a:LodgeSite) {
     }
   };
   badge(-d+.407,1.58,1.48,false);
-  badge(d+(lake?.27:1.31),lake?2.94:2.96,.78,true);
-  if(!lake)part(brass,0,3.13,d+1.23,.066,.44,.12);
+  badge(d+(lake?.27:1.31),lake?2.94:2.96+lift,.78,true);
+  if(!lake)part(brass,0,3.13+lift,d+1.23,.066,.44,.12);
   // Each use has its own work surface, separate from the wall plaque.
   if(use==='companions'){
     const x=-.72;

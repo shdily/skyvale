@@ -7,7 +7,7 @@ import { FORT_STONE } from './harborFort';
 
 // Dressed stone and flagstone pigments from Small Magic v2.2.1 ruin.js (MIT).
 // Each cut face has metre coordinates. An arch face carries its actual dimensions.
-type Surface = 'wall' | 'column' | 'floor' | 'flags' | 'camp' | 'arch' | 'moonArch' | 'astrolabe';
+type Surface = 'wall' | 'plinth' | 'column' | 'floor' | 'flags' | 'camp' | 'arch' | 'moonArch' | 'astrolabe';
 
 export function createCutStone(color: string, surface: Surface, waterline?: number) {
   const arch = surface === 'arch' || surface === 'moonArch';
@@ -25,6 +25,7 @@ export function createCutStone(color: string, surface: Surface, waterline?: numb
       vFace = inverseTransformDirection(normalize(transformedNormal), viewMatrix);
       vLocal = position;
       vCutUV = uv;
+      ${surface === 'plinth' ? 'vCutUV.y = (1.-uv.y)*2.*abs(position.y);' : ''}
       ${arch ? 'vCutSize = cutSize;' : ''}`,
     fragmentPars: `${arch||surface==='wall'?FORT_STONE + HALL_LIGHT:''}
 varying vec3 vWorld, vFace, vLocal; varying vec2 vCutUV;
@@ -88,6 +89,21 @@ varying vec3 vWorld, vFace, vLocal; varying vec2 vCutUV;
           pigment = mix(pigment,vec3(.066,.146,.153)*(.83+.45*seed),inset*.9);
           pigment = mix(pigment,vec3(.76,.47,.137),gilt*min(1.,.031/px));
         }
+      ` : ''}
+      ${surface === 'plinth' ? `
+        // Flared terrace footings have very different heights. Use measured
+        // distances below the cap for runoff staining on the side faces.
+        float below = vCutUV.y;
+        float arc = vCutUV.x*32.;
+        float moss = aNoise(vWorld.xz*1.84+.35*aNoise(vWorld.xz*4.4));
+        float stain = aNoise(vec2(arc*3.2,vWorld.y*.49));
+        float veins = smoothstep(.45,.77,stain*.37+.71*moss+.085*(.5-seed));
+        float wet = smoothstep(.18,1.2,below)*(.24+.59*veins);
+        pigment *= 1.-wet*.44;
+        pigment = mix(pigment,vec3(.041,.15,.095)+.09*seed,wet*veins*.74);
+        float jointX = abs(fract(arc*.5+.5)-.5);
+        float rib = 1.-smoothstep(.033,.047+fwidth(arc)*.5,jointX);
+        pigment = mix(pigment,vec3(.18,.154,.126),rib*.64);
       ` : ''}
       ${surface === 'floor' ? `
         // Alternate slate lozenges and ochre limestone inlays on the larger field stones.

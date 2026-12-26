@@ -43,7 +43,24 @@ export function reliefMaterial(radius: number, accent: string) {
       stone *= (1.-.54*seam)*(.54+.46*smoothstep(0.,.83,h));
       vec3 metal = mix(vec3(.33,.154,.047),vec3(.88,.599,.22),wash);
       stone = mix(stone,metal,max(cap,sill));
+      // Each of the eighteen bays between the stone ribs gets a bronze
+      // sun over an inlaid mountain profile. Leave the survey plot clear.
       float isWall = smoothstep(.0,.045,vApron);
+      vec2 bay = vec2((fract(theta*18.)-.5)*5.6,h-2.24);
+      float r = length(bay);
+      float inlay = smoothstep(.18,.35,vApron)*(1.-smoothstep(.075,.18,px));
+      float disc = 1.-smoothstep(.97-px,.97+px,r);
+      float horizon = max(.16-abs(bay.x+.22),-.09-abs(bay.x-.44)*.81);
+      float rays = abs(bay.x)+abs(bay.y-.47);
+      float snow = reliefLine(bay.y-horizon,.036,px);
+      float star = reliefLine(rays-.19,.037,px);
+      float orbit = max(reliefLine(r-1.,.048,px),reliefLine(r-1.15,.019,px));
+      float bar = reliefLine(bay.y,.042,px)*step(1.16,abs(bay.x));
+      vec3 slate = mix(vec3(.032,.082,.154),.49*stone,smoothstep(-.42,.63,bay.y));
+      slate = mix(slate,mix(vec3(.13,.29,.31),stone,.34),1.-smoothstep(horizon-px,horizon+px,bay.y));
+      stone = mix(stone,slate,disc*inlay);
+      float trim = max(max(star,snow)*disc,max(orbit,bar))*inlay;
+      stone = mix(stone,metal,trim);
       vec3 n = normalize(vSurface);
       float sun = smoothstep(-.12,.68,dot(n,uSun))*sunReach();
       vec3 pigment = mix(diffuseColor.rgb,stone,isWall);
@@ -56,6 +73,8 @@ export function reliefMaterial(radius: number, accent: string) {
       vec2 coord = vPlot.xz*.36;
       vec2 gridD = abs(fract(coord+.5)-.5)/max(fwidth(coord),vec2(.001));
       float grid = 1.-smoothstep(.0,1.3,min(gridD.x,gridD.y));
+      col += vec3(.35,.167,.036)*trim + totalEmissiveRadiance*disc*inlay*
+        (.32*star+.125*snow+.08*reliefLine(r-.87,.04,px));
       col += totalEmissiveRadiance * plot*(.65*contour+.16*grid);
       gl_FragColor = vec4(air(col,vWorld),1.);`,
   });

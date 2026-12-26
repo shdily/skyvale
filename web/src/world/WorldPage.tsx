@@ -87,7 +87,10 @@ import { HallTrial } from './ui/HallTrial';
 import { MECHANISMS } from './rpg/hallStudies';
 import { crowdsLodge, deskAt, type LodgeSite } from './render/lodgeSites';
 import { HALL_STOPS, HALL_REACH, hallAt, type HallStop } from './graph/hallStops';
-import { FRONTIER_SITES } from '@/world/graph/outerRanges';
+import { FrontierLandmarks } from './render/FrontierLandmarks';
+import { Settlements } from './render/Settlements';
+import { citizenAt, citizenObstacles, type Citizen } from './render/citizens';
+import { FRONTIER_SITES, SETTLEMENTS, settlementAt } from '@/world/graph/outerRanges';
 import { hikeArrival, HIKE_REACH, HIKE_REWARD, resumeHike, RIDGE_HIKE, type HikeStop } from './rpg/ridgeHike';
 import { EXPEDITION_PLACES, expeditionTrailX } from '@/world/graph/expeditionLayout';
 import walkingApproaches from '@/world/graph/walkingApproaches.json' with { type: 'json' };
@@ -270,7 +273,7 @@ const SANCTUARY_PLACES: readonly SanctuaryPlace[] = SANCTUARIES.map((s) => ({
   z: s.entryZ,
   name: `秘境 · ${s.name}`,
 }));
-type TrackedPlace = (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop;
+type TrackedPlace = (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop;
 const GATE_LESSON_ORDER = [
   ['1.2', '1.4', '1.5', '1.1', '1.3'],
   ['2.3', '2.4', '2.1', '2.7', '2.5', '2.6', '2.2'],
@@ -370,6 +373,8 @@ interface WorldRefs {
   escarpment: SunlitEscarpmentHandle;
   sky: SciFiSkyDome;
   commons: AdventureCommons;
+  settlements: Settlements;
+  frontier: FrontierLandmarks;
   lights: SciFiLightingRig;
   motes: CosmicDustMotes;
   starfield: DataStarfield;
@@ -459,6 +464,7 @@ function nearbyGateIndex(x: number, z: number): number {
 }
 
 type NearbyInteraction =
+  | { kind: 'citizen'; target: Citizen }
   | { kind: 'lodge'; target: LodgeSite }
   | { kind: 'hall'; target: HallStop }
   | { kind: 'wind'; target: WindAction }
@@ -479,7 +485,7 @@ function pauseRoomWork(world: WorldRefs) {
 }
 
 function prepareSanctuary(world: WorldRefs, def: SanctuaryDef, reduceMotion: boolean, drip: () => void, teaching?: THREE.Group) {
-  const stage = new SanctuaryStage(def.id, reduceMotion, false, false, drip, !!teaching);
+  const stage = new SanctuaryStage(def.id, reduceMotion, handheldSurface(), false, drip, !!teaching);
   // A walk starts preheating well outside the prompt. A direct landing
   // lets the passage handle linking if the player chooses to go inside.
   const position = world.cruise.getPlayerPosition(new THREE.Vector3());
@@ -649,6 +655,9 @@ function resolveNearbyInteraction(
   }
   const { x, z } = feet;
   const distance = (point: { x: number; z: number }) => Math.hypot(x - point.x, z - point.z);
+  const citizen = citizenAt(x,z);
+  if (citizen && !world.cruise.companionFlying && !world.trial.id && !world.lockedEnemyId)
+    return { kind:'citizen', target:citizen };
   const desk = deskAt(x,z);
   if (desk) return {kind:'lodge',target:desk};
   const vane=windInstrument(x,z);
@@ -839,6 +848,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   const [weather, setWeather] = useState<WeatherPreset>(climate.weather);
   const [district,setDistrict]=useState(climate.current.name);
   const [onWindDeck, setOnWindDeck] = useState(false);
+  const [townName, setTownName] = useState<string>();
   useEffect(() => { audio.setScene(sectorId, weather); }, [audio, sectorId, weather]);
   useEffect(() => { audio.setVolumes(prefs.volumes); }, [audio, prefs.volumes]);
   useEffect(() => {
@@ -958,6 +968,13 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   const recruitmentNotice = useRef<number | null>(null);
   const [activeHall,setActiveHall]=useState<HallStop|null>(null);
   const [nearbyInteraction, setNearbyInteraction] = useState<NearbyInteraction | null>(null);
+  const [speaking, setSpeaking] = useState<Citizen | null>(null);
+  useEffect(() => {
+    if (!speaking) return;
+    if (nearbyInteraction?.target !== speaking) { setSpeaking(null); return; }
+    const timer = window.setTimeout(() => setSpeaking(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [nearbyInteraction, speaking]);
   const nearbyInteractionRef = useRef<NearbyInteraction | null>(null);
   nearbyInteractionRef.current = nearbyInteraction;
   useEffect(()=>{
@@ -2031,10 +2048,11 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
 
     const sky = new SciFiSkyDome(initialLook, reduceMotion);
 
-    const lights = new SciFiLightingRig(initialLook, manager.renderer.capabilities.maxTextureSize);
-    if (handheldSurface()) prepareHandheldShadow(lights.sun);
-    const bridgeLight = GrandWorldLandmarks.bridgeLamp(false);
-    const weatherSystem = new WeatherSystem(initialLook, reduceMotion, false, false);
+    const compact = handheldSurface();
+    const lights = new SciFiLightingRig(initialLook, Math.min(manager.renderer.capabilities.maxTextureSize, compact ? 2048 : 4096));
+    if (compact) prepareHandheldShadow(lights.sun);
+    const bridgeLight = GrandWorldLandmarks.bridgeLamp(compact);
+    const weatherSystem = new WeatherSystem(initialLook, reduceMotion, compact, false);
     weatherSystem.applyLook(initialLook);
     const postProcessor = createPainterlyOutput(manager.renderer, manager.scene, manager.camera, initialLook.sunDir, sky.mesh);
     postProcessor.setSun(initialLook.sunDir, initialLook.cloudLayers,initialLook.moonlight);
@@ -2050,7 +2068,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       for (const root of roots) patchPainterlyAir(root, true);
       postProcessor.prepareRoots([...outdoorLights, ...roots]);
     };
-    const terrain = new MacroContinentTerrain(initialLook, reduceMotion);
+    const terrain = new MacroContinentTerrain(initialLook, reduceMotion, compact);
     const visualHeightAt = renderedGround(terrain.group);
     const meadow = preparePainterlyGrass(painterlyAir(), terrain.group, visualHeightAt);
     // Start the longest terrain program while constructing the harbour.
@@ -2076,7 +2094,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       manager.dispose();
     };
     yield releaseTerrain;
-    const grandLandmarks = new GrandWorldLandmarks(reduceMotion, false, bridgeLight);
+    const grandLandmarks = new GrandWorldLandmarks(reduceMotion, compact, bridgeLight);
     const hallSignals = new HallSignals(grandLandmarks.group,
       sampleContinentHeight(SUMMIT.x,SUMMIT.z)+1.49*SUMMIT.scale-SUMMIT.drop);
     hallSignals.sync(snap.hallSeals);
@@ -2104,15 +2122,16 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const escarpment = createSunlitEscarpment();
     const city = new WindCity();
     let onSkyWalk = false;
+    let lastTown: string | undefined;
     city.setSignals(snap.windSignals);
     const expedition = new ExpeditionVistas(EXPEDITION_PLACES, visualHeightAt);
-    const gorgeRock = new GorgeRockRims(visualHeightAt, false);
+    const gorgeRock = new GorgeRockRims(visualHeightAt, compact);
     const outdoorObstacles = [...expedition.obstacles, ...gorgeRock.obstacles];
     // 画家口径的草：围着相机重复铺设的实例草，替换原来的稀疏卡片草
     const riparian = new RiparianDetails(terrain.group);
     const cascades = new RiverCascades(reduceMotion, terrain.group);
     cascades.applyLook(initialLook);
-    const gorgeWater = new GorgeWater(visualHeightAt, reduceMotion, false, terrain.riverbed);
+    const gorgeWater = new GorgeWater(visualHeightAt, reduceMotion, compact, terrain.riverbed);
     gorgeWater.applyLook(initialLook);
     const ridgeWaterfalls = new RidgeWaterfalls(reduceMotion);
     const dragon = new CelestialNeuralDragon(reduceMotion);
@@ -2139,13 +2158,15 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const barriers = [...arenas.paving,...gorgeRock.outcrops];
     const stationViews = new Map(WORLD_ISLANDS.map(def => [def.id,
       stationApproachView(def, islands.get(def.id)!.approachView(), barriers)]));
-    const groves = new PineAndCrystalGroves(false, [...stationViews.values()], visualHeightAt, SANCTUARIES, crowdsLodge);
+    const groves = new PineAndCrystalGroves(compact, [...stationViews.values()], visualHeightAt, SANCTUARIES, crowdsLodge);
     groves.applyLook(initialLook);
     if (overlapCompilation && lights.sun.castShadow && manager.renderer.shadowMap.enabled) {
       postProcessor.prepareShadows(outdoorLights, groves.crownDepth);
     }
     const heroLandmarks = new MacroHeroLandmarks();
-    const commons = new AdventureCommons(visualHeightAt, false);
+    const commons = new AdventureCommons(visualHeightAt, compact);
+    const settlements = new Settlements(compact);
+    const frontier = new FrontierLandmarks(visualHeightAt, compact);
     const motes = new CosmicDustMotes(initialLook, reduceMotion);
 
     const adventurer = new PlayerAdventurer(reduceMotion, snap.travellerId);
@@ -2169,8 +2190,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     starfield.setReduceMotion(reduceMotion);
     const aurora = new BackpropAurora();
     const storm = new NanStorm(reduceMotion);
-    const sanctuaryPortals = new SanctuaryPortals(reduceMotion, false);
-    linkOutdoor(groves.group, heroLandmarks.group, commons.group, adventurer.group, astrolabe.group,
+    const sanctuaryPortals = new SanctuaryPortals(reduceMotion, compact);
+    linkOutdoor(groves.group, heroLandmarks.group, frontier.group, commons.group, adventurer.group, astrolabe.group,
       sanctuaryPortals.group, fieldSites.group, habitatTrails.group, starfield.points, aurora.mesh, storm.group);
 
     // Resolve the matrices of the fixed outdoor geometry once.
@@ -2211,6 +2232,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       groves.group,
       heroLandmarks.group,
       grandLandmarks.group,
+      settlements.group,
+      frontier.group,
       commons.group,
       fieldSites.group,
       habitatTrails.group,
@@ -2243,7 +2266,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     // 2. All 6 Articulated 3D Cyber-Mentor NPCs
     const npcs = new Map<string, NpcNode>();
     for (const def of WORLD_NPCS) {
-      const node = new NpcNode(def, reduceMotion, false);
+      const node = new NpcNode(def, reduceMotion, compact);
       node.setTalked(Boolean(snap.talkedNpcs[def.id]));
       npcs.set(def.id, node);
       pickTargets.push(node.group);
@@ -2266,6 +2289,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       reduceMotion,
       portalFloor: (x, z, h) => sanctuaryPortals.floor.standingHeight(x, z, h),
       visibleGround: (x,z) => commons.lane.heightAt(x,z,arenas.standingHeight(x,z,visualHeightAt(x,z))),
+      groveTop: (x,z,pad) => groves.obstacleTop(x,z,pad),
       trunkLimit: (eye,boom) => groves.trunkLimit(eye,boom),
       rockSurface: (x,z) => gorgeRock.surface.heightAt(x,z),
     });
@@ -2288,7 +2312,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     rotateScreen();
     useToasts.setState({ recording: true });
     const neighbors = WORLD_NPCS.map(({ position }) => ({ x: position[0], z: position[2], radius: 0.62 }));
-    cruise.setExclusions([...exclusions, ...commons.obstacles, ...neighbors, ...outdoorObstacles,
+    cruise.setExclusions([...exclusions, ...commons.obstacles, ...frontier.obstacles, ...citizenObstacles, ...neighbors, ...outdoorObstacles,
       ...sanctuaryPortals.obstacles, ...arenas.obstacles, ...gates.obstacles]);
     cruise.setSpeedMultiplier(snap.speedMultiplier);
 
@@ -2306,7 +2330,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
     const resumeTrack = saved
       ? resumeHike(saved.trackId, snap.ridgeStamps)
-        ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, ...HALL_STOPS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
+        ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, ...SETTLEMENTS, ...HALL_STOPS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
       : null;
     const checkpointPosition = new THREE.Vector3();
     const writeCheckpoint = createExplorationCheckpointWriter();
@@ -2386,6 +2410,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       escarpment,
       sky,
       commons,
+      settlements,
+      frontier,
       lights,
       motes,
       starfield,
@@ -3158,6 +3184,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       world.roads.update(dt, world.frustum, false);
       world.gates.update(dt, world.frustum, false);
       world.commons.update(world.frustum, false);
+      world.settlements.update(groundScratch, dt, motionRef.current);
+      world.frontier.update(motionRef.current ? 0 : dt, groundScratch);
       world.heroLandmarks.update(world.frustum, false);
       world.grandLandmarks.update(dt, world.frustum, false, groundScratch, camera.position);
       world.hallSignals.update(dt,groundScratch,motionRef.current);
@@ -3412,6 +3440,11 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
               break;
             }
           }
+          const district=settlementAt(p.x,p.z)?.name;
+          if (district !== lastTown) {
+            lastTown=district;
+            setTownName(district);
+          }
           const onDeck = windDeck(p.x,p.z) !== undefined;
           if (onDeck !== onSkyWalk) {
             onSkyWalk = onDeck;
@@ -3557,6 +3590,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       grandLandmarks.dispose();
       escarpment.dispose();
       sky.dispose();
+      frontier.dispose();
+      settlements.dispose();
       commons.dispose();
       motes.dispose();
       starfield.dispose();
@@ -3580,7 +3615,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
     meadow.bake({
       heightAt: visualHeightAt,
-      paving: [...grandLandmarks.paving, ...sanctuaryPortals.paving, ...arenas.paving, ...commons.paving, ...HERO_PAVING],
+      paving: [...grandLandmarks.paving, ...sanctuaryPortals.paving, ...arenas.paving, ...frontier.obstacles, ...commons.paving, ...HERO_PAVING],
       exclusions: [...exclusions, ...outdoorObstacles],
     });
     manager.setPaused(false);
@@ -3603,7 +3638,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       setReady(true);
       // Schedule the existing relief worker after the first frame. Cache
       // against the terrain buffer, so a later visit cannot reuse a stale map.
-      if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+      if (!compact && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
         chartFrame = requestAnimationFrame(() => {
           if (!disposed) void prepareTravelChart();
         });
@@ -4308,6 +4343,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       return;
     }
     if (!action) return;
+    if (action.kind === 'citizen') {
+      setSpeaking(prev => prev === action.target ? null : action.target);
+      return;
+    }
     if (action.kind === 'lodge') {
       world.saveCheckpoint();
       switch(action.target.use) {
@@ -4396,13 +4435,15 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     if (world.trial.id || world.observingHabitat) leaveField();
     // Arrive on the approach, never inside the portal or lesson trigger.
     const room = SANCTUARIES.find(s => s.id === site.id);
+    const town = SETTLEMENTS.find(stop => stop.id === site.id);
     const hall = HALL_STOPS.find(stop => stop.id === site.id);
-    const landing = site.kind==='sky' ? CITY_WARP.landing : room ? sanctuaryApproach(room, 3.5) : hall?.landing ?? site;
+    const landing = site.kind==='sky' ? CITY_WARP.landing : room ? sanctuaryApproach(room, 3.5) : town?.landing ?? hall?.landing ?? site;
     const station = WORLD_ISLANDS.find(island => island.id === site.id);
-    const reach = site.kind==='sky' ? .16 : hall ? .32 : room ? 1.5 : station ? stationExclusionRadius(station) + 6 : site.kind === 'gate' ? 7.5 :
+    const reach = site.kind==='sky' ? .16 : hall || town ? .32 : room ? 1.5 : station ? stationExclusionRadius(station) + 6 : site.kind === 'gate' ? 7.5 :
       site.kind === 'view' ? 4 : FIELD_REACH - .5;
     const vista = EXPEDITION_PLACES.find(place => place.id === site.id);
-    if (!world.cruise.placeNear(landing.x, landing.z, reach, vista?.arrivalYaw)) {
+    const heading = vista?.arrivalYaw ?? FRONTIER_SITES.find(place => place.id === site.id)?.yaw;
+    if (!world.cruise.placeNear(landing.x, landing.z, reach, heading)) {
       toast('落点被占用，请沿路线靠近。', 'warning');
       return;
     }
@@ -4410,6 +4451,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     setRiding(false);
     world.cruise.facePoint(hall?.hall === 'summit' ? landing.x : site.x, site.kind==='sky' ? site.z-24 : site.z);
     if (hall) world.cruise.frameHallEntrance();
+    if (town) world.cruise.frameHallEntrance(town.id==='cloud-crown' ? -.16 : -.09, 10.5);
     resetEncounter(world);
     const route=hike ?? (site.kind==='sky'?CITY_WARP:hall ?? null);
     if (hike) {
@@ -4462,6 +4504,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
     sites.push({...CITY_WARP,layer:'routes',kind:'sky',action:'追踪风桥',
       hint:windObjective(game.windSignals)+'。'+CITY_WARP.hint, select:()=>trackField(CITY_WARP)});
+    for (const place of SETTLEMENTS) sites.push({
+      ...place, layer: 'routes', kind: 'hall',
+      action: place.id === 'bell-market' ? '追踪集市' : '追踪王城', select: () => trackField(place),
+    });
     for (const place of HALL_STOPS) sites.push({
       ...place, layer: 'routes', kind: 'hall',
       hint:(game.hallSeals[place.hall]===MECHANISMS[place.hall].stages.length ? '已获'+MECHANISMS[place.hall].seal+' · ' : '')+place.hint,
@@ -4798,6 +4844,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         prompt = { label: '返回群岛', name: `离开${nearbyInteraction.target.name}` };
         break;
       case 'enemy': prompt = { label: '迎战', name: nearbyInteraction.target.name }; break;
+      case 'citizen': prompt = { label: speaking ? '道别' : '交谈', name: nearbyInteraction.target.name }; break;
       case 'npc': prompt = { label: '交谈', name: nearbyInteraction.target.name }; break;
       case 'trail':
         prompt = { label: '跟随足迹', name: `${companionById(nearbyInteraction.target.petId)?.name}出没` }; break;
@@ -4851,7 +4898,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         <small>{'sanctuaryId' in trackedField ? '顺着入口光印靠近秘境，互动进入'
           : 'hike' in trackedField ? `风信远足 ${stamps}/${RIDGE_HIKE.length} · 步行到路标自动集章`
           : 'sky' in trackedField ? windObjective(game.windSignals)
-          : 'hall' in trackedField ? trackedField.hint
+          : 'hall' in trackedField || 'halfX' in trackedField ? trackedField.hint
           : 'trailStart' in trackedField ? '沿石径登上观景台'
           : 'yaw' in trackedField ? '沿罗盘方向飞行，到达观景点上空后降落'
           : 'gateIndex' in trackedField ? '沿指向找到渡门，靠近后互动'
@@ -4861,7 +4908,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         <small className="world__detour-cue" ref={questDetourRef} hidden>沿箭头绕开前方障碍</small>
       </div>
       <div id="field-actions" className="world__objective-actions">
-        {!trialActive && !('hike' in trackedField) && !('yaw' in trackedField) && !('trailStart' in trackedField) && !('hall' in trackedField) && !('sky' in trackedField) && <Button size="sm" variant="ghost" onClick={() => {
+        {!trialActive && !('hike' in trackedField) && !('yaw' in trackedField) && !('trailStart' in trackedField) && !('halfX' in trackedField) && !('hall' in trackedField) && !('sky' in trackedField) && <Button size="sm" variant="ghost" onClick={() => {
           if ('sanctuaryId' in trackedField) {
             const def = sanctuaryById(trackedField.sanctuaryId);
             if (def) visitSanctuary(def);
@@ -5129,7 +5176,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
                   </svg>
                 </button>
               )}
-              <strong>{onWindDeck ? CITY_WARP.name : nearbyInteraction?.kind==='hall' ? nearbyInteraction.target.name : sector.name}</strong>
+              <strong>{onWindDeck ? CITY_WARP.name : nearbyInteraction?.kind==='hall' ? nearbyInteraction.target.name : townName ?? sector.name}</strong>
               <span className="world__phase">
                 <span>{playtest ? '自由试玩' : '晴岚物语'}</span>
                 <span>战力 {game.combatPower} CP</span>
@@ -5602,6 +5649,13 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       {nearbyInteraction && !activeHall && prompt && !trialActive && !wildEncounter && !captureVisible && !activeNpc && !breakingEnemy && !lessonStation && !forgeOpen && !logOpen
         && !worldRef.current?.lockedEnemyId
         && !(localModel && machine.arrived) && (
+        <>
+        {speaking && nearbyInteraction.target === speaking && (
+          <aside className="world__citizen" role="status">
+            <strong>{speaking.name}</strong>
+            <span>{speaking.line}</span>
+          </aside>
+        )}
         <NearbyActionButton
           key={`${nearbyInteraction.kind}:${typeof nearbyInteraction.target === 'number' ? nearbyInteraction.target : nearbyInteraction.target.id}`}
           returnGate={nearbyInteraction.kind === 'sanctuary-exit'}
@@ -5611,6 +5665,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
           keyHint={formatWorldKey(prefs.keys.interact)}
           activate={() => interact(nearbyInteraction)}
         />
+        </>
       )}
 
       {/* Star-Chart Directory Drawer */}

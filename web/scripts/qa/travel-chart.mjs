@@ -115,7 +115,7 @@ try {
       await open();
       await execute('wild');
     }else{
-      for(const [label,count] of [['远行',12],['遗迹',21],['栖地',3],['试炼',3]]){
+      for(const [label,count] of [['远行',42],['遗迹',21],['栖地',3],['试炼',3]]){
         await press(tools.getByText(label));
         const pins=log.locator('[data-site]');
         assert.equal(await pins.count(),count);

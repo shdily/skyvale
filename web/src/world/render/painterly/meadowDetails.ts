@@ -31,6 +31,7 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
     vertex: PLACE + /* glsl */ `
       float y = position.y, x = position.x, size = 0.76 + 0.48 * seed.z;
       float cover = gIn * gKeep * smoothstep(0.08, 0.32, gGround.g);
+      float frost = max(uFrost, alpineSnow(vec3(gW.x,gGround.r,gW.y), .5));
       float habitat = aNoise(gW * 0.087 + 31.0);
       vec2 side = normalize(vec2(cameraPosition.z - gW.y, gW.x - cameraPosition.x) + 0.0001);
       vec3 transformed = vec3(gW.x, gGround.r, gW.y);
@@ -38,7 +39,7 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
       if (kind < 0.5) {
         cover *= smoothstep(0.12, 0.39, gGround.b);
         offset = side * x * 0.12 + uWind.xy * y * y * (0.02 + 0.03 * sin(uNow + seed.x * 61.0));
-        height = y * 0.63;
+        height = y * .74 * (1.-.51*frost);
       } else if (kind < 2.5) {
         float angle = seed.z * 6.283185;
         vec2 along = vec2(cos(angle), sin(angle));
@@ -50,11 +51,11 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
         cover *= 1.0 - smoothstep(0.12, 0.48, gGround.b);
         transformed.y = meadowHeight(gW + offset);
       } else if (kind < 3.5) {
-        cover *= smoothstep(0.44, 0.64, habitat);
+        cover *= (1.-frost)*smoothstep(0.44, 0.64, habitat);
         offset = side * x * 0.19;
         height = y * 0.38;
       } else {
-        cover *= smoothstep(0.04, 0.13, uNight) * smoothstep(0.18, 0.40, gGround.b);
+        cover *= (1.-frost)*smoothstep(0.04, 0.13, uNight) * smoothstep(0.18, 0.40, gGround.b);
         float t = uNow * (0.65 + seed.z * 0.45) + seed.w * 80.0;
         transformed.xz += vec2(sin(t), cos(0.73 * t)) * 0.48;
         transformed.y += 0.62 + 0.56 * seed.w + sin(t * 1.6) * 0.15;

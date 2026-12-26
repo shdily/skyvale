@@ -1,9 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from '@/app/useReducedMotion';
 import type { Scene3DManager } from '@/scene3d/manager/Scene3DManager';
 import './scene-passage.css';
 import './first-light.css';
 
 type Arrival = { destination: string; submitted: boolean };
+
+/** Use the preloaded view immediately. Only request a second view when
+ * loading takes a while, and keep the first visible until it has decoded. */
+function OpeningViews({ revealed }: { revealed?: boolean }) {
+  const reduced = useReducedMotion();
+  const [views] = useState(() => (document.documentElement.dataset.posters || 'first-light.png').split(' '));
+  const [current, setCurrent] = useState(0);
+  const [next, setNext] = useState<number>();
+  const [loaded, setLoaded] = useState(false);
+  const saveData = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData;
+  const play = !reduced && !revealed && !saveData && views.length > 1;
+
+  useEffect(() => {
+    // Re-entering the world via the router should also get a different view.
+    const order = [...views.slice(current + 1), ...views.slice(0, current + 1)];
+    document.documentElement.dataset.posters = order.join(' ');
+    try { sessionStorage.setItem('skyvale.lastPoster', views[current]); } catch { /* private browsing */ }
+  }, [current, views]);
+
+  useEffect(() => {
+    if (!play || next !== undefined) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNext((current + 1) % views.length);
+    }, 7500);
+    return () => window.clearInterval(id);
+  }, [play, next, current, views]);
+
+  return <>{(play && next !== undefined ? [current, next] : [current]).map(index =>
+    <img key={index} alt="" decoding="async" src={import.meta.env.BASE_URL + 'art/' + views[index]}
+      className={'first-light' + (index === next ? loaded ? ' is-arriving' : ' is-waiting' : '')}
+      onLoad={() => { if (index === next) setLoaded(true); }}
+      onError={() => { if (index === next) setNext(undefined); }}
+      onAnimationEnd={event => {
+        if (index !== next || event.animationName !== 'passage-arrival') return;
+        setCurrent(index);
+        setNext(undefined);
+        setLoaded(false);
+      }}
+    />
+  )}</>;
+}
 
 /** An arrival ends only after the new world has passed through the compositor.
  * The old scene remains playable if a portal is cancelled before the commit. */
@@ -54,7 +96,7 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
     <div className={'sea-passage' + (opening ? ' world__loading' : cancel ? ' world__crossing' : '') + (revealed ? ' sea-passage--landed' : '')}
       aria-hidden={revealed || undefined} data-destination={destination}>
       {opening ? <>
-        <img className="first-light" alt="" src={import.meta.env.BASE_URL + 'art/first-light.png'} />
+        <OpeningViews revealed={revealed} />
         <div className="first-light__air" aria-hidden="true">
           {Array.from({length: 16}, (_,i) => <i key={i} style={{left: (i*37%100)+'%', top:(74+i*13%26)+'%',
             animationDelay:-i*1.2+'s',animationDuration: (8+i%7)+'s'}}/>)}

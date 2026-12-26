@@ -324,6 +324,15 @@ const crownProject = /* glsl */ `
         // A needle cluster must not grow into a screen-sized polygon when
         // the follow camera brushes a branch. Leave the shadow pass full size.
         float depth = max(0., -mvPosition.z);
+        // Ease individual sprays out of the near plane. Clear a narrow
+        // sightline to the walking character without pruning distant trees.
+        o *= smoothstep(1.02+.55*dSeed,2.42+.65*dSeed,depth);
+        if (depth < 14. && uFoot.w > .0) {
+          vec3 aim = uFoot.xyz + vec3(0.,1.17,0.) - cameraPosition;
+          float along = dot(vCentre-cameraPosition,aim)/max(.01,dot(aim,aim));
+          float miss = length(vCentre-cameraPosition-aim*along);
+          o *= 1.-(1.-smoothstep(.93,2.31,miss))*(1.-smoothstep(.88,1.07,along));
+        }
         float projected = max(abs(o.x), abs(o.y)) * projectionMatrix[1][1];
         float cap = depth * mix(.058, .24, smoothstep(1.2, 4.8, depth));
         o *= mix(min(1., cap / max(.0001, projected)), 1., smoothstep(4.8, 7., depth));

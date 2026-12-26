@@ -1,3 +1,4 @@
+import { BANK_STREAMS } from './bankStreams';
 import { harborRockExposure } from './coastalMask';
 export { harborRockExposure } from './coastalMask';
 import {
@@ -33,7 +34,7 @@ import { HARBOR_ATMOSPHERE_GLSL } from './harborAtmosphere';
 import { FALL_MOTION_GLSL, WATER_LEVEL, WATER_SURFACE_GLSL, WATER_SWELL_GLSL } from './waterSurface';
 import { paintedGround } from './painterly/ground';
 import { WORLD_ISLANDS, WORLD_ROUTES } from '@/world/graph/worldContent';
-import { FRONTIER_SITES, INNER_BOUNDS } from '@/world/graph/outerRanges';
+import { FRONTIER_SITES, INNER_BOUNDS, settlementAt } from '@/world/graph/outerRanges';
 import { gradeFrontier, frontierTrail } from './frontierRelief';
 import { WORLD_ENEMIES, WORLD_NPCS } from '@/world/rpg/rpgContent';
 import { ADVENTURE_CAMPS, ADVENTURE_GATES } from './adventureLocations';
@@ -575,8 +576,20 @@ function getContinentDataTexture(): THREE.DataTexture {
   return tex;
 }
 
+// Other terraces (arena, overlook, camp) can lift the earth back through
+// a previously levelled deck. Cut only the rendered ground inside the
+// station exclusion, leaving the original paths and landing heights intact.
+let deckCuts: { x:number; z:number; ceiling:number }[] | undefined;
 function visualContinentHeight(x: number, z: number): number {
   const height = sampleContinentHeight(x, z);
+  deckCuts ??= WORLD_ISLANDS.filter(s => s.kind !== 'terrain').map(({position:[x,,z]}) => ({
+    x, z, ceiling: sampleContinentHeight(x,z) + .32,
+  }));
+  for (const deck of deckCuts) {
+    if (height <= deck.ceiling || Math.abs(x-deck.x) >= 16 || Math.abs(z-deck.z) >= 16) continue;
+    const distance = Math.hypot(x-deck.x,z-deck.z);
+    if (distance < 16) return THREE.MathUtils.lerp(deck.ceiling,height,THREE.MathUtils.smoothstep(distance,12.7,16));
+  }
   // The walkable pier spine is higher than the rendered seabed.
   if (x > -75.8 || x < -134 || Math.abs(z - 10) >= 3.6) return height;
   const underPier = THREE.MathUtils.smoothstep(-x, 75.8, 78.2)
@@ -590,11 +603,11 @@ function visualContinentHeight(x: number, z: number): number {
 export function continentAxes(compact: boolean) {
   // Keep the old grid knots. Midpoints around the three river cuts resolve the cliff lips and narrow basins.
   const { minX, maxX, maxZ } = INNER_BOUNDS;
-  const oldXs = terrainGridAxis(160, 15, TERRAIN_CX - TERRAIN_W / 2, minX, maxX, TERRAIN_CX + TERRAIN_W / 2);
-  const oldZs = terrainGridAxis(96, 12, -TERRAIN_D / 2, RIDGE_EDGE, PREVIOUS_SOUTH_EDGE, TERRAIN_D / 2);
+  const oldXs = terrainGridAxis(160, 15, -485, minX, maxX, 915);
+  const oldZs = terrainGridAxis(96, 12, -410, RIDGE_EDGE, PREVIOUS_SOUTH_EDGE, 410);
   const extendedZs = oldZs.slice(0, 85).concat(
     Array.from({ length: 18 }, (_, index) => THREE.MathUtils.lerp(PREVIOUS_SOUTH_EDGE, maxZ, (index + 1) / 18)),
-    Array.from({ length: 7 }, (_, index) => THREE.MathUtils.lerp(maxZ, TERRAIN_D / 2, (index + 1) / 7)),
+    Array.from({ length: 7 }, (_, index) => THREE.MathUtils.lerp(maxZ, 410, (index + 1) / 7)),
   );
   const split = (axis: number[], needsMidpoint: (middle: number) => boolean) => axis.flatMap((value, i) => {
     const middle = (value + axis[i + 1]) * 0.5;
@@ -643,6 +656,16 @@ export function continentAxes(compact: boolean) {
     if (!xs.includes(knot)) xs.push(knot);
   }
   if (!zs.includes(MIRROR_BASIN_LOOKOUT.z)) zs.push(MIRROR_BASIN_LOOKOUT.z);
+  // Continue the survey beyond the original grid. Its inner knots include
+  // calibrated crossings and must remain fixed when the map grows.
+  function extend(axis:number[], from:number, edge:number) {
+    const count=Math.ceil(Math.abs(edge-from)/(compact?7:4.5));
+    for (let i=1;i<=count;i++) axis.push(THREE.MathUtils.lerp(from,edge,i/count));
+  }
+  extend(xs,-485,TERRAIN_CX-TERRAIN_W/2);
+  extend(xs,915,TERRAIN_CX+TERRAIN_W/2);
+  extend(zs,-410,-TERRAIN_D/2);
+  extend(zs,410,TERRAIN_D/2);
   xs.sort((a, b) => a - b);
   zs.sort((a, b) => a - b);
   return {xs,zs};
@@ -1792,7 +1815,39 @@ export class PineAndCrystalGroves {
   readonly group = new THREE.Group();
   private readonly crowns: { x:number; z:number; y:number; s:number }[] = [];
 
-  /** First trunk along the camera boom, measured as a fraction of its length.
+  // The entrance to a large town may have thousands of distant trees.
+  // Index ground contacts once, separately from the camera's canopy sweep.
+  private readonly obstacles = new Map<number,{x:number;z:number;radius:number;top:number}[]>();
+  private indexObstacle(x:number,z:number,radius:number,top:number) {
+    const obstacle={x,z,radius,top};
+    for(let u=Math.floor((x-radius)/8);u<=Math.floor((x+radius)/8);u++) {
+      for(let v=Math.floor((z-radius)/8);v<=Math.floor((z+radius)/8);v++) {
+        const key=1024*u+v;
+        const entries=this.obstacles.get(key);
+        if (entries) entries.push(obstacle);
+        else this.obstacles.set(key,[obstacle]);
+      }
+    }
+  }
+
+  obstacleTop(x:number,z:number,pad:number) {
+    let top=-Infinity;
+    for(let u=Math.floor((x-pad)/8);u<=Math.floor((x+pad)/8);u++) {
+      for(let v=Math.floor((z-pad)/8);v<=Math.floor((z+pad)/8);v++) {
+        const entries=this.obstacles.get(1024*u+v);
+        if(!entries) continue;
+        for(const o of entries) {
+          if(o.top>top && (x-o.x)**2+(z-o.z)**2 < (o.radius+pad)**2) top=o.top;
+        }
+      }
+    }
+    return top;
+  }
+
+  // Stone contacts are used for both camera and gameplay probes.
+  private readonly stoneBounds: { x:number; z:number; y:number; radius:number; top:number }[] = [];
+
+  /** First obstruction along the camera boom, measured as a fraction of its length.
    * Test the whole segment so a thin trunk cannot slip between terrain probes. */
   trunkLimit(eye: THREE.Vector3, boom: THREE.Vector3): number {
     const lengthSq = boom.x ** 2 + boom.z ** 2;
@@ -1808,6 +1863,21 @@ export class PineAndCrystalGroves {
       if (h < -.5 || h > 18 * tree.s) continue;
       const chordSq = radius ** 2 - (x - along * boom.x) ** 2 - (z - along * boom.z) ** 2;
       if (chordSq > 0) limit = Math.min(limit, along - Math.sqrt(chordSq / lengthSq));
+    }
+    for (const rock of this.stoneBounds) {
+      const x = rock.x-eye.x, z = rock.z-eye.z;
+      if (Math.abs(x)>Math.abs(boom.x)+rock.radius || Math.abs(z)>Math.abs(boom.z)+rock.radius) continue;
+      const along = (x*boom.x+z*boom.z)/lengthSq;
+      if (along <= 0) continue;
+      const chord = rock.radius**2 - (x-along*boom.x)**2 - (z-along*boom.z)**2;
+      if (chord <= 0) continue;
+      const t = along - Math.sqrt(chord/lengthSq);
+      if (t >= limit) continue;
+      const y = eye.y + boom.y*Math.max(0,t);
+      if (y < rock.y-.45 || y > rock.top+.25) continue;
+      // Blend at the silhouette to avoid snapping on grazing hits.
+      const weight = THREE.MathUtils.smoothstep(chord, 0, .4*rock.radius);
+      limit = THREE.MathUtils.lerp(limit, Math.max(.08,t), weight);
     }
     return Math.max(.08, limit);
   }
@@ -1952,6 +2022,14 @@ export class PineAndCrystalGroves {
     };
     const overPath = (x:number,z:number,s:number) => {
       if (screensDoor(x,z,s) || screensRoom?.(x,z,s)) return true;
+      // Leave the spring and the final pool open to the sky. Replant
+      // trees with the same deterministic search used for path clearances.
+      for (const stream of BANK_STREAMS) {
+        const a=x-stream.x, b=z-stream.z;
+        const along=THREE.MathUtils.clamp(a*stream.dx+b*stream.dz,0,stream.run);
+        const gap=stream.radius+4.35*s;
+        if ((a-along*stream.dx)**2+(b-along*stream.dz)**2 < gap*gap) return true;
+      }
       // The sight line widens towards its far end. Reject only points
       // outside its widest envelope before doing the exact projection.
       const margin = 5.8*s + 9;
@@ -2032,7 +2110,7 @@ export class PineAndCrystalGroves {
         const distance = coast ? 9.5+outerRand()*5 : 11.5+outerRand()*10;
         const x = site.x-Math.sin(turn)*distance;
         const z = site.z-Math.cos(turn)*distance;
-        if (frontierTrail(x,z)>0) continue;
+        if (frontierTrail(x,z)>0 || settlementAt(x,z,7)) continue;
         const y = visibleGround(x,z);
         const grade = Math.max(Math.abs(visibleGround(x+1,z)-visibleGround(x-1,z)),
           Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1)))*.5;
@@ -2047,6 +2125,31 @@ export class PineAndCrystalGroves {
           treePositions.push({x,y:y-.14,z,s,yaw,leanX:.025*flank,leanZ:-.04});
         }
       }
+    }
+    // Windbreaks outside the walls. Keep gaps for the main streets and
+    // southern approaches. Each tree still uses the regional instance batch.
+    const edgeRand=makeSeededRandom(261204);
+    const copse=(cx:number,cz:number,pines:boolean,size:number)=>{
+      for(let i=0;i<(compact?2:3);i++){
+        const x=cx+(i-1)*3.6+(edgeRand()-.5)*1.7, z=cz+(edgeRand()-.5)*8;
+        const y=visibleGround(x,z);
+        if(frontierTrail(x,z)>0 || Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1))>1.3) continue;
+        const s=size*(.51+.39*edgeRand()),yaw=6.28*edgeRand();
+        if(pines) treePositions.push({x,z,y:y-.12,s,yaw,leanX:.023,leanZ:-.012});
+        else oakPositions.push({x,z,y:y-.11,s,yaw});
+        for(let j=0;j<3;j++){
+          const bx=x+(edgeRand()-.5)*5,bz=z+(edgeRand()-.5)*4;
+          bushPositions.push({x:bx,z:bz,y:visibleGround(bx,bz),s:.75+edgeRand()*.56,yaw:yaw+j,tintIdx:(i+j)%5});
+        }
+      }
+    };
+    for(const [x,z] of [[-49,-45],[-35,-49],[-6,-46],[23,-45],[46,-46],[-57,-20],
+      [-59,18],[-48,42],[-18,46],[1,45],[42,46],[56,22],[56,-26]]) {
+      copse(-290+x,124+z,z<0 && x<0,1.1);
+    }
+    for(const side of [-1,1]) {
+      for(const [x,z] of [[66,-48],[62,-22],[66,16],[68,47],[53,63],[31,60],[21,72]])
+        copse(747+side*x,-94+z,true,1.14);
     }
     this.crowns.push(...treePositions,...oakPositions);
 
@@ -2281,6 +2384,7 @@ export class PineAndCrystalGroves {
       this.clonedMats.push(material);
       const regions: THREE.BufferGeometry[][] = [[], [], []];
       boulderPositions.forEach(({x, y, z, sx, sy, sz, yaw}, index) => {
+        if (sy > .63) this.stoneBounds.push({x,z,y,radius:Math.max(sx,sz)*.88,top:y+sy});
         const seed = index * 397 + 67;
         const stone = createBoulder(sx, seed);
         stone.scale(1, sy / sx, sz / sx);
@@ -2294,7 +2398,9 @@ export class PineAndCrystalGroves {
         const {rock,shades,tint} = createShoreSlab(sx,seed);
         rock.scale(1,sy/sx,sz/sx);
         rock.rotateY(.24 + .34 * Math.sin(x + z));
-        rock.translate(x,sampleContinentHeight(x,z) - .1*sy,z);
+        const base = sampleContinentHeight(x,z) - .1*sy;
+        rock.translate(x,base,z);
+        this.stoneBounds.push({x,z,y:base,radius:Math.min(sx,sz)*.92,top:base+sy});
         paintSolid(rock,tint,{scale: .54 + .45/sx,moss: .36,seed});
         const color = rock.attributes.tint;
         shades.forEach((s,j) => color.setXYZ(j,s*color.getX(j),s*color.getY(j),s*color.getZ(j)));
@@ -2323,6 +2429,7 @@ export class PineAndCrystalGroves {
       crysMesh.castShadow = false;
       let idx = 0;
       crystalPositions.forEach((c) => {
+        this.stoneBounds.push({x:c.x,z:c.z,y:c.y,radius:1.14*c.s+.15,top:c.y+2.55*c.s});
         for (let sh = 0; sh < 3; sh += 1) {
           const a = c.rot + sh * 2.1;
           euler.set(Math.sin(a) * (0.20 + sh * 0.08), a, Math.cos(a) * (0.18 + sh * 0.08));
@@ -2339,6 +2446,9 @@ export class PineAndCrystalGroves {
       crysMesh.computeBoundingSphere();
       addProp(2,crysMesh);
     }
+
+    for(const {x,y,z,s} of this.crowns) this.indexObstacle(x,z,.49*s,y+17*s);
+    for(const o of this.stoneBounds) this.indexObstacle(o.x,o.z,o.radius,o.top);
 
     // Vertex-shader animated golden ambient pollen / data fireflies (0 CPU cost!)
     const fireflyCount = softwareRendering ? 70 : 180;

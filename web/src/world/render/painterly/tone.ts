@@ -210,6 +210,9 @@ export function createPainterlyOutput(
       target.samples = samples();
       target.setSize(size.x, size.y);
     },
+    // The next setRenderTarget uploads fresh attachments. Retain the same
+    // texture objects so the shader uniforms continue pointing at them.
+    releaseTargets() { target.dispose(); },
     render() {
       camera.updateWorldMatrix(true, false);
       camera.getWorldDirection(forward);

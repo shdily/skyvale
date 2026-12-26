@@ -1,3 +1,4 @@
+import { STREAM_BANK } from '../bankStreams';
 import * as THREE from 'three';
 
 // The terrain's X and Z knots are uneven, especially around the gorge
@@ -45,6 +46,7 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
 }
 
 export const MEADOW_SURFACE = /* glsl */ `
+  ${STREAM_BANK}
   uniform highp sampler2D tAxes, tCells;
   uniform vec4 uAxisMap;
   vec2 meadowAxis(float p,int bin){

@@ -107,8 +107,13 @@ export function addGrottoCascade(group: THREE.Group, lowSpec: boolean, fog: THRE
         vec3 col = mix(vec3(.018,.143,.185), body, .52+.48*volume);
         col *= vec3(.82,.93,1.) * (.62+.31*side+.54*volume);
         col += vec3(.08,.21,.18)*smoothstep(.52,.84,fold);
-        col = mix(col,vec3(.63,.95,.92),splash*.64);
-        gl_FragColor = vec4(air(col,vWorld),smoothstep(0.0,0.48,sides)*foot*(0.45+0.33*white+.19*fold)*(.42+.58*gap)*(1.0-0.77*rip));
+        // Let the darker rock show between overlapping fans of water.
+        // Each plume widens and aerates on the way to the garden pool.
+        float fan = flowNoise(vec2(run*.24 + .33*down,1.6+.24*t));
+        float opening = smoothstep(.15,.53,fan+.19*fold);
+        col *= mix(vec3(.61,.76,.86),vec3(1.,1.04,1.),opening);
+        col = mix(col,vec3(.63,.95,.92),splash*.68);
+        gl_FragColor = vec4(air(col,vWorld),smoothstep(0.0,0.48,sides)*foot*(0.45+0.33*white+.19*fold)*(.32+.68*gap)*(.58+.42*opening)*(1.0-0.77*rip));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

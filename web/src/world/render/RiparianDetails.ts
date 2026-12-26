@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MEADOW_SPRING, WOODLAND_RILL, UPPER_REACH, streamPoint, type BankStream } from './bankStreams';
 import { painterlyAir } from './painterly/air';
 import { createShoreSlab } from './painterly/boulder';
 import { createPainterlySolid, paintSolid, shadowed } from './painterly/paint';
@@ -17,6 +18,7 @@ interface GeometryBatch {
 }
 
 interface BanksidePatch {
+  stream: BankStream;
   name: string;
   seed: number;
   shoals: readonly Point[];
@@ -26,20 +28,19 @@ interface BanksidePatch {
 
 const BANKS: BanksidePatch[] = [
   {
-    name: 'meadow-river-detail', seed: 1157,
+    stream: MEADOW_SPRING, name: 'meadow-river-detail', seed: 1157,
     shoals: [[10, 55.7], [14, 57.2], [20, 59.8], [25, 63.4], [30, 66.5], [35, 69.3]],
     banks: [[9, 54.2], [13, 55.8], [24, 61.9], [30, 65.1], [35, 68.4]],
     leaves: [[13, 56.6], [23, 61.8], [31, 67.2]],
   },
   {
-    name: 'woodland-river-detail', seed: 32519,
+    stream: WOODLAND_RILL, name: 'woodland-river-detail', seed: 32519,
     shoals: [[160, 87.2], [165, 84.8], [171, 81.8], [174, 79.6], [176, 74.0], [172, 70.4]],
     banks: [[160, 88.7], [166, 85.4], [173, 81.9], [175, 70.6], [170, 67.9]],
     leaves: [[163, 86.2], [171, 81.3], [175, 74.1]],
   },
 ];
 
-const UPPER_POOL: Point = [409, -35.75];
 const SUBMERGED_STONE = ['#798988', '#819793', '#657d80', '#687780', '#a0a99b'].map((color) => new THREE.Color(color));
 const DAMP_STONE = ['#435763', '#526a6b', '#5b6873', '#68787a'].map((color) => new THREE.Color(color));
 const REEDS = ['#78b346', '#86bd55', '#a3c967', '#68b265', '#7cc364'].map((color) => new THREE.Color(color));
@@ -235,10 +236,11 @@ function bankSlab([x,y,z]: Vertex, radius: number, height: number, random: Rando
   rock.translate(x, y + height * 0.16, z);
   const pos = rock.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    if (pos.getY(i) < y - height * 0.68) {
-      const bed = heightAt(pos.getX(i), pos.getZ(i));
-      pos.setY(i, Math.min(pos.getY(i), bed - 0.08));
-    }
+    const bed = heightAt(pos.getX(i), pos.getZ(i));
+    const level = pos.getY(i);
+    // Tilt the ledges into the slope, including on the coarse terrain.
+    const dip = THREE.MathUtils.clamp((bed-y)*.52, -radius*.54, radius*.54);
+    pos.setY(i, level < y-height*.68 ? Math.min(level,bed-.08) : level+dip);
   }
   rock.computeVertexNormals();
   paintSolid(rock, new THREE.Color(tint).lerp(mineral, 0.21), {scale:0.54+0.45/radius, moss:0.38, seed});
@@ -285,6 +287,17 @@ function riverbank(spec: BanksidePatch, shape: THREE.BufferAttribute, heightAt: 
     if (leaf) lilyPad(batch, leaf, 0.26 + random() * 0.18, random);
   }
 
+  const { stream } = spec;
+  // Broken low ledges flank the channel on the bare part of the slope.
+  // Keep their tops out of the footpath at the spring.
+  for (const [d,side,r] of [[1.4,-1.48,.53],[2.45,1.34,.43],[3.6,-1.24,.57],
+                             [4.7,1.64,.74],[5.38,1.31,.55],[6.4,-1.4,.48],[7.1,1.35,.63]]) {
+    if (d>stream.run) continue;
+    const {x,z}=streamPoint(stream,d,side);
+    const y=heightAt(x,z);
+    if (y>WATER_LEVEL-.25) slabs.push(bankSlab([x,y,z],r,r*.56,random,heightAt));
+  }
+  springBank(batch,stream,shape,heightAt);
   return opaqueGeometry(batch);
 }
 
@@ -301,46 +314,45 @@ function upperReach(shape: THREE.BufferAttribute, heightAt: HeightAt): THREE.Buf
     const point = pickSpot(anchor, 1.45, random, heightAt, bank);
     if (point) clump(batch, point, heightAt, random, 0.56 + random() * 0.19);
   }
+  springBank(batch,UPPER_REACH,shape,heightAt);
   return opaqueGeometry(batch);
 }
 
-function shallowPool(heightAt: HeightAt): THREE.BufferGeometry {
-  const [x, z] = UPPER_POOL;
-  const y = heightAt(x, z) + 0.184;
-  const segments = 20;
-  const water = new THREE.Color('#4f9a91');
-  const center = new THREE.Color('#6fb2b2');
-  const positions = [x, y, z];
-  const colors = [center.r, center.g, center.b, 0.37];
-  const indices: number[] = [];
-  const banks = Array.from({ length: segments }, (_, index) => {
-    const angle = index * Math.PI * 2 / segments;
-    const dx = Math.cos(angle);
-    const dz = Math.sin(angle);
-    const max = 2.0 + Math.sin(angle * 3 + 0.6) * 0.36;
-    let distance = 0.13;
-    while (distance + 0.13 < max && heightAt(x + dx * (distance + 0.13), z + dz * (distance + 0.13)) < y) {
-      distance += 0.13;
-    }
-    return { dx, dz, distance };
-  });
-  for (const [scale, alpha] of [[0.66, 0.33], [1, 0]]) {
-    for (const { dx, dz, distance } of banks) {
-      positions.push(x + dx * distance * scale, y, z + dz * distance * scale);
-      colors.push(water.r, water.g, water.b, alpha);
+// Nest a spring under a ledge. Clusters of wet stones interrupt the
+// current, with rushes on alternating banks and finer gravel in the bed.
+function springBank(batch: GeometryBatch, s: BankStream, shape: THREE.BufferAttribute, heightAt: HeightAt) {
+  const random = makeSeededRandom(Math.round(s.x*309));
+  const seat = (d: number, side: number): Vertex => {
+    const {x,z} = streamPoint(s,d,side);
+    return [x,heightAt(x,z),z];
+  };
+  const stone = (d: number, side: number, size: number, rise: number) => {
+    const p = seat(d,side);
+    if (p[1] < WATER_LEVEL-.32) return;
+    rock(batch,shape,p,size,rise,random,Math.abs(side)>.82 ? DAMP_STONE : SUBMERGED_STONE,heightAt);
+  };
+  stone(-.24,-.18,.89,.56);
+  stone(.11,-.94,.58,.38);
+  stone(.38,1.15,.52,.44);
+  for (const sign of [-1,1]) {
+    clump(batch,seat(.15,sign*1.76),heightAt,random,.64);
+    for (let d=.74+random(); d<s.run-.52; d+=1.1+random()*1.37) {
+      const p = seat(d,sign);
+      if (p[1] < WATER_LEVEL-.14) break;
+      const r = .19 + .29*random();
+      stone(d,sign,r,r*.85);
+      stone(d+.31,sign*.84,r*.59,r*.46);
+      if (d>2 && !s.pool) {
+        stone(d-.16,sign*1.41,r*.76,r*.54);
+        clump(batch,seat(d+.1,sign*1.46),heightAt,random,.24+.22*random());
+      }
+      if (random() > .26) clump(batch,seat(d-.32,sign*1.2),heightAt,random,.33+.28*random());
     }
   }
-  for (let i = 0; i < segments; i++) {
-    const a = i + 1;
-    const b = ((i + 1) % segments) + 1;
-    indices.push(0, b, a, a, b, a + segments, b, b + segments, a + segments);
+  for (let i=0;i<120;i++) {
+    const r = .04+.15*random()**2;
+    stone(.26+random()*(s.run-.54),random()*2.46-1.23,r,r*(.42+.59*random()));
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setIndex(indices);
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
-  geometry.computeBoundingSphere();
-  return geometry;
 }
 
 /** The exposed bank stones and folded leaves share the terrain height query. */
@@ -357,16 +369,14 @@ export class RiparianDetails {
       vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
       float reach = 0.46 + 0.54 * abs(dot(n,uSun));
       vec3 wash = lit(vBankColor, reach * sunReach(), 0.83);
+      // Cool skylight on damp stones, warmer lichen on upward facets.
+      float grey = 1.-smoothstep(.026,.11,abs(vBankColor.g-vBankColor.r));
+      float light = smoothstep(.12,.95,n.y);
+      wash += grey*(.16+.34*light)*vBankColor*vec3(.79,1.,.66);
       gl_FragColor = vec4(air(wash, vWorld),1.0);`,
   });
   private readonly stoneMaterial = createPainterlySolid(painterlyAir());
   readonly group = new THREE.Group();
-  private readonly groundMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide,
-  });
-  private readonly poolMaterial = new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false, vertexColors: true,
-  });
-
   constructor(terrain: THREE.Group) {
     this.group.name = 'riparian-details';
     const heightAt = renderedGround(terrain);
@@ -386,25 +396,19 @@ export class RiparianDetails {
         slabs.forEach(slab => slab.dispose());
       }
     }
-    const reach = new THREE.Mesh(upperReach(shape, heightAt), this.groundMaterial);
+    const reach = new THREE.Mesh(upperReach(shape, heightAt), this.bankMaterial);
+    reach.receiveShadow = true;
     reach.name = 'upper-reach-detail';
     this.group.add(reach);
     pebble.dispose();
-
-    const pool = new THREE.Mesh(shallowPool(heightAt), this.poolMaterial);
-    pool.name = 'upper-reach-shallow-pool';
-    pool.renderOrder = 1;
-    this.group.add(pool);
   }
 
   dispose(): void {
     for (const mesh of this.group.children) {
       if (mesh instanceof THREE.Mesh) mesh.geometry.dispose();
     }
-    this.groundMaterial.dispose();
     this.bankMaterial.dispose();
     this.stoneMaterial.dispose();
-    this.poolMaterial.dispose();
     this.group.clear();
     this.group.removeFromParent();
   }

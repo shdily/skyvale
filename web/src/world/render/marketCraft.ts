@@ -1,0 +1,178 @@
+import * as THREE from 'three';
+import { shadowed } from './painterly/paint';
+import { painterlyAir } from './painterly/air';
+
+export const trim = '#f7be5e', ink = '#3d2931', oak = '#88402d', cream = '#fff3d2';
+export const slate = '#3f5268', teal = '#167478', vermilion = '#c74244', lamp = '#ffd089';
+export const STONE=1, TILE=2, WOOD=3, LAMP=4, WATER=5, FLAG=6, ROAD=7, FABRIC=8;
+export type Point = [number,number,number];
+
+export function marketPaint(){
+  const varyings='varying vec3 vWorld,vTownNormal; varying vec4 vTownPaint;';
+  return shadowed(painterlyAir(),{
+    key:'market-pigments',
+    side:THREE.DoubleSide,
+    vertexPars:varyings+'attribute vec4 pigment;',
+    vertex: /* glsl */ `
+      #include <begin_vertex>
+      vTownPaint=pigment;
+      float kind=floor(.5+255.*pigment.w);
+      if(kind==6.) {
+        // Move just the tip, then shade the whole pennant as fabric.
+        vTownPaint.w=8./255.;
+        transformed.x+=.18*uWind.z*sin(2.1*uNow+position.x+position.z);
+        transformed.z+=.09*uWind.z*sin(2.3*uNow+.56*position.z);
+      }
+      vWorld=(modelMatrix*vec4(transformed,1.)).xyz;
+      vTownNormal=inverseTransformDirection(normalize(transformedNormal),viewMatrix);`,
+    fragmentPars:varyings+'uniform float uNight;',
+    fragment: /* glsl */ `
+      vec3 n=normalize(vTownNormal)*(gl_FrontFacing?1.:-1.);
+      vec3 p=vWorld;
+      vec2 q=abs(n.y)>.79?p.xz:vec2(abs(n.x)>abs(n.z)?p.z:p.x,p.y);
+      float kind=floor(vTownPaint.w*255.+.5);
+      vec3 c=vTownPaint.rgb;
+      float zoom=max(.0001,length(fwidth(q)));
+      float fine=1.-smoothstep(.06,.34,zoom);
+      float wash=aNoise(q*2.1);
+      float key=smoothstep(-.17,.74,dot(n,uSun))*sunReach();
+      vec3 spec=vec3(0.);
+      if(kind==1. || kind==7.) {
+        bool road=kind==7.;
+        vec2 stone=road?vec2(1.12,.75):vec2(1.43,.58);
+        vec2 unit=q/stone;
+        unit.x+=mod(floor(unit.y),2.)*.5+.077*aHash(vec2(floor(unit.y),6.));
+        float seed=aHash(floor(unit));
+        vec2 f=fract(unit), seam=min(f,1.-f)*stone;
+        float joint=min(seam.x,seam.y);
+        float gap=(1.-smoothstep(.005,.026+.5*zoom,joint))*fine;
+        c*=.80+.31*seed+.12*wash-.42*gap;
+        c+=.059*smoothstep(.035,.021+max(.032,zoom),joint)*(1.-smoothstep(.064,.091+zoom,joint))*fine;
+        if(road) {
+          vec2 plaza=p.xz-vec2(-290.,124.);
+          float lane=min(abs(plaza.y),abs(plaza.x));
+          c=mix(c,c*vec3(.76,.77,.82),smoothstep(4.8,5.,lane));
+          float trimLine=min(abs(lane-4.28),abs(lane-4.63));
+          c=mix(c,vec3(.156,.24,.30),1.-smoothstep(.172,.191+zoom,abs(lane-4.46)));
+          c=mix(c,vec3(.86,.53,.194),(1.-smoothstep(.018,.041+.51*zoom,trimLine))*fine);
+          float rr=length(plaza);
+          if(rr<5.) {
+            float a=atan(plaza.y,plaza.x+.0001);
+            float petal=abs(sin(a*4.));
+            float star=rr+.86*petal+.54*abs(sin(a*8.));
+            c=mix(c,vec3(.065,.177,.21),.83*(1.-smoothstep(3.54,3.61,rr)));
+            float d=min(abs(star-3.31),min(abs(rr-3.55),abs(rr-3.83)));
+            c=mix(c,vec3(.94,.54,.16),1.-smoothstep(.032,.073+zoom,d));
+          }
+          c*=.96-.14*uSquall;
+        }
+      } else if(kind==2.) {
+        // Overlapping glazed tiles follow the actual direction of the roof slope.
+        vec2 tile=vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+vec2(.00001)))*1.8,p.y*3.);
+        tile.x+=.5*mod(floor(tile.y),2.);
+        vec2 f=fract(tile);
+        float edge=abs(f.x-.5), lip=abs(f.y-.105+.27*edge*edge);
+        c*=.73+.3*aHash(floor(tile))+.18*wash+fine*(.12*cos(edge*6.28)-.29*(1.-smoothstep(.03,.11,lip)));
+        c=mix(c,vec3(.84,.91,.96),.74*uFrost*smoothstep(.48,.86,n.y));
+      } else if(kind==3.) {
+        c*=.90+.17*wash+.076*fine*sin(39.*q.y+q.x*3.+wash*3.);
+      } else if(kind==4.) {
+        spec=c*(.46+.71*uNight);
+      } else if(kind==5.) {
+        float ripple=aNoise(4.8*q+uNow*vec2(-.33,.22));
+        spec=vec3(.06,.33,.37)*(.4+.65*ripple)+vec3(.54,.86,.87)*smoothstep(.74,.91,ripple);
+      } else if(kind>=6.) {
+        c*=.90+.17*wash+.052*fine*cos(q.x*41.);
+      } else c*=.91+.16*wash;
+      c*=.81+.19*smoothstep(39.05,40.2,p.y);
+      vec3 col=lit(c,key,.67+.30*n.y)+spec;
+      gl_FragColor=vec4(air(col,p),1.);`,
+  });
+}
+
+// Bake once into indexed neighbourhood batches. The normal and pigment
+// attributes occupy seven bytes per vertex together, including surface ID.
+const block=new THREE.BoxGeometry();
+const gem=new THREE.IcosahedronGeometry(1,0);
+const prism=new THREE.CylinderGeometry(1,1,1,8);
+const spire=new THREE.ConeGeometry(1,1,8);
+const bell=new THREE.CylinderGeometry(.68,1,1,8);
+const rim=new THREE.TorusGeometry(1,.074,4,16);
+const hue=new THREE.Color(), up=new THREE.Vector3(0,1,0);
+const p=new THREE.Vector3(),n=new THREE.Vector3(),m=new THREE.Matrix4(),mn=new THREE.Matrix3();
+const angle=new THREE.Euler(),quat=new THREE.Quaternion();
+export class Craft {
+  private points:number[]=[];
+  private colors:number[]=[];
+  private normals:number[]=[];
+  private indices:number[]=[];
+  constructor(readonly compact:boolean) {}
+  private vertex(color:string,kind:number){
+    hue.set(color);
+    this.points.push(p.x,p.y,p.z);
+    this.normals.push(Math.round(127*n.x),Math.round(127*n.y),Math.round(127*n.z));
+    this.colors.push(Math.round(255*hue.r),Math.round(255*hue.g),Math.round(255*hue.b),kind);
+  }
+  private shape(g:THREE.BufferGeometry,c:string,k:number,x:number,y:number,z:number,w:number,h:number,d:number,
+                rz=0,ry=0,rx=0,rotation?:THREE.Quaternion){
+    if(rotation)m.makeRotationFromQuaternion(rotation);
+    else m.makeRotationFromEuler(angle.set(rx,ry,rz,'YXZ'));
+    m.scale(p.set(w,h,d)).setPosition(x,y,z);
+    mn.getNormalMatrix(m);
+    const base=this.points.length/3,{position,normal}=g.attributes;
+    for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i).applyMatrix4(m);
+      n.fromBufferAttribute(normal,i).applyNormalMatrix(mn);
+      this.vertex(c,k);
+    }
+    if(g.index)for(const id of g.index.array)this.indices.push(base+id);
+    else for(let i=0;i<position.count;i++)this.indices.push(base+i);
+  }
+  box(c:string,x:number,y:number,z:number,w:number,h:number,d:number,k=0,rz=0,ry=0,rx=0){
+    this.shape(block,c,k,x,y,z,w,h,d,rz,ry,rx);
+  }
+  column(c:string,x:number,y:number,z:number,r:number,h:number,k=0,rx=0,ry=Math.PI/8){
+    this.shape(prism,c,k,x,y,z,r,h,r,0,ry,rx);
+  }
+  cone(c:string,x:number,y:number,z:number,r:number,h:number,k=0){
+    this.shape(spire,c,k,x,y,z,r,h,r,0,Math.PI/8);
+  }
+  taper(c:string,x:number,y:number,z:number,r:number,h:number,k=0){
+    this.shape(bell,c,k,x,y,z,r,h,r,0,Math.PI/8);
+  }
+  jewel(c:string,x:number,y:number,z:number,r:number,h=r,d=r,k=0){
+    this.shape(gem,c,k,x,y,z,r,h,d);
+  }
+  ring(c:string,x:number,y:number,z:number,r:number,ry=0,rx=0,k=0){
+    this.shape(rim,c,k,x,y,z,r,r,r,0,ry,rx);
+  }
+  beam(c:string,a:Point,b:Point,w:number,k=WOOD){
+    n.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    const length=n.length();
+    quat.setFromUnitVectors(up,n.normalize());
+    this.shape(block,c,k,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,w,length+w*.24,w,0,0,0,quat);
+  }
+  panel(c:string,k:number,a:Point,b:Point,d:Point,e?:Point){
+    const base=this.points.length/3;
+    n.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).cross(p.set(d[0]-a[0],d[1]-a[1],d[2]-a[2])).normalize();
+    for(const v of e?[a,b,d,e]:[a,b,d]){
+      p.fromArray(v);
+      this.vertex(c,k);
+    }
+    this.indices.push(base,base+1,base+2);
+    if(e)this.indices.push(base,base+2,base+3);
+  }
+  pennant(c:string,a:Point,b:Point,d:Point){
+    this.panel(c,FABRIC,a,b,d);
+    this.colors[this.colors.length-1]=FLAG;
+  }
+  finish(){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(this.points,3));
+    g.setAttribute('normal',new THREE.Int8BufferAttribute(this.normals,3,true));
+    g.setAttribute('pigment',new THREE.Uint8BufferAttribute(this.colors,4,true));
+    g.setIndex(this.indices);
+    g.computeBoundingSphere();
+    return g;
+  }
+}

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { disposeSubtree, getGlowOrbTexture, makeSeededRandom } from '@/scene3d/shared/studioKit';
 import { SANCTUARIES } from '@/world/rpg/sanctuaries';
+import { settlementShelterShader } from './settlementShelter';
 import { lodgeShelterShader } from './lodgeSites';
 import { shelterShader } from './strongholdSites';
 import { SUMMIT } from './heroSites';
@@ -144,7 +145,7 @@ export class WeatherSystem {
     this.group.add(this.sunShaftGroup);
 
     /* ---- 2. GPU-Wrapped Layered Atmospheric Rain Curtains (REF 02 misty atmospheric forest drizzle — delicate fine silver streaks, ZERO bright laser bars!) ---- */
-    const shelter = shelterShader(sampleContinentHeight(SUMMIT.x,SUMMIT.z)) + '\n' + lodgeShelterShader();
+    const shelter = shelterShader(sampleContinentHeight(SUMMIT.x,SUMMIT.z)) + '\n' + lodgeShelterShader() + '\n' + settlementShelterShader();
     const rainCount = softwareRendering ? 90 : lowCapacity ? 95 : 6720;
     const rainGeo = new THREE.PlaneGeometry(0.017, 1.28);
     const rainOffsets = new Float32Array(rainCount * 3);
@@ -186,7 +187,7 @@ export class WeatherSystem {
           p.x += uTime * uWindX;
           vec3 rel = mod(p - uCamPos + box * 0.5, box) - box * 0.5;
           vec3 worldCenter = uCamPos + rel;
-          if (underMasonry(worldCenter) || underLodge(worldCenter)) { gl_Position = vec4(2.,2.,2.,1.); return; }
+          if (underMasonry(worldCenter) || underLodge(worldCenter) || underSettlement(worldCenter)) { gl_Position = vec4(2.,2.,2.,1.); return; }
           vec3 toCam = normalize(vec3(uCamPos.x - worldCenter.x, 0.0, uCamPos.z - worldCenter.z) + vec3(0.0001));
           vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
           vec3 streakDir = normalize(vec3(-uWindX * 0.085, 1.0, 0.02));
@@ -311,7 +312,7 @@ export class WeatherSystem {
             p.z += uTime * (spd * 0.24) + cos(uTime * 1.12 + ph * 1.3) * 2.1;
             vec3 rel = mod(p - uCamPos + uBox * 0.5, uBox) - uBox * 0.5;
             vec3 worldCenter = uCamPos + rel;
-            if (underMasonry(worldCenter) || underLodge(worldCenter)) { gl_Position = vec4(2.,2.,2.,1.); return; }
+            if (underMasonry(worldCenter) || underLodge(worldCenter) || underSettlement(worldCenter)) { gl_Position = vec4(2.,2.,2.,1.); return; }
             vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
             vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
             // Delicate wind-sheared natural snow crystals (ZERO oversized blurry white bokeh beachballs!)

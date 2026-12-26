@@ -1,3 +1,4 @@
+import { createCutStone } from '@/world/render/painterly/cutStone';
 import * as THREE from 'three';
 import { createVolumetricBeamMaterial } from '@/scene3d/shared/studioKit';
 import {
@@ -100,7 +101,7 @@ export function buildOrbitalPlatform(options: {
   }
   const retainingBase = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 1.06, footing, shoulder - baseY, sides),
-    stoneMat,
+    createCutStone(stone.wall, 'plinth'),
   );
   retainingBase.position.y = (shoulder + baseY) / 2;
   retainingBase.castShadow = true;

@@ -11,6 +11,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:[
   "export {ADVENTURE_CAMPS, ADVENTURE_GATES} from './src/world/render/adventureLocations'",
   "export {WORLD_ISLANDS} from './src/world/graph/worldContent'",
   "export {CITY_WARP} from './src/world/graph/windReach'",
+  "export {SETTLEMENTS, FRONTIER_SITES} from './src/world/graph/outerRanges'",
   "export {HALL_STOPS} from './src/world/graph/hallStops'",
   "export {EXPEDITION_PLACES} from './src/world/graph/expeditionLayout'",
   "export {SANCTUARIES, sanctuaryApproach} from './src/world/rpg/sanctuaries'",
@@ -28,7 +29,8 @@ for(const [id,camp] of Object.entries(map.ADVENTURE_CAMPS))target(id,camp,4.5);
 map.ADVENTURE_GATES.forEach((gate,i)=>target('gate-'+i,gate,7.5));
 target(map.CITY_WARP.id,map.CITY_WARP.landing,.16);
 for(const fort of map.HALL_STOPS)target(fort.id,fort.landing,.32);
-for(const view of map.EXPEDITION_PLACES)target(view.id,view,4);
+for(const town of map.SETTLEMENTS)target(town.id,town.landing,.32);
+for(const view of [...map.EXPEDITION_PLACES,...map.FRONTIER_SITES])target(view.id,view,4);
 for(const room of map.SANCTUARIES)target(room.id,map.sanctuaryApproach(room,3.5),1.5);
 for(const station of map.WORLD_ISLANDS){
   const [x,,z]=station.position;
@@ -202,7 +204,7 @@ try {
   }
   assert.deepEqual(data.errors,[]);
   assert.deepEqual(data.rows.filter(r=>!r.closed || r.after.sanctuaryId),[]);
-  assert.equal(data.rows.length,visit?4:repeat?15:44);
+  assert.equal(data.rows.length,visit?4:repeat?15:targets.size);
   if(!repeat&&!visit)assert.deepEqual(data.rows.map(r=>r.id).sort(),[...targets.keys()].sort());
   assert.deepEqual(data.rows.filter(r=>!r.landing.within||r.timing.firstVisibleMs==null),[]);
 } finally {

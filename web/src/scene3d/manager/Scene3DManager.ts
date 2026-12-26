@@ -1,4 +1,4 @@
-import { surfacePixelRatio } from './MobileRenderScale';
+import { handheldPixelBudget, handheldSurface, surfacePixelRatio } from './MobileRenderScale';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
@@ -12,6 +12,7 @@ export interface PostProcessor {
   render: () => void;
   preparePrograms?: () => void;
   setSize?: (width: number, height: number) => void;
+  releaseTargets?: () => void;
   dispose?: () => void;
 }
 
@@ -57,6 +58,8 @@ export class Scene3DManager {
   private contextGeneration = 0;
   private readonly onDisplayInterrupted?: SceneManagerOptions['onDisplayInterrupted'];
   private resizePending = false;
+  private resizeTimer?: number;
+  private readonly handheld = handheldSurface();
   private readonly idleRenderIntervalMs: number;
   private idleRendering = false;
   private lastRenderAt = -Infinity;
@@ -124,13 +127,13 @@ export class Scene3DManager {
     this.controls.maxPolarAngle = Math.PI * 0.485;
     this.controls.target.set(0, 2.2, 0);
 
-    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver = new ResizeObserver(() => this.onSurfaceChange());
     this.resizeObserver.observe(container);
     this.resize();
 
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.last = performance.now();
-    this.loop();
+    if (!document.hidden) this.loop();
   }
 
   private drawScene(): void {
@@ -263,16 +266,35 @@ export class Scene3DManager {
     return this.renderOverBudget || performance.now() < this.steeringUntil;
   }
 
+  private onSurfaceChange(): void {
+    if (!this.handheld) return this.resize();
+    // Browser chrome and orientation transitions animate 100dvh. Track framing
+    // immediately but allocate a new canvas, colour and depth target only once.
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (width && height) {
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+    }
+    this.resizePending = true;
+    window.clearTimeout(this.resizeTimer);
+    this.resizeTimer = window.setTimeout(() => this.resize(), 140);
+  }
+
   resize(): void {
-    if (this.paused || this.orientationPaused || this.displayLost) {
+    window.clearTimeout(this.resizeTimer);
+    if (this.disposed) return;
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (!width || !height || document.hidden || this.paused || this.orientationPaused || this.displayLost) {
       this.resizePending = true;
       return;
     }
     this.resizePending = false;
     this.lastRenderAt = -Infinity;
-    const width = this.container.clientWidth || 1;
-    const height = this.container.clientHeight || 1;
-    const pixelRatio = surfacePixelRatio(window.devicePixelRatio || 1, width, height, this.maxBufferPixels, this.maxBufferEdge);
+    const maxPixels = this.handheld
+      ? Math.min(this.maxBufferPixels, handheldPixelBudget(
+        (navigator as Navigator & { deviceMemory?: number }).deviceMemory, this.contextGeneration > 0))
+      : this.maxBufferPixels;
+    const pixelRatio = surfacePixelRatio(window.devicePixelRatio || 1, width, height, maxPixels, this.maxBufferEdge);
     // The observer also fires after the initial layout. Reassigning canvas.width
     // or canvas.height clears the retained frame even if the value is identical.
     const size = this.renderer.getSize(new THREE.Vector2());
@@ -288,6 +310,7 @@ export class Scene3DManager {
     this.disposed = true;
     this.frameObserver=undefined;
     cancelAnimationFrame(this.raf);
+    window.clearTimeout(this.resizeTimer);
     this.resizeObserver.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.post?.dispose?.();
@@ -379,6 +402,12 @@ export class Scene3DManager {
     this.contextGeneration++;
     this.warmup = null;
     this.warmedOnce = false;
+    // Remove Three's old framebuffer disposal listeners while the context
+    // is lost. A resize after recovery must never delete stale GL handles.
+    this.post?.releaseTargets?.();
+    this.scene.traverse(object => {
+      if (object instanceof THREE.Light) object.shadow?.map?.dispose();
+    });
     this.frameObserver?.(0, this.renderer.domElement, false);
     this.syncFrameLoop();
     this.onDisplayInterrupted?.('lost');

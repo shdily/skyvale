@@ -151,7 +151,27 @@ const panelInk: Record<Finish, string> = {
     float rim = 1.0 - smoothstep(0.02, 0.055 + fwidth(joint), joint);
     vec2 id = floor((p - local) * 2.0 + 0.5);
     alb *= (0.78 + 0.24 * aHash(id)) * (1.0 - 0.47 * rim);
-    emit = rim * step(0.78, aHash(id + 4.0));`,
+    emit = rim * step(0.78, aHash(id + 4.0));
+    // The cylinder cap has radial UVs. Inlay a double brass compass and
+    // enamel leaves sized to the actual deck, with metre-scale joints below.
+    vec2 dial = vDial;
+    float r = length(dial);
+    float px = max(.0005,length(fwidth(dial))*.52);
+    float angle = atan(dial.y,dial.x+.00001);
+    float fold = mod(angle + .392699, .785398) - .392699;
+    float spokes = abs(sin(fold))*r;
+    float diamond = abs(r-.756)+spokes*1.6;
+    float rayLength = .087+.067*pow(abs(cos(angle*2.)),10.);
+    float mark = min(diamond-.047, max(abs(r-.756)-rayLength,spokes-.006));
+    float rimLine = min(abs(r-.702),abs(r-.81));
+    float orbit = 1.-smoothstep(.056-px,.056+px,abs(r-.756));
+    float etch = 1.-smoothstep(-px,px,min(mark,rimLine-.006));
+    float visible = (1.-smoothstep(.019,.067,px))*step(.95,vLocalN.y);
+    vec3 enamel = mix(vec3(.023,.086,.119), .53*alb, .32);
+    vec3 brass = mix(vec3(.41,.206,.065),vec3(.91,.632,.238),smoothstep(-px,px,fold));
+    alb = mix(alb,enamel,visible*orbit*.91);
+    alb = mix(alb,brass,visible*etch);
+    emit += visible*(.23*etch + .84*(1.-smoothstep(.019-px,.019+px,diamond)));`,
   armor: `
     vec2 grid = vec2(face.x * 2.1 + face.y * 0.46, face.y * 3.8);
     grid.x += 0.5 * mod(floor(grid.y), 2.0);
@@ -168,7 +188,7 @@ const panelInk: Record<Finish, string> = {
 const finishes = paintVariants(panelInk);
 
 function instrumentPaint(finish: Finish, color: string, emissive: string, gain: number) {
-  const varyings = 'varying vec3 vWorld, vLocal, vFacing, vLocalN;';
+  const varyings = 'varying vec3 vWorld, vLocal, vFacing, vLocalN; varying vec2 vDial;';
   const material = shadowed(painterlyAir(), {
     key: 'painted-instrument', finish: finishes.select(finish),
     vertexPars: varyings,
@@ -180,6 +200,7 @@ function instrumentPaint(finish: Finish, color: string, emissive: string, gain: 
       vWorld = (modelMatrix * p).xyz;
       vLocal = position;
       vLocalN = normal;
+      vDial = uv*2.-1.;
       vFacing = inverseTransformDirection(normalize(transformedNormal), viewMatrix);`,
     fragmentPars: varyings,
     fragment: `

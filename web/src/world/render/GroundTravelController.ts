@@ -10,6 +10,9 @@ import type { HeightAt } from './renderedGround';
 
 import { bridgeFloor, hitsBridgeRail } from './rainBridge';
 import { heroFooting, hitsHeroStructure } from './heroSites';
+import { settlementAt } from '../graph/outerRanges';
+import { hitsMarket, marketFloor, marketRoof } from './marketLayout';
+import { hitsHighCastle, highCastleFloor, highCastleRoof } from './highCastleLayout';
 import { hitsLodge, lodgeApproach, lodgeFloor, nearLodge, underLodge, type LodgeSite } from './lodgeSites';
 import { hitsStronghold, insideHall, nearStronghold, strongholdFloor, strongholdRoof } from './strongholdSites';
 import { hitsLakeStructure } from './mirrorBasin';
@@ -26,6 +29,7 @@ interface GroundTravelOptions {
   visibleGround: HeightAt;
   rockSurface?: HeightAt;
   portalFloor?: (x: number, z: number, ground: number) => number;
+  groveTop?: (x:number,z:number,margin:number) => number;
   trunkLimit?: (eye: THREE.Vector3, boom: THREE.Vector3) => number;
 }
 
@@ -176,7 +180,7 @@ export class GroundTravelController {
   private zoom = 10.1;
   private phoneView = false;
   private ridingOffset = 0;
-  private arrivalView: { zoom:number; tilt:number } | null = null;
+  private arrivalView: { zoom:number; tilt:number; appliedTilt:number } | null = null;
   private pinch: { id:number; x:number; y:number; span:number; zoom:number } | null = null;
   private touchPointer = false;
   private speedMultiplier = 1;
@@ -213,15 +217,17 @@ export class GroundTravelController {
   };
 
   private readonly rockSurface?: HeightAt;
+  private readonly groveTop: GroundTravelOptions['groveTop'];
   private readonly trunkLimit: GroundTravelOptions['trunkLimit'];
 
-  constructor({ camera, domElement, reduceMotion, visibleGround, portalFloor, trunkLimit, rockSurface }: GroundTravelOptions) {
+  constructor({ camera, domElement, reduceMotion, visibleGround, portalFloor, trunkLimit, groveTop, rockSurface }: GroundTravelOptions) {
     this.rockSurface = rockSurface;
+    this.groveTop = groveTop;
     this.trunkLimit = trunkLimit;
     this.camera = camera;
     this.dom = domElement;
     const supported = (terrain: HeightAt): HeightAt => (x, z) => {
-      const h = windDeck(x,z) ?? strongholdFloor(x, z) ?? lodgeFloor(x, z) ?? bridgeFloor(x, z) ?? heroFooting(x, z, sampleContinentHeight) ?? terrain(x, z);
+      const h = windDeck(x,z) ?? highCastleFloor(x,z) ?? marketFloor(x,z) ?? strongholdFloor(x, z) ?? lodgeFloor(x, z) ?? bridgeFloor(x, z) ?? heroFooting(x, z, sampleContinentHeight) ?? terrain(x, z);
       return portalFloor ? portalFloor(x, z, h) : h;
     };
     this.outdoorFooting = supported(sampleContinentHeight);
@@ -618,10 +624,10 @@ export class GroundTravelController {
     this.setCameraView(.14, 7.12);
   }
 
-  frameHallEntrance(): void {
+  frameHallEntrance(tilt=.04, zoom=5.7): void {
     // A tight gate framing must not carry over to the next destination.
-    this.arrivalView = { zoom:this.zoom, tilt:this.tilt };
-    this.setCameraView(.04, 5.7);
+    this.arrivalView = { zoom:this.zoom, tilt:this.tilt, appliedTilt:tilt };
+    this.setCameraView(tilt, zoom);
   }
 
   /** Set explicit follow camera pitch tilt (radians, lower = flatter toward horizon) and distance. */
@@ -674,17 +680,19 @@ export class GroundTravelController {
   /** Walking uses plan-view walls, while a flying rider can clear a gable
    * or a tower. The centre of an open aisle is still under a solid roof. */
   private flightRoof(x:number,z:number,m:number) {
+    const roof=Math.max(highCastleRoof(x,z,m),marketRoof(x,z,m));
+    if(roof!==-Infinity) return roof;
     const hall=strongholdRoof(x,z,m,sampleContinentHeight);
     if(hall!==-Infinity) return hall;
     const lodge=nearLodge(x,z);
     if(lodge && (underLodge(x,z)||hitsLodge(x,z,m,lodge.top))) {
-      return lodge.top+1.5+(lodge.lake?2.3:.76);
+      return lodge.roofTop;
     }
     if(Math.abs(x-12)<14+m && Math.abs(z+96)<14+m) {
       return sampleContinentHeight(12,-96)+24;
     }
     if(hitsHeroStructure(x,z,m)) return sampleContinentHeight(x,z)+19;
-    return -Infinity;
+    return this.groveTop?.(x,z,m) ?? -Infinity;
   }
 
   landGlide(): boolean {
@@ -732,7 +740,7 @@ export class GroundTravelController {
     for (const obstacle of this.exclusions) {
       if (obstacle.lodge || obstacle.gate || this.rockFootprints.has(obstacle)) continue;
       const ox=obstacle.x-x, oz=obstacle.z-z;
-      const radius = obstacle.radius+1.4;
+      const radius = Math.max(obstacle.radius,obstacle.coping?.radius ?? 0)+1.4;
       const along = ox*dx+oz*dz;
       if (along < -radius || along > FLIGHT_LOOKAHEAD+radius) continue;
       const across = ox*dz-oz*dx;
@@ -1048,7 +1056,7 @@ export class GroundTravelController {
     this.saveOnBank = false;
     if (this.arrivalView) {
       this.zoom = this.arrivalView.zoom;
-      if (this.tilt === .04) this.tilt = this.arrivalView.tilt;
+      if (this.tilt === this.arrivalView.appliedTilt) this.tilt = this.arrivalView.tilt;
       this.arrivalView = null;
     }
     if (Number.isFinite(yaw)) this.facingYaw = turnDelta(0, yaw);
@@ -1185,14 +1193,14 @@ export class GroundTravelController {
       const x = THREE.MathUtils.lerp(from.x, to.x, along);
       const z = THREE.MathUtils.lerp(from.z, to.z, along);
       const ground = this.flightFloor(x, z);
-      let clearance = ground;
-      if (underLodge(x,z) || hitsStronghold(x,z,BODY_RADIUS) || insideHall(x,z) || hitsHeroStructure(x,z,BODY_RADIUS)) return Infinity;
+      let clearance = Math.max(ground, this.flightRoof(x,z,BODY_RADIUS));
+      if (underLodge(x,z) || hitsMarket(x,z,BODY_RADIUS) || hitsHighCastle(x,z,BODY_RADIUS) || hitsStronghold(x,z,BODY_RADIUS) || insideHall(x,z) || hitsHeroStructure(x,z,BODY_RADIUS)) return Infinity;
       for (const obstacle of this.activeExclusions()) {
         if ((x - obstacle.x) ** 2 + (z - obstacle.z) ** 2 >= (obstacle.radius + BODY_RADIUS) ** 2) continue;
         // Landmarks have a wide footprint that also reserves their airspace.
         // Narrow world collision circles are residents or camp roofs.
         if (obstacle.radius > 8) return Infinity;
-        clearance = Math.max(clearance, this.outdoorFooting(obstacle.x, obstacle.z) + (obstacle.radius > 1 ? 7 : 3.6));
+        clearance = Math.max(clearance, obstacle.top ?? this.outdoorFooting(obstacle.x, obstacle.z) + (obstacle.radius > 1 ? 7 : 3.6));
       }
       const baseline = THREE.MathUtils.lerp(from.y, to.y, along);
       lift = Math.max(lift, (clearance - baseline) / Math.sin(Math.PI * along) + 0.8);
@@ -1256,13 +1264,18 @@ export class GroundTravelController {
 
     const oldX = this.feet.x;
     const oldZ = this.feet.z;
-    const stepX = this.velocity.x * dt;
-    const stepZ = this.velocity.z * dt;
-    if (Math.abs(stepX) + Math.abs(stepZ) > 0.0001 && !this.walkTo(oldX + stepX, oldZ + stepZ)) {
-      if (!this.slideAlongFooting(stepX, stepZ)) {
-        if (Math.abs(stepX) > 0.0001) this.walkTo(oldX + stepX, oldZ);
-        if (Math.abs(stepZ) > 0.0001) this.walkTo(this.feet.x, oldZ + stepZ);
-      }
+    // At riding speed a long frame can cross both sides of a thin wall.
+    // Subdivide actual travel, including the two slide axes, not the clock.
+    const travel = Math.hypot(this.velocity.x,this.velocity.z)*dt;
+    const count = Math.min(32, Math.max(1,Math.ceil(travel/.32)));
+    const stepX = this.velocity.x * dt/count;
+    const stepZ = this.velocity.z * dt/count;
+    for (let i=0; i<count && travel>.0001; i++) {
+      const px=this.feet.x,pz=this.feet.z;
+      if (this.walkTo(px+stepX,pz+stepZ) || this.slideAlongFooting(stepX,stepZ)) continue;
+      if (Math.abs(stepX)>.0001) this.walkTo(px+stepX,pz);
+      if (Math.abs(stepZ)>.0001) this.walkTo(this.feet.x,pz+stepZ);
+      if (this.feet.x===px && this.feet.z===pz) break;
     }
 
     const dx = this.feet.x - oldX;
@@ -1309,7 +1322,8 @@ export class GroundTravelController {
       return true;
     }
     const distance = Math.hypot(x - this.feet.x, z - this.feet.z);
-    const step = distance * 1.3 + .045;
+    // A slow walk or a high refresh rate must still clear one real riser.
+    const step = Math.max(distance * 1.3 + .045, settlementAt(x,z) ? .225 : 0);
     const water = waterSurfaceAt(x,z);
     const footing = this.outdoorFooting(x,z);
     let height = footing;
@@ -1368,6 +1382,10 @@ export class GroundTravelController {
 
   private isFree(x: number, z: number, stage = this.sanctuaryConfig, eyeY?: number, clearance = BODY_RADIUS, entryLens = false): boolean {
     if (!stage && blockedInWindCity(x,z,clearance,eyeY)) return false;
+    if (!stage && this.groveTop && (eyeY === undefined || this.jumping || this.inWater)) {
+      const top=this.groveTop(x,z,clearance);
+      if(top!==-Infinity && (eyeY===undefined || eyeY<top+clearance)) return false;
+    }
     if (!stage && this.rockSurface) {
       const rock = this.rockSurface(x,z);
       if (rock > -Infinity && rock > (eyeY ?? (this.outdoorFooting(x,z) + .38))) return false;
@@ -1376,7 +1394,8 @@ export class GroundTravelController {
     if (airborne) {
       const margin = this.gliding ? clearance : 0;
       if(eyeY <= this.flightRoof(x,z,margin)+margin) return false;
-    } else if (!stage && (hitsLodge(x,z,clearance,eyeY) || hitsStronghold(x, z, clearance, eyeY))) return false;
+    } else if (!stage && (hitsLodge(x,z,clearance,eyeY) || hitsStronghold(x, z, clearance, eyeY)
+      || hitsMarket(x,z,clearance,eyeY) || hitsHighCastle(x,z,clearance,eyeY))) return false;
     if (!stage && hitsBridgeRail(x, z, clearance, eyeY)) return false;
     if (!stage && !airborne && hitsHeroStructure(x, z, clearance)) return false;
     if (!stage && hitsLakeStructure(x, z, clearance, eyeY)) return false;
@@ -1510,7 +1529,7 @@ export class GroundTravelController {
     let armFraction = 1;
     // Four long probes used to skip a thin jamb or a narrow drum when the
     // camera was well behind the player. Keep the denser test local.
-    const masonry = cottage || (!this.sanctuaryConfig && (this.feet.z < -180 || nearStronghold(this.feet.x,this.feet.z)));
+    const masonry = cottage || (!this.sanctuaryConfig && (this.feet.z < -180 || settlementAt(this.feet.x,this.feet.z,12) || nearStronghold(this.feet.x,this.feet.z)));
     const nearGate = !!this.sanctuaryConfig && Math.abs(this.feet.z)>this.sanctuaryConfig.bounds.maxZ-reach-4;
     const probes = masonry || nearGate ? Math.ceil(reach/.6) : 4;
     for (let i = 1; i <= probes; i++) {
@@ -1547,7 +1566,13 @@ export class GroundTravelController {
         ? THREE.MathUtils.lerp(viewDistance, verticalOffset, armFraction*armFraction)
         : this.sanctuaryConfig ? verticalRoom : Math.min(verticalRoom, 0.64 + 0.37*horizontal*armFraction);
       this.cameraGoal.y = Math.max(this.cameraGoal.y, this.pivot.y + lift);
-      if (!this.sanctuaryConfig) this.lookGoal.y -= 0.46*(1-armFraction);
+      if (!this.sanctuaryConfig) {
+        // With very little room behind the larger traveller, look past
+        // the head. Keep the camera itself on the collision-tested arm.
+        const close = 1 - THREE.MathUtils.smoothstep(horizontal*armFraction, .84, 3.35);
+        const squeezed = 1 - THREE.MathUtils.smoothstep(armFraction, .52, 1);
+        this.lookGoal.y += 1.19*close*squeezed*(1-entry) - .46*(1-armFraction);
+      }
       else if (this.phoneView) this.lookGoal.y -= .72*(1-armFraction);
     }
     if (!this.companionFlight) {
@@ -1598,7 +1623,8 @@ export class GroundTravelController {
         const x=this.pivot.x+this.cameraOffset.x*t, z=this.pivot.z+this.cameraOffset.z*t;
         const y=this.pivot.y+this.cameraOffset.y*t;
         if (this.gliding || this.elevated ? y <= this.flightRoof(x,z,.17)+.17 :
-            (cottage && hitsLodge(x,z,.17,y)) || hitsStronghold(x,z,.17,y) || hitsHeroStructure(x,z,.17)) {
+            (cottage && hitsLodge(x,z,.17,y)) || hitsStronghold(x,z,.17,y) || hitsMarket(x,z,.17,y)
+            || hitsHighCastle(x,z,.17,y) || hitsHeroStructure(x,z,.17)) {
           this.camera.position.copy(this.pivot).addScaledVector(this.cameraOffset,Math.max(.02,(i-1)/n));
           break;
         }

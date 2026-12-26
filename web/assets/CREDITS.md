@@ -52,6 +52,8 @@
 | Godot 4.8 预导出植被网格（8 个 `.res`，0.84 MB） | `godot/assets/flora/*.res` | 由 `tools/bake_godot_flora.mjs` + `tools/bake_godot_flora.gd` 从 `web/src/world/render/painterly/{crowns,grass,flowers}.ts` 与 `BotanicalFoliage.ts` 确定性生成 | MIT（含 Small Magic v2.2.1 MIT 归属） |
 | Web & Godot 原创「青岚野考仪」HUD 矢量图标与首页图 | `web/src/world/ui/VoyageIcon.tsx`、`web/src/features/home/skyvale-banner.svg`、`godot/ui/field_art.svg` | 本项目原创矢量绘制与 `tools/regenerate_field_art_svg.mjs` 生成 | MIT |
 | 项目实机展示截图（6 区各 1 张，2560×1440） | `docs/showcase/web/01..06*.png`、`docs/showcase/MANIFEST.md` | 本项目自身 Web（Three.js r170）无窗口后台实机运行截取，每区严格 1 张 | MIT |
+| Web 加载海报（7 张，1280×720） | `web/public/art/{bell-market,cloud-crown,sanctuary-illusion-ocean,showcase-harbor-sunset,sky-city,tide-eve,world-canyon-dawn}.webp` | 本项目 Three.js 场景实机截图，压缩为 WebP | MIT |
+| 云冠王城、铃帆集扩建对比（4 张） | `docs/progress/world-expansion/*.webp` | 本项目 Web 版扩建前后实机截图，压缩为 WebP | MIT |
 
 ## 约束
 

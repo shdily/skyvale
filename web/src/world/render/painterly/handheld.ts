@@ -1,21 +1,10 @@
 import * as THREE from 'three';
 
-// Decide once, before allocating any attachments. Keep the same configuration
-// across browser bar changes, orientation changes, portals and camera motion.
-export function handheldSurface() {
-  if (typeof window === 'undefined' || typeof screen === 'undefined') return false;
-  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  // Embedded browsers and tablets with a paired pointing device may report
-  // a fine primary pointer. Keep the same bounded attachments in that case.
-  const touchHost = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 &&
-    /iPhone|iPad|iPod|MicroMessenger|MQQBrowser|QQ\/|Android|Macintosh/i.test(navigator.userAgent);
-  return (coarse || touchHost) && Math.min(screen.width, screen.height) <= 1024;
-}
+export { handheldSurface } from '../../../scene3d/manager/MobileRenderScale';
 
 /** r170 packs depth most-significant byte first. The RG pair resolves
- * 320 / 65536 m (< 5 mm), well below both the normal bias and a texel's
- * 41 mm footprint. Keep all 4096² texels, casters and PCF taps. Use a
- * depth texture to request DEPTH_COMPONENT16 explicitly in WebGL2. */
+ * 320 / 65536 m (< 5 mm), well below the normal bias. At 2048², RG8
+ * plus a DEPTH_COMPONENT16 texture take 16 MiB together. */
 export function prepareHandheldShadow(sun: THREE.DirectionalLight) {
   const shadow=sun.shadow;
   if (shadow.map) return;

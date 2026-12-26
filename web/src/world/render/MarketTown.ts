@@ -1,0 +1,268 @@
+import * as THREE from 'three';
+import { FESTOONS, LINDENS, MARKET, SHOPS, STALLS, TEA_POSTS } from './marketLayout';
+import { Craft, cream, ink, lamp, marketPaint, oak, slate, teal, trim, vermilion,
+  FABRIC, LAMP, ROAD, STONE, TILE, WATER, WOOD, type Point } from './marketCraft';
+import { house } from './marketHouses';
+import { stall } from './marketStalls';
+
+const halfTurn=Math.PI, quarterTurn=halfTurn/2, sides=[-1,1];
+const sails=[teal,vermilion,trim,'#795990','#4186af'];
+
+function lantern(c:Craft,x:number,y:number,z:number,scale:number){
+  c.column(lamp,x,y,z,.37*scale,.89*scale,LAMP);
+  for(const s of sides)c.column(vermilion,x,y+s*.46*scale,z,.38*scale,.131*scale,WOOD);
+  c.jewel(trim,x,y-.63*scale,z,.105*scale,.22*scale,.105*scale);
+}
+
+function festoon(c:Craft,x:number,index:number){
+  for(const s of sides){
+    c.box(oak,x,3.91,s*6.3,.346,7.82,.346,WOOD);
+    c.box(slate,x,.41,s*6.3,.487,.82,.487,STONE);
+    c.box(trim,x,7.51,s*6.3,.448,.185,.448);
+    c.jewel(trim,x,7.77,s*6.3,.22);
+  }
+  const point=(z:number):Point=>[x,6.49+z*z*.025,z];
+  const step=12.6/13;
+  for(let j=0;j<13;j++){
+    const z=-6.3+j*step, a=point(z), b=point(z+step), mz=z+step*.5;
+    c.beam(ink,a,b,.044);
+    if((j===3||j===9)&&!c.compact)lantern(c,x,point(mz)[1]-.46,mz,.9);
+    else c.pennant(sails[(j+index)%sails.length],point(z+.059),point(z+step-.059),[x,point(mz)[1]-.89,mz]);
+  }
+}
+
+function gate(c:Craft){
+  const x=43;
+  for(const s of sides){
+    const z=6.1*s;
+    c.box('#bb9075',x,.58,z,2.22,1.16,2.22,STONE);
+    c.box(ink,x,1.24,z,1.92,.31,1.92,WOOD);
+    c.box(vermilion,x,4.82,z,1.58,6.94,1.58,WOOD);
+    c.box(trim,x,1.56,z,1.73,.26,1.73);
+    c.box(oak,x,7.38,z,2.02,1.33,2.02,WOOD);
+    for(const a of sides){
+      c.box(teal,x+a*.819,4.29,z,.11,4.72,1.02,FABRIC);
+      for(let j=-1;j<=1;j++)c.box(trim,x+a*.894,4.36+j*1.02,z,.085,.496,.496,0,0,0,quarterTurn*.5);
+      c.beam(ink,[x+a*.71,7.08,z],[x+a*.71,8.11,z-s*1.66],.28);
+      lantern(c,x+a*1.62,7.38,z,1.28);
+      c.box(oak,x+a*1.155,8.29,z,1.31,.21,.21,WOOD);
+    }
+    c.box(ink,x,8.21,z,3.15,.29,3.41,WOOD);
+    c.box(trim,x,8.56,z,3.34,.18,3.68);
+  }
+  c.box(ink,x,8.22,0,2.42,1.78,15.36,WOOD);
+  c.box(vermilion,x,8.43,0,2.52,.91,15.38,WOOD);
+  c.box(trim,x,7.57,0,2.52,.184,15.4);
+  // Two rows of jade tiles sweep up at each end of the eaves.
+  for(let tier=0;tier<2;tier++){
+    const y=9.12+tier*1.69, run=tier?4.6:8, reach=tier?1.94:2.36;
+    c.box(oak,x,y+.35,0,2.14,1.16,run*1.69,WOOD);
+    for(const a of sides)for(const s of sides){
+      const sx=x+s*reach,z=a*run, near=z*.79;
+      c.panel(teal,TILE,[x,y+1.52,0],[sx,y,0],[sx,y,near],[x,y+1.52,near]);
+      c.panel(teal,TILE,[x,y+1.52,near],[sx,y,near],[sx,y+.52,z],[x,y+1.87,z]);
+      c.beam(ink,[sx,y,0],[sx,y,near],.208);
+      c.beam(ink,[sx,y,near],[sx,y+.52,z],.208);
+      c.beam(trim,[sx,y+.52,z],[x,y+1.87,z],.156);
+    }
+    c.box('#20526b',x,y+1.57,0,.37,.32,run*2);
+  }
+  for(const s of sides){
+    const dx=x+s*1.63;
+    c.column('#2a4765',dx,9.1,0,1.83,.44,0,quarterTurn,quarterTurn);
+    c.ring(trim,dx+s*.235,9.1,0,1.63,quarterTurn);
+    c.jewel(trim,dx+s*.31,9.09,0,.24,.72,.72,LAMP);
+    for(let i=0;i<8;i++){
+      const a=i*halfTurn/4;
+      c.box(trim,dx+s*.274,9.1+Math.cos(a),Math.sin(a),.136,.48,.186,0,0,0,a);
+    }
+  }
+  c.column(trim,x,12.67,0,.119,1.46);
+  c.jewel(trim,x,13.34,0,.268,.39,.268);
+}
+
+function tower(c:Craft){
+  const z=-24;
+  c.box('#c6ad91',0,5.18,z,8.31,10.36,8.31,STONE);
+  c.box('#ffdbac',0,14.1,z,7.49,8.8,7.49);
+  for(const s of sides){
+    c.box(ink,0,2.43,z+s*4.13,3.38,4.86,.31,WOOD);
+    c.box(teal,0,2.27,z+s*4.31,2.87,4.54,.15,WOOD);
+    c.box(trim,0,2.26,z+s*4.399,.133,4.49,.08);
+    for(const a of sides){
+      c.box(oak,s*3.84,5.07,z+a*3.84,.8,10.14,.8,WOOD);
+      c.box(ink,s*3.62,14.27,z+a*3.62,.51,8.35,.51,WOOD);
+      c.box(oak,s*2.48,20.24,z+a*2.48,.65,4.8,.65,WOOD);
+      c.box(trim,s*2.48,21.91,z+a*2.48,.84,.46,.84);
+      c.box(ink,s*4.11,5.6,z+a*1.67,.29,5.31,1.58,WOOD);
+      c.box(lamp,s*4.285,5.6,z+a*1.67,.09,4.94,1.26,LAMP);
+      lantern(c,s*2.65,4.96,z+a*4.21,1.29);
+    }
+    c.box(ink,0,7.24,z+s*4.17,2.93,3.16,.17,WOOD);
+    for(const a of [-1,0,1])c.box(lamp,a*.827,7.24,z+s*4.284,.619,2.71,.12,LAMP);
+  }
+  for(const y of [10.27,18.46,22.37]){
+    const w=y>20?8.66:10;
+    c.box(ink,0,y,z,w,.49,w,WOOD);
+    c.box(teal,0,y+.32,z,w+.38,.33,w+.38,TILE);
+    c.box(trim,0,y-.26,z,w-.44,.22,w-.44);
+  }
+  for(let k=0;k<4;k++){
+    const yaw=k*quarterTurn, sx=Math.sin(yaw),sz=Math.cos(yaw),y=14.38;
+    c.column('#204259',sx*3.86,y,z+sz*3.86,2.96,.36,0,quarterTurn,yaw);
+    c.ring(trim,sx*4.09,y,z+sz*4.09,2.74,yaw);
+    c.column(cream,sx*4.09,y,z+sz*4.09,2.45,.13,LAMP,quarterTurn,yaw);
+    for(let j=0;j<12;j++){
+      const a=j*halfTurn/6, u=Math.sin(a)*2.02;
+      c.box(ink,sx*4.19+sz*u,y+2.02*Math.cos(a),z+sz*4.19-sx*u,
+        j%3?.137:.278,j%3?.384:.623,.09,0,-a,yaw);
+    }
+    const p:Point=[sx*4.24,y,z+sz*4.24];
+    c.beam(ink,p,[p[0]-sz*1.07,y+.61,p[2]+sx*1.07],.257);
+    c.beam(ink,p,[p[0]+sz*1.22,y+1.23,p[2]-sx*1.22],.17);
+    c.jewel(vermilion,...p,.269);
+  }
+  c.taper('#c28a3c',0,20.71,z,1.46,2.38);
+  c.column(trim,0,19.46,z,1.61,.28);
+  c.jewel(ink,0,19.05,z,.337);
+  c.cone(teal,0,24.32,z,6.05,3.81,TILE);
+  c.column(teal,0,25.68,z,2.43,1.62,TILE);
+  c.column(trim,0,26.47,z,2.64,.263);
+  c.cone('#294c72',0,28.62,z,2.86,4.25,TILE);
+  c.jewel(trim,0,30.67,z,.479);
+  c.column(trim,0,31.15,z,.085,1.52);
+  c.pennant(vermilion,[0,31.96,z],[0,30.89,z],[2.17,31.2,z]);
+}
+
+function pavilion(c:Craft){
+  for(const [x,z] of TEA_POSTS){
+    c.column(vermilion,x,2.75,z,.32,5.51,WOOD);
+    c.column(slate,x,.31,z,.41,.62,STONE);
+    c.column(trim,x,.72,z,.346,.22);
+    c.column(trim,x,4.88,z,.369,.263);
+    lantern(c,3+(x-3)*.79,4.31,22+(z-22)*.79,1.18);
+  }
+  c.column(ink,3,5.36,22,7.13,.41,WOOD);
+  c.column(trim,3,5.61,22,7.42,.16);
+  c.cone(teal,3,7.29,22,7.87,3.47,TILE);
+  c.column(vermilion,3,8.32,22,3.58,1.41,WOOD);
+  c.column(trim,3,9,22,3.84,.21);
+  c.cone('#2f5777',3,10.18,22,4.56,2.31,TILE);
+  c.jewel(trim,3,11.39,22,.378,.54,.378);
+  c.box(ink,3,.42,23.8,3.94,.84,1.12,WOOD);
+  c.box(oak,3,.91,23.8,4.5,.18,1.5,WOOD);
+  for(let i=-1;i<=1;i++){
+    c.column(cream,3+i,.988+.148,23.8,.242,.303);
+    c.column('#773636',3+i,1.292,23.8,.203,.031);
+  }
+}
+
+function fountain(c:Craft){
+  const z=9.7;
+  for(const s of [-1,1])c.column('#c6a790',0,.46+s*.287,z,2.67,.25,STONE);
+  c.column('#dbb99a',0,.45,z,2.54,.37,STONE);
+  c.column('#45adaf',0,.884,z,2.31,.044,WATER);
+  c.column('#e0d1c9',0,1.24,z,.59,1.54,STONE);
+  c.column('#72d2dc',0,2.05,z,1.31,.3,WATER);
+  c.column(trim,0,1.935,z,1.41,.21);
+  c.column(teal,0,2.58,z,.337,.94);
+  c.jewel(trim,0,3.15,z,.542,.88,.542);
+  c.jewel(lamp,0,3.157,z,.632,.29,.632,LAMP);
+  for(let i=0;i<8;i++){
+    const a=i*quarterTurn/2, x=Math.sin(a), u=Math.cos(a);
+    c.beam('#8ce1eb',[x*1.16,2.16,z+u*1.16],[x*1.7,.89,z+u*1.7],.125,WATER);
+    if(!c.compact)c.jewel('#c7fafd',x*1.7,.9,z+u*1.7,.276,.126,.276,WATER);
+  }
+}
+
+function mill(c:Craft){
+  const x=-32,z=32;
+  c.taper('#f9d9b5',x,5.74,z,3.25,11.48,STONE);
+  c.column('#ae4536',x,11.8,z,2.39,1.65,WOOD);
+  c.cone('#bd523b',x,14.49,z,3.24,4.12,TILE);
+  c.jewel(trim,x,16.64,z,.375);
+  c.column(ink,x,12.62,z,3.18,.34,WOOD);
+  for(const a of sides){
+    c.box(ink,x+a*2.66,5.29,z,.5,2.33,1.6,WOOD);
+    c.box(lamp,x+a*2.934,5.29,z,.09,2.09,1.35,LAMP);
+  }
+  c.box(ink,x,1.68,z-2.83,1.78,3.35,.37,WOOD);
+  c.box(oak,x,1.54,z-3.05,1.49,3.1,.18,WOOD);
+  c.column(ink,x,10.13,z-2.61,.39,1.62,WOOD,quarterTurn,0);
+}
+
+function blades(c:Craft){
+  for(let i=0;i<4;i++){
+    const theta=i*quarterTurn;
+    const point=(u:number,v:number):Point=>[u*Math.cos(theta)-v*Math.sin(theta),u*Math.sin(theta)+v*Math.cos(theta),0];
+    c.beam(oak,point(.34,0),point(5.78,0),.216);
+    c.panel(cream,FABRIC,point(1.26,0),point(5.61,0),point(5.61,1.39),point(1.26,.61));
+    c.beam(vermilion,point(1.26,.61),point(5.61,1.39),.169);
+    for(const t of [1.34,3.4,4.4,5.51])c.beam(vermilion,point(t,0),point(t,.396+t*.177),.09);
+  }
+  c.column(oak,0,0,0,.656,.572,WOOD,quarterTurn,0);
+  c.jewel(trim,0,0,-.38,.416);
+}
+
+function linden(c:Craft,x:number,z:number,id:number){
+  const foliage=id%4===1?['#e07257','#eea469','#ffc56b']:['#40724f','#729842','#a3bf58'];
+  c.column(slate,x,.36,z,.966,.718,STONE);
+  c.column('#f0ca97',x,.751,z,1.01,.17,STONE);
+  c.column('#556642',x,.86,z,.817,.077);
+  c.taper(oak,x,3.17,z,.334,4.67,WOOD);
+  c.jewel(foliage[0],x,5.47,z,2.89,2.01,2.85);
+  for(let i=0;i<6;i++){
+    const dx=Math.cos(i*2.4+id),dz=Math.sin(i*2.4+id),level=5.17+(i%3)*.68;
+    if(!c.compact)c.beam(oak,[x,3.21,z],[x+dx*1.75,level,z+dz*1.75],.148);
+    c.jewel(foliage[1+i%2],x+dx*1.67,level,z+dz*1.62,1.64,1.58,1.54);
+    if(!c.compact)c.jewel('#ffc258',x+dx*2.11,level-.97,z+dz*2.17,.249);
+  }
+  c.jewel(foliage[2],x,7.01,z,1.9,1.71,1.85);
+}
+
+export class MarketTown {
+  readonly group=new THREE.Group();
+  private readonly paint=marketPaint();
+  private readonly rotor:THREE.Mesh;
+  constructor(compact:boolean){
+    this.group.name='铃帆集';
+    this.group.position.set(MARKET.x,MARKET.y,MARKET.z);
+    const batch=(name:string,build:(c:Craft)=>void,casts=true)=>{
+      const c=new Craft(compact);
+      build(c);
+      const mesh=new THREE.Mesh(c.finish(),this.paint);
+      mesh.name=name;
+      mesh.castShadow=casts;
+      mesh.receiveShadow=true;
+      this.group.add(mesh);
+      return mesh;
+    };
+    batch('石板街',c=>c.box('#dcc7ab',0,-.15,0,MARKET.halfX*2,.3,MARKET.halfZ*2,ROAD),false);
+    batch('帆门',gate);
+    batch('钟楼',tower);
+    batch('茶亭',pavilion);
+    batch('泉池',fountain);
+    batch('磨坊',mill);
+    this.rotor=batch('风帆',blades);
+    this.rotor.position.set(-32,10.13,28.68);
+    this.rotor.rotation.z=.47;
+    for(const a of sides)for(const b of sides){
+      batch('沿街铺屋',c=>{
+        for(const shop of SHOPS)if(shop.x*a>0 && shop.z*b>0)house(c,shop);
+      });
+      batch('市摊',c=>{
+        for(const cart of STALLS)if(cart.x*a>0 && cart.z*b>0)stall(c,cart);
+      });
+    }
+    batch('帆旗',c=>FESTOONS.forEach((x,i)=>festoon(c,x,i)));
+    batch('树池',c=>LINDENS.forEach(([x,z],i)=>linden(c,x,z,i)));
+  }
+  update(dt:number){
+    this.rotor.rotation.z=(this.rotor.rotation.z+dt*.31)%(halfTurn*2);
+  }
+  dispose(){
+    for(const part of this.group.children)if(part instanceof THREE.Mesh)part.geometry.dispose();
+    this.paint.dispose();
+    this.group.clear();
+  }
+}

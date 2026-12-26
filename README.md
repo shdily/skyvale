@@ -16,6 +16,8 @@
 ![Skyvale Web — Golden Rim Overlook at Sunset](./docs/showcase/web/04-golden-rim-overlook-sunset.png)
 *South Expedition · Golden Rim Overlook (`vista-golden-rim`) — native 2560×1440 silent WebGL 2 in-engine capture from `web/` (Three.js r170, 2026-12-25).*
 
+**Web world expansion** · Explore the market at 铃帆集 and the great hall of 云冠王城, meet 24 new residents and discover seven new landmarks. [See the before-and-after views, travel guide and mobile changes (中文)](./docs/progress/world-expansion.md)
+
 ---
 
 ## What Is Skyvale?

@@ -17,7 +17,10 @@ export const chartWidth = FRONTIER_BOUNDS.maxX + 22 - west;
 export const chartDepth = FRONTIER_BOUNDS.maxZ + 19 - north;
 export const chartX = (x: number) => (x-west)/chartWidth*100;
 export const chartY = (z: number) => (z-north)/chartDepth*100;
-export const W = 2*chartWidth, H = 2*chartDepth;
+// The atlas is copied for display. Bound the two canvases as the world
+// expands, and derive the sampling increment from the actual raster.
+const density = Math.min(2, Math.sqrt(3_500_000/(chartWidth*chartDepth)));
+export const W = Math.round(chartWidth*density), H = Math.round(chartDepth*density);
 export const u = (x: number) => chartX(x)*W/100;
 export const v = (z: number) => chartY(z)*H/100;
 const palette = [
@@ -41,7 +44,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D | OffscreenCanvasRende
   const relief=ctx.createImageData(W,H);
   const deep=[27,83,103], shelf=[51,147,154], surf=[132,206,186], foam=[255,240,189];
   for(let py=0,k=0;py<H;py++) for(let px=0;px<W;px++,k+=4) {
-    const x=px*.5+west,z=py*.5+north;
+    const x=px*chartWidth/W+west,z=py*chartDepth/H+north;
     const h=sample(x,z);
     const tilt=(sample(x+2,z+2)-sample(x-2,z-2))*.042;
     const ridge=x+Math.sin(z*.048)*13;

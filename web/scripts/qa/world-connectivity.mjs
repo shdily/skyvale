@@ -143,7 +143,12 @@ try {
   const { SanctuaryPortals } = await load('render/SanctuaryPortals');
   const { ExpeditionVistas } = await load('render/ExpeditionVistas');
   const { GorgeRockRims } = await load('render/GorgeRockRims');
-  const { MacroContinentTerrain, BossCombatArenas, SectorWarpGates } = await load('render/macroTerrain');
+  const { SANCTUARIES } = await load('rpg/sanctuaries');
+  const { crowdsLodge } = await load('render/lodgeSites');
+  const { FrontierLandmarks } = await load('render/FrontierLandmarks');
+  const { citizenObstacles } = await load('render/citizens');
+  const { SETTLEMENTS } = await load('graph/outerRanges');
+  const { MacroContinentTerrain, PineAndCrystalGroves, BossCombatArenas, SectorWarpGates } = await load('render/macroTerrain');
   const { computeLook } = await load('render/look');
   const { renderedGround } = await load('render/renderedGround');
   const { WORLD_NPCS, WORLD_ENEMIES } = await load('rpg/rpgContent');
@@ -168,6 +173,7 @@ try {
   // End inside each chamber, past the door, never at the facade.
   const {CITY_WARP}=await load('graph/windReach');
   add(CITY_WARP,5);
+  for (const site of SETTLEMENTS) add({...site,...site.landing},2.5);
   const {HALL_STOPS,HALL_REACH} = await load('graph/hallStops');
   HALL_STOPS.forEach(p=>add(p,HALL_REACH));
   add({id:'hall-summit-west',sectorId:'sector-start',x:5,z:-92},1.5);
@@ -181,13 +187,16 @@ try {
     const visibleGround = renderedGround(terrain.group);
     const portals = new SanctuaryPortals(true,compact);
     const rocks = new GorgeRockRims(visibleGround,compact);
-    const obstacles = [...stations,...new AdventureCommons(visibleGround,compact).obstacles,...neighbors,
+    const groves = new PineAndCrystalGroves(compact,[],visibleGround,SANCTUARIES,crowdsLodge);
+    const frontier = new FrontierLandmarks(visibleGround,compact);
+    const obstacles = [...frontier.obstacles,...citizenObstacles,...stations,...new AdventureCommons(visibleGround,compact).obstacles,...neighbors,
       ...new ExpeditionVistas(EXPEDITION_PLACES,visibleGround).obstacles,
       ...rocks.obstacles,...portals.obstacles,
       ...new BossCombatArenas(true).obstacles,...new SectorWarpGates(true).obstacles];
     const create = () => {
       const controller = new GroundTravelController({camera:new THREE.PerspectiveCamera(),
         domElement:new EventTarget(),reduceMotion:true,visibleGround,
+        groveTop:(x,z,pad)=>groves.obstacleTop(x,z,pad),
         rockSurface:(x,z)=>rocks.surface.heightAt(x,z),
         portalFloor:(x,z,h)=>portals.floor.standingHeight(x,z,h)});
       controller.setExclusions(obstacles);
@@ -459,6 +468,8 @@ try {
     await writeFile(out,JSON.stringify(report));
     planner.dispose();
     actor.dispose();
+    frontier.dispose();
+    groves.dispose();
   }
   if (process.argv.includes('--lake-only')) {
     await writeFile(out,JSON.stringify(report));

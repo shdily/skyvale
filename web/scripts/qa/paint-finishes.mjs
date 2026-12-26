@@ -23,7 +23,7 @@ try {
     const order={
       'painted-joinery':['timber','boards','hull','plaster','tile','rope','bronze','lamp'],
       'painted-instrument':['hull','deck','armor','glass'],
-      'painted-relic':['crystal','bronze','enamel'],
+      'painted-relic':['crystal','lens','bronze','enamel'],
     };
     const checks=window.paintChecks={draws:{},mismatches:[],declared:{},programs:{}};
     window.__THREE_DEVTOOLS__=new EventTarget();

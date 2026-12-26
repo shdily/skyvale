@@ -148,11 +148,19 @@ export function lodgePaint(){
       // The doorway casts a trapezoid across the inlaid runner. Twin
       // latticed windows project their frame onto the flanking boards.
       roomLight+=openDoor*(.46+.45*day)*vec3(.78,.84,1.03);
-      vec2 sill=vec2(abs(p.x)-(d<3.5?2.86:1.91),front-1.35);
+      vec2 sill=vec2(abs(p.x)-(d<3.5?2.86:(w+1.32)*.5),front-1.35);
       float window=(1.-smoothstep(.67,.82,abs(sill.x)+.05*abs(sill.y)))
         *(1.-smoothstep(1.07,1.34,abs(sill.y)))*smoothstep(.46,.98,face.y);
       window*=1.-.85*max(homeBand(sill.x,.031,.063+markPx),homeBand(sill.y,.056,.067+markPx));
-      roomLight+=window*vec3(1.15,.73,.28)*(.49+.38*day);
+      // Local daylight through the lattice picks up the colours of the
+      // three districts. Keep the rear lamps warm when the sky is dark.
+      float grove=smoothstep(103.,153.,vHomeWorld.x)*(1.-smoothstep(293.,355.,vHomeWorld.x));
+      float coast=smoothstep(330.,400.,vHomeWorld.x);
+      vec3 pane=mix(vec3(1.15,.73,.28),vec3(.43,1.03,.83),grove);
+      pane=mix(pane,vec3(.57,.69,1.28),coast);
+      float glimmer=.76+.48*aNoise(p.xz*2.7+.3*day);
+      roomLight+=window*pane*(.45+.56*day)*glimmer;
+      roomLight+=pane*.14*day*(1.-smoothstep(.5,4.1,front))*max(0.,face.y);
       vec3 rearLamps=vec3(1.92,1.73,.577-d);
       float warm=homeLight(rearLamps-p,face)+homeLight(rearLamps*vec3(-1.,1.,1.)-p,face);
       float ceiling=homeLight(vec3(0.,2.89,-.65)-p,face);

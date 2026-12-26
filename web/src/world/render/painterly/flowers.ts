@@ -1,6 +1,6 @@
 // Small Magic v2.2.1, MIT, Copyright (c) 2026 Patch.
 import * as THREE from 'three';
-import { type PainterlyAir } from './air';
+import { ALPINE_SNOW, MEADOW_REGIONS, type PainterlyAir } from './air';
 import { shadowed } from './paint';
 import { meadowBlocks, ROOT_LOOKUP, ROOT_PARS } from './meadowBlocks';
 import { groupRoots, LEAN, VISIBLE_ROOT } from './meadowPlacement';
@@ -54,12 +54,20 @@ export const FLOWER = /* glsl */ `
   if (fDrift < .31) fKind = fPick < .83 ? (fZone < .45 ? 4. : 0.) : 2.;
   if (fDrift > .68) fKind = fPick < .8 ? (fZone < .34 || fZone > .52 ? 1. : 4.) : 3.;
   if (fDrift > .47 && fDrift < .56 && fZone < .34) fKind = fPick < .77 ? 3. : 0.;
-  float fThere = step(seed.w, min(1.0, gGround.b * 1.15)) * gGround.g * step(0.3, gGround.g) * gIn * gKeep;
-  float fTall = (fKind < 0.5 ? 0.46 : fKind < 1.5 ? 0.42 : fKind < 2.5 ? 0.386 : fKind < 3.5 ? 0.394 : 0.425) * (0.75 + 0.5 * seed.z) * fThere;
+  vec3 region = meadowRegions(gW);
+  if (fPick < .47*region.x) fKind = fDrift < .56 ? 1. : 4.;
+  if (fPick < .44*region.y) fKind = fZone < .5 ? 2. : 1.;
+  if (fPick < .52*region.z) fKind = fZone < .65 ? 3. : 0.;
+  float frost = max(uFrost,alpineSnow(vec3(gW.x,gGround.r,gW.y),fZone));
+  // Leave small colonies in sheltered hollows. Stems, heads and perches
+  // must agree about which plants are out of season.
+  float bloom = 1.-smoothstep(.04,.34,frost-.82*fDrift);
+  float fThere = bloom * step(seed.w, min(1.0, gGround.b * 1.15)) * gGround.g * step(0.3, gGround.g) * gIn * gKeep;
+  float fTall = (fKind < 0.5 ? 0.59 : fKind < 1.5 ? 0.55 : fKind < 2.5 ? 0.50 : fKind < 3.5 ? 0.51 : 0.54) * (0.75 + 0.5 * seed.z) * fThere;
   vec3 fTop = vec3(gW.x, gGround.r, gW.y); fTop.xz += gLean * 0.42 * fTall; fTop.y += fTall * (1.0 - 0.12 * gLL * gLL);
 `;
 
-export const flowerPlacementPars = MEADOW_SURFACE + 'attribute vec4 seed; uniform vec2 uTile; uniform vec4 uFade; uniform vec4 uMap; uniform sampler2D tGround;';
+export const flowerPlacementPars = ALPINE_SNOW + MEADOW_REGIONS + MEADOW_SURFACE + 'attribute vec4 seed; uniform vec2 uTile; uniform vec4 uFade; uniform vec4 uMap; uniform sampler2D tGround;';
 
 export function flowerUniforms(texture: THREE.DataTexture, map: THREE.Vector4) {
   return {
@@ -73,10 +81,10 @@ export function flowerUniforms(texture: THREE.DataTexture, map: THREE.Vector4) {
 
 export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map: THREE.Vector4, seeds: Float32Array) {
   const placement = flowerUniforms(texture,map);
-  // The tallest stem leans at most .46 * 1.25 * .42 * 1.5 m from
+  // The tallest stem leans at most .59 * 1.25 * .42 * 1.5 m from
   // its root. Add the largest petal quad's half-diagonal and round up.
   const blocks = meadowBlocks(groupRoots(seeds), placement.uTile.value.x,
-    texture.userData.growthMask, placement.uFade.value.toArray(), .6);
+    texture.userData.growthMask, placement.uFade.value.toArray(), .68);
   const own = {
     ...blocks.uniforms,
     ...placement,
@@ -95,7 +103,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   vec2 fToEye = normalize(cameraPosition.xz - gW + 1e-4), fSq = vec2(-fToEye.y, fToEye.x);
   float fT = position.y;
   vec3 transformed = vec3(gW.x, gGround.r - 0.015*(1.-fT), gW.y);
-  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * 0.007 * step(0.001, fTall);
+  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * 0.007 * smoothstep(.02, .18, fTall);
   transformed.y += fTall * (1.0 - 0.12 * gLL * gLL) * fT;
   vWorld = transformed; vT = fT;`,
     fragmentPars: 'varying vec3 vWorld; varying float vT;',
@@ -110,7 +118,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
     vertexPars: common + 'uniform vec3 uPetal[5]; varying vec2 vC; flat varying vec3 vKind; varying vec3 vCol; varying vec3 vWorld;',
     vertex: ROOT_LOOKUP + VISIBLE_FLOWER + LEAN + FLOWER + /* glsl */ `
   vec3 transformed = fTop;
-  float fSize = (fKind < 0.5 ? 0.085 : fKind < 1.5 ? 0.06 : fKind < 2.5 ? 0.059 : fKind < 3.5 ? 0.051 : 0.07) * (0.8 + 0.4 * seed.w) * step(0.001, fTall);
+  float fSize = (fKind < 0.5 ? 0.085 : fKind < 1.5 ? 0.06 : fKind < 2.5 ? 0.059 : fKind < 3.5 ? 0.051 : 0.07) * (0.8 + 0.4 * seed.w) * smoothstep(.02, .18, fTall);
   vC = position.xy; vKind = vec3(fKind < 0.5 ? 4.0 : fKind < 1.5 ? 8.0 : fKind < 2.5 ? 13.0 : fKind < 3.5 ? 5.0 : 1.0, seed.z, fSize);
   // The cup is tilted by the stem. Bend the rim towards the viewer only
   // enough to keep edge-on blossoms legible on the far side of a hill.
@@ -127,6 +135,9 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   // recognisable, without a single clipped channel across an entire bank.
   if(fKind<.5)tone=mix(vec3(.428,.038,.098),tone+vec3(.022,.081,.016),seed.z);
   else if(fKind<1.5)tone=mix(vec3(.159,.106,.47),tone+vec3(.023,.054,.089),seed.z);
+  if (fKind>0.5 && fKind<1.5) tone=mix(tone,vec3(.219,.234,.678),region.x*.46);
+  if (fKind>2.5 && fKind<3.5) tone=mix(tone,vec3(.898,.301,.048),region.z*.54);
+  tone=mix(tone,vec3(.61,.694,.907),frost*.74);
   vCol=tone*(.84+.23*seed.w+.068*gGust); vWorld=transformed;`,
     fragmentPars: 'varying vec2 vC; flat varying vec3 vKind; varying vec3 vCol; varying vec3 vWorld;',
     fragment: HEAD + /* glsl */ `

@@ -17,6 +17,8 @@ const table = (...headers) => { row(...headers); row(...headers.map(() => '---')
 const xz = p => [p[0], p.at(-1)].join(', ');
 try {
   const { WORLD_ISLANDS, WORLD_ROUTES } = await load('world/graph/worldContent.ts');
+  const { SETTLEMENTS, FRONTIER_SITES } = await load('world/graph/outerRanges.ts');
+  const { merchants, courtiers } = await load('world/render/citizens.ts');
   const { EXPEDITION_PLACES } = await load('world/graph/expeditionLayout.ts');
   const { ADVENTURE_CAMPS, ADVENTURE_GATES } = await load('world/render/adventureLocations.ts');
   const { stationModel } = await load('world/theater/stationModels.ts');
@@ -31,6 +33,9 @@ try {
   table('类型','名称或 ID','X, Z','现场检查');
   for (const [s,c] of Object.entries(ADVENTURE_CAMPS)) row('营地',s,[c.x,c.z],'营帐、屋脊、复活与回程');
   for (const g of ADVENTURE_GATES) row('渡门',g.from + ' → ' + g.to,[g.x,g.z],'门洞、解锁前后、跨区长帧');
+  for (const e of SETTLEMENTS) row('城镇',e.name,[e.x,e.z],e.hint);
+  for (const e of FRONTIER_SITES) row('山海地标',e.name,[e.x,e.z],'落点、朝向与通行');
+  for (const p of [...merchants,...courtiers]) row('当地居民',p.name,[p.x,p.z],p.district+' · 靠近交谈');
   for (const e of EXPEDITION_PLACES) row('远眺点', e.name, [e.x,e.z], '岸坡、分层、植被、河道与步道');
   for (const e of await rpg('fieldTrialContent')) row('试炼', e.name,[e.x,e.z]+' → '+[e.endX,e.endZ], e.routeHint);
   for (const e of await rpg('habitatContent')) row('栖地',e.name,[e.x,e.z],e.cue);
@@ -51,7 +56,7 @@ try {
   line('\n## 章节过场及练习\n');
   table('章节','镜头文件','时长（秒）','起始秒及镜头 ID');
   for (const [id, file] of Object.entries({'1.1':'pipeline','1.3':'loss-terrain','2.1':'neural-net','2.2':'cnn'})) {
-    const scene = await data('content/scenes/' + file);
+    const scene = await data('../shared/content/scenes/' + file);
     row(id,file,scene.duration,scene.shots.map(s => s.t + ' ' + s.id).join(' → '));
   }
   line('\n其他章节由 ChapterPage 分派。1.2、2.7 为手写数字实践，3.1、3.2 与 metrics 为误差分析，2.4–2.6 为检测、潮汐与选型，3.4、3.9 为冻结与消融，3.7 和 continual-learning 指向持续学习，3.8 指向诊断。图课程按 content/courses 中含 knowledgeNode 和 sections 的课程分派。另有 moe-frontier、pretraining-alignment、rlhf、retrieval-augmentation 和 distributed-training。\n');

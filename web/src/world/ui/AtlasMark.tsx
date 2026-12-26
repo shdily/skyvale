@@ -7,7 +7,15 @@ type MarkProps={kind:AtlasKind;id:string;chapter?:string|number};
 const ink='#173247',gold='#ffbd51',cream='#fff1bf',white='#fffce5';
 function Hall({site}:{site:string}) {
   const coastal=site==='hall-harbor',storm=site==='hall-tempest',star=site==='hall-orrery';
-  const tile=star?'#5baed7':storm?'#a88ce9':coastal?'#37bfad':'#e76c50';
+  if(site==='bell-market') return <>
+    <path d="M11 50V28h42v22M8 52h48" fill="#b96346" strokeWidth="4"/>
+    <path d="M18 32h28v12H18z" fill="#4a6062"/>
+    <path d="M16 41h32v8H16z" fill={gold}/>
+    <path d="M5 26 15 11h34l10 15v2q-4 11-11 2-6 10-11 0-5 10-11 0-5 10-11 0-8 8-10-2Z" fill="#e65b45"/>
+    <path d="M15 29 21 12h6l-2 17q-5 9-10 0ZM37 29l-2-17h6l6 17q-5 9-10 0Z" fill={cream} stroke="none"/>
+    <path d="M3 25h58" fill="none"/>
+  </>;
+  const tile=site==='cloud-crown'?'#2859a5':star?'#5baed7':storm?'#a88ce9':coastal?'#37bfad':'#e76c50';
   return <>
     <path d="M6 51h52l-4 5H11z" fill={ink}/>
     <path d="M24 44V22h16v22" fill={cream}/>

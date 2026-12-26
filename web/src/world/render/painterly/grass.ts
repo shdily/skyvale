@@ -31,6 +31,10 @@ interface GroundCoverage {
 
 const BLADE = /* glsl */ `
   float gGrow = smoothstep(0.3, 0.7, gGround.g * gIn) * gKeep * (0.75 + 0.6 * aNoise(gW * 0.06 + 9.0));
+  // A broken line of low tussocks stays at the banks and path margins.
+  float tuft = smoothstep(.45,.94,gGround.g);
+  float frost = max(uFrost,alpineSnow(vec3(gW.x,gGround.r,gW.y),.5));
+  gGrow *= mix(.76,1.,tuft) * (1.-frost*(.23+.34*seed.z));
   float gH = uSize.y * (0.5 + 0.8 * seed.w * seed.w + 0.25 * seed.z) * gGrow;
   float gWd = uSize.x * (0.7 + 0.6 * seed.z) * (1.0 + gDist * uSize.z) * step(0.001, gH);
   float gT = position.y;
@@ -41,7 +45,8 @@ const BLADE = /* glsl */ `
   transformed.xz += gLean * gT * gT * gH + gAcross * position.x * gWd * pow(1.0 - gT, 0.7);
   transformed.y += gH * gT * (1.0 - 0.3 * gLL * gLL * gT);
   vec3 gRoot, gTip; meadow(gW, gRoot, gTip);
-  gTip *= 0.8 + 0.4 * seed.w;
+  gTip *= .76 + .38 * seed.w;
+  gTip += vec3(.033,.014,.006)*seed.z*seed.z;
   gTip = mix(gTip, uG3 * 1.05, step(0.94, seed.z) * 0.7);
   vT = gT; vTip = gTip; vRoot = gRoot; vWorld = transformed;
 `;
@@ -186,7 +191,7 @@ function createLayer(
   const material = shadowed(air, {
     key: 'painterly-grass',
     side: THREE.DoubleSide,
-    vertexPars: MEADOW + MEADOW_SURFACE + ROOT_PARS + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
+    vertexPars: ALPINE_SNOW + MEADOW + MEADOW_SURFACE + ROOT_PARS + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
     vertex: ROOT_LOOKUP + VISIBLE_ROOT + LEAN + BLADE,
     fragmentPars: ALPINE_SNOW + 'varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
     fragment: BLADE_FRAGMENT,
@@ -239,8 +244,8 @@ export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heig
     createFlowers(air, texture, map, stems),
     createButterflies(air, texture, map, stems),
     createMeadowDetails(air, texture, map),
-    createLayer(air, texture, map, { count: 150000, tile: 30, segs: 3, fade: [10, 15, 6, -100], size: [0.016, 0.42, 0.012], seed: 11 }),
-    createLayer(air, texture, map, { count: 250000, tile: 104, segs: 2, fade: [34, 52, 14, 9], size: [0.03, 0.46, 0.022], seed: 23 }),
+    createLayer(air, texture, map, { count: 150000, tile: 30, segs: 3, fade: [10, 15, 6, -100], size: [0.016, 0.50, 0.012], seed: 11 }),
+    createLayer(air, texture, map, { count: 250000, tile: 104, segs: 2, fade: [34, 52, 14, 9], size: [0.03, 0.54, 0.022], seed: 23 }),
   );
   land.add(group);
   // Queue the final material programs now. Fill the same backing array once

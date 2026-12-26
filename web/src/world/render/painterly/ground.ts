@@ -1,5 +1,6 @@
 // Small Magic v2.2.1 meadow/world.js, MIT, Copyright (c) 2026 Patch.
 import * as THREE from 'three';
+import { STREAM_BANK } from '../bankStreams';
 import { INNER_BOUNDS } from '../../graph/outerRanges';
 import { SHARED_AAA_WEATHER } from '../aaaMaterials';
 import { ALPINE_SNOW, MEADOW, painterlyAir } from './air';
@@ -25,7 +26,7 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
       vSlope = inverseTransformDirection(normalize(transformedNormal), viewMatrix);
       vCoast = aCoast;
       vWetBank = aGorgeWetness;`,
-    fragmentPars: `${varyings}${ALPINE_SNOW}${MEADOW}${SOLID_LIGHT}${GORGE_BEDS}
+    fragmentPars: `${varyings}${STREAM_BANK}${ALPINE_SNOW}${MEADOW}${SOLID_LIGHT}${GORGE_BEDS}
       uniform sampler2D landData, growthTexture;
       uniform float uWetnessAmount;
       uniform vec4 growthMap;`,
@@ -101,7 +102,9 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
         float easternRange = smoothstep(600.,666.,vLand.x)*smoothstep(38.,88.,vLand.y)*(1.-ground.a);
         if (ridge > 0.) {
           float layer = vLand.y*.28 + dot(vLand.xz,vec2(.044,-.066)) + patchTone*.49;
-          float fold = layer + .054*(mark-.5) + .26*(ground.b-.5);
+          float outer = smoothstep(0.,46.,max(max(${INNER_BOUNDS.minX.toFixed(1)}-vLand.x,vLand.x-${INNER_BOUNDS.maxX.toFixed(1)}),
+                          max(${INNER_BOUNDS.minZ.toFixed(1)}-vLand.z,vLand.z-${INNER_BOUNDS.maxZ.toFixed(1)})));
+          float fold = layer + .054*(mark-.5) + .26*(ground.b-.5) + outer*(patchTone*1.6+ground.b*.63);
           float split = abs(fract(fold)-.5);
           float line = clamp(footprint*.23,.013,.16);
           float joint = (1.-smoothstep(.016,.069+line,split))*min(1.,.063/line);
@@ -130,13 +133,11 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           // A dark basal bed, rosy ledge and pale cap distinguish the outer
           // ramps from the old gorges. Reuse the existing mineral and cavity
           // channels so there is no new texture fetch or draw pass.
-          float rim = max(max(${INNER_BOUNDS.minX.toFixed(1)}-vLand.x,vLand.x-${INNER_BOUNDS.maxX.toFixed(1)}),
-                          max(${INNER_BOUNDS.minZ.toFixed(1)}-vLand.z,vLand.z-${INNER_BOUNDS.maxZ.toFixed(1)}));
-          float weathering = smoothstep(4.,43.,rim)*ridge;
+          float weathering = outer*ridge;
           float ledge = smoothstep(.18,.85,.37*lip+.29*vein+.22*patchTone+.12*mark);
           vec3 strata = mix(vec3(.46,.62,.91),vec3(1.43,.99,.69),ledge);
           strata = mix(strata,vec3(.77,1.03,1.32),smoothstep(72.,125.,vLand.y));
-          stone = mix(stone,mix(stone,bedrock,.28)*strata*(.75+.47*ground.b),weathering*.63);
+          stone = mix(stone,mix(stone,bedrock,.52)*strata*(.75+.47*ground.b),weathering*.58);
           cliff = max(cliff,ridge*smoothstep(.045,.31,1.-n.y));
           exposureFace = max(exposureFace,easternRange*.94);
           cliff = max(cliff,easternRange*.96);
@@ -163,6 +164,21 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
         float chip = (1.-smoothstep(.081-width,.081+width,edge)) * step(.76,fleckSeed)
           * (1.-smoothstep(.025,.09,dryPixel));
         alb *= 1.+chip*mix(-.46,.34,smoothstep(-.02,.01,center.y));
+        // Worn trail centre and irregular groups of pale chips toward
+        // either verge. Follow the existing trail atlas, including forks.
+        float pathWear = ground.a*(1.-cliff);
+        if (pathWear>.025) {
+          float gritField = smoothstep(.36,.77,scratches*.57+wash*.19+patchTone*.24);
+          float verge = 4.*pathWear*(1.-pathWear);
+          vec3 silt = mix(vec3(.249,.172,.106),vec3(.578,.394,.218),.35*wash+.65*patchTone);
+          vec3 dust = mix(alb*.89,silt*vec3(.91,.99,1.12),verge*.65);
+          vec3 gravel = mix(vec3(.183,.161,.134),vec3(.69,.551,.334),smoothstep(.0,.11,center.y));
+          float stones = (1.-smoothstep(.145-width,.145+width,edge))
+            * smoothstep(.39,.74,fleckSeed) * (1.-smoothstep(.032,.136,dryPixel));
+          dust = mix(dust,gravel,stones*gritField);
+          alb = mix(alb,dust,pathWear*(.48+.51*gritField));
+          alb *= 1.-pathWear*uWetnessAmount*(.18+.26*gritField);
+        }
         float shore = 1.0 - smoothstep(${(water+0.14).toFixed(2)}, ${(water+1.8).toFixed(2)}, vLand.y);
         float bank = max(shore, vWetBank);
         alb = mix(alb, gorgeSediment(xz), bank);
@@ -228,7 +244,8 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
         vec2 grassUv = (xz - growthMap.xy) * growthMap.z;
         float inMap = step(0.0,grassUv.x) * step(grassUv.x,1.0) * step(0.0,grassUv.y) * step(grassUv.y,1.0);
         float grow = smoothstep(0.3,0.7,texture2D(growthTexture,grassUv).g * inMap);
-        grow *= 1.0 - exposureFace;
+        float margin = streamBank(xz);
+        grow *= (1.0 - exposureFace)*smoothstep(-.12,.39,margin);
         float exposure = cliff * (1.0 - bank);
         if (exposure > 0.0 && grow < 1.0) {
           // Terrain already carries the snow mask. A second coat on the solid
@@ -262,6 +279,14 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           turf = mix(turf,vec3(.096,.152,.137)*(.76+.42*lightEdge),snow*ridge*.75);
           turf = mix(turf,frost,coverage * .9);
           col = mix(col, lit(turf,sun,sky) + turf * lamp, grow);
+        }
+        if (margin < .58) {
+          // Sandy patches and shale show through the spring water. Keep
+          // the wet edge narrow, even when the terrain grid is coarse.
+          float wetBank = 1.-smoothstep(-.05,.24+.28*wash,margin);
+          vec3 gravel = mix(vec3(.062,.084,.086),vec3(.34,.286,.174),.53*wash+.47*scratches);
+          gravel *= .76+.24*hatch+.45*chip;
+          col = mix(col,lit(gravel,sun,.87)+gravel*lamp,wetBank*.93);
         }
         gl_FragColor = vec4(air(col,vLand),1.0);`,
   });

@@ -79,7 +79,9 @@ export function windStone() {
         pigment*=.85+.08*rough+.11*grain+.048*mod(dot(floor(tile),vec2(1.)),2.)-.41*seam+.11*inset;
       }else if(vFinish<2.5){
         sheen=.11*edge*edge+.49*pow(clamp(dot(reflect(-viewRay,stoneN),uSun),0.,1.),26.);
+        // Hammered metal catches a thin strip of sky along the parapet.
         pigment*=.91+.13*grain;
+        sheen+=.21*smoothstep(.55,.82,edge)*(.57+.43*rough);
       }else if(vFinish<3.5){
         float row=st.y/.46;
         float flute=st.x/.44+.5*floor(row);
@@ -101,7 +103,13 @@ export function windStone() {
       }else if(vFinish>7.5){
         float hem=vein(min(st.x,1.-st.x)-.065,.024);
         float emblem=vein(abs(st.x-.5)+abs(st.y-.48)*2.6-.294,.03);
-        pigment=mix(pigment,vec3(.97,.57,.13),max(hem,emblem));
+        // A winged lozenge on the two faces of the wind pennant.
+        vec2 wing=vec2(abs(st.x-.5),st.y);
+        float quill=vein(wing.x,.012)*smoothstep(.14,.37,wing.y)*(1.-smoothstep(.69,.78,wing.y));
+        float feather=vein(abs(wing.y-.48)-.15-.32*wing.x,.019);
+        feather*=1.-smoothstep(.19,.36,wing.x);
+        pigment=mix(pigment,vec3(.97,.57,.13),max(max(hem,emblem),max(quill,feather)));
+        pigment+=vec3(.73,.59,.32)*(1.-smoothstep(.082,.117,wing.x+2.6*abs(wing.y-.48)));
         pigment*=.91+.12*grain+.12*sin(17.*st.x+st.y*4.);
         sheen=.038;
       }else{
@@ -111,7 +119,12 @@ export function windStone() {
       vec3 skyFill=mix(vec3(.24,.18,.27),cloudSky(),.38+.34*stoneN.y);
       vec3 light=skyFill+cloudSun()*daylight+stormLight(vCourt,stoneN);
       vec3 ceramic=pigment*light+sheen*mix(pigment,vec3(1.,.87,.60),.35);
-      if(vFinish>5.5 && vFinish<6.5)ceramic+=pigment*(.37+.4*rough);
+      if(vFinish>5.5 && vFinish<6.5) {
+        float pane=vein(repeatBand(st.y*2.6),.023);
+        float cloud=smoothstep(.31,.75,rough+.28*stoneN.y);
+        ceramic+=pigment*(.26+.51*cloud)*(1.-.42*pane);
+        ceramic+=vec3(.15,.31,.33)*edge*edge;
+      }
       gl_FragColor=vec4(air(ceramic,vCourt),1.);
     `,
   });

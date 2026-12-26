@@ -377,7 +377,7 @@
     & .world__companion-actions[data-hand] {bottom:calc(var(--b-edge) + 121px);padding:0;}
     & .world__interact-prompt:not([data-return]) {
       bottom:calc(var(--b-edge) + 123px);
-      right:calc(var(--r-edge) + 119px);
+      right:calc(var(--r-edge) + 156px);
       max-width:min(32vw,195px);
     }
   }

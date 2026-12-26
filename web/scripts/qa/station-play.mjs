@@ -11,6 +11,9 @@ await mkdir(out,{recursive:true});
 const chapters=JSON.parse(await readFile(process.argv[3],'utf8')).filter(r=>r.choices);
 const browser=await chromium.launch({channel:'chrome'});
 const report={errors:[],requests:[],stations:[]};
+const openingViews = ['showcase-harbor-sunset.webp', 'sanctuary-illusion-ocean.webp',
+  'sky-city.webp', 'world-canyon-dawn.webp', 'tide-eve.webp', 'cloud-crown.webp', 'bell-market.webp'].map(name => new URL('art/'+name,root).href);
+let openingRequests;
 const [width,height]=(process.env.ECHO_STATION_VIEW??'1920x1080').split('x').map(Number);
 report.viewport={width,height};
 const page=await browser.newPage({viewport:{width,height},isMobile:width<1100,deviceScaleFactor:1,hasTouch:true});
@@ -50,6 +53,13 @@ try {
     const card=page.locator('.world__island-card').filter({hasText:'遗迹 '+id});
     const buttons=card.locator('.world__model-choices button');
     await buttons.first().waitFor();
+    if (!openingRequests) {
+      const preload = await page.locator('link[rel="preload"][as="image"]').evaluate(link => link.href);
+      assert.equal(report.requests[0], preload);
+      assert.ok(report.requests.every(url => openingViews.includes(url)), 'Unexpected opening asset');
+      assert.equal(new Set(report.requests).size, report.requests.length, 'Duplicate poster request');
+      openingRequests = report.requests.slice();
+    }
     assert.equal(await buttons.count(),choices);
     await page.waitForFunction(()=>window.stationFrame?.scene.getObjectByName('station-instrument'));
     const readRig=()=>page.evaluate(()=>{
@@ -171,7 +181,9 @@ try {
     console.log(id,'controls',choices,'direct',picks.length);
   }
   assert.deepEqual(report.errors,[]);
-  assert.deepEqual(report.requests,[]);
+  // A slow opening can cycle its local views. Changing stations must neither
+  // reload them nor fetch any additional images or models.
+  assert.deepEqual(report.requests, openingRequests);
 } catch(error) {
   await page.screenshot({path:join(out,'failure.png')}).catch(()=>{});
   report.errors.push(String(error));
