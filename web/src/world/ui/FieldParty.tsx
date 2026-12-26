@@ -25,9 +25,12 @@ interface PartyProps {
 export function FieldParty({ranks,active,order,feedback,switchPet,roster}:PartyProps) {
   const handheld = useFieldLayout();
   const [tip,setTip] = useState('');
-  const [collapsed,setCollapsed] = useState(false);
+  const [collapsed,setCollapsed] = useState(() => mobile?.matches ?? false);
   const timer = useRef<number>();
   useEffect(()=>()=>window.clearTimeout(timer.current),[]);
+  useEffect(() => {
+    if (handheld) setCollapsed(true);
+  }, [handheld]);
   const team = battleParty(ranks,active,order);
   if (!team.length) return null;
   const together = companionById(active);
@@ -46,6 +49,7 @@ export function FieldParty({ranks,active,order,feedback,switchPet,roster}:PartyP
     if (switchPet(id)) {
       const pet = companionById(id)!;
       notify(pet.name+' · '+COMPANION_ABILITY_LABELS[pet.ability]);
+      if (handheld) setCollapsed(true);
     } else notify('结束当前挑战后再切换');
   }
 

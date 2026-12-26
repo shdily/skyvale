@@ -70,13 +70,19 @@ try {
       await page.goto(url.href,{waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>window.__worldShaderWarmupDone&&window.__worldPerf?.active>0&&!document.querySelector('.world__loading'),null,{timeout:90000});
       await el('.field-pet').first().waitFor();
-      assert.equal(await el('.field-pet').count(),6);
+      assert.equal(await el('.field-pet').count(),1);
       if(duel){
+        await tap('.field-party__fold');
+        assert.equal(await el('.field-pet').count(),6);
         const order=()=>el('.field-pet').evaluateAll(items=>items.map(b=>b.dataset.member));
         const saved=await order();
         await tap('.field-pet[data-member="moss"]');
         await el('.field-pet[data-member="moss"][aria-pressed=true]').waitFor();
+        assert.equal(await el('.field-pet').count(),1);
+        await tap('.field-party__fold');
         assert.deepEqual(await order(),saved);
+        await tap('.field-party__fold');
+        await tap('.world__travel-toggle');
         await tap('.explore-fold');
         await tap('.world__mission-bearing');
         await el('.world__mission').getByRole('button',{name:'快捷抵达'}).tap();
@@ -124,6 +130,9 @@ try {
         await capture('explore',field);
         assert.equal(await el('.field-party__fold .companion-portrait').count(),0);
         await tap('.field-party__fold');
+        await capture('unfold',field);
+        assert.equal(await el('.field-pet').count(),6);
+        await tap('.field-party__fold');
         await capture('fold',field);
         assert.equal(await el('.field-pet').count(),1);
         await tap('.field-party__fold');
@@ -132,6 +141,9 @@ try {
         await reserve.tap();
         await el('.field-pet[data-member="'+pick+'"][aria-pressed=true]').waitFor();
         await capture('travel',field);
+        if (await el('.field-pet').count() === 1) {
+          await tap('.field-party__fold');
+        }
         await tap('.field-pet[aria-pressed=true]');
         await el('.companion-roster').waitFor();
         const album='.album-tabs button,.album-actions button,.party-toggle,.dialog__head button';

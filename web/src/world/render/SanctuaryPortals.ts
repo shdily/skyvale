@@ -260,7 +260,7 @@ export class SanctuaryPortals {
       });
       this.ownMaterials.push(ivySprayMat);
       const ivyGeometry = buildIvySprayGeometry(softwareRendering);
-      for (const [ang, rOff, zOff, rotY, sc] of [
+      const archSprays = [
         [0.24, 0.46, 0.58, 0.32, 1.05],
         [0.52, 0.54, 0.56, -0.28, 1.12],
         [0.82, 0.58, 0.54, 0.36, 1.02],
@@ -271,12 +271,16 @@ export class SanctuaryPortals {
         [2.48, 0.52, 0.58, -0.26, 1.14],
         [2.82, 0.46, 0.56, 0.38, 1.04],
         [2.64, 0.48, -0.52, -0.40, 0.98],
-      ] as const) {
-        const spray = new THREE.Mesh(ivyGeometry, ivySprayMat);
-        spray.position.set(Math.cos(ang) * (spanRadius + rOff), archBaseY + Math.sin(ang) * (spanRadius + rOff), zOff);
-        spray.rotation.set(0.18, rotY, ang - Math.PI * 0.5);
-        spray.scale.setScalar(sc);
-        root.add(spray);
+      ] as const;
+      const ivyInst = new THREE.InstancedMesh(ivyGeometry, ivySprayMat, archSprays.length + 4);
+      const ivyDummy = new THREE.Object3D();
+      let ivyIdx = 0;
+      for (const [ang, rOff, zOff, rotY, sc] of archSprays) {
+        ivyDummy.position.set(Math.cos(ang) * (spanRadius + rOff), archBaseY + Math.sin(ang) * (spanRadius + rOff), zOff);
+        ivyDummy.rotation.set(0.18, rotY, ang - Math.PI * 0.5);
+        ivyDummy.scale.setScalar(sc);
+        ivyDummy.updateMatrix();
+        ivyInst.setMatrixAt(ivyIdx++, ivyDummy.matrix);
       }
       // Hanging ivy vines + 3D gnarled woody vine stems climbing BOTH fluted stone jambs onto the arch ring (REF 20 botanical grounding!)
       for (const side of [-1, 1]) {
@@ -297,13 +301,16 @@ export class SanctuaryPortals {
         );
         root.add(vineStem);
         for (const hOff of [1.8, 3.1]) {
-          const drape = new THREE.Mesh(ivyGeometry, ivySprayMat);
-          drape.position.set(side * (spanRadius + 0.36), hOff, 0.54);
-          drape.rotation.set(0.14, side * 0.38, side * 0.15);
-          drape.scale.set(0.75, 0.95, 1);
-          root.add(drape);
+          ivyDummy.position.set(side * (spanRadius + 0.36), hOff, 0.54);
+          ivyDummy.rotation.set(0.14, side * 0.38, side * 0.15);
+          ivyDummy.scale.set(0.75, 0.95, 1);
+          ivyDummy.updateMatrix();
+          ivyInst.setMatrixAt(ivyIdx++, ivyDummy.matrix);
         }
       }
+      ivyInst.instanceMatrix.needsUpdate = true;
+      ivyInst.computeBoundingSphere();
+      root.add(ivyInst);
 
       // Subtle localized arcane ground glow beneath the lanterns (REF 20 jewel-blue grass reflection!)
       const groundGlow = new THREE.Sprite(new THREE.SpriteMaterial({

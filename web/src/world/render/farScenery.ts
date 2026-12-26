@@ -55,14 +55,20 @@ export class ScenicBatch {
     this.group.position.set(site.x,site.y,site.z);
     this.group.rotation.y=site.yaw;
     this.group.name=site.name;
+    this.group.updateMatrix();
+    this.group.matrixAutoUpdate=false;
     this.fixed=new Craft(compact);
     for(const draw of plan.paint)draw(this);
-    this.part(this.fixed,site.id);
+    const fixedMesh=this.part(this.fixed,site.id);
+    fixedMesh.updateMatrix();
+    fixedMesh.matrixAutoUpdate=false;
     patchPainterlyAir(this.group,true);
     this.update(0,site.y);
   }
   part(c:Craft,name:string,shadow=true) {
-    const mesh=new THREE.Mesh(c.finish(),this.material);
+    const geo=c.finish();
+    geo.computeBoundingSphere();
+    const mesh=new THREE.Mesh(geo,this.material);
     mesh.name=name;
     mesh.castShadow=shadow && !this.compact;
     this.group.add(mesh);

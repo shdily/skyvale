@@ -1849,6 +1849,36 @@ export class PineAndCrystalGroves {
 
   // Stone contacts are used for both camera and gameplay probes.
   private readonly stoneBounds: { x:number; z:number; y:number; radius:number; top:number }[] = [];
+  private readonly crownGrid = new Map<number, { x:number; z:number; y:number; s:number; stamp:number }[]>();
+  private readonly stoneGrid = new Map<number, { x:number; z:number; y:number; radius:number; top:number; order:number; stamp:number }[]>();
+  private readonly stoneHits: { x:number; z:number; y:number; radius:number; top:number; order:number; stamp:number }[] = [];
+  private queryStamp = 0;
+
+  private indexCrown(tree: { x:number; z:number; y:number; s:number }) {
+    const entry = { x: tree.x, z: tree.z, y: tree.y, s: tree.s, stamp: 0 };
+    const pad = 6.2 * tree.s + 0.42;
+    for (let u = Math.floor((tree.x - pad) / 16); u <= Math.floor((tree.x + pad) / 16); u++) {
+      for (let v = Math.floor((tree.z - pad) / 16); v <= Math.floor((tree.z + pad) / 16); v++) {
+        const key = 2048 * u + v;
+        const bucket = this.crownGrid.get(key);
+        if (bucket) bucket.push(entry);
+        else this.crownGrid.set(key, [entry]);
+      }
+    }
+  }
+
+  private indexStone(rock: { x:number; z:number; y:number; radius:number; top:number }, order: number) {
+    const entry = { ...rock, order, stamp: 0 };
+    const pad = rock.radius;
+    for (let u = Math.floor((rock.x - pad) / 16); u <= Math.floor((rock.x + pad) / 16); u++) {
+      for (let v = Math.floor((rock.z - pad) / 16); v <= Math.floor((rock.z + pad) / 16); v++) {
+        const key = 2048 * u + v;
+        const bucket = this.stoneGrid.get(key);
+        if (bucket) bucket.push(entry);
+        else this.stoneGrid.set(key, [entry]);
+      }
+    }
+  }
 
   /** First obstruction along the camera boom, measured as a fraction of its length.
    * Test the whole segment so a thin trunk cannot slip between terrain probes. */
@@ -1856,18 +1886,47 @@ export class PineAndCrystalGroves {
     const lengthSq = boom.x ** 2 + boom.z ** 2;
     if (lengthSq < .01) return 1;
     let limit = 1;
-    for (const tree of this.crowns) {
-      const x = tree.x - eye.x, z = tree.z - eye.z;
-      const radius = .66 * tree.s + .42;
-      if (Math.abs(x) > Math.abs(boom.x) + radius || Math.abs(z) > Math.abs(boom.z) + radius) continue;
-      const along = (x * boom.x + z * boom.z) / lengthSq;
-      if (along <= 0) continue;
-      const h = eye.y + boom.y * Math.min(1, along) - tree.y;
-      if (h < -.5 || h > 18 * tree.s) continue;
-      const chordSq = radius ** 2 - (x - along * boom.x) ** 2 - (z - along * boom.z) ** 2;
-      if (chordSq > 0) limit = Math.min(limit, along - Math.sqrt(chordSq / lengthSq));
+    const endX = eye.x + boom.x, endZ = eye.z + boom.z;
+    const minU = Math.floor(Math.min(eye.x, endX) / 16), maxU = Math.floor(Math.max(eye.x, endX) / 16);
+    const minV = Math.floor(Math.min(eye.z, endZ) / 16), maxV = Math.floor(Math.max(eye.z, endZ) / 16);
+    const stamp = ++this.queryStamp;
+    for (let u = minU; u <= maxU; u++) {
+      for (let v = minV; v <= maxV; v++) {
+        const trees = this.crownGrid.get(2048 * u + v);
+        if (!trees) continue;
+        for (let i = 0; i < trees.length; i++) {
+          const tree = trees[i];
+          if (tree.stamp === stamp) continue;
+          tree.stamp = stamp;
+          const x = tree.x - eye.x, z = tree.z - eye.z;
+          const radius = .66 * tree.s + .42;
+          if (Math.abs(x) > Math.abs(boom.x) + radius || Math.abs(z) > Math.abs(boom.z) + radius) continue;
+          const along = (x * boom.x + z * boom.z) / lengthSq;
+          if (along <= 0) continue;
+          const h = eye.y + boom.y * Math.min(1, along) - tree.y;
+          if (h < -.5 || h > 18 * tree.s) continue;
+          const chordSq = radius ** 2 - (x - along * boom.x) ** 2 - (z - along * boom.z) ** 2;
+          if (chordSq > 0) limit = Math.min(limit, along - Math.sqrt(chordSq / lengthSq));
+        }
+      }
     }
-    for (const rock of this.stoneBounds) {
+    const rocks = this.stoneHits;
+    rocks.length = 0;
+    for (let u = minU; u <= maxU; u++) {
+      for (let v = minV; v <= maxV; v++) {
+        const list = this.stoneGrid.get(2048 * u + v);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const rock = list[i];
+          if (rock.stamp === stamp) continue;
+          rock.stamp = stamp;
+          rocks.push(rock);
+        }
+      }
+    }
+    if (rocks.length > 1) rocks.sort((a, b) => a.order - b.order);
+    for (let i = 0; i < rocks.length; i++) {
+      const rock = rocks[i];
       const x = rock.x-eye.x, z = rock.z-eye.z;
       if (Math.abs(x)>Math.abs(boom.x)+rock.radius || Math.abs(z)>Math.abs(boom.z)+rock.radius) continue;
       const along = (x*boom.x+z*boom.z)/lengthSq;
@@ -1889,13 +1948,28 @@ export class PineAndCrystalGroves {
   canopyInView(from:THREE.Vector3, to:THREE.Vector3, margin:number):boolean {
     const dx=to.x-from.x, dz=to.z-from.z;
     const denom=Math.max(.001,dx*dx+dz*dz);
-    for (const tree of this.crowns) {
-      const x=tree.x-from.x, z=tree.z-from.z;
-      const t=THREE.MathUtils.clamp((x*dx+z*dz)/denom,0,1);
-      const h=(from.y+(to.y-from.y)*t-tree.y)/tree.s;
-      if(h < -1 || h > 27) continue;
-      const r=tree.s*THREE.MathUtils.clamp(6.2-h*.21,1,5.3)+margin*t;
-      if ((x-t*dx)**2+(z-t*dz)**2<r*r) return true;
+    const pad = Math.max(0, margin);
+    const minU = Math.floor((Math.min(from.x, to.x) - pad) / 16);
+    const maxU = Math.floor((Math.max(from.x, to.x) + pad) / 16);
+    const minV = Math.floor((Math.min(from.z, to.z) - pad) / 16);
+    const maxV = Math.floor((Math.max(from.z, to.z) + pad) / 16);
+    const stamp = ++this.queryStamp;
+    for (let u = minU; u <= maxU; u++) {
+      for (let v = minV; v <= maxV; v++) {
+        const trees = this.crownGrid.get(2048 * u + v);
+        if (!trees) continue;
+        for (let i = 0; i < trees.length; i++) {
+          const tree = trees[i];
+          if (tree.stamp === stamp) continue;
+          tree.stamp = stamp;
+          const x=tree.x-from.x, z=tree.z-from.z;
+          const t=THREE.MathUtils.clamp((x*dx+z*dz)/denom,0,1);
+          const h=(from.y+(to.y-from.y)*t-tree.y)/tree.s;
+          if(h < -1 || h > 27) continue;
+          const r=tree.s*THREE.MathUtils.clamp(6.2-h*.21,1,5.3)+margin*t;
+          if ((x-t*dx)**2+(z-t*dz)**2<r*r) return true;
+        }
+      }
     }
     return false;
   }
@@ -2490,8 +2564,15 @@ export class PineAndCrystalGroves {
       addProp(2,crysMesh);
     }
 
-    for(const {x,y,z,s} of this.crowns) this.indexObstacle(x,z,.49*s,y+17*s);
-    for(const o of this.stoneBounds) this.indexObstacle(o.x,o.z,o.radius,o.top);
+    for(const tree of this.crowns) {
+      this.indexObstacle(tree.x,tree.z,.49*tree.s,tree.y+17*tree.s);
+      this.indexCrown(tree);
+    }
+    for(let i=0;i<this.stoneBounds.length;i++) {
+      const o=this.stoneBounds[i];
+      this.indexObstacle(o.x,o.z,o.radius,o.top);
+      this.indexStone(o,i);
+    }
 
     // Vertex-shader animated golden ambient pollen / data fireflies (0 CPU cost!)
     const fireflyCount = softwareRendering ? 70 : 180;

@@ -20,6 +20,18 @@ export interface RoamingModel {
   dispose():void;
 }
 
+interface CachedRigGeometry {
+  pos:Float32Array;
+  normal:Float32Array;
+  rgb:Uint8Array;
+  uv:Float32Array;
+  joints:Uint16Array;
+  weights:Uint8Array;
+  index:Uint16Array|Uint32Array;
+  sphere:THREE.Sphere;
+}
+const rigGeometryCache=new Map<string,CachedRigGeometry>();
+
 const v=(p:Point|Ring)=>new THREE.Vector3(p[0],p[1],p[2]);
 const paint=new THREE.Color();
 const axis=new THREE.Vector3(),normal=new THREE.Vector3(),tangent=new THREE.Vector3();
@@ -35,6 +47,7 @@ export class FieldRig {
   private readonly bones:THREE.Bone[]=[];
   private readonly pivots:THREE.Vector3[]=[];
   private readonly timers:(()=>void)[]=[];
+  private readonly cached?:CachedRigGeometry;
   private t=0;
   private attention=0;
   readonly light:string;
@@ -46,6 +59,7 @@ export class FieldRig {
   shadow=.68;
   constructor(readonly species:ExpandedSpecies, readonly compact:boolean) {
     this.id=species.id;
+    this.cached=rigGeometryCache.get((compact?'1:':'0:')+species.id);
     this.light=species.accent;
     this.elder=species.rarity==='legendary';
     this.grown=species.rarity!=='common';
@@ -88,6 +102,7 @@ export class FieldRig {
   /** Custom cross-sections. A winding tube transports its frame along the
    * centreline, whereas the sections of a head stay horizontal. */
   loft(b:number,color:string,rings:Ring[],finish=hide,sides=0,follow=false) {
+    if(this.cached)return;
     const n=sides || (this.compact?10:16);
     let last=0,count=0;
     const prev=new THREE.Vector3();
@@ -134,6 +149,7 @@ export class FieldRig {
   }
 
   oval(b:number,color:string,p:Point,r:Point,rotation?:Point,finish=hide,detail=0) {
+    if(this.cached)return;
     const radius=Math.max(...r);
     const large=detail || (radius>=.27?2:radius>=.115?1:0);
     const n=(this.compact?[6,9,13]:[9,13,20])[large],steps=Math.ceil(n*.64);
@@ -157,6 +173,7 @@ export class FieldRig {
 
   /** Sharp planes on quartz and jewels, in contrast to the smooth skin. */
   gem(b:number,color:string,[x,y,z]:Point,[rx,ry,rz]:Point,tilt=0,sides=5) {
+    if(this.cached)return;
     const s=Math.sin(tilt),c=Math.cos(tilt);
     const pt=(u:number,v:number,w:number):Point=>[x+c*u-s*v,y+c*v+s*u,z+w];
     const point=(i:number)=>pt(rx*Math.sin(tau*i/sides),0,rz*Math.cos(tau*i/sides));
@@ -202,16 +219,44 @@ export class FieldRig {
 
   finish():RoamingModel {
     const shape=new THREE.BufferGeometry();
-    shape.setAttribute('position',new THREE.Float32BufferAttribute(this.pos,3));
-    shape.setAttribute('color',new THREE.Uint8BufferAttribute(this.rgb,3,true));
-    shape.setAttribute('uv',new THREE.Float32BufferAttribute(this.uv,2));
-    shape.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(this.joints,4));
-    const weights=new Uint8Array(this.joints.length);
-    for(let i=0;i<weights.length;i+=4)weights[i]=255;
-    shape.setAttribute('skinWeight',new THREE.Uint8BufferAttribute(weights,4,true));
-    shape.setIndex(this.index);
-    shape.computeVertexNormals();
-    shape.computeBoundingSphere();
+    const key=(this.compact?'1:':'0:')+this.id;
+    let tpl=this.cached;
+    if(!tpl) {
+      const posAttr=new THREE.Float32BufferAttribute(this.pos,3);
+      const rgbAttr=new THREE.Uint8BufferAttribute(this.rgb,3,true);
+      const uvAttr=new THREE.Float32BufferAttribute(this.uv,2);
+      const jointsAttr=new THREE.Uint16BufferAttribute(this.joints,4);
+      const weights=new Uint8Array(this.joints.length);
+      for(let i=0;i<weights.length;i+=4)weights[i]=255;
+      shape.setAttribute('position',posAttr);
+      shape.setAttribute('color',rgbAttr);
+      shape.setAttribute('uv',uvAttr);
+      shape.setAttribute('skinIndex',jointsAttr);
+      shape.setAttribute('skinWeight',new THREE.Uint8BufferAttribute(weights,4,true));
+      shape.setIndex(this.index);
+      shape.computeVertexNormals();
+      shape.computeBoundingSphere();
+      tpl={
+        pos:posAttr.array as Float32Array,
+        normal:shape.attributes.normal.array as Float32Array,
+        rgb:rgbAttr.array as Uint8Array,
+        uv:uvAttr.array as Float32Array,
+        joints:jointsAttr.array as Uint16Array,
+        weights,
+        index:shape.index!.array as Uint16Array|Uint32Array,
+        sphere:shape.boundingSphere!.clone(),
+      };
+      rigGeometryCache.set(key,tpl);
+    } else {
+      shape.setAttribute('position',new THREE.BufferAttribute(tpl.pos,3));
+      shape.setAttribute('normal',new THREE.BufferAttribute(tpl.normal,3));
+      shape.setAttribute('color',new THREE.BufferAttribute(tpl.rgb,3,true));
+      shape.setAttribute('uv',new THREE.BufferAttribute(tpl.uv,2));
+      shape.setAttribute('skinIndex',new THREE.BufferAttribute(tpl.joints,4));
+      shape.setAttribute('skinWeight',new THREE.BufferAttribute(tpl.weights,4,true));
+      shape.setIndex(new THREE.BufferAttribute(tpl.index,1));
+      shape.boundingSphere=tpl.sphere.clone();
+    }
     const paint=figurePaint('#fff','story',{vertexColors:true});
     const mesh=new THREE.SkinnedMesh(shape,paint);
     mesh.add(this.bones[0]);

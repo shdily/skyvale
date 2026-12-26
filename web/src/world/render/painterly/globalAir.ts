@@ -98,6 +98,8 @@ const VERTEX_AIR = '#include <fog_vertex>\n  vPAirDir = transpose(mat3(viewMatri
 
 const patched = new WeakSet<THREE.Material>();
 const baked = new WeakSet<THREE.Material>();
+const pendingTextures = new Set<THREE.Material>();
+const rootChildCounts = new WeakMap<THREE.Object3D, number>();
 const averageBySource = new WeakMap<THREE.Source, { version: number; color: THREE.Color }>();
 
 const bakeCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -168,7 +170,11 @@ function tryBakeAverage(material: THREE.Material, lit = isLit(material)): void {
   const tinted = material as THREE.Material & { map?: THREE.Texture | null; color?: THREE.Color };
   if (!tinted.map || !tinted.color) return;
   const average = averageColorOf(tinted.map);
-  if (!average) return;
+  if (!average) {
+    pendingTextures.add(material);
+    return;
+  }
+  pendingTextures.delete(material);
   tinted.color.multiply(average);
   baked.add(material);
 }
@@ -248,8 +254,17 @@ const stillMotion = () => typeof window !== 'undefined'
 export function patchPainterlyAir(scene: THREE.Object3D, force = false): number {
   const now = performance.now();
   if (!stillMotion()) painterlyAir().tick(now / 1000);
-  if (!force && now - lastSweepAt < 1000) return 0;
-  lastSweepAt = now;
+  if (!force) {
+    if (now - lastSweepAt < 1000) return 0;
+    lastSweepAt = now;
+    if (pendingTextures.size > 0) {
+      for (const material of [...pendingTextures]) tryBakeAverage(material);
+    }
+    if (rootChildCounts.get(scene) === scene.children.length) return 0;
+  } else {
+    lastSweepAt = now;
+  }
+  rootChildCounts.set(scene, scene.children.length);
   let count = 0;
   scene.traverse((object) => {
     const source = (object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;

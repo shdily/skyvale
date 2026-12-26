@@ -199,6 +199,15 @@ export function buildOrbitalPlatform(options: {
     dock.add(balustrade);
   }
   group.add(dock);
+  const screenSet = new Set<THREE.Object3D>(holoScreens);
+  group.traverse((obj) => {
+    if (obj === group || screenSet.has(obj)) return;
+    if (obj instanceof THREE.Mesh && !obj.geometry.boundingSphere) {
+      obj.geometry.computeBoundingSphere();
+    }
+    obj.updateMatrix();
+    obj.matrixAutoUpdate = false;
+  });
 
   let clock = 0;
 

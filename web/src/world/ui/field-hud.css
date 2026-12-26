@@ -29,34 +29,35 @@
     linear-gradient(152deg,#0d2436f0,#091928f4 72%,#132f44eb);
   --menu-depth: inset 0 1px 1px #c8fff438,inset 0 0 0 1px #7de0ce33,0 10px 26px #040f1a7a;
   --key-size: clamp(44px,10.8dvh,50px);
-  --main-action: clamp(58px,13.5dvh,68px);
-  --stick: clamp(86px,22dvh,110px);
-  --shift: calc(var(--main-action) + 12px);
+  --main-action: clamp(54px,13dvh,60px);
+  --stick: clamp(112px,33.5dvh,144px);
+  --shift: calc(var(--main-action) + 10px);
   --shell-gold: #f4c878;
 
-  /* Bottom-center horizontal Companion Squad Dock (replaces vertical left rail) */
+  /* Bottom-center horizontal Companion Squad Dock (folded to single active partner on handheld) */
   & .field-party {
     position:absolute; z-index:8;
     inset:auto auto var(--b-edge) 50%;
     transform:translateX(-50%);
     display:flex; flex-direction:row; align-items:center;
-    gap:6px; padding:5px 8px;
-    border-radius:14px;
-    background:var(--sky-glass);
+    gap:6px; padding:4px 7px;
+    border-radius:999px;
+    background:#0c2232c8;
     border:var(--sky-rim);
     box-shadow:var(--sky-shadow);
-    backdrop-filter:blur(10px);
+    backdrop-filter:none;
     pointer-events:auto;
     & button {
       pointer-events:auto; isolation:isolate; position:relative; flex:none;
       display:grid; place-items:center; padding:0; border:0; background:none;
       width:var(--key-size); height:var(--key-size); border-radius:10px;
     }
-    &[data-fold=true] { padding:4px 6px; gap:4px; }
+    &[data-fold=false] { border-radius:14px; background:var(--sky-glass); }
+    &[data-fold=true] { padding:3px 5px; gap:4px; opacity:.88; }
     & .field-party__fold {
-      width:calc(var(--key-size) - 6px); height:var(--key-size);
-      border-radius:9px;
-      background:linear-gradient(160deg,#15384be0,#0d2232e6);
+      width:var(--key-size); height:var(--key-size);
+      border-radius:999px;
+      background:linear-gradient(160deg,#15384bcc,#0d2232d8);
       border:1px solid #7de0ce4d;
       color:#e7fbf7;
       & .field-deck-icon { width:62%; height:62%; color:#e7fbf7; }
@@ -117,14 +118,14 @@
 
   /* Top-center compact Astrolabe Compass Capsule */
   & .field-bearing {
-    width:clamp(156px,26vw,272px); height:38px;
+    width:clamp(136px,21vw,224px); height:44px;
     position:absolute; z-index:7; pointer-events:auto;
     top:var(--t-edge); left:50%; transform:translateX(-50%);
-    color:#e9fcf8; background:var(--sky-glass);
+    color:#e9fcf8; background:#0c2232c4;
     border:var(--sky-rim); border-radius:999px;
     box-shadow:var(--sky-shadow);
-    backdrop-filter:blur(8px);
-    padding:0 12px; text-shadow:var(--hud-text);
+    backdrop-filter:none;
+    padding:0 10px; text-shadow:var(--hud-text);
     & .field-bearing__window {
       position:absolute; inset:2px 12px auto; height:22px; overflow:hidden;
       mask-image:linear-gradient(90deg,transparent,#000 18% 82%,transparent);
@@ -150,20 +151,20 @@
   /* Top-right Unified Segmented Instrument Bar */
   & .world__hud-top:not([data-room]):not(:has(.world__travel-toggle[aria-expanded=true])) .world__hud-actions {
     position:fixed; top:var(--t-edge); right:var(--r-edge);
-    display:flex; align-items:center; gap:3px; padding:4px;
-    border:var(--sky-rim); border-radius:12px;
-    background:var(--sky-glass); box-shadow:var(--sky-shadow);
-    backdrop-filter:blur(10px);
+    display:flex; align-items:center; gap:3px; padding:3px;
+    border:var(--sky-rim); border-radius:999px;
+    background:#0c2232c4; box-shadow:var(--sky-shadow);
+    backdrop-filter:none;
     width:auto; min-height:44px;
   }
 
   /* Top-left Unified Telemetry Card (anchored flush to left edge, no vertical pet rail offset) */
   &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck {
-    position:fixed; left:var(--l-edge); top:var(--t-edge); width:auto; min-height:44px;
-    padding:5px 12px; gap:10px;
-    border:var(--sky-rim); border-radius:12px;
-    background:var(--sky-glass); box-shadow:var(--sky-shadow);
-    backdrop-filter:blur(10px);
+    position:fixed; left:var(--l-edge); top:var(--t-edge); width:auto; min-height:38px;
+    padding:4px 11px; gap:8px;
+    border:var(--sky-rim); border-radius:999px;
+    background:#0c2232c4; box-shadow:var(--sky-shadow);
+    backdrop-filter:none;
     & .world__brand-mark { display:none; }
     & .world__shield-hud { color:#e9fcf8; }
   }
@@ -196,11 +197,11 @@
     }
     & .world__companion-ability {
       pointer-events:auto; position:relative; display:flex; flex-direction:row; justify-content:center;
-      align-items:center; min-width:74px; min-height:44px; padding:6px 12px;
-      border:var(--sky-rim); border-radius:10px;
-      background:var(--sky-glass); box-shadow:var(--sky-shadow);
-      backdrop-filter:blur(8px);
-      gap:6px; color:#e9fcf8;
+      align-items:center; min-width:72px; min-height:44px; padding:5px 11px;
+      border:var(--sky-rim); border-radius:999px;
+      background:#0c2334c9; box-shadow:var(--sky-shadow);
+      backdrop-filter:none;
+      gap:5px; color:#e9fcf8;
       font:800 11.5px/1.2 system-ui; white-space:nowrap; text-shadow:var(--hud-text);
       & .voyage-icon { width:24px; height:24px; color:#7de0ce; }
       & .sun-ink { fill:#f4c878; }
@@ -213,9 +214,9 @@
   &[data-field-ui] .world__hud-top :is(.room-tools button,.room-modes .room-choice),
   & .world__hud-top:not(:has(.world__travel-toggle[aria-expanded=true])) #world-travel-actions :is(.explore-tool,.world__travel-toggle) {
     display:grid; place-content:center; justify-items:center; align-items:center;
-    position:relative; width:38px; height:38px; min-height:38px; min-width:38px;
+    position:relative; width:44px; height:44px; min-height:44px; min-width:44px;
     padding:0; margin:0; gap:0; color:#e7fbf7; font-size:0; line-height:0;
-    border:1px solid transparent; border-radius:8px; box-shadow:none; background:transparent; cursor:pointer;
+    border:1px solid transparent; border-radius:999px; box-shadow:none; background:transparent; cursor:pointer;
     & svg:not(.voyage-icon), & :is(small,b) { display:none; }
     & .voyage-icon { width:24px; height:24px; transform:none; }
     &:hover { background:#7de0ce1f; border-color:#7de0ce55; }
@@ -360,7 +361,7 @@
     & strong { color:#e9fcf8; font-size:14px; line-height:1.35; padding:0 5px; }
     & small { color:#8be3d4; padding:1px 5px 4px; font-size:11px; }
     & button {
-      display:flex; align-items:center; gap:9px; min-height:42px; border:1px solid #7de0ce38; border-radius:9px;
+      display:flex; align-items:center; gap:9px; min-height:44px; border:1px solid #7de0ce38; border-radius:9px;
       text-shadow:none; font:700 13px/1.35 system-ui; background:#143647aa; color:#e4fff9; box-shadow:none;
       &::before {
         content:""; display:block; width:8px; height:8px; margin:0 3px;
@@ -377,72 +378,108 @@
   &:has(:is(.room-nav,.room-choice,.world__travel-toggle)[aria-expanded=true]) .field-party,
   &:has(.world__travel-toggle[aria-expanded=true]) .field-bearing { visibility:hidden; }
 
-  /* Bottom-left octagonal directional pad + Bottom-right 2x3 architectural keycap grid */
+  /* Enlarged, translucent, finger-following analog joystick + airy unboxed right-thumb action arc */
+  &:has(.adventure-controls__actions[data-combat]) {
+    --shift: calc(var(--main-action) + 64px);
+  }
+  & :is(.world__quest-box,.world__radar-dock,.world__sector-card,.world__pins) {
+    display:none !important;
+  }
+  &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck .world__phase {
+    display:none;
+  }
+  & .world__hud-top:not([data-room]):not(:has(.world__travel-toggle[aria-expanded=true])) {
+    & .world__hud-actions {
+      padding:0; border:0; background:none; box-shadow:none; min-height:44px;
+    }
+    & #world-travel-actions .explore-tool { display:none; }
+    & #world-travel-actions .world__travel-toggle {
+      width:44px; height:44px; min-width:44px; min-height:44px;
+      background:#0c2232c8; border:var(--sky-rim); box-shadow:var(--sky-shadow);
+    }
+  }
   & .adventure-controls {
     position:absolute; display:flex; justify-content:space-between; align-items:flex-end;
     inset:auto var(--r-edge) var(--b-edge) var(--l-edge);
   }
   & .adventure-controls .adventure-controls__stick {
     width:var(--stick); height:var(--stick);
-    border:1.5px solid #7de0ce66; border-radius:22px; touch-action:none;
-    background:linear-gradient(155deg,#0f2738c4,#0a1a28d4);
+    border:1.5px solid #7de0ce6e; border-radius:50%; touch-action:none;
+    background:radial-gradient(circle,#1b495f36 0 42%,#0c223385 74%,#091a28b8 100%);
     box-shadow:var(--sky-shadow);
     position:relative; isolation:isolate;
+    opacity:.76; will-change:transform;
+    &[data-active=true] {
+      opacity:1; border-color:#f4c878d9;
+      box-shadow:0 0 18px #7de0ce2e,var(--sky-shadow);
+    }
+    &:not([data-active=true]), &:not([data-active=true]) span {
+      transition:transform 140ms ease-out,opacity 140ms ease-out;
+    }
     &::before {
-      position:absolute; content:""; inset:10px; pointer-events:none;
-      border:1px dashed #7de0ce44; border-radius:14px;
+      position:absolute; content:""; inset:14%; pointer-events:none;
+      border:1px dashed #7de0ce3d; border-radius:50%;
+    }
+    &::after {
+      position:absolute; content:""; inset:-14px; border-radius:50%;
     }
     & span {
-      width:36%; height:36%; border-radius:10px; position:relative;
-      border:1.5px solid #f4c878cc;
-      background:linear-gradient(150deg,#23586be6,#133346eb);
-      box-shadow:0 3px 8px #05121d88,inset 0 1px 1px #c8fff444;
+      width:41%; height:41%; border-radius:50%; position:relative;
+      border:1.5px solid #f4c878dd;
+      background:radial-gradient(circle at 35% 30%,#387d92f0,#15384cf2 76%);
+      box-shadow:0 3px 10px #05121d99,inset 0 1px 1px #d9fff755;
+      will-change:transform; pointer-events:none;
     }
   }
 
-  /* 2-row architectural keycap console */
+  /* Lightweight unboxed circular floating thumb controls (no heavy background box) */
   & .adventure-controls .adventure-controls__actions {
     display:grid;
     grid-template-columns:repeat(3,auto);
-    grid-template-rows:repeat(2,auto);
-    align-items:stretch; gap:6px; padding:6px;
-    border-radius:14px; background:var(--sky-glass); border:var(--sky-rim);
-    box-shadow:var(--sky-shadow); backdrop-filter:blur(8px);
+    grid-auto-rows:auto;
+    align-items:end; justify-items:end; gap:8px; padding:0;
+    border-radius:0; background:none; border:0;
+    box-shadow:none; backdrop-filter:none;
     position:relative; isolation:isolate;
     & button {
       display:flex; flex-direction:column; align-items:center; justify-content:center;
-      width:54px; min-width:48px; height:48px;
-      font:800 10.5px/1.1 system-ui; color:#e7fbf7; text-shadow:var(--hud-text);
-      border-radius:9px; background:#123042c4; border:1px solid #7de0ce44;
-      box-shadow:inset 0 1px 0 #c8fff41e; padding:3px 2px; gap:2px;
-      & span { color:inherit; line-height:12px; pointer-events:none; }
-      &[aria-pressed=true] { color:#0e2230; background:#f4c878; border-color:#fff0c4; text-shadow:none; }
+      width:48px; min-width:46px; height:48px; min-height:46px;
+      font:800 10px/1.05 system-ui; color:#e7fbf7; text-shadow:var(--hud-text);
+      border-radius:50%; background:#0c2334bd; border:1px solid #7de0ce59;
+      box-shadow:0 4px 12px #05111c66,inset 0 1px 0 #c8fff424; padding:2px; gap:1px;
+      & span { color:inherit; line-height:11px; pointer-events:none; }
+      &[aria-pressed=true] { color:#0e2230; background:#f4c878e8; border-color:#fff0c4; text-shadow:none; }
       &[aria-pressed=true] .voyage-icon { color:#0e2230; }
       &:disabled { opacity:.48; }
     }
-    & .voyage-icon { width:22px; height:22px; }
-    /* Row 1: Jump, Interact | Row 2: Sprint, Dodge, Primary Strike */
-    & .adventure-controls__jump { grid-column:1; grid-row:1; position:static; }
-    & button:nth-child(2) { grid-column:2; grid-row:1; position:static; }
-    & button:nth-child(1) { grid-column:1; grid-row:2; }
-    & button:nth-child(3) { grid-column:2; grid-row:2; }
+    & .voyage-icon { width:20px; height:20px; }
+    & .adventure-controls__sprint { grid-column:1; grid-row:2; width:46px; height:46px; }
+    & .adventure-controls__dodge { grid-column:2; grid-row:2; }
+    & .adventure-controls__interact { grid-column:2; grid-row:1; }
+    & .adventure-controls__jump {
+      grid-column:3; grid-row:2; position:static;
+      width:var(--main-action); height:var(--main-action);
+      background:linear-gradient(155deg,#174257d8,#0d2637e6);
+      border:1.5px solid #7de0ce8c;
+      & .voyage-icon { width:23px; height:23px; }
+    }
     & .adventure-controls__strike {
-      grid-column:3; grid-row:1 / span 2;
-      width:64px; height:auto; margin:0;
-      border-radius:10px;
+      grid-column:3; grid-row:1;
+      width:56px; height:56px; margin:0;
+      border-radius:50%;
       background:linear-gradient(160deg,#f4c878,#d99a44 78%);
       border:1.5px solid #fff0c2;
-      color:#0f2433; box-shadow:0 3px 10px #06131f66; gap:3px; text-shadow:none;
-      & .voyage-icon { color:#0f2433; stroke:#0f2433; filter:none; width:28px; height:28px; }
+      color:#0f2433; box-shadow:0 4px 12px #06131f73; gap:1px; text-shadow:none;
+      & .voyage-icon { color:#0f2433; stroke:#0f2433; filter:none; width:24px; height:24px; }
       & .sun-ink { fill:#1e5864; }
-      & span { font-weight:900; font-size:11.5px; }
+      & span { font-weight:900; font-size:10.5px; }
     }
   }
 
   &:has(.adventure-controls) .world__interact-prompt {
     display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
     position:fixed; inset:auto var(--r-edge) calc(var(--b-edge) + 124px) auto;
-    transform:none; min-width:0; min-height:42px; max-width:min(224px,35vw); gap:2px 6px; padding:5px 14px 5px 34px;
+    transform:none; min-width:0; min-height:44px; max-width:min(224px,35vw); gap:2px 6px; padding:5px 14px 5px 34px;
     background:var(--sky-glass-hi); line-height:1.25;
     border:var(--sky-rim-gold); border-radius:10px; color:#e9fcf8; box-shadow:var(--sky-shadow);
     font:700 12px/16px system-ui; text-shadow:var(--hud-text); text-align:center;
@@ -466,6 +503,11 @@
   }
 }
 
+@media (max-width:780px) {
+  :root .world.world--adventure[data-field-ui] .field-party[data-fold=false] {
+    bottom:calc(var(--b-edge) + 116px);
+  }
+}
 @media (max-width:690px) {
   :root .world.world--adventure[data-field-ui] {
     --l-edge:max(6px,env(safe-area-inset-left)); --r-edge:max(6px,env(safe-area-inset-right));
@@ -477,7 +519,7 @@
 @media (max-height:366px) {
   :root .world.world--adventure[data-field-ui] {
     --b-edge:max(5px,env(safe-area-inset-bottom));
-    --key-size:40px;
+    --key-size:44px;
     & .world__hud-top[data-room] .room-extra { max-width:31vw; }
   }
 }
@@ -572,7 +614,7 @@
     display:flex; flex-direction:row; align-items:center; gap:12px;
     padding:6px 14px;
     border:var(--sky-rim); border-radius:12px;
-    background:var(--sky-glass); box-shadow:var(--sky-shadow); backdrop-filter:blur(10px);
+    background:var(--sky-glass); box-shadow:var(--sky-shadow); backdrop-filter:none;
     & .world__pilot-stats { height:auto; display:flex; align-items:center; gap:6px; }
     & .world__shield-hud .world__shield-track { width:68px; height:7px; }
     & .world__shield-hud em { font-size:11.5px; }

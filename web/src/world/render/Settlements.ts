@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SETTLEMENTS } from '../graph/outerRanges';
 import { dressTraveller, releaseResidentMeshCache } from '../nodes/art/travellerMesh';
 import { palettes } from '../nodes/art/travellers.bind.json';
@@ -16,8 +15,11 @@ const costumes = [
   ['reef','#497962','#efc479','#b17749'], ['rowan','#87518a','#ffce80','#3b2530'],
 ] as const;
 
-// Pose the same rig used by the quest characters once, then share one draw
-// per resident. Joint geometries are the actor's copies, never the mesh cache.
+const normalMat = new THREE.Matrix3();
+
+// Pose the same rig used by the quest characters once in a single typed-array
+// pass (avoiding 5 redundant BufferGeometry full-vertex passes per costume),
+// then share one draw per resident across both settlements.
 function pose(index:number, paint:THREE.MeshLambertMaterial) {
   const root=new THREE.Group();
   const [style,coat,trim,hair]=costumes[index];
@@ -29,31 +31,107 @@ function pose(index:number, paint:THREE.MeshLambertMaterial) {
   rig.forearm_r.rotation.x=index%3 ? -.27 : -1.02;
   rig.head.rotation.z=(index%3-1)*.05;
   root.updateMatrixWorld(true);
-  const parts:THREE.BufferGeometry[]=[];
+
+  const meshes:THREE.Mesh[]=[];
+  let totalVerts=0, totalIndices=0;
   root.traverseVisible(node=>{
-    if(node instanceof THREE.Mesh) parts.push(node.geometry.applyMatrix4(node.matrixWorld));
+    if(node instanceof THREE.Mesh) {
+      const g=node.geometry as THREE.BufferGeometry;
+      const count=g.attributes.position.count;
+      meshes.push(node);
+      totalVerts+=count;
+      totalIndices+=g.index ? g.index.count : count;
+    }
   });
-  const geometry=mergeGeometries(parts);
+
+  const outPos=new Float32Array(totalVerts*3);
+  const outNorm=new Float32Array(totalVerts*3);
+  const outUv=new Float32Array(totalVerts*2);
+  const outCol=new Float32Array(totalVerts*3);
+  const outIdx=totalVerts>65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
+
+  let minX=Infinity, minY=Infinity, minZ=Infinity;
+  let maxX=-Infinity, maxY=-Infinity, maxZ=-Infinity;
+  let vCursor=0, iCursor=0;
+
+  for(let p=0;p<meshes.length;p++) {
+    const node=meshes[p];
+    const g=node.geometry as THREE.BufferGeometry;
+    const pos=g.attributes.position.array as ArrayLike<number>;
+    const norm=g.attributes.normal.array as ArrayLike<number>;
+    const uv=g.attributes.uv?.array as ArrayLike<number>|undefined;
+    const col=g.attributes.color?.array as ArrayLike<number>|undefined;
+    const count=g.attributes.position.count;
+    const e=node.matrixWorld.elements;
+    const m0=e[0],m1=e[1],m2=e[2],m4=e[4],m5=e[5],m6=e[6],m8=e[8],m9=e[9],m10=e[10],m12=e[12],m13=e[13],m14=e[14];
+    normalMat.getNormalMatrix(node.matrixWorld);
+    const ne=normalMat.elements;
+    const n0=ne[0],n1=ne[1],n2=ne[2],n3=ne[3],n4=ne[4],n5=ne[5],n6=ne[6],n7=ne[7],n8=ne[8];
+
+    const vBase3=vCursor*3;
+    for(let i=0;i<count;i++) {
+      const k=i*3, dst=vBase3+k;
+      const x=pos[k], y=pos[k+1], z=pos[k+2];
+      const wx=m0*x+m4*y+m8*z+m12;
+      const wy=m1*x+m5*y+m9*z+m13;
+      const wz=m2*x+m6*y+m10*z+m14;
+      outPos[dst]=wx; outPos[dst+1]=wy; outPos[dst+2]=wz;
+      if(wx<minX)minX=wx; if(wx>maxX)maxX=wx;
+      if(wy<minY)minY=wy; if(wy>maxY)maxY=wy;
+      if(wz<minZ)minZ=wz; if(wz>maxZ)maxZ=wz;
+
+      const nx=norm[k], ny=norm[k+1], nz=norm[k+2];
+      const rx=n0*nx+n3*ny+n6*nz;
+      const ry=n1*nx+n4*ny+n7*nz;
+      const rz=n2*nx+n5*ny+n8*nz;
+      const inv=1/(Math.hypot(rx,ry,rz)||1);
+      outNorm[dst]=rx*inv; outNorm[dst+1]=ry*inv; outNorm[dst+2]=rz*inv;
+    }
+    if(uv) outUv.set(uv as Float32Array, vCursor*2);
+    if(col) outCol.set(col as Float32Array, vBase3);
+    if(g.index) {
+      const idx=g.index.array;
+      for(let i=0;i<idx.length;i++) outIdx[iCursor++]=vCursor+idx[i];
+    } else {
+      for(let i=0;i<count;i++) outIdx[iCursor++]=vCursor+i;
+    }
+    vCursor+=count;
+  }
   root.traverse(node=>{ if(node instanceof THREE.Mesh) node.geometry.dispose(); });
-  geometry.computeBoundingBox();
-  const box=geometry.boundingBox!;
-  const scale=2.18/(box.max.y-box.min.y);
-  geometry.translate(0,-box.min.y,0).scale(scale,scale,scale);
+
+  const scale=2.18/(maxY-minY);
+  for(let k=0;k<outPos.length;k+=3) {
+    outPos[k]*=scale;
+    outPos[k+1]=(outPos[k+1]-minY)*scale;
+    outPos[k+2]*=scale;
+  }
+
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(outPos,3));
+  geometry.setAttribute('normal',new THREE.BufferAttribute(outNorm,3));
+  geometry.setAttribute('uv',new THREE.BufferAttribute(outUv,2));
+  geometry.setAttribute('color',new THREE.BufferAttribute(outCol,3));
+  geometry.setIndex(new THREE.BufferAttribute(outIdx,1));
+  geometry.boundingBox=new THREE.Box3(
+    new THREE.Vector3(minX*scale,0,minZ*scale),
+    new THREE.Vector3(maxX*scale,2.18,maxZ*scale),
+  );
+  geometry.computeBoundingSphere();
   return geometry;
 }
 
 class Locals {
   readonly group=new THREE.Group();
-  private readonly paint=figurePaint('#ffffff','story',{vertexColors:true,side:THREE.DoubleSide});
-  private readonly shapes:THREE.BufferGeometry[];
   private readonly people:THREE.Mesh[];
   private time=0;
-  constructor(private readonly residents:Citizen[], private readonly compact:boolean) {
-    this.shapes=costumes.map((_,i)=>pose(i,this.paint));
-    // Free intermediate unpacked limb buffers once merged town poses are ready (zero visual change).
-    releaseResidentMeshCache();
+  constructor(
+    private readonly residents:Citizen[],
+    private readonly compact:boolean,
+    shapes:readonly THREE.BufferGeometry[],
+    paint:THREE.MeshLambertMaterial,
+  ) {
     this.people=residents.map((p,i)=>{
-      const model=new THREE.Mesh(this.shapes[(i+Math.floor(i/6))%this.shapes.length],this.paint);
+      const model=new THREE.Mesh(shapes[(i+Math.floor(i/6))%shapes.length],paint);
       model.name=p.name;
       model.position.set(p.x,p.y,p.z);
       model.rotation.y=p.yaw;
@@ -78,8 +156,7 @@ class Locals {
     }
   }
   dispose() {
-    for(const g of this.shapes) g.dispose();
-    this.paint.dispose();
+    this.group.clear();
   }
 }
 
@@ -90,13 +167,37 @@ interface District {
 }
 
 // Collision and chart data are always resident. Allocate detailed scenery on
-// approach and load the character meshes only within sight of the streets.
+// approach and pre-stage shared resident costumes incrementally so town entry
+// never stalls an animation frame.
 export class Settlements {
   readonly group=new THREE.Group();
+  private readonly localPaint=figurePaint('#ffffff','story',{vertexColors:true,side:THREE.DoubleSide});
+  private readonly localShapes:(THREE.BufferGeometry|null)[]=Array(costumes.length).fill(null);
+  private warmedCount=0;
+  private cacheReleased=false;
   private readonly regions=SETTLEMENTS.map(site=>({
     site, scenery:null as District|null, people:null as Locals|null,
   }));
-  constructor(private readonly compact:boolean) {}
+  constructor(private readonly compact:boolean) {
+    const probe=new THREE.BufferGeometry();
+    patchPainterlyAir(new THREE.Mesh(probe,this.localPaint),true);
+    probe.dispose();
+  }
+  /** Build one resident costume slice off the critical path; returns true while slices remain. */
+  prewarmStep():boolean {
+    if(this.warmedCount>=costumes.length) return false;
+    const slot=this.warmedCount++;
+    if(!this.localShapes[slot]) this.localShapes[slot]=pose(slot,this.localPaint);
+    if(this.warmedCount>=costumes.length && !this.cacheReleased) {
+      this.cacheReleased=true;
+      releaseResidentMeshCache();
+    }
+    return this.warmedCount<costumes.length;
+  }
+  private ensureLocalShapes():readonly THREE.BufferGeometry[] {
+    while(this.prewarmStep()) { /* finish any remaining unbuilt poses */ }
+    return this.localShapes as THREE.BufferGeometry[];
+  }
   update(feet:THREE.Vector3,dt:number,reduced:boolean) {
     for(const region of this.regions) {
       const {site}=region;
@@ -104,10 +205,16 @@ export class Settlements {
         Math.max(0, Math.abs(feet.z-site.z)-site.halfZ));
       const town=site.id==='bell-market';
       const range=town ? 191 : 314;
+      if(distance<range+85 && this.warmedCount<costumes.length) {
+        this.prewarmStep();
+      }
       if(distance<range && !region.scenery) {
         region.scenery=town ? new MarketTown(this.compact) : new HighCastle(this.compact);
         region.scenery.group.updateMatrixWorld(true);
         region.scenery.group.traverse(obj=>{
+          if(obj instanceof THREE.Mesh && !obj.geometry.boundingSphere) {
+            obj.geometry.computeBoundingSphere();
+          }
           if(obj!==region.scenery!.group && !obj.userData.dynamicMatrix) {
             obj.updateMatrix();
             obj.matrixAutoUpdate=false;
@@ -117,8 +224,7 @@ export class Settlements {
         this.group.add(region.scenery.group);
       }
       if(distance<66 && !region.people) {
-        region.people=new Locals(town ? merchants : courtiers,this.compact);
-        patchPainterlyAir(region.people.group,true);
+        region.people=new Locals(town ? merchants : courtiers,this.compact,this.ensureLocalShapes(),this.localPaint);
         this.group.add(region.people.group);
       }
       if(distance>116 && region.people) {
@@ -140,6 +246,11 @@ export class Settlements {
       people?.dispose();
       scenery?.dispose();
     }
+    for(let i=0;i<this.localShapes.length;i++) {
+      this.localShapes[i]?.dispose();
+      this.localShapes[i]=null;
+    }
+    this.localPaint.dispose();
     this.group.clear();
   }
 }

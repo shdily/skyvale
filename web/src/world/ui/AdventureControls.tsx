@@ -35,7 +35,17 @@ export function NearbyActionButton({ label, name, keyHint, activate, portal, ret
   );
 }
 
-export function AdventureControls({ move, sprint, interact, dodge, jump, strike, strikeDisabled = false }: {
+export function AdventureControls({
+  move,
+  sprint,
+  interact,
+  dodge,
+  jump,
+  strike,
+  strikeDisabled = false,
+  showStrike = true,
+  showInteract = true,
+}: {
   move: (x: number, z: number) => void;
   sprint: (active: boolean) => void;
   interact: () => void;
@@ -43,8 +53,19 @@ export function AdventureControls({ move, sprint, interact, dodge, jump, strike,
   jump?: () => void;
   strike: () => void;
   strikeDisabled?: boolean;
+  showStrike?: boolean;
+  showInteract?: boolean;
 }) {
-  const pointer = useRef<{ id: number; bounds: DOMRect | null } | null>(null);
+  const stickRef = useRef<HTMLButtonElement>(null);
+  const pointer = useRef<{
+    id: number;
+    restX: number;
+    restY: number;
+    baseX: number;
+    baseY: number;
+    radius: number;
+    halfSize: number;
+  } | null>(null);
   const thumb = useRef<HTMLSpanElement>(null);
   const [running, setRunning] = useState(false);
   const runAction = useTouchAction(() => {
@@ -56,15 +77,24 @@ export function AdventureControls({ move, sprint, interact, dodge, jump, strike,
   const jumpAction = useTouchAction(() => jump?.());
 
   useEffect(() => {
-    function invalidateBounds() {
-      if (pointer.current) pointer.current.bounds = null;
+    function resetStick() {
+      if (!pointer.current) return;
+      pointer.current = null;
+      if (stickRef.current) {
+        stickRef.current.style.transform = '';
+        delete stickRef.current.dataset.active;
+      }
+      if (thumb.current) thumb.current.style.transform = '';
+      move(0, 0);
     }
     const viewport = window.visualViewport;
-    window.addEventListener('resize', invalidateBounds);
-    viewport?.addEventListener('resize', invalidateBounds);
+    window.addEventListener('resize', resetStick);
+    window.addEventListener('blur', resetStick);
+    viewport?.addEventListener('resize', resetStick);
     return () => {
-      window.removeEventListener('resize', invalidateBounds);
-      viewport?.removeEventListener('resize', invalidateBounds);
+      window.removeEventListener('resize', resetStick);
+      window.removeEventListener('blur', resetStick);
+      viewport?.removeEventListener('resize', resetStick);
       move(0, 0);
       sprint(false);
     };
@@ -73,20 +103,45 @@ export function AdventureControls({ move, sprint, interact, dodge, jump, strike,
   function moveStick(event: PointerEvent<HTMLButtonElement>) {
     const active = pointer.current;
     if (active?.id !== event.pointerId) return;
-    const rect = active.bounds ?? (active.bounds = event.currentTarget.getBoundingClientRect());
-    const radius = rect.width * 0.32;
-    const rawX = (event.clientX - rect.left - rect.width / 2) / radius;
-    const rawY = (event.clientY - rect.top - rect.height / 2) / radius;
+    const { restX, restY, radius, halfSize } = active;
+    let dx = event.clientX - active.baseX;
+    let dy = event.clientY - active.baseY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > radius) {
+      const pullX = event.clientX - (dx / dist) * radius;
+      const pullY = event.clientY - (dy / dist) * radius;
+      const minX = Math.max(halfSize + 4, restX - 72);
+      const maxX = Math.min(Math.max(minX, window.innerWidth * 0.45 - halfSize), restX + 168);
+      const minY = Math.max(halfSize + 44, Math.min(restY, window.innerHeight * 0.28));
+      const maxY = Math.min(Math.max(minY, window.innerHeight - halfSize - 4), restY + 56);
+      active.baseX = Math.min(maxX, Math.max(minX, pullX));
+      active.baseY = Math.min(maxY, Math.max(minY, pullY));
+      dx = event.clientX - active.baseX;
+      dy = event.clientY - active.baseY;
+    }
+    const rawX = dx / radius;
+    const rawY = dy / radius;
     const length = Math.max(1, Math.hypot(rawX, rawY));
     const x = rawX / length;
     const y = rawY / length;
-    if (thumb.current) thumb.current.style.transform = `translate3d(${x * radius}px, ${y * radius}px, 0)`;
+    if (stickRef.current) {
+      const shiftX = active.baseX - restX;
+      const shiftY = active.baseY - restY;
+      stickRef.current.style.transform = `translate3d(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px, 0)`;
+    }
+    if (thumb.current) {
+      thumb.current.style.transform = `translate3d(${(x * radius).toFixed(1)}px, ${(y * radius).toFixed(1)}px, 0)`;
+    }
     move(x, -y);
   }
 
   function stop(event: PointerEvent<HTMLButtonElement>) {
     if (event.pointerId !== pointer.current?.id) return;
     pointer.current = null;
+    if (stickRef.current) {
+      stickRef.current.style.transform = '';
+      delete stickRef.current.dataset.active;
+    }
     if (thumb.current) thumb.current.style.transform = '';
     move(0, 0);
   }
@@ -94,13 +149,32 @@ export function AdventureControls({ move, sprint, interact, dodge, jump, strike,
   return (
     <div className="adventure-controls" aria-label="触屏操作">
       <button
+        ref={stickRef}
         className="adventure-controls__stick"
         type="button"
         aria-label="移动摇杆"
         onPointerDown={(event) => {
           if (pointer.current !== null) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          pointer.current = { id: event.pointerId, bounds: null };
+          event.currentTarget.style.transform = '';
+          const rect = event.currentTarget.getBoundingClientRect();
+          const halfSize = rect.width * 0.5;
+          const restX = rect.left + halfSize;
+          const restY = rect.top + halfSize;
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // Synthetic test events without an active hardware pointer ID still track locally.
+          }
+          event.currentTarget.dataset.active = 'true';
+          pointer.current = {
+            id: event.pointerId,
+            restX,
+            restY,
+            baseX: restX,
+            baseY: restY,
+            radius: Math.max(28, rect.width * 0.34),
+            halfSize,
+          };
           moveStick(event);
         }}
         onPointerMove={moveStick}
@@ -110,11 +184,11 @@ export function AdventureControls({ move, sprint, interact, dodge, jump, strike,
       >
         <span ref={thumb} aria-hidden="true" />
       </button>
-      <div className="adventure-controls__actions">
-        <button type="button" aria-pressed={running} {...runAction}><VoyageIcon name="sprint"/><span>奔跑</span></button>
-        <button type="button" {...interactAction}><VoyageIcon name="touch"/><span>互动</span></button>
-        <button type="button" {...dodgeAction}><VoyageIcon name="evade"/><span>闪避</span></button>
-        <button type="button" className="adventure-controls__strike" disabled={strikeDisabled} onClick={strike}><VoyageIcon name="call"/><span>出战</span></button>
+      <div className="adventure-controls__actions" data-combat={showStrike || undefined}>
+        <button type="button" className="adventure-controls__sprint" aria-pressed={running} {...runAction}><VoyageIcon name="sprint"/><span>奔跑</span></button>
+        {showInteract && <button type="button" className="adventure-controls__interact" {...interactAction}><VoyageIcon name="touch"/><span>互动</span></button>}
+        <button type="button" className="adventure-controls__dodge" {...dodgeAction}><VoyageIcon name="evade"/><span>闪避</span></button>
+        {showStrike && <button type="button" className="adventure-controls__strike" disabled={strikeDisabled} onClick={strike}><VoyageIcon name="call"/><span>出战</span></button>}
         {jump && <button type="button" className="adventure-controls__jump" {...jumpAction}>
           <VoyageIcon name="jump"/><span>跳跃</span>
         </button>}

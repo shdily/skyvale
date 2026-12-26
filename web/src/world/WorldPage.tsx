@@ -898,6 +898,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   // inspecting the map, and release it when the whole panel is dismissed.
   const [ledger, setLedger] = useState<boolean | null>(null);
   const [minimal, setMinimal] = useState(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return true;
     try { return localStorage.getItem('skyvale.explore.panels') !== 'expanded'; }
     catch { return true; }
   });
@@ -3652,10 +3653,12 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     });
 
     let chartFrame = 0;
+    let residentWarmTimer = 0;
     const releaseWorld = () => {
       disposed = true;
       meadow.cancel();
       cancelAnimationFrame(chartFrame);
+      window.clearTimeout(residentWarmTimer);
       duelView.current?.dispose();
       duelView.current = null;
       hudObserver?.disconnect();
@@ -3767,6 +3770,14 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     manager.onNextFrameSubmitted(() => {
       if (disposed) return;
       setReady(true);
+      // Pre-stage shared town resident geometries one slice at a time during post-entry idle ticks.
+      const warmNextResident = () => {
+        if (disposed) return;
+        if (settlements.prewarmStep()) {
+          residentWarmTimer = window.setTimeout(warmNextResident, 48);
+        }
+      };
+      residentWarmTimer = window.setTimeout(warmNextResident, 180);
       // Schedule the existing relief worker after the first frame. Cache
       // against the terrain buffer, so a later visit cannot reuse a stale map.
       if (!compact && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
@@ -6519,7 +6530,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
 
       {!duel && !activeHall && !wildEncounter && !captureVisible && !activeNpc && !breakingEnemy && !forgeOpen && !logOpen && !lessonStation && !(localModel && machine.arrived) && (
         <AdventureControls move={touchMove} sprint={touchSprint} interact={interact} dodge={dodge} strike={sendPet}
-          jump={!sanctuaryHud && !riding ? jump : undefined} strikeDisabled={trialActive} />
+          jump={!sanctuaryHud && !riding ? jump : undefined} strikeDisabled={trialActive}
+          showStrike={Boolean(lockedTarget || (sanctuaryHud && worldRef.current?.sanctuary?.eliteUnit))}
+          showInteract={false} />
       )}
 
       {/* === AAA In-World Action-RPG Modals (Zero-Jump Learning!) === */}

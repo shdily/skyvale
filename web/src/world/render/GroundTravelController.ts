@@ -308,6 +308,8 @@ export class GroundTravelController {
     return this.sanctuaryConfig ? this.sanctuaryExclusions : this.exclusions;
   }
 
+  private readonly exclusionGrid = new Map<number, Exclusion[]>();
+
   sampleVisualGround(x: number, z: number): number {
     return this.sanctuaryConfig ? this.sanctuaryConfig.heightAt(x, z) : this.visibleGround(x, z);
   }
@@ -520,6 +522,20 @@ export class GroundTravelController {
   setExclusions(exclusions: readonly Exclusion[]): void {
     this.exclusions = exclusions;
     this.rockFootprints.clear();
+    this.exclusionGrid.clear();
+    for (const obstacle of exclusions) {
+      if (obstacle.lodge) continue;
+      const hx = obstacle.footing ? obstacle.footing.halfX : Math.max(obstacle.radius, obstacle.coping?.radius ?? 0);
+      const hz = obstacle.footing ? obstacle.footing.halfZ : Math.max(obstacle.radius, obstacle.coping?.radius ?? 0);
+      for (let u = Math.floor((obstacle.x - hx) / 16); u <= Math.floor((obstacle.x + hx) / 16); u++) {
+        for (let v = Math.floor((obstacle.z - hz) / 16); v <= Math.floor((obstacle.z + hz) / 16); v++) {
+          const key = 2048 * u + v;
+          const cell = this.exclusionGrid.get(key);
+          if (cell) cell.push(obstacle);
+          else this.exclusionGrid.set(key, [obstacle]);
+        }
+      }
+    }
     // The canyon mesh supplies a precise surface in addition to the wide
     // circles used for route planning. Walking still respects those circles.
     if (this.rockSurface) {
@@ -770,7 +786,8 @@ export class GroundTravelController {
     const roof = this.flightRoof(x,z,0);
     if (roof <= ceiling + .08) solid = Math.max(solid, roof);
     // Never descend into the solid volume of an exhibit or a pier.
-    for (const obstacle of this.exclusions) {
+    const localObstacles = this.exclusionGrid.get(2048 * Math.floor(x / 16) + Math.floor(z / 16));
+    if (localObstacles) for (const obstacle of localObstacles) {
       if (obstacle.lodge || (obstacle.gate && !obstacle.gate.visible)) continue;
       const dx = Math.abs(x-obstacle.x), dz = Math.abs(z-obstacle.z);
       if (obstacle.footing ? dx > obstacle.footing.halfX || dz > obstacle.footing.halfZ :
@@ -1407,35 +1424,52 @@ export class GroundTravelController {
       ? THREE.MathUtils.lerp(stage.entryLensZ, bounds.maxZ, THREE.MathUtils.smoothstep(Math.abs(x), .9, 3.6))
       : bounds.maxZ;
     if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > maxZ) return false;
-    for (const exclusion of stage ? this.sanctuaryExclusions : this.exclusions) {
+    const checkExclusion = (exclusion: Exclusion): boolean => {
       const dx = x - exclusion.x;
       const dz = z - exclusion.z;
-      if (exclusion.gate && !exclusion.gate.visible) continue;
-      if (eyeY !== undefined && exclusion.top !== undefined && eyeY > exclusion.top+clearance) continue;
+      if (exclusion.gate && !exclusion.gate.visible) return true;
+      if (eyeY !== undefined && exclusion.top !== undefined && eyeY > exclusion.top+clearance) return true;
       // Actual walls, openings and furnishings were checked in local space
       // above. Keep the outer circle only for planning a detour.
-      if (exclusion.lodge) continue;
+      if (exclusion.lodge) return true;
       if (exclusion.footing) {
         const gapX=Math.max(0,Math.abs(dx)-exclusion.footing.halfX);
         const gapZ=Math.max(0,Math.abs(dz)-exclusion.footing.halfZ);
         if(gapX*gapX+gapZ*gapZ<clearance*clearance &&
             !(airborne && !exclusion.gate && eyeY>this.obstacleCrown(exclusion)+clearance))return false;
-        continue;
+        return true;
       }
       let radius = exclusion.radius;
       if (eyeY !== undefined && exclusion.coping) {
         const { y, radius: top } = exclusion.coping;
         radius = THREE.MathUtils.lerp(radius, top, THREE.MathUtils.smoothstep(eyeY, y-1.4, y+.35));
       }
-      if (dx * dx + dz * dz >= (radius + clearance) ** 2) continue;
-      if (eyeY !== undefined && !stage && this.rockFootprints.has(exclusion)) continue;
+      if (dx * dx + dz * dz >= (radius + clearance) ** 2) return true;
+      if (eyeY !== undefined && !stage && this.rockFootprints.has(exclusion)) return true;
       // The round footings of procedural landmarks are ground obstacles.
       // Old checkpoints and markers without a mesh height have finite crowns.
       if (airborne && exclusion.top===undefined) {
-        if (this.elevated && exclusion.coping && eyeY > exclusion.coping.y) continue;
-        if (eyeY > this.obstacleCrown(exclusion,radius)+clearance) continue;
+        if (this.elevated && exclusion.coping && eyeY > exclusion.coping.y) return true;
+        if (eyeY > this.obstacleCrown(exclusion,radius)+clearance) return true;
       }
       return false;
+    };
+    if (stage) {
+      for (const exclusion of this.sanctuaryExclusions) {
+        if (!checkExclusion(exclusion)) return false;
+      }
+      return true;
+    }
+    const minU = Math.floor((x - clearance) / 16), maxU = Math.floor((x + clearance) / 16);
+    const minV = Math.floor((z - clearance) / 16), maxV = Math.floor((z + clearance) / 16);
+    for (let u = minU; u <= maxU; u++) {
+      for (let v = minV; v <= maxV; v++) {
+        const cell = this.exclusionGrid.get(2048 * u + v);
+        if (!cell) continue;
+        for (let i = 0; i < cell.length; i++) {
+          if (!checkExclusion(cell[i])) return false;
+        }
+      }
     }
     return true;
   }
