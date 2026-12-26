@@ -36,6 +36,7 @@ func _run_suites() -> void:
 	_test_boss_phases_statuses_and_competition()
 	_test_quest_engine()
 	_test_save_manager_roundtrip()
+	_test_save_recovery()
 	_test_sibling_ui_interop()
 	_test_tidal_temple_three_acts_and_griffin()
 	_test_wild_habitat_progression_and_travel_chart()
@@ -650,6 +651,76 @@ func _dicts_int_equal(a: Dictionary, b: Dictionary) -> bool:
 		if int(a[k]) != int(b[k]):
 			return false
 	return true
+
+func _test_save_recovery() -> void:
+	var ws := root.get_node("WorldState")
+	var sm := root.get_node("SaveManager")
+	var initial: Dictionary = ws.call("to_save_dict")
+	# Isolated targets only. Never rotate the actual player save while running tests.
+	var stem := "user://qinglan_test_%d" % Time.get_ticks_usec()
+	var primary := stem + ".json"
+	var backup := stem + ".bak.json"
+	ws.set("level", 4)
+	ws.call("update_world_preferences", {"volumes": {"master": 0.35}, "sensitivity": 1.6})
+	ws.call("rebind_world_key", "jump", "t")
+	ws.get("world_preferences")["reduced_motion"] = true
+	_check(sm.call("save_game", primary), "write standalone recovery fixture")
+	var next: Dictionary = ws.call("to_save_dict")
+	next.level = 8
+	_check(sm.call("_store_snapshot", primary, JSON.stringify(next), backup), "rotate a verified snapshot")
+	_check(not FileAccess.file_exists(primary + ".tmp"), "staging file consumed on success")
+	ws.set("level", 1)
+	ws.call("reset_world_keys")
+	ws.call("update_world_preferences", {"volumes": {"master": 0.95}, "sensitivity": 1.0})
+	ws.get("world_preferences")["reduced_motion"] = false
+	var broken := FileAccess.open(primary, FileAccess.WRITE)
+	broken.store_string("{")
+	broken.close()
+	_check(not sm.call("load_game", primary), "a broken explicit import is rejected without fallback")
+	_check(int(ws.get("level")) == 1, "failed import does not mutate live play")
+	_check(sm.call("_load_snapshot", primary, backup), "recover truncated primary from backup")
+	_check(int(ws.get("level")) == 4, "recovery loads the preceding snapshot")
+	var prefs: Dictionary = ws.get("world_preferences")
+	_check_close(float(prefs.volumes.master), 0.35, 1e-6, "saved volume overrides the current value")
+	_check(prefs.keys.jump == "t" and prefs.reduced_motion, "saved bindings and motion preference survive")
+	var old_backup := FileAccess.get_file_as_string(backup)
+	_check(sm.call("_store_snapshot", primary, JSON.stringify(next), backup), "save following recovery")
+	_check(old_backup == FileAccess.get_file_as_string(backup), "broken primary never replaces the backup")
+	_check(sm.call("_load_snapshot", primary, backup) and int(ws.get("level")) == 8, "prefer valid primary")
+	var malformed := FileAccess.open(primary, FileAccess.WRITE)
+	malformed.store_string('{"version":2,"companions_owned":{},"player_pos":[0,{},2]}')
+	malformed.close()
+	_check(not sm.call("load_game", primary) and int(ws.get("level")) == 8, "reject malformed position before mutation")
+	var panel: Control = load("res://ui/WorldSaveControlsPanel.gd").new()
+	root.add_child(panel)
+	panel.call("show_section")
+	panel.call("_pick_candidate")
+	var options: OptionButton = panel.get("_candidate_option")
+	var selected := -1
+	for index in range(options.item_count):
+		if options.get_item_metadata(index) == primary:
+			selected = index
+			break
+	_check(selected > 0, "save picker contains the test save after its backup")
+	if selected > 0:
+		options.select(selected)
+		options.item_selected.emit(selected)
+		_check(panel.get("_candidate") == primary, "save picker uses the selected path instead of the first")
+	panel.call("hide_section")
+	_check(not ws.get("ui_modal_open"), "closing the save dialog unlocks controls")
+	panel.free()
+	var settings: Control = load("res://ui/WorldPreferencesOverlay.gd").new()
+	root.add_child(settings)
+	settings.call("open_prefs")
+	var sliders: Dictionary = settings.get("_sliders")
+	_check_close(sliders.master.value, 35.0, 1e-6, "settings slider displays restored volume")
+	_check_close(settings.get("_sens_slider").value, 1.6, 1e-6, "settings slider displays restored sensitivity")
+	settings.call("close_prefs")
+	settings.free()
+	ws.call("apply_save_dict", initial)
+	for path in [primary, backup]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 
 func _test_save_manager_roundtrip() -> void:
 	print("[Suite 5] SaveManager round-trip...")

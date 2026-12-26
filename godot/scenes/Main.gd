@@ -80,6 +80,8 @@ func _ready() -> void:
 
 	if _qa_capture_dir != "":
 		call_deferred("_run_qa_capture_sequence")
+	elif SaveManager.recovered_from_backup:
+		_show_toast("已从自动备份恢复上一次旅途。")
 	else:
 		_show_toast("欢迎来到晴岚群岛 · 拖拽摇杆探索，「伙伴」编排6宠，「摄影」定格晴岚")
 
@@ -326,6 +328,8 @@ func _wire_signals() -> void:
 	hud.party_setup_requested.connect(_open_party_setup)
 	hud.pet_dex_requested.connect(_open_pet_dex)
 	hud.item_bag_requested.connect(_open_item_bag)
+	hud.backup_requested.connect(_open_save_panel)
+	world_save_panel.save_restored.connect(_on_save_restored)
 	hud.photo_capture_requested.connect(_on_photo_capture_requested)
 
 	# 3D Battle Rig VFX sync + TonePost handoff between player/QA camera and battle camera
@@ -367,7 +371,7 @@ func _wire_ui_port_signals() -> void:
 	for ov in [
 		wild_capture_overlay, skill_tree_overlay, habitat_visit_overlay,
 		partner_album_overlay, flat_atlas_overlay, hall_trial_overlay,
-		world_preferences_overlay, item_bag_overlay,
+		world_preferences_overlay, item_bag_overlay, world_save_panel,
 		pet_dex_overlay, party_setup_overlay, pet_park_overlay,
 	]:
 		ov.closed.connect(func() -> void: hud.visible = true)
@@ -668,10 +672,28 @@ func _close_all_modals() -> void:
 		hall_trial_overlay.close_trial()
 	if world_preferences_overlay.visible:
 		world_preferences_overlay.close_prefs()
+	if world_save_panel.visible:
+		world_save_panel.hide_section()
 	if lab_overlay != null and lab_overlay.visible:
 		lab_overlay.close_lab()
 	if battle_overlay.visible:
 		battle_overlay.close_battle()
+
+
+func _open_save_panel() -> void:
+	if WorldState.ui_modal_open or battle_overlay.visible:
+		return
+	_close_all_modals()
+	hud.visible = false
+	world_save_panel.show_section()
+
+
+func _on_save_restored(_path: String) -> void:
+	# Rebuild streamed terrain, interactive actors and quest objects from one snapshot.
+	world_save_panel.hide_section()
+	WorldState.in_sanctuary_id = ""
+	WorldState.in_castle_name = ""
+	get_tree().reload_current_scene.call_deferred()
 
 
 func _open_travel_chart() -> void:

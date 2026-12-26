@@ -176,7 +176,7 @@ var hall_progress: Dictionary = {}
 var voyage_journal: Array = []
 var _voyage_journal_seq: int = 0
 ## Audio/controls preferences mirroring worldPreferenceStore.ts defaults.
-var world_preferences: Dictionary = {
+const DEFAULT_WORLD_PREFERENCES: Dictionary = {
 	"volumes": {"master": 0.62, "music": 0.42, "effects": 0.70},
 	"sensitivity": 1.0,
 	"captions": 1.0,
@@ -187,6 +187,7 @@ var world_preferences: Dictionary = {
 		"ride": "r", "photo": "p", "stations": "k", "workshop": "u",
 	},
 }
+var world_preferences: Dictionary = DEFAULT_WORLD_PREFERENCES.duplicate(true)
 
 func consume_look_delta() -> Vector2:
 	var d := touch_look_delta
@@ -826,6 +827,7 @@ func to_save_dict() -> Dictionary:
 	}
 
 func apply_save_dict(d: Dictionary) -> void:
+	var previous_companion := active_companion
 	level = int(d.get("level", level))
 	xp = int(d.get("xp", xp))
 	shards = int(d.get("shards", shards))
@@ -842,8 +844,7 @@ func apply_save_dict(d: Dictionary) -> void:
 	# level, seed or dex record survives a scene reload.
 	for key in ["companion_seeds", "companion_levels", "companion_xp",
 			"companion_loadouts", "pet_encounters", "pet_captures"]:
-		if d.get(key) is Dictionary:
-			set(key, (d[key] as Dictionary).duplicate(true))
+		set(key, (d[key] as Dictionary).duplicate(true) if d.get(key) is Dictionary else {})
 	if d.get("mastered_knowledge") is Dictionary:
 		mastered_knowledge = (d["mastered_knowledge"] as Dictionary).duplicate(true)
 	if d.get("cleared_sanctuaries") is Dictionary:
@@ -877,22 +878,28 @@ func apply_save_dict(d: Dictionary) -> void:
 	if d.get("hall_progress") is Dictionary:
 		for hk in (d["hall_progress"] as Dictionary).keys():
 			hall_progress[str(hk)] = clampi(int((d["hall_progress"] as Dictionary)[hk]), 0, 3)
+	world_preferences = DEFAULT_WORLD_PREFERENCES.duplicate(true)
 	if d.get("world_preferences") is Dictionary:
 		var wp: Dictionary = (d["world_preferences"] as Dictionary).duplicate(true)
-		var base: Dictionary = world_preferences.duplicate(true)
+		var base: Dictionary = world_preferences
 		if wp.get("volumes") is Dictionary:
-			(base["volumes"] as Dictionary).merge(wp["volumes"] as Dictionary)
+			(base["volumes"] as Dictionary).merge(wp["volumes"] as Dictionary, true)
 		base["sensitivity"] = clampf(float(wp.get("sensitivity", 1.0)), 0.5, 2.0)
 		base["captions"] = clampf(float(wp.get("captions", 1.0)), 1.0, 1.5)
 		base["colors"] = "blue-amber" if str(wp.get("colors", "")) == "blue-amber" else "standard"
+		base["reduced_motion"] = bool(wp.get("reduced_motion", false))
 		if wp.get("keys") is Dictionary:
-			(base["keys"] as Dictionary).merge(wp["keys"] as Dictionary)
-		world_preferences = base
+			(base["keys"] as Dictionary).merge(wp["keys"] as Dictionary, true)
 	current_weather = str(d.get("weather", current_weather))
 	time_of_day = float(d.get("time_of_day", time_of_day))
 	var pos: Variant = d.get("player_pos")
 	if pos is Array and pos.size() == 3:
 		player_position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+	apply_audio_preferences()
+	world_preferences_changed.emit()
+	if previous_companion != active_companion:
+		companion_switched.emit(active_companion)
+	party_updated.emit(battle_order)
 	state_changed.emit()
 
 # --- 3D Lab scene bus (append-only; lab state is intentionally not persisted) ---

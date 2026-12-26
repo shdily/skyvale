@@ -12,6 +12,7 @@ signal knowledge_shortcut_requested()
 signal party_setup_requested()
 signal pet_dex_requested()
 signal item_bag_requested()
+signal backup_requested()
 signal photo_mode_toggled(active: bool)
 signal photo_capture_requested()
 signal interact_triggered(prompt: Dictionary)
@@ -362,7 +363,7 @@ func _build_drawer() -> void:
 		["camera", "摄影", _on_shortcut_photo], ["bag", "保存旅途", _on_shortcut_save],
 		["clear", "画质", _cycle_quality_tier], ["timing", "性能", _toggle_perf_panel],
 		["panels", "编队", _on_shortcut_party], ["panels", "图鉴", _on_shortcut_dex],
-		["bag", "道具", _on_shortcut_item_bag],
+		["bag", "道具", _on_shortcut_item_bag], ["guide", "备份恢复", _on_shortcut_backup],
 	]
 	for i in range(list.size()):
 		var spec: Array = list[i]
@@ -917,6 +918,11 @@ func _on_shortcut_photo() -> void:
 func _on_shortcut_save() -> void:
 	set_bag_drawer_open(false)
 	_on_save_pressed()
+
+
+func _on_shortcut_backup() -> void:
+	set_bag_drawer_open(false)
+	backup_requested.emit()
 
 
 func _toggle_perf_panel() -> void:

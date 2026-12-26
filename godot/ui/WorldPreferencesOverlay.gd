@@ -289,13 +289,13 @@ func _refresh_from_state() -> void:
 	for vid in VOLUME_IDS:
 		var slider: HSlider = _sliders[vid]
 		var out: Label = _slider_outputs[vid]
-		slider.set_pressed_no_signal(clampf(float(vols.get(vid, 0.7)), 0.0, 1.0) * 100.0)
+		slider.set_value_no_signal(clampf(float(vols.get(vid, 0.7)), 0.0, 1.0) * 100.0)
 		out.text = "%d%%" % volume_percent(float(vols.get(vid, 0.7)))
 	if _sens_slider != null:
-		_sens_slider.set_pressed_no_signal(clampf(float(prefs.get("sensitivity", 1.0)), 0.5, 2.0))
+		_sens_slider.set_value_no_signal(clampf(float(prefs.get("sensitivity", 1.0)), 0.5, 2.0))
 		_sens_out.text = sensitivity_text(float(prefs.get("sensitivity", 1.0)))
 	if _cap_slider != null:
-		_cap_slider.set_pressed_no_signal(clampf(float(prefs.get("captions", 1.0)), 1.0, 1.5))
+		_cap_slider.set_value_no_signal(clampf(float(prefs.get("captions", 1.0)), 1.0, 1.5))
 		_cap_out.text = "%d%%" % captions_percent(float(prefs.get("captions", 1.0)))
 	if _color_option != null:
 		_color_option.select(1 if str(prefs.get("colors", "standard")) == "blue-amber" else 0)

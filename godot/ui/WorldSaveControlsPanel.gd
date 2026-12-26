@@ -62,7 +62,6 @@ var _status := ""
 var _panel: PanelContainer
 var _candidate_row: HBoxContainer
 var _candidate_option: OptionButton
-var _candidate_lbl: Label
 var _restore_btn: Button
 var _cancel_btn: Button
 var _status_lbl: Label
@@ -70,16 +69,16 @@ var _status_lbl: Label
 
 func _ready() -> void:
 	name = "WorldSaveControlsPanel"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiStyleBuilder.build_theme()
 	visible = false
 	_build_ui()
 
 
 func _build_ui() -> void:
+	add_child(UiStyleBuilder.make_amber_backdrop())
 	var anchor := CenterContainer.new()
-	anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	anchor.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	anchor.grow_vertical = Control.GROW_DIRECTION_BOTH
+	anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(anchor)
 
 	_panel = PanelContainer.new()
@@ -100,10 +99,7 @@ func _build_ui() -> void:
 	hspacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(hspacer)
 	var close_btn := UiStyleBuilder.make_circle_close_button(30.0)
-	close_btn.pressed.connect(func() -> void:
-		visible = false
-		closed.emit()
-	)
+	close_btn.pressed.connect(hide_section)
 	head.add_child(close_btn)
 
 	var btn_row := HBoxContainer.new()
@@ -122,10 +118,10 @@ func _build_ui() -> void:
 	v.add_child(_candidate_row)
 	_candidate_option = OptionButton.new()
 	_candidate_option.custom_minimum_size = Vector2(180.0, 36.0)
-	_candidate_option.focus_mode = Control.FOCUS_NONE
+	_candidate_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_candidate_option.fit_to_longest_item = false
+	_candidate_option.item_selected.connect(_select_candidate)
 	_candidate_row.add_child(_candidate_option)
-	_candidate_lbl = UiStyleBuilder.make_body_label("", 11, UiStyleBuilder.COL_MUTED)
-	_candidate_row.add_child(_candidate_lbl)
 
 	var confirm_row := HBoxContainer.new()
 	confirm_row.add_theme_constant_override("separation", 8)
@@ -136,12 +132,7 @@ func _build_ui() -> void:
 	confirm_row.add_child(_restore_btn)
 	_cancel_btn = UiStyleBuilder.make_amber_pill_button("取消", Vector2(80, 38))
 	_cancel_btn.visible = false
-	_cancel_btn.pressed.connect(func() -> void:
-		_candidate = ""
-		_candidate_row.visible = false
-		_restore_btn.visible = false
-		_cancel_btn.visible = false
-	)
+	_cancel_btn.pressed.connect(_clear_selection)
 	confirm_row.add_child(_cancel_btn)
 
 	_status_lbl = UiStyleBuilder.make_body_label("", 12, UiStyleBuilder.COL_EMERALD)
@@ -151,55 +142,70 @@ func _build_ui() -> void:
 
 func show_section() -> void:
 	visible = true
-	_refresh_candidates()
+	WorldState.ui_modal_open = true
+	_clear_selection()
 
 
 func hide_section() -> void:
+	if not visible:
+		return
 	visible = false
+	WorldState.ui_modal_open = false
+	closed.emit()
+
+
+func _clear_selection() -> void:
+	_candidate = ""
+	_candidate_row.visible = false
+	_restore_btn.visible = false
+	_cancel_btn.visible = false
+	_status = ""
+	_refresh_status()
 
 
 func _export_save() -> void:
+	_clear_selection()
 	var ok := SaveManager.save_game(EXPORT_PATH)
 	_status = export_status(ok)
 	if ok:
 		save_exported.emit(EXPORT_PATH)
-	_refresh_candidates()
 	_refresh_status()
 
 
 func _pick_candidate() -> void:
-	_refresh_candidates()
+	_clear_selection()
 	var candidates := list_save_candidates()
 	if candidates.is_empty():
 		_status = "user:// 下未找到存档文件。"
 		_refresh_status()
 		return
-	_candidate = "user://" + str(candidates[0])
+	_candidate_option.clear()
+	for file_name in candidates:
+		_candidate_option.add_item(candidate_display_name(file_name))
+		_candidate_option.set_item_metadata(_candidate_option.item_count - 1, "user://" + file_name)
 	_candidate_row.visible = true
 	_restore_btn.visible = true
 	_cancel_btn.visible = true
 	_candidate_option.select(0)
-	_candidate_lbl.text = candidate_display_name(candidates[0])
+	_select_candidate(0)
+
+
+func _select_candidate(index: int) -> void:
+	_candidate = str(_candidate_option.get_item_metadata(index))
+	_status = "恢复将替换当前进度并重新进入世界。"
+	_refresh_status()
 
 
 func _restore_candidate() -> void:
 	if _candidate == "":
 		return
-	var ok := SaveManager.load_game(_candidate)
-	_status = restore_status(ok)
+	var ok := SaveManager.restore_game(_candidate)
 	if ok:
-		save_restored.emit(_candidate)
-		_candidate = ""
-		_candidate_row.visible = false
-		_restore_btn.visible = false
-		_cancel_btn.visible = false
+		var restored := _candidate
+		_clear_selection()
+		save_restored.emit(restored)
+	_status = restore_status(ok)
 	_refresh_status()
-
-
-func _refresh_candidates() -> void:
-	_candidate_option.clear()
-	for name in list_save_candidates():
-		_candidate_option.add_item(candidate_display_name(str(name)))
 
 
 func _refresh_status() -> void:
