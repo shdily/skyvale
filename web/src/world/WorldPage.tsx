@@ -88,9 +88,12 @@ import { MECHANISMS } from './rpg/hallStudies';
 import { crowdsLodge, deskAt, type LodgeSite } from './render/lodgeSites';
 import { HALL_STOPS, HALL_REACH, hallAt, type HallStop } from './graph/hallStops';
 import { FrontierLandmarks } from './render/FrontierLandmarks';
+import { FarRanges } from './render/FarRanges';
 import { Settlements } from './render/Settlements';
+import { RoamingPets, type RoamingSpot } from './render/RoamingPets';
+import { ROAMING_SPOTS } from './render/roamingCatalog';
 import { citizenAt, citizenObstacles, type Citizen } from './render/citizens';
-import { FRONTIER_SITES, SETTLEMENTS, settlementAt } from '@/world/graph/outerRanges';
+import { FAR_SITES, FRONTIER_SITES, SETTLEMENTS, settlementAt } from '@/world/graph/outerRanges';
 import { hikeArrival, HIKE_REACH, HIKE_REWARD, resumeHike, RIDGE_HIKE, type HikeStop } from './rpg/ridgeHike';
 import { EXPEDITION_PLACES, expeditionTrailX } from '@/world/graph/expeditionLayout';
 import walkingApproaches from '@/world/graph/walkingApproaches.json' with { type: 'json' };
@@ -179,7 +182,7 @@ import { AdventureControls, CombatActionButton, NearbyActionButton } from './ui/
 import { FlightClimb, FlightReadout, CompanionAbilityButton, TrialAbilityHint, createCompanionAbilityFeedback } from './ui/CompanionAbilityControls';
 import { CompanionCapture } from './ui/CompanionCapture';
 import { CompanionRoster, type CompanionRosterControls } from './ui/CompanionRoster';
-import { PartnerCenterModal } from './ui/PartnerCenterModal';
+import { PartnerCenterModal, type TabId } from './ui/PartnerCenterModal';
 import { FoundationCompanion } from './nodes/FoundationCompanion';
 import { WorldSaveControls, downloadWorldFile } from './ui/WorldSaveControls';
 import { ModelCompanion } from './nodes/ModelCompanion';
@@ -199,8 +202,14 @@ import { HabitatVisit } from './ui/HabitatVisit';
 // （R13：旧栖地系统已占用该模块路径对应的标识符，新增字面引用会污染验收基线）。
 import { bumpEncounterSeq, captureWildPet, fieldParty, getPetSkills, meetTrackedPet, readRoster, recordFieldSteps, ROSTER_BOX_CAP, updateRosterPet } from './state/rosterState';
 import { FieldPedometer, trailLength } from './rpg/fieldTrail';
-import { FieldCamp } from './ui/FieldCamp';
-import { encounterSeed, rollEncounter, type WildEncounter } from './rpg/sectorRegions';
+import { FieldCamp, type CampPage } from './ui/FieldCamp';
+import { TownBook, type TownPage } from './ui/TownBook';
+import { CITY_STOPS, CITY_VISITS, COURSES, SERVICE_NAME, hostsByPerson, serviceFor, type CityStop, type Service } from './graph/cityGuide';
+import { TownTrail } from './render/TownTrail';
+import { finishCommission } from '@/app/gameState';
+import type { RunStatus } from './rpg/townRun';
+import type { RunId } from './rpg/townLife';
+import { encounterSeed, rollEncounter, regionById, type WildEncounter } from './rpg/sectorRegions';
 import { expandedSpeciesById } from './rpg/petStats';
 // T08 · 世界战斗（扩展宠物 vs 野怪）：引擎纯函数 + 队伍适配器 + 战斗面板。
 import { beginWorldBattle, spawnWildFoe, type WorldBattleState, type WorldRewardResult } from './combat/worldBattle';
@@ -273,7 +282,7 @@ const SANCTUARY_PLACES: readonly SanctuaryPlace[] = SANCTUARIES.map((s) => ({
   z: s.entryZ,
   name: `秘境 · ${s.name}`,
 }));
-type TrackedPlace = (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop;
+type TrackedPlace = (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop | CityStop;
 const GATE_LESSON_ORDER = [
   ['1.2', '1.4', '1.5', '1.1', '1.3'],
   ['2.3', '2.4', '2.1', '2.7', '2.5', '2.6', '2.2'],
@@ -375,6 +384,9 @@ interface WorldRefs {
   commons: AdventureCommons;
   settlements: Settlements;
   frontier: FrontierLandmarks;
+  farRanges: FarRanges;
+  roamingPets: RoamingPets;
+  townTrail: TownTrail;
   lights: SciFiLightingRig;
   motes: CosmicDustMotes;
   starfield: DataStarfield;
@@ -465,6 +477,7 @@ function nearbyGateIndex(x: number, z: number): number {
 
 type NearbyInteraction =
   | { kind: 'citizen'; target: Citizen }
+  | { kind: 'wildling'; target: RoamingSpot }
   | { kind: 'lodge'; target: LodgeSite }
   | { kind: 'hall'; target: HallStop }
   | { kind: 'wind'; target: WindAction }
@@ -637,7 +650,7 @@ const NPC_PROMPT_RELEASE_REACH = 9.5;
 
 function resolveNearbyInteraction(
   world: WorldRefs,
-  feet: { x: number; z: number },
+  feet: THREE.Vector3,
   quest: NonNullable<ReturnType<typeof activeMainQuest>>['target'] | undefined,
   tracked: TrackedPlace | null,
   selectedId: string | null,
@@ -655,6 +668,8 @@ function resolveNearbyInteraction(
   }
   const { x, z } = feet;
   const distance = (point: { x: number; z: number }) => Math.hypot(x - point.x, z - point.z);
+  const animal = !world.cruise.gliding && world.roamingPets.nearby(feet);
+  if (animal) return { kind:'wildling', target:animal };
   const citizen = citizenAt(x,z);
   if (citizen && !world.cruise.companionFlying && !world.trial.id && !world.lockedEnemyId)
     return { kind:'citizen', target:citizen };
@@ -917,6 +932,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   // T03 · 伙伴中心（扩展宠物九面板 + 知识伙伴互动的统一入口）。
   const [partnerCenter, setPartnerCenter] = useState(false);
   const [campOpen, setCampOpen] = useState(false);
+  const [campPage, setCampPage] = useState<CampPage>();
+  const [partnerTab, setPartnerTab] = useState<TabId>();
+  const [cityPage, setCityPage] = useState<TownPage>();
+  const [courier, setCourier] = useState<RunStatus>();
   const [choosingTraveller, setChoosingTraveller] = useState(false);
   const traveller = travellerById(game.travellerId);
   const stamps = game.ridgeStamps ?? 0;
@@ -938,6 +957,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   const [endingDismissed, setEndingDismissed] = useState(false);
   const [wildEncounter, setWildEncounter] = useState<WildHabitat | null>(null);
   // T02 · 野外遭遇闭环。命名刻意避开旧栖地系统已占用的状态名（R13 强制约束，详见文件头注释）。
+  const roamingSource = useRef<RoamingSpot | null>(null);
   const [wildMeet, setWildMeet] = useState<WildEncounter | null>(null);
   // T08 · 世界战斗（遭遇 → 战斗 → 捕捉闭环）：战斗状态 + 出战队伍实例 +
   // 胜利削弱标记（残血 1 点喂给 WildEncounterPanel 的 currentHp → 捕捉加成，不改 petCapture）。
@@ -1037,7 +1057,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
 
   phaseRef.current = machine.phase;
   selectedIdRef.current = machine.islandId;
-  const fieldPanelOpen = Boolean(choosingTraveller || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
+  const fieldPanelOpen = Boolean(cityPage || choosingTraveller || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
   otherOverlayOpen.current = Boolean(crossing || duel || activeNpc || activeKnowledge || trainingId || breakingEnemy || lessonStation || forgeOpen || logOpen || wildEncounter || fieldPanelOpen);
   fieldNpcRef.current = activeNpc?.id ?? null;
 
@@ -1185,6 +1205,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     return () => { world.inert = rosterOpen.current; };
   }, [fieldPanelOpen, worldBattle]);
   const openCamp = useCallback(() => {
+    setCampPage(undefined);
     setPartnerCenter(false);
     setCampOpen(true);
   }, []);
@@ -1196,6 +1217,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
   }, [traveller, ready]);
   const openPartnerCenter = useCallback(() => {
+    setPartnerTab(undefined);
     setPartnerCenter(true);
   }, []);
   const closePartnerCenter = useCallback(() => {
@@ -1570,20 +1592,27 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   // ── T02 · 野外遭遇动作 ──────────────────────────────────
   // 确定性遭遇：seed = FNV(regionId|dayKey|roster.encounterSeq)，rollEncounter 只在
   // 按钮回调里调用（渲染循环零分配）；seq 成功 roll 后 +1 落盘，保证同日种子不重复。
-  const exploreRegion = useCallback((regionId: string) => {
+  const exploreRegion = useCallback((regionId: string, animal?:RoamingSpot) => {
     const world = worldRef.current;
     if (!world || world.sanctuary || world.lockedEnemyId || world.trial.id) {
       toast('回到安全地面再探索野外。', 'warning');
       return;
     }
     const seed = encounterSeed(regionId, todayKey(), fieldRoster.encounterSeq);
-    const encounter = rollEncounter(regionId, seed, { playerLevel: getGameSnapshot().level });
-    if (!encounter) {
+    const region = regionById(regionId);
+    const level = getGameSnapshot().level;
+    if (region && level < region.requiredLevel) {
+      toast(`这只伙伴需要旅行者达到 Lv.${region.requiredLevel} 才能接近。当前 Lv.${level}`, 'warning');
+      return;
+    }
+    const encounter = rollEncounter(regionId, seed, { playerLevel:level, trackedSpecies:animal?.speciesId });
+    if (!encounter || (animal && animal.speciesId !== encounter.speciesId)) {
       toast('这片区域现在没有野生伙伴出没。', 'warning');
       return;
     }
+    roamingSource.current = animal ?? null;
     bumpEncounterSeq(); // roster.encounterSeq += 1，落盘
-    recordWildSighting(encounter.speciesId); // 图鉴「已遇到」点亮
+    recordWildSighting(encounter.speciesId,!!animal); // 图鉴「已遇到」点亮
     setRegionPick(false);
     setWildMeet(encounter);
   }, [fieldRoster.encounterSeq]);
@@ -1601,6 +1630,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   };
 
   const closeWildMeet = useCallback(() => {
+    roamingSource.current = null;
     setWildMeet(null);
     refreshGameState();
     containerRef.current?.focus({ preventScroll: true });
@@ -2167,6 +2197,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const commons = new AdventureCommons(visualHeightAt, compact);
     const settlements = new Settlements(compact);
     const frontier = new FrontierLandmarks(visualHeightAt, compact);
+    const farRanges = new FarRanges(visualHeightAt, compact);
+    const roamingPets = new RoamingPets(visualHeightAt, compact);
+    const townTrail = new TownTrail(visualHeightAt);
     const motes = new CosmicDustMotes(initialLook, reduceMotion);
 
     const adventurer = new PlayerAdventurer(reduceMotion, snap.travellerId);
@@ -2234,6 +2267,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       grandLandmarks.group,
       settlements.group,
       frontier.group,
+      farRanges.group,
+      roamingPets.group,
+      townTrail.group,
       commons.group,
       fieldSites.group,
       habitatTrails.group,
@@ -2312,7 +2348,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     rotateScreen();
     useToasts.setState({ recording: true });
     const neighbors = WORLD_NPCS.map(({ position }) => ({ x: position[0], z: position[2], radius: 0.62 }));
-    cruise.setExclusions([...exclusions, ...commons.obstacles, ...frontier.obstacles, ...citizenObstacles, ...neighbors, ...outdoorObstacles,
+    cruise.setExclusions([...exclusions, ...commons.obstacles, ...frontier.obstacles, ...farRanges.obstacles,
+      ...citizenObstacles, ...neighbors, ...outdoorObstacles,
       ...sanctuaryPortals.obstacles, ...arenas.obstacles, ...gates.obstacles]);
     cruise.setSpeedMultiplier(snap.speedMultiplier);
 
@@ -2330,7 +2367,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
     const resumeTrack = saved
       ? resumeHike(saved.trackId, snap.ridgeStamps)
-        ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, ...SETTLEMENTS, ...HALL_STOPS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
+        ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, ...SETTLEMENTS, ...HALL_STOPS, ...CITY_VISITS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
       : null;
     const checkpointPosition = new THREE.Vector3();
     const writeCheckpoint = createExplorationCheckpointWriter();
@@ -2412,6 +2449,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       commons,
       settlements,
       frontier,
+      farRanges,
+      roamingPets,
+      townTrail,
       lights,
       motes,
       starfield,
@@ -3183,9 +3223,24 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       world.ridgeWaterfalls.update(dt, world.frustum, false);
       world.roads.update(dt, world.frustum, false);
       world.gates.update(dt, world.frustum, false);
-      world.commons.update(world.frustum, false);
+      world.commons.update(world.frustum, compact, motionRef.current ? 0 : dt);
       world.settlements.update(groundScratch, dt, motionRef.current);
       world.frontier.update(motionRef.current ? 0 : dt, groundScratch);
+      world.farRanges.update(motionRef.current ? 0 : dt, groundScratch);
+      world.roamingPets.update(paused ? 0 : dt, groundScratch, motionRef.current);
+      const street=trackedFieldRef.current;
+      const status=townTrail.update(paused ? 0 : dt,groundScratch,motionRef.current,getGameSnapshot().townLife,
+        street && 'street' in street ? street : undefined,
+        !world.cruise.companionFlying && !world.cruise.flying && !world.cruise.gliding && !world.sanctuary);
+      if(status?.score) {
+        const receipt=finishCommission({job:status.job,score:status.score});
+        setCourier(undefined);
+        setCityPage({focus:status.job,feet:{x:groundScratch.x,z:groundScratch.z},
+          message:'用时 '+(status.score/1000).toFixed(2)+' 秒。'+receipt.message});
+      }else if(status?.message) {
+        setCourier(undefined);
+        toast(status.message);
+      }else if(status)setCourier(status);
       world.heroLandmarks.update(world.frustum, false);
       world.grandLandmarks.update(dt, world.frustum, false, groundScratch, camera.position);
       world.hallSignals.update(dt,groundScratch,motionRef.current);
@@ -3370,10 +3425,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         const targetEnemy = quest?.type === 'enemy' ? world.enemies.get(quest.id) : undefined;
         const targetStation = quest?.type === 'station' ? questStation(quest.id) : null;
         const wind = field && 'sky' in field ? windBearing(p.x,p.z,getGameSnapshot().windSignals) : undefined;
-        const marker = field && world.trial.id && 'endX' in field && world.trial.stage !== 'ready'
+        const marker = townTrail.run?.target ?? (field && world.trial.id && 'endX' in field && world.trial.stage !== 'ready'
           ? { x: field.endX, z: field.endZ } : wind ?? field ?? waypoint ?? (quest?.type === 'npc'
             ? world.npcs.get(quest.id)?.group.position : targetEnemy?.group.position ?? (targetStation
-              ? world.islands.get(targetStation.id)?.group.position : undefined));
+              ? world.islands.get(targetStation.id)?.group.position : undefined)));
         if (bearingStrip.current) {
           const yaw = world.cruise.headingYaw;
           const px = Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 136 / Math.PI);
@@ -3383,14 +3438,14 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         }
         if (marker && ((questDistanceRef.current && questArrowRef.current) || bearingNeedle.current)) {
           const id = field?.id ?? waypoint?.id ?? targetStation?.id ?? quest?.id ?? '';
-          const reach = field ? ('gateIndex' in field ? 10 : 'hall' in field ? HALL_REACH : 'hike' in field ? HIKE_REACH : FIELD_REACH) : waypoint ? ('gateIndex' in waypoint ? 10 : 8)
+          const reach = townTrail.run || (field && 'street' in field) ? 2.5 : field ? ('gateIndex' in field ? 10 : 'hall' in field ? HALL_REACH : 'hike' in field ? HIKE_REACH : FIELD_REACH) : waypoint ? ('gateIndex' in waypoint ? 10 : 8)
             : targetStation ? stationExclusionRadius(targetStation) + 9 : targetEnemy ? targetEnemy.strikeReach + 4 : 8;
           const trailZ = field && 'trailStart' in field && p.z < field.z - 7
             ? Math.min(field.z, Math.max(field.approachZ, p.z + 11)) : null;
           const waymark = trailZ !== null && field && 'trailStart' in field
             ? { x: expeditionTrailX(field, trailZ), z: trailZ } : marker;
           const footPath = FOOT_PATHS.get(field?.id ?? waypoint?.id ?? targetStation?.chapterId ?? '');
-          const detour = world.trial.id || wind || world.cruise.gliding || (field && 'yaw' in field) ? null : world.cruise.walkingWaypoint(waymark, reach, id, footPath);
+          const detour = townTrail.run || (field && 'street' in field) ? townTrail.waypoint : world.trial.id || wind || world.cruise.gliding || (field && 'yaw' in field) ? null : world.cruise.walkingWaypoint(waymark, reach, id, footPath);
           const point = detour ?? waymark;
           const dx = point.x - p.x;
           const dz = point.z - p.z;
@@ -3591,6 +3646,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       escarpment.dispose();
       sky.dispose();
       frontier.dispose();
+      farRanges.dispose();
+      roamingPets.dispose();
+      townTrail.dispose();
       settlements.dispose();
       commons.dispose();
       motes.dispose();
@@ -3615,7 +3673,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
     meadow.bake({
       heightAt: visualHeightAt,
-      paving: [...grandLandmarks.paving, ...sanctuaryPortals.paving, ...arenas.paving, ...frontier.obstacles, ...commons.paving, ...HERO_PAVING],
+      paving: [...grandLandmarks.paving, ...sanctuaryPortals.paving, ...arenas.paving, ...frontier.obstacles,
+        ...farRanges.obstacles, ...commons.paving, ...HERO_PAVING],
       exclusions: [...exclusions, ...outdoorObstacles],
     });
     manager.setPaused(false);
@@ -4322,11 +4381,72 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     worldRef.current?.aurora.trigger();
   }, []);
 
+  const openCity=useCallback((host?:CityStop)=>{
+    const world=worldRef.current;
+    if(!world)return;
+    if(world.sanctuary || world.trial.id || world.lockedEnemyId || world.townTrail.run || world.cruise.companionFlying) {
+      toast('先返回安全地面，结束当前活动再翻开城镇手册。');
+      return;
+    }
+    const {x,z}=world.cruise.getPlayerPosition();
+    const person=citizenAt(x,z);
+    const local=person && hostsByPerson.get(person);
+    const track=trackedFieldRef.current;
+    const closest=host ?? local ?? (track && 'street' in track ? track : undefined)
+      ?? (settlementAt(x,z)?.id==='cloud-crown'?CITY_STOPS.outpost:CITY_STOPS.orchard);
+    setLogOpen(false);
+    travelToggle.current?.close();
+    setSpeaking(null);
+    if(local && local.id===track?.id) {
+      trackedFieldRef.current=null;
+      setTrackedField(null);
+    }
+    world.saveCheckpoint();
+    setCityPage({focus:closest.job,nearby:local?.job,feet:{x,z}});
+  },[]);
+  const closeCity=()=>{
+    setCityPage(undefined);
+    containerRef.current?.focus({preventScroll:true});
+  };
+  const offerService=(service:Service)=>{
+    setCityPage(undefined);
+    setSpeaking(null);
+    if(service==='trainers'){openTrainerPanel();return;}
+    if(service==='team'||service==='nest') {
+      setCampPage(service);
+      setCampOpen(true);
+    }else{
+      setPartnerTab(service);
+      setPartnerCenter(true);
+    }
+  };
+  const startDelivery=(job:RunId)=>{
+    const world=worldRef.current;
+    closeCity();
+    if(!world)return;
+    const feet=world.cruise.getPlayerPosition();
+    if(citizenAt(feet.x,feet.z)!==CITY_STOPS[job].npc || world.cruise.gliding) {
+      toast('请在驿站长或驯鹰师身边落地后开始。');
+      return;
+    }
+    trackedFieldRef.current=null;
+    setTrackedField(null);
+    setCourier(world.townTrail.start(job,feet));
+    const [x,z]=COURSES[job][0];
+    world.cruise.facePoint(x,z);
+    world.cruise.frameHallEntrance(.18,8);
+    world.saveCheckpoint();
+  };
+  const cancelDelivery=()=>{
+    worldRef.current?.townTrail.cancel();
+    setCourier(undefined);
+    containerRef.current?.focus({preventScroll:true});
+  };
   const interact = useCallback((displayed?: NearbyInteraction) => {
     if (modalOpenRef.current) return;
     const world = worldRef.current;
     const feet = world?.cruise.getPlayerPosition();
-    if (!world || !feet || world.cruise.companionFlying) return;
+    if (!world || !feet || world.cruise.companionFlying || world.townTrail.run) return;
     if (lockedTarget?.broken) {
       if (world.sanctuary && world.sanctuary.eliteUnit?.def.id === lockedTarget.id) {
         purifySanctuaryElite(world);
@@ -4343,8 +4463,14 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       return;
     }
     if (!action) return;
+    if (action.kind === 'wildling') {
+      exploreRegion(action.target.regionId, action.target);
+      return;
+    }
     if (action.kind === 'citizen') {
-      setSpeaking(prev => prev === action.target ? null : action.target);
+      const host=hostsByPerson.get(action.target);
+      if(host)openCity(host);
+      else setSpeaking(prev => prev === action.target ? null : action.target);
       return;
     }
     if (action.kind === 'lodge') {
@@ -4400,7 +4526,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     if (action.kind === 'npc') approachNpc(action.target);
     if (action.kind === 'trail') trackField(action.target);
     if (action.kind === 'station') approachIsland(action.target, true);
-  }, [lockedTarget, selectedIsland, approachNpc, approachIsland, engageEnemy, travelToCamp, startField, trackedField, trackField, enterSanctuary, exitSanctuary, purifySanctuaryElite, learningFlow.gate1SanctuaryCleared, learningFlow.gate2SanctuaryCleared]);
+  }, [openCity, exploreRegion, lockedTarget, selectedIsland, approachNpc, approachIsland, engageEnemy, travelToCamp, startField, trackedField, trackField, enterSanctuary, exitSanctuary, purifySanctuaryElite, learningFlow.gate1SanctuaryCleared, learningFlow.gate2SanctuaryCleared]);
 
   const disengage = useCallback(() => {
     const world = worldRef.current;
@@ -4435,6 +4561,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     if (world.trial.id || world.observingHabitat) leaveField();
     // Arrive on the approach, never inside the portal or lesson trigger.
     const room = SANCTUARIES.find(s => s.id === site.id);
+    if(world.townTrail.run)cancelDelivery();
+    const street=CITY_VISITS.find(stop=>stop.id===site.id);
     const town = SETTLEMENTS.find(stop => stop.id === site.id);
     const hall = HALL_STOPS.find(stop => stop.id === site.id);
     const landing = site.kind==='sky' ? CITY_WARP.landing : room ? sanctuaryApproach(room, 3.5) : town?.landing ?? hall?.landing ?? site;
@@ -4443,17 +4571,26 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       site.kind === 'view' ? 4 : FIELD_REACH - .5;
     const vista = EXPEDITION_PLACES.find(place => place.id === site.id);
     const heading = vista?.arrivalYaw ?? FRONTIER_SITES.find(place => place.id === site.id)?.yaw;
-    if (!world.cruise.placeNear(landing.x, landing.z, reach, heading)) {
+    const placed=street ? world.cruise.restoreGroundPosition(street.x,street.z,street.yaw)
+      : world.cruise.placeNear(landing.x, landing.z, reach, heading);
+    if (!placed) {
       toast('落点被占用，请沿路线靠近。', 'warning');
       return;
     }
     world.cruise.setRiding(false);
     setRiding(false);
     world.cruise.facePoint(hall?.hall === 'summit' ? landing.x : site.x, site.kind==='sky' ? site.z-24 : site.z);
+    if (street) {
+      world.cruise.facePoint(street.npc.x,street.npc.z);
+      world.cruise.frameHallEntrance(.075,6);
+    }
     if (hall) world.cruise.frameHallEntrance();
-    if (town) world.cruise.frameHallEntrance(town.id==='cloud-crown' ? -.16 : -.09, 10.5);
+    if (town) world.cruise.frameHallEntrance(town.id==='cloud-crown' ? -.18 : -.08, town.id==='cloud-crown' ? 18 : 11);
+    const vistaView = FAR_SITES.find(place => place.id === site.id);
+    if (vistaView) world.cruise.frameHallEntrance(vistaView.tilt, vistaView.zoom);
+    if (site.id === 'tide-pools') world.cruise.frameHallEntrance(.37, 8);
     resetEncounter(world);
-    const route=hike ?? (site.kind==='sky'?CITY_WARP:hall ?? null);
+    const route=hike ?? street ?? (site.kind==='sky'?CITY_WARP:hall ?? null);
     if (hike) {
       const heading = RIDGE_HIKE[Math.max(1, hike.hike)];
       world.cruise.facePoint(heading.x, heading.z);
@@ -4517,11 +4654,16 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       ...place, layer: 'routes', kind: 'view', hint: '沿南境步道走向观景台，金色虚线标出山道。',
       action: '追踪步道', select: () => trackField(place),
     });
-    for (const place of FRONTIER_SITES) sites.push({
-      ...place, layer: 'routes', kind: 'view',
-      hint: place.shore ? '西海群岛 · 乘风越过浅海，在岛上的高地降落。' : `群山观景点 · 海拔 ${Math.round(place.y)} 米，沿山脊飞行。`,
-      action: '追踪风景', select: () => trackField(place),
-    });
+    for (const place of FRONTIER_SITES) {
+      const species = ROAMING_SPOTS.filter(spot=>spot.siteId===place.id)
+        .map(spot=>expandedSpeciesById(spot.speciesId)?.name).filter(Boolean);
+      const hint=place.hint ?? (place.shore ? '西海群岛 · 乘风越过浅海，在岛上的高地降落。' : `群山观景点 · 海拔 ${Math.round(place.y)} 米，沿山脊飞行。`);
+      sites.push({
+        ...place, layer:'routes', kind:'view',
+        hint:species.length ? `出没 · ${species.join('、')}。${hint}` : hint,
+        action:'追踪风景', select:()=>trackField(place),
+      });
+    }
     for (const def of SANCTUARIES) {
       const unlock = getSanctuaryUnlockState(def, game);
       sites.push({
@@ -4844,7 +4986,13 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         prompt = { label: '返回群岛', name: `离开${nearbyInteraction.target.name}` };
         break;
       case 'enemy': prompt = { label: '迎战', name: nearbyInteraction.target.name }; break;
-      case 'citizen': prompt = { label: speaking ? '道别' : '交谈', name: nearbyInteraction.target.name }; break;
+      case 'wildling': {
+        const spot=nearbyInteraction.target;
+        const level=regionById(spot.regionId)?.requiredLevel ?? 1;
+        prompt={label:level>game.level ? 'Lv.'+level+' 可接近' : '接近',name:expandedSpeciesById(spot.speciesId)?.name ?? '野生精灵'};
+        break;
+      }
+      case 'citizen': prompt = { label: speaking ? '道别' : hostsByPerson.has(nearbyInteraction.target) ? '委托' : '交谈', name: nearbyInteraction.target.name }; break;
       case 'npc': prompt = { label: '交谈', name: nearbyInteraction.target.name }; break;
       case 'trail':
         prompt = { label: '跟随足迹', name: `${companionById(nearbyInteraction.target.petId)?.name}出没` }; break;
@@ -4898,6 +5046,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         <small>{'sanctuaryId' in trackedField ? '顺着入口光印靠近秘境，互动进入'
           : 'hike' in trackedField ? `风信远足 ${stamps}/${RIDGE_HIKE.length} · 步行到路标自动集章`
           : 'sky' in trackedField ? windObjective(game.windSignals)
+          : 'street' in trackedField ? '进城沿蓝色箭头找'+trackedField.npc.name+'，靠近后互动'
           : 'hall' in trackedField || 'halfX' in trackedField ? trackedField.hint
           : 'trailStart' in trackedField ? '沿石径登上观景台'
           : 'yaw' in trackedField ? '沿罗盘方向飞行，到达观景点上空后降落'
@@ -4975,13 +5124,18 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             currentHp={battleWeaken?.hp}
             maxHp={battleWeaken?.maxHp}
             onOutcome={(outcome) => {
-              if (outcome.result !== 'caught') return; // failed/fled：不创建实例、不扣道具（R14）
+              const animal = roamingSource.current;
+              if (animal && outcome.result === 'fled') worldRef.current?.roamingPets.retire(animal.id);
+              if (outcome.result !== 'caught') return;
               const result = captureWildPet(wildMeet, outcome.itemId);
               if (!result.ok) toast(result.reason ?? '收服失败', 'warning');
-              else toast(`收服了 ${expandedSpeciesById(result.pet!.speciesId)?.name ?? '伙伴'}！已加入伙伴仓库`, 'success');
+              else {
+                if (animal) worldRef.current?.roamingPets.retire(animal.id);
+                toast(`收服了 ${expandedSpeciesById(result.pet!.speciesId)?.name ?? '伙伴'}！已加入伙伴仓库`, 'success');
+              }
             }}
             onClose={closeWildMeet}
-            onExplore={() => exploreRegion(wildMeet.regionId)}
+            onExplore={roamingSource.current ? undefined : () => exploreRegion(wildMeet.regionId)}
           />
         </Dialog>
       )}
@@ -5176,7 +5330,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
                   </svg>
                 </button>
               )}
-              <strong>{onWindDeck ? CITY_WARP.name : nearbyInteraction?.kind==='hall' ? nearbyInteraction.target.name : townName ?? sector.name}</strong>
+              <strong>{onWindDeck ? CITY_WARP.name : nearbyInteraction?.kind==='hall' ? nearbyInteraction.target.name :
+                townName ? <button className="city-open" type="button" onClick={()=>openCity()} aria-label={townName+'城镇手册'}>{townName} ▾</button>
+                : sector.name}</strong>
               <span className="world__phase">
                 <span>{playtest ? '自由试玩' : '晴岚物语'}</span>
                 <span>战力 {game.combatPower} CP</span>
@@ -5646,7 +5802,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         )}
 
       {/* Nearby NPC Quick Talk Prompt Pill */}
-      {nearbyInteraction && !activeHall && prompt && !trialActive && !wildEncounter && !captureVisible && !activeNpc && !breakingEnemy && !lessonStation && !forgeOpen && !logOpen
+      {!courier && nearbyInteraction && !activeHall && prompt && !trialActive && !wildEncounter && !captureVisible && !activeNpc && !breakingEnemy && !lessonStation && !forgeOpen && !logOpen
         && !worldRef.current?.lockedEnemyId
         && !(localModel && machine.arrived) && (
         <>
@@ -5654,6 +5810,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
           <aside className="world__citizen" role="status">
             <strong>{speaking.name}</strong>
             <span>{speaking.line}</span>
+            {serviceFor(speaking) && <button type="button" className="city-service" onClick={()=>offerService(serviceFor(speaking)!)}>{SERVICE_NAME[serviceFor(speaking)!]} →</button>}
           </aside>
         )}
         <NearbyActionButton
@@ -5684,7 +5841,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
               {game.completedCount}/{WORLD_ISLANDS.length} 点亮
             </span>
             <div id="travel-feedback" />
-            <TravelSheetSwitch journal={ledger === true} onChange={setLedger} />
+            <TravelSheetSwitch journal={ledger === true} onChange={setLedger} onCities={()=>openCity()} />
             <button type="button" className="rpg-close" aria-label="关闭旅图" onClick={() => setLogOpen(false)}>
               <Icon name="close" size={17} />
             </button>
@@ -6306,9 +6463,19 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
           onEquip={equipFromRoster} onTrain={openTraining} onClose={closeRoster} />
       )}
       {partnerCenter && (
-        <PartnerCenterModal onFusionChange={changeLeagueFusion} game={game} onClose={closePartnerCenter} onOpenCamp={openCamp} />
+        <PartnerCenterModal initialTab={partnerTab} onFusionChange={changeLeagueFusion} game={game} onClose={closePartnerCenter} onOpenCamp={openCamp} />
       )}
-      {campOpen && <FieldCamp game={game} roster={fieldRoster} onMeet={meetTrail} onClose={() => setCampOpen(false)} />}
+      {cityPage && <TownBook initial={cityPage} game={game} gate1={learningFlow.gate1Unlocked} gate2={learningFlow.gate2Unlocked}
+        onClose={closeCity} onStart={startDelivery} onService={offerService}
+        onVisit={site=>{closeCity();warpToSite({...site,kind:'view'});}}
+        onGo={(spot,walk)=>{closeCity();if(walk)trackField(spot);else warpToSite({...spot,kind:'hall'});}}/>}
+      {courier && !fieldPanelOpen && !photoMode && !logOpen && <div className="city-run">
+        <strong>{CITY_STOPS[courier.job].title}</strong>
+        <span aria-live="polite">金环 {courier.next} / {COURSES[courier.job].length}</span>
+        <b>{courier.seconds} 秒</b>
+        <button type="button" onClick={cancelDelivery}>结束</button>
+      </div>}
+      {campOpen && <FieldCamp initialPage={campPage} game={game} roster={fieldRoster} onMeet={meetTrail} onClose={() => setCampOpen(false)} />}
       {choosingTraveller && <TravellerPicker active={traveller.id} reduceMotion={reduceMotion}
         onClose={() => setChoosingTraveller(false)} onChoose={id => {
           chooseTraveller(id);

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { RoyalCity } from './RoyalCity';
+import { gardenBeds } from './royalGarden';
+import { archivolt, compass, glassTracery, roofRibs, throneScreen } from './castleTrim';
 import { MasonryBatch, createPieceMaterial } from './painterly/masonry';
 import { CourtBuilder, windStone } from './painterly/windStone';
 import {
@@ -7,10 +10,11 @@ import {
 } from './highCastleLayout';
 
 const pi=Math.PI;
-const ivory='#f6e4c3', limestone='#e2cdad', buff='#b59986', grey='#7a6b76', chalk='#fff4d2';
-const gold='#efb650', brass='#b57435', ink='#302a4c', indigo='#263d78', slate='#35639a';
-const garnet='#a9294b', ruby='#d8444c', aqua='#3faebd', amber='#ffbf5d';
-const glass=[aqua,'#6191e4',amber,'#e65e78'];
+const ivory='#fff2d1', limestone='#f6dbbd', buff='#c68d77', grey='#7a6b76', chalk='#fff4d2';
+const gold='#ffc453', brass='#c87a31', ink='#302a4c', indigo='#263e8d', slate='#24629d';
+const garnet='#cb2035', ruby='#f33d27', aqua='#3faebd', amber='#ffbf5d';
+const peacock='#06767e', amethyst='#71358d', scarlet='#da261b', wine='#ab1c3c';
+const glass=[aqua,'#6cafef',amber,'#ff6480'];
 type Point = readonly [number,number,number];
 type Gate = typeof GATES[number];
 
@@ -20,6 +24,7 @@ export class HighCastle {
   readonly group=new THREE.Group();
   private readonly ceramics=windStone();
   private readonly masonry=createPieceMaterial();
+  private readonly city:RoyalCity;
 
   constructor(compact:boolean) {
     this.group.position.set(CASTLE.x,CASTLE.y,CASTLE.z);
@@ -44,6 +49,11 @@ export class HighCastle {
     });
     build('王城·星穹殿',work=>work.hall());
     build('王城·双泉庭',work=>work.garden());
+    this.city=new RoyalCity(this.group,compact);
+  }
+
+  update(dt:number,feet?:THREE.Vector3){
+    this.city.update(dt,feet);
   }
 
   dispose() {
@@ -51,6 +61,7 @@ export class HighCastle {
       if(object instanceof THREE.InstancedMesh) object.dispose();
       if(object instanceof THREE.Mesh) object.geometry.dispose();
     });
+    this.city.dispose();
     this.ceramics.dispose();
     this.masonry.dispose();
     this.group.clear();
@@ -163,15 +174,34 @@ class CastleWorks {
       b.inlay(sign*(g.radius+.75),g.spring-.13,g.z,1.5,.52,g.depth+1.12,0,gold);
       if(isKeep) {
         this.masonry(sign*11.8,g.z,1.4,4.4,30,ivory);
-        this.standard(sign*9.4,22,front+.7,3.1,13.5,garnet);
+        this.standard(sign*9.35,23,front+.7,3.37,15.5,scarlet);
+        // Enamelled pilasters and diamond keystones frame the processional door.
+        b.inlay(sign*11.8,15,front+.76,.8,29,.18,0,wine);
+        for(const level of [2.86,6.16,22.73,28.4]) {
+          b.inlay(sign*11.8,level,front+.82,1.39,1.39,.18,0,gold,0,pi/4);
+          b.inlay(sign*11.8,level,front+.99,.79,.79,.18,0,indigo,0,pi/4);
+          b.pane(sign*11.8,level,front+1.08,.36,.36,.11,0,amber);
+        }
+        for(const height of [4.39,5.69,20.91]) {
+          b.inlay(sign*14.88,height,front+.31,4.84,.49,.58,0,indigo);
+          b.inlay(sign*14.88,height+.36,front+.39,4.88,.18,.61,0,gold);
+        }
         for(const face of SIDES) this.window(sign*14.55,7,g.z+face*g.depth*.5,face>0?0:pi,3.15,12,glass[face+1]);
       }
     }
     this.vault(g.z,g.spring,g.radius,g.rise,g.depth+.32,.9,buff,g.top);
+    archivolt(this.stone,g,this.compact?12:20);
     b.box(0,g.top-.16,g.z,g.half*2,.48,g.depth+.76,0,ivory);
     b.inlay(0,g.top-.71,g.z,g.half*2,.29,g.depth+.68,0,gold);
     if(isKeep) {
       for(const face of SIDES) this.rose(0,25.35,g.z+face*(g.depth/2+.08),4.68,face);
+      for(const sign of SIDES) {
+        for(let j=0;j<3;j++) {
+          const x=sign*(5.66+j*1.73);
+          this.window(x,24.14,front,0,.97,4.91-j*.48,[amber,aqua,amber][j]);
+        }
+        b.inlay(8.43*sign,29.83,front+.2,7.43,.43,.48,0,indigo);
+      }
     } else {
       for(let i=-4;i<=4;i++) b.box(1.86*i,g.top+.77,g.z,1.1,1.55,g.depth+.28,0,limestone);
       b.inlay(0,g.top-1.48,front+.18,1.62,1.62,.45,0,gold,0,pi/4);
@@ -204,6 +234,7 @@ class CastleWorks {
     arc(half+.23,h*.32+.34,.17,ink,2);
     arc(half,h*.32,.22,color,6);
     this.tiles.inlay(...point(0,-.18,.21),w+.95,.33,.59,yaw,ivory);
+    if(h>12) glassTracery(this.stone,point,h,half);
     if(h>8){
       this.tiles.inlay(...point(0,h*.41,.27),.11,h*.86,.14,yaw,gold);
       this.tiles.inlay(...point(0,h*.43,.28),w,.15,.16,yaw,brass);
@@ -218,26 +249,36 @@ class CastleWorks {
     a.lathe(x,y,z,[[r,.18],[r*.76,rise*.17],[r*.40,rise*.48],[r*.29,rise*.65],
       [r*.39,rise*.63],[r*.17,rise*.84],[.08,rise]],tint,3,n);
     a.lathe(x,y,z,[[r*.39,rise*.615],[r*.41,rise*.63],[r*.355,rise*.666]],gold,2,n);
-    a.lathe(x,y+rise,z,[[.08,-.8],[.45,0],[.12,.49],[.08,1.6],[.001,1.9]],gold,2,8);
+    a.lathe(x,y+rise,z,[[.08,-.8],[.45,0],[.12,.49],[.08,1.6],[.001,1.9]],gold,2,r<3?5:8);
   }
 
-  tower({x,z,r,ledge,top,crown}:Tower) {
+  tower(tower:Tower) {
+    const {x,z,r,ledge,top,crown}=tower;
     const a=this.stone;
-    const n=this.compact?(ledge>=30?12:8):16;
+    const n=this.compact?(ledge>=30?12:8):ledge>=35?16:12;
     const y=ledge-(crown?12:7.8);
+    const belt=crown?indigo:z===46?garnet:z===-6?amethyst:z===-56?peacock:z===-43?amethyst:peacock;
+    const cap=crown?slate:z===46?indigo:z===-6?'#5743ac':z===-56?'#187f84':z===-43?'#4e3697':'#236795';
+    const stone=crown?ivory:z===-6?'#f3d8e5':z===-56?'#d2e6da':z===-43?'#ecdaf3':limestone;
     const course=(level:number,radius:number,color:string,h:number)=>{
       a.lathe(x,level,z,[[radius-.69,-.18],[radius,0],[radius,h],[radius-.69,h+.08]],color,2,n);
     };
     a.lathe(x,0,z,[[r+.9,-.82],[r+.9,1.3],[r+.08,3.4],[r,y-.4],[r+.72,y+.32],
-      [r+.72,ledge-1],[r+1,ledge-.48],[r+1,ledge+.1]],limestone,0,n);
+      [r+.72,ledge-1],[r+1,ledge-.48],[r+1,ledge+.1]],stone,0,n);
+    a.lathe(x,y,z,[[r+.74,.95],[r+.74,ledge-y-1]],belt,2,n);
     course(1.23,r+.97,grey,.26);
     course(3.38,r+.3,ivory,.34);
-    course(y-.8,r+.38,grey,.37);
-    course(y+.26,r+.94,ivory,.33);
-    course(y+.7,r+.97,gold,.18);
-    course(ledge-1.34,r+.94,brass,.2);
+    course(y-1.12,r+.38,belt,.71);
+    course(y-1.34,r+.41,gold,.18);
+    a.lathe(x,y,z,[[r+.25,.08],[r+.94,.26],[r+.94,.64]],ivory,2,n);
+    a.lathe(x,y,z,[[r+.94,.64],[r+.97,.88],[r+.64,.94]],gold,2,n);
+    course(ledge-1.34,r+.94,gold,.31);
+    if(ledge>=30){
+      a.lathe(x,3.62,z,[[r+.19,0],[r+.19,1.19],[r+.05,1.29]],belt,2,n);
+      course(4.81,r+.31,gold,.23);
+    }
     const faceCount=n/2;
-    const outer=(r+.72)*Math.cos(pi/n);
+    const outer=(r+.755)*Math.cos(pi/n);
     for(let i=0;i<faceCount;i++){
       const angle=2*pi*i/faceCount+pi/n;
       const at=(rad:number,h:number):Point=>[x+rad*Math.sin(angle),h,z+rad*Math.cos(angle)];
@@ -248,23 +289,29 @@ class CastleWorks {
       }
       if(y>16 && i%2===0){
         const radius=r*Math.cos(pi/n);
-        this.window(...at(radius,y-11.4),angle,1.46,7.7,amber);
+        this.window(...at(radius,y-11.4),angle,1.69,7.95,i%4===0?amber:aqua);
       }
     }
     if(ledge>=35) {
       const gallery=y-13.1;
-      course(gallery,r+.57,grey,.59);
-      course(gallery+.58,r+.61,gold,.23);
-      course(gallery+.88,r+.5,ivory,.43);
+      a.lathe(x,gallery,z,[[r-.1,-.18],[r+.57,0],[r+.57,.58]],grey,2,n);
+      a.lathe(x,gallery,z,[[r+.57,.58],[r+.61,.82]],gold,2,n);
+      a.lathe(x,gallery,z,[[r+.61,.82],[r+.5,1.31],[r-.2,1.39]],ivory,2,n);
       if(crown) {
         for(const sign of SIDES) {
-          this.standard(x+sign*3.16,gallery-1,z-r-.4,3.63,15.9,indigo,pi);
+          this.standard(x+sign*5.64,gallery-2,z-r-.47,3.12,20.19,garnet,pi);
           this.window(x+sign*12,7,-48,pi,3.85,16.86,amber);
+        }
+        this.rose(x,36.53,z-r-.62,5.29,-1);
+        for(const t of [-pi/2,pi/2]) {
+          const px=x+Math.sin(t)*r;
+          this.window(px,18,z,t,2.92,18.57,'#8be5e9');
+          this.standard(px+Math.sin(t)*.39,45.07,z,4.12,7.61,garnet,t);
         }
       }
     }
     if(x!==0&&z===46) {
-      this.standard(x,y-1.5,z+r+.52,3.15,Math.min(y-3,9),Math.abs(x)>40?indigo:garnet);
+      this.standard(x,y-1.5,z+r+.52,3.51,Math.min(y-3,10.73),Math.abs(x)>40?wine:scarlet);
     }
     if(ledge>=35){
       // Satellite pinnacles project on corbels around the upper drum.
@@ -274,10 +321,11 @@ class CastleWorks {
         const dx=x+Math.sin(angle)*(r+.32),dz=z+Math.cos(angle)*(r+.32);
         const radius=crown?1.86:1.22;
         a.lathe(dx,ledge,dz,[[.05,-10],[radius,-6.5],[radius,1.4]],ivory,0,8);
-        this.spire(dx,ledge+1.32,dz,radius+.43,crown?10.4:6.7,indigo,8);
+        this.spire(dx,ledge+1.32,dz,radius+.43,crown?10.4:6.7,crown?indigo:i%2?peacock:amethyst,8);
       }
     }
-    this.spire(x,ledge,z,r+1.16,top-ledge,crown||z===46?indigo:slate,n);
+    this.spire(x,ledge,z,r+1.16,top-ledge,cap,n);
+    roofRibs(a,tower,n);
     if(crown||z===46||z===-43) {
       this.tiles.inlay(x,top+1.2,z,.12,3.9,.12,0,gold);
       this.standard(x+1.7,top+2.86,z,3.3,2.34,crown?ruby:garnet);
@@ -291,13 +339,19 @@ class CastleWorks {
     const yaw=long?pi/2:0;
     this.masonry(x,z,w,d,h);
     b.box(x,1,z,w+.64,2.5,d+.64,0,buff);
-    b.box(x,h-.96,z,w+.55,.59,d+.55,0,grey);
+    const belt=long?peacock:z===46?wine:indigo;
+    b.box(x,h-1.17,z,w+.55,.98,d+.55,0,belt);
+    b.box(x,h-1.73,z,w+.6,.15,d+.6,0,gold);
     b.box(x,h-.28,z,w+.94,.57,d+.94,0,ivory);
     const bays=Math.floor(length/(this.compact?3.25:2.5));
     const step=length/bays;
     for(let i=1;i<bays;i++) {
       const u=-length/2+step*i;
       b.box(...at(u,h+.67),1.32,1.38,3.42,yaw,limestone);
+      if(i%5===2&&Math.abs(u)<length*.5-5.39) {
+        const facing=long?Math.sign(x):Math.sign(z);
+        this.standard(...at(u,h-.8,1.85*facing),2.69,6.34,garnet,long?pi*.5*facing:facing<0?pi:0);
+      }
       if(i%(this.compact?3:2)!==0) continue;
       for(const s of SIDES) {
         b.inlay(...at(u,h-3.36,1.52*s),.39,2.29,.16,yaw,ink);
@@ -306,6 +360,7 @@ class CastleWorks {
     }
     if(long){
       for(const v of [-38.5,-14.5,6.5,30]){
+        if(Math.abs(v-z)>d/2)continue;
         const sx=Math.sign(x);
         this.masonry(x-sx*2.3,v,2,2,h*.95,buff);
         b.box(x-sx*2.3,h*.94,v,2.1,.4,2.1,0,ivory);
@@ -332,6 +387,8 @@ class CastleWorks {
         this.window(sign*23,7,z,sign*pi/2,4.12,15.65,glass[i]);
         this.window(sign*20,7,z,-sign*pi/2,4.12,15.65,glass[i]);
       }
+      b.inlay(x,25.79,-24.75,3.63,1.64,40.5,0,indigo);
+      b.inlay(x,24.81,-24.75,3.69,.25,40.5,0,gold);
       b.box(x,27,-24.75,3.72,.61,40.5,0,ivory);
       b.inlay(x,27.52,-24.75,3.75,.18,40.5,0,gold);
       b.box(x,30.61,-24.75,4.26,.83,40.5,0,buff);
@@ -346,7 +403,10 @@ class CastleWorks {
       a.quad([-23*sign,30.85,front],[23*sign,30.85,front],peak,peak,ivory,0,0,0,46,13);
       for(let i=0;i<6;i++){
         const ht=9.3-i*1.26;
-        b.box(sign*(1.3+2.3*i),31.35+ht/2,-1.46,1.31,ht,.58,0,indigo);
+        const u=sign*(1.3+2.3*i);
+        b.box(u,31.35+ht/2,-1.46,1.31,ht,.58,0,i%3===2?peacock:indigo);
+        b.pane(u,31.33+ht/2,-1.1,.57,ht*.79,.24,0,i%2?amber:aqua);
+        b.inlay(u,31.53,-.98,.94,.52,.26,0,gold);
       }
     }
     b.inlay(0,44.06,-24.9,1.17,.8,48.26,0,brass);
@@ -369,6 +429,10 @@ class CastleWorks {
       const y=base+(i+.5)*stair.rise;
       const mid=(end+front)/2;
       this.tiles.box(0,y,mid,width,stair.rise,front-end,0,i%2===0?ivory:limestone);
+      if(base===PAVING){
+        this.tiles.inlay(0,y+.007,mid,4.73,stair.rise+.018,front-end+.013,0,garnet);
+        for(const s of SIDES) this.tiles.inlay(s*2.16,y+.018,mid,.094,stair.rise+.022,front-end+.017,0,gold);
+      }
       if(base===NAVE) {
         this.tiles.inlay(0,y+.008,mid,4.84,stair.rise+.02,front-end+.015,0,garnet);
         for(const sign of SIDES) this.tiles.inlay(2.23*sign,y+.02,mid,.12,stair.rise+.02,front-end+.038,0,gold);
@@ -410,7 +474,10 @@ class CastleWorks {
         const x=sign*12.5;
         a.lathe(x,0,z,[[1.21,2.54],[1.21,3.27],[.84,3.56],[.69,15.8],
           [1.18,16.62],[1.18,17.62],[.72,17.88],[.72,29.84]],ivory,0,10);
-        for(const level of [3.45,4.06,15.74,16.84]) a.band(x,level,z,level<16?.93:1.27,.32,.24,gold,10);
+        for(const level of [3.45,4.06,15.74,16.84]) {
+          const radius=level<16?.93:1.27;
+          a.lathe(x,level,z,[[radius-.32,0],[radius,0],[radius,.24],[radius-.32,.24]],gold,2,10);
+        }
         b.box(sign*16.16,22.59,z,.56,13.59,.58,0,brass,false,0,-sign*.57);
         this.standard(x,16.39,z+1.04,2.74,9.52,(z===-29||z===-11)?garnet:indigo);
       }
@@ -423,6 +490,8 @@ class CastleWorks {
     }
     for(const z of [-15.5,-33.5]) this.chandelier(z);
     this.rose(0,18.65,-44.91,8);
+    throneScreen(a,THRONE);
+    for(const side of SIDES) compass(a,side*8.97,NAVE+.029,-15.5,1.78);
     this.stairs(DAIS,NAVE,-45);
     // The sun throne is scaled to a seated traveller. Its carved back fans
     // up into the low edge of the great rose window behind the dais.
@@ -461,12 +530,19 @@ class CastleWorks {
         return [x+radius*Math.sin(angle)+s*Math.cos(angle),3.35+.28*t-2.85*t*t,
           z+radius*Math.cos(angle)-s*Math.sin(angle)];
       };
+      const tx=x+3.16*Math.sin(angle),tz=z+3.16*Math.cos(angle);
+      a.lathe(tx,.825,tz,[[.417,0],[.281,.08],[.031,.126]],'#cefcf7',6,6,i,.23);
       const segments=this.compact?3:6;
       for(let k=0;k<segments;k++){
         const u=k/segments,v=(k+1)/segments;
         const left=at(u,-.1),right=at(u,.1),l=at(v,-.1),rr=at(v,.1);
         a.quad(left,right,rr,l,'#82ccda',6);
         a.quad(l,rr,right,left,'#82ccda',6);
+        const foam=(t:number,s:number):Point=>{
+          const [dx,y,dz]=at(t,s);
+          return [dx+.017*Math.sin(angle),y+.018,dz+.017*Math.cos(angle)];
+        };
+        a.quad(foam(v,-.064),foam(v,-.014),foam(u,-.014),foam(u,-.064),'#bffcf7',9,0,v,1,u-v);
       }
     }
   }
@@ -477,6 +553,8 @@ class CastleWorks {
     this.pave(0,56,13,20,PAVING,limestone);
     this.pave(0,29.5,11,33,PAVING+.013,ivory);
     this.stairs(STAIR,PAVING,-1.5);
+    compass(a,0,PAVING+.022,27,4.37);
+    gardenBeds(a,this.compact);
     for(const sign of SIDES){
       b.inlay(sign*5.36,PAVING+.016,39.5,.36,.028,53,0,indigo);
       b.inlay(sign*5.08,PAVING+.018,39.5,.11,.028,53,0,gold);

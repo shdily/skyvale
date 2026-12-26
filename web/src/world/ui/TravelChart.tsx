@@ -29,9 +29,28 @@ function letterChart(paper:HTMLElement){
   }
   const points=[...paper.querySelectorAll<HTMLButtonElement>('.travel-chart__pin')].map(pin=>{
     const place=box(pin),label=pin.querySelector('span');
-    occupied.push({...place,w:place.w-2,h:place.h-1});
-    return {place,label,w:(label?.offsetWidth??0)/2,h:(label?.offsetHeight??0)/2};
+    // Start from the projected position on every resize, independent of
+    // any previous nudge. Keep the actual trail endpoint under its icon.
+    const x=pin.offsetLeft,y=pin.offsetTop;
+    place.x=x;place.y=y;
+    return {place,pin,x,y,label,w:(label?.offsetWidth??0)/2,h:(label?.offsetHeight??0)/2};
   });
+  // Split a small overlap between both touch targets. At closer zooms
+  // the markers can return to their true positions without shrinking.
+  for(let i=0;i<points.length;i++)for(let j=0;j<i;j++){
+    const a=points[i].place,b=points[j].place;
+    const dx=a.x-b.x,dy=a.y-b.y;
+    const u=a.w+b.w+3-Math.abs(dx),v=a.h+b.h+3-Math.abs(dy);
+    if(u<=0||v<=0)continue;
+    const shift=Math.min(9,Math.min(u,v)/2);
+    const axis=u<=v?'x':'y';
+    const step=a[axis]<b[axis]?-shift:shift;
+    a[axis]+=step;b[axis]-=step;
+  }
+  for(const {place,pin,x,y} of points){
+    pin.style.translate=(place.x-x)+'px '+(place.y-y)+'px';
+    occupied.push({...place,w:place.w-2,h:place.h-1});
+  }
   for(const {place,label,w,h} of points){
     if(!label)continue;
     const overlap=({x,y}:Box)=>occupied.reduce((total,r)=>{
@@ -98,11 +117,12 @@ const tracks=EXPEDITION_PLACES.map(place=>{
 
 // Keep the small-screen switch local so changing sheets preserves both
 // the chart selection and the journal scroll position throughout this visit.
-export function TravelSheetSwitch({journal, onChange}: {journal:boolean; onChange:(value:boolean)=>void}) {
+export function TravelSheetSwitch({journal, onChange, onCities}: {journal:boolean; onChange:(value:boolean)=>void; onCities:()=>void}) {
   return (
     <div className="world__log-switch" role="group" aria-label="旅图视图">
       <button type="button" aria-pressed={!journal} onClick={() => journal && onChange(false)}><VoyageIcon name="map"/>地图</button>
       <button type="button" aria-pressed={journal} onClick={() => onChange(true)}><VoyageIcon name="guide"/>手记</button>
+      <button type="button" onClick={onCities} aria-label="城镇手册"><VoyageIcon name="cottage"/>城镇</button>
     </div>
   );
 }

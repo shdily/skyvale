@@ -85,7 +85,11 @@ export function marketPaint(){
         c*=.90+.17*wash+.052*fine*cos(q.x*41.);
       } else c*=.91+.16*wash;
       c*=.81+.19*smoothstep(39.05,40.2,p.y);
-      vec3 col=lit(c,key,.67+.30*n.y)+spec;
+      // Warm light reflected by the pale cobbles reaches vertical surfaces
+      // even when the shop faces away from the sun. Keep the lanes in shade.
+      float bounce=(1.-key)*(1.-uNight)*(1.-.64*uSquall)
+        *(.23+.77*smoothstep(.1,.85,1.-n.y));
+      vec3 col=lit(c,key,.67+.30*n.y)+c*vec3(.242,.176,.104)*bounce+spec;
       gl_FragColor=vec4(air(col,p),1.);`,
   });
 }
@@ -94,6 +98,25 @@ export function marketPaint(){
 // attributes occupy seven bytes per vertex together, including surface ID.
 const block=new THREE.BoxGeometry();
 const gem=new THREE.IcosahedronGeometry(1,0);
+// Share the corners of soft shapes. A fruit needs 12 positions instead
+// of the 60 separate face vertices of a flat-cut jewel.
+const plum=(()=>{
+  const result=new THREE.BufferGeometry(),source=gem.attributes.position;
+  const points:number[]=[],index:number[]=[],seen=new Map<string,number>();
+  for(let i=0;i<source.count;i++){
+    const x=source.getX(i),y=source.getY(i),z=source.getZ(i),key=x+','+y+','+z;
+    let id=seen.get(key);
+    if(id===undefined) {
+      id=points.length/3; seen.set(key,id); points.push(x,y,z);
+    }
+    index.push(id);
+  }
+  const position=new THREE.Float32BufferAttribute(points,3);
+  result.setAttribute('position',position);
+  result.setAttribute('normal',position);
+  result.setIndex(index);
+  return result;
+})();
 const prism=new THREE.CylinderGeometry(1,1,1,8);
 const spire=new THREE.ConeGeometry(1,1,8);
 const bell=new THREE.CylinderGeometry(.68,1,1,8);
@@ -102,16 +125,39 @@ const hue=new THREE.Color(), up=new THREE.Vector3(0,1,0);
 const p=new THREE.Vector3(),n=new THREE.Vector3(),m=new THREE.Matrix4(),mn=new THREE.Matrix3();
 const angle=new THREE.Euler(),quat=new THREE.Quaternion();
 export class Craft {
-  private points:number[]=[];
-  private colors:number[]=[];
-  private normals:number[]=[];
-  private indices:number[]=[];
+  private points=new Float32Array(3*512);
+  private normals=new Int8Array(3*512);
+  private colors=new Uint8Array(4*512);
+  private indices=new Uint32Array(1024);
+  private count=0;
+  private cursor=0;
   constructor(readonly compact:boolean) {}
-  private vertex(color:string,kind:number){
+
+  // Reserve once per authored shape. Reusing typed scratch arrays keeps town
+  // streaming off the GC hot path, particularly on mobile Safari.
+  private reserve(vertices:number,indices:number,color:string) {
     hue.set(color);
-    this.points.push(p.x,p.y,p.z);
-    this.normals.push(Math.round(127*n.x),Math.round(127*n.y),Math.round(127*n.z));
-    this.colors.push(Math.round(255*hue.r),Math.round(255*hue.g),Math.round(255*hue.b),kind);
+    if((this.count+vertices)*3>this.points.length) {
+      const n=Math.max(this.count+vertices,this.points.length*2/3);
+      const points=new Float32Array(n*3),normals=new Int8Array(n*3),colors=new Uint8Array(n*4);
+      points.set(this.points); normals.set(this.normals); colors.set(this.colors);
+      this.points=points; this.normals=normals; this.colors=colors;
+    }
+    if(this.cursor+indices>this.indices.length) {
+      const next=new Uint32Array(Math.max(this.cursor+indices,this.indices.length*2));
+      next.set(this.indices); this.indices=next;
+    }
+  }
+  private vertex(kind:number) {
+    const i=3*this.count,j=4*this.count++;
+    this.points[i]=p.x; this.points[i+1]=p.y; this.points[i+2]=p.z;
+    this.normals[i]=Math.round(127*n.x);
+    this.normals[i+1]=Math.round(127*n.y);
+    this.normals[i+2]=Math.round(127*n.z);
+    this.colors[j]=Math.round(255*hue.r);
+    this.colors[j+1]=Math.round(255*hue.g);
+    this.colors[j+2]=Math.round(255*hue.b);
+    this.colors[j+3]=kind;
   }
   private shape(g:THREE.BufferGeometry,c:string,k:number,x:number,y:number,z:number,w:number,h:number,d:number,
                 rz=0,ry=0,rx=0,rotation?:THREE.Quaternion){
@@ -119,14 +165,15 @@ export class Craft {
     else m.makeRotationFromEuler(angle.set(rx,ry,rz,'YXZ'));
     m.scale(p.set(w,h,d)).setPosition(x,y,z);
     mn.getNormalMatrix(m);
-    const base=this.points.length/3,{position,normal}=g.attributes;
+    const base=this.count,{position,normal}=g.attributes;
+    this.reserve(position.count,g.index?.count ?? position.count,c);
     for(let i=0;i<position.count;i++){
       p.fromBufferAttribute(position,i).applyMatrix4(m);
       n.fromBufferAttribute(normal,i).applyNormalMatrix(mn);
-      this.vertex(c,k);
+      this.vertex(k);
     }
-    if(g.index)for(const id of g.index.array)this.indices.push(base+id);
-    else for(let i=0;i<position.count;i++)this.indices.push(base+i);
+    if(g.index)for(const id of g.index.array)this.indices[this.cursor++]=base+id;
+    else for(let i=0;i<position.count;i++)this.indices[this.cursor++]=base+i;
   }
   box(c:string,x:number,y:number,z:number,w:number,h:number,d:number,k=0,rz=0,ry=0,rx=0){
     this.shape(block,c,k,x,y,z,w,h,d,rz,ry,rx);
@@ -143,6 +190,9 @@ export class Craft {
   jewel(c:string,x:number,y:number,z:number,r:number,h=r,d=r,k=0){
     this.shape(gem,c,k,x,y,z,r,h,d);
   }
+  puff(c:string,x:number,y:number,z:number,r:number,h=r,d=r,k=0,rz=0,ry=0,rx=0) {
+    this.shape(plum,c,k,x,y,z,r,h,d,rz,ry,rx);
+  }
   ring(c:string,x:number,y:number,z:number,r:number,ry=0,rx=0,k=0){
     this.shape(rim,c,k,x,y,z,r,r,r,0,ry,rx);
   }
@@ -153,25 +203,33 @@ export class Craft {
     this.shape(block,c,k,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,w,length+w*.24,w,0,0,0,quat);
   }
   panel(c:string,k:number,a:Point,b:Point,d:Point,e?:Point){
-    const base=this.points.length/3;
+    const base=this.count;
+    this.reserve(e?4:3,e?6:3,c);
     n.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).cross(p.set(d[0]-a[0],d[1]-a[1],d[2]-a[2])).normalize();
-    for(const v of e?[a,b,d,e]:[a,b,d]){
-      p.fromArray(v);
-      this.vertex(c,k);
+    p.fromArray(a);this.vertex(k);
+    p.fromArray(b);this.vertex(k);
+    p.fromArray(d);this.vertex(k);
+    this.indices[this.cursor++]=base;
+    this.indices[this.cursor++]=base+1;
+    this.indices[this.cursor++]=base+2;
+    if(e) {
+      p.fromArray(e);this.vertex(k);
+      this.indices[this.cursor++]=base;
+      this.indices[this.cursor++]=base+2;
+      this.indices[this.cursor++]=base+3;
     }
-    this.indices.push(base,base+1,base+2);
-    if(e)this.indices.push(base,base+2,base+3);
   }
   pennant(c:string,a:Point,b:Point,d:Point){
     this.panel(c,FABRIC,a,b,d);
-    this.colors[this.colors.length-1]=FLAG;
+    this.colors[this.count*4-1]=FLAG;
   }
   finish(){
     const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(this.points,3));
-    g.setAttribute('normal',new THREE.Int8BufferAttribute(this.normals,3,true));
-    g.setAttribute('pigment',new THREE.Uint8BufferAttribute(this.colors,4,true));
-    g.setIndex(this.indices);
+    g.setAttribute('position',new THREE.BufferAttribute(this.points.slice(0,this.count*3),3));
+    g.setAttribute('normal',new THREE.BufferAttribute(this.normals.slice(0,this.count*3),3,true));
+    g.setAttribute('pigment',new THREE.BufferAttribute(this.colors.slice(0,this.count*4),4,true));
+    const idx=this.indices.subarray(0,this.cursor);
+    g.setIndex(new THREE.BufferAttribute(this.count<65535?new Uint16Array(idx):idx.slice(),1));
     g.computeBoundingSphere();
     return g;
   }

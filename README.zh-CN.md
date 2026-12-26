@@ -16,7 +16,7 @@
 ![Skyvale Web — 南境远征 · 金穗望川台夕照](./docs/showcase/web/04-golden-rim-overlook-sunset.png)
 *南境远征 · 金穗望川台（`vista-golden-rim`）—— Web 版（Three.js r170）后台静默实机原生 2560×1440 截图（2026-12-25）。*
 
-**Web 世界扩建** · 从铃帆集的花市走到云冠王城的星穹殿，沿途探索 7 处新地标，和 24 位新居民交谈。[查看前后对比、试玩路线与手机端改进](./docs/progress/world-expansion.md)
+**Three.js 双城迎春** · 探访扩建后的铃帆集与云冠王城，与 62 位居民交谈，在 28 个地标寻找野外精灵，完成 12 份委托。[查看实景、启动方式、需求与多 Agent 交接](./docs/progress/threejs-handoff.md)
 
 ---
 

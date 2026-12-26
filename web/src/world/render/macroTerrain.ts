@@ -34,7 +34,7 @@ import { HARBOR_ATMOSPHERE_GLSL } from './harborAtmosphere';
 import { FALL_MOTION_GLSL, WATER_LEVEL, WATER_SURFACE_GLSL, WATER_SWELL_GLSL } from './waterSurface';
 import { paintedGround } from './painterly/ground';
 import { WORLD_ISLANDS, WORLD_ROUTES } from '@/world/graph/worldContent';
-import { FRONTIER_SITES, INNER_BOUNDS, settlementAt } from '@/world/graph/outerRanges';
+import { FAR_SITES, RIDGE_SITES, INNER_BOUNDS, settlementAt } from '@/world/graph/outerRanges';
 import { gradeFrontier, frontierTrail } from './frontierRelief';
 import { WORLD_ENEMIES, WORLD_NPCS } from '@/world/rpg/rpgContent';
 import { ADVENTURE_CAMPS, ADVENTURE_GATES } from './adventureLocations';
@@ -664,8 +664,11 @@ export function continentAxes(compact: boolean) {
   }
   extend(xs,-485,TERRAIN_CX-TERRAIN_W/2);
   extend(xs,915,TERRAIN_CX+TERRAIN_W/2);
-  extend(zs,-410,-TERRAIN_D/2);
-  extend(zs,410,TERRAIN_D/2);
+  // Keep the visible triangles under the older trails and groves unchanged.
+  for (const sign of [-1,1]) {
+    extend(zs,410*sign,520*sign);
+    extend(zs,520*sign,sign*TERRAIN_D/2);
+  }
   xs.sort((a, b) => a - b);
   zs.sort((a, b) => a - b);
   return {xs,zs};
@@ -2101,7 +2104,7 @@ export class PineAndCrystalGroves {
     // Use the existing instance tiles, depth cards and camera clearance for
     // the shelterbelts. A separate seed leaves every old grove untouched.
     const outerRand = makeSeededRandom(810653);
-    for (const site of FRONTIER_SITES) {
+    for (const site of RIDGE_SITES) {
       const coast = !!site.shore;
       const count = coast ? 4 : 8;
       for (let k=0; k<count; k++) {
@@ -2133,7 +2136,7 @@ export class PineAndCrystalGroves {
       for(let i=0;i<(compact?2:3);i++){
         const x=cx+(i-1)*3.6+(edgeRand()-.5)*1.7, z=cz+(edgeRand()-.5)*8;
         const y=visibleGround(x,z);
-        if(frontierTrail(x,z)>0 || Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1))>1.3) continue;
+        if(y<WATER_LEVEL+1 || frontierTrail(x,z)>0 || Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1))>1.3) continue;
         const s=size*(.51+.39*edgeRand()),yaw=6.28*edgeRand();
         if(pines) treePositions.push({x,z,y:y-.12,s,yaw,leanX:.023,leanZ:-.012});
         else oakPositions.push({x,z,y:y-.11,s,yaw});
@@ -2143,13 +2146,53 @@ export class PineAndCrystalGroves {
         }
       }
     };
-    for(const [x,z] of [[-49,-45],[-35,-49],[-6,-46],[23,-45],[46,-46],[-57,-20],
-      [-59,18],[-48,42],[-18,46],[1,45],[42,46],[56,22],[56,-26]]) {
-      copse(-290+x,124+z,z<0 && x<0,1.1);
+    // The new quarters occupy the old tree belt. Follow the outside of
+    // the terraces and leave open sight lines at every gate and trail.
+    for(const sign of [-1,1]) {
+      for(const dx of [-118,-101,-78,-48,-14,2,36,77,91,109]) {
+        copse(-331+dx,124+sign*(83+4*Math.sin(dx)),sign<0 && dx<0,1.14);
+      }
+      for(const dz of [-64,-38,34,59])copse(-331+sign*131,124+dz,false,1.16);
+      for(const dx of [14,30,51,83,97,124,135]) {
+        copse(747+sign*dx,-231+Math.cos(dx)*5,true,1.45);
+        if(dx>27)copse(747+sign*dx,20+Math.sin(dx)*6,true,1.25);
+      }
+      for(const z of [-213,-181,-143,-112,-94,-48,-12,9])copse(747+sign*144,z,true,1.23);
     }
-    for(const side of [-1,1]) {
-      for(const [x,z] of [[66,-48],[62,-22],[66,16],[68,47],[53,63],[31,60],[21,72]])
-        copse(747+side*x,-94+z,true,1.14);
+    // Group the new trees in small stands above the snow line and along
+    // the outer coves. Reuse the instanced forest tiles and trunk index.
+    // The thinning pass keeps identical first trees on compact devices.
+    const farRand=makeSeededRandom(174155);
+    const stand=(cx:number,cz:number,count:number,scale:number)=>{
+      for(let i=0;i<count;i++){
+        const phase=farRand()*Math.PI*2;
+        const r=2+Math.sqrt(farRand())*Math.sqrt(count)*4.4;
+        const x=cx+Math.sin(phase)*r, z=cz+Math.cos(phase)*r;
+        const s=(.46+.54*farRand())*scale;
+        if(compact && i%3===2)continue;
+        if(frontierTrail(x,z)>0||x<-545||x>978||Math.abs(z)>631)continue;
+        const y=visibleGround(x,z);
+        if(y<WATER_LEVEL+1.25||y>138)continue;
+        if(Math.abs(visibleGround(x+1,z)-visibleGround(x-1,z))>1.59||
+           Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1))>1.59)continue;
+        if(treePositions.some(t=>Math.abs(t.x-x)<2.1 && Math.abs(t.z-z)<2.1)
+          || oakPositions.some(t=>Math.abs(t.x-x)<2.5 && Math.abs(t.z-z)<2.5))continue;
+        if(z<0)treePositions.push({x,z,y:y-.14,s,yaw:phase,leanX:.03*Math.cos(phase),leanZ:.041});
+        else oakPositions.push({x,z,y:y-.09,s,yaw:phase});
+      }
+    };
+    for(const site of FAR_SITES) {
+      const sign=Math.sign(site.z);
+      for(const side of [-1,1]){
+        stand(site.x+side*32,site.z+sign*12,13,1.09);
+        stand(site.x+side*23,site.z-sign*29,8,.92);
+        stand(site.x+side*53,site.z-sign*71,10,.83);
+      }
+    }
+    for(const [x,z] of [[-327,-553],[-265,-482],[-179,-575],[-132,-527],[284,-471],
+      [756,-493],[801,-437],[-453,504],[-325,547],[-182,508],[-156,539],[20,620],
+      [35,629],[138,556],[188,625],[276,598],[388,550],[527,582],[713,607],[859,572]]) {
+      stand(x,z,12,1.01);
     }
     this.crowns.push(...treePositions,...oakPositions);
 

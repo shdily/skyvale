@@ -145,6 +145,7 @@ try {
   const { GorgeRockRims } = await load('render/GorgeRockRims');
   const { SANCTUARIES } = await load('rpg/sanctuaries');
   const { crowdsLodge } = await load('render/lodgeSites');
+  const { FarRanges } = await load('render/FarRanges');
   const { FrontierLandmarks } = await load('render/FrontierLandmarks');
   const { citizenObstacles } = await load('render/citizens');
   const { SETTLEMENTS } = await load('graph/outerRanges');
@@ -189,7 +190,8 @@ try {
     const rocks = new GorgeRockRims(visibleGround,compact);
     const groves = new PineAndCrystalGroves(compact,[],visibleGround,SANCTUARIES,crowdsLodge);
     const frontier = new FrontierLandmarks(visibleGround,compact);
-    const obstacles = [...frontier.obstacles,...citizenObstacles,...stations,...new AdventureCommons(visibleGround,compact).obstacles,...neighbors,
+    const farRanges = new FarRanges(visibleGround,compact);
+    const obstacles = [...frontier.obstacles,...farRanges.obstacles,...citizenObstacles,...stations,...new AdventureCommons(visibleGround,compact).obstacles,...neighbors,
       ...new ExpeditionVistas(EXPEDITION_PLACES,visibleGround).obstacles,
       ...rocks.obstacles,...portals.obstacles,
       ...new BossCombatArenas(true).obstacles,...new SectorWarpGates(true).obstacles];
@@ -468,6 +470,7 @@ try {
     await writeFile(out,JSON.stringify(report));
     planner.dispose();
     actor.dispose();
+    farRanges.dispose();
     frontier.dispose();
     groves.dispose();
   }

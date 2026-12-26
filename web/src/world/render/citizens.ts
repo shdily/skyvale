@@ -1,6 +1,6 @@
 import { settlementAt } from '../graph/outerRanges';
-import { highCastleFloor, hitsHighCastle } from './highCastleLayout';
-import { hitsMarket, MARKET_PEOPLE, marketFloor } from './marketLayout';
+import { highCastleFloor, hitsHighCastle, ROYAL_NEIGHBORS } from './highCastleLayout';
+import { hitsMarket, MARKET_PEOPLE, TOWN_NEIGHBORS, marketFloor } from './marketLayout';
 
 const court = [
   { name:'弥岚 · 守门人', x:743, z:-36, yaw:.45, line:'沿着红毯过两道拱门，就能到星穹殿。' },
@@ -13,10 +13,10 @@ const court = [
 
 function residents(people:typeof court, district:string) {
   return people.map((p,i) => ({ ...p, id:district+'-'+i, district,
-    y:marketFloor(p.x,p.z) ?? highCastleFloor(p.x,p.z) ?? 62 }));
+    y:marketFloor(p.x,p.z) ?? highCastleFloor(p.x,p.z) ?? (district==='铃帆集'?39:62) }));
 }
-export const merchants = residents(MARKET_PEOPLE,'铃帆集');
-export const courtiers = residents(court,'云冠王城');
+export const merchants = residents([...MARKET_PEOPLE,...TOWN_NEIGHBORS],'铃帆集');
+export const courtiers = residents([...court,...ROYAL_NEIGHBORS],'云冠王城');
 export type Citizen = (typeof merchants)[number];
 export const citizenObstacles = [...merchants,...courtiers].map(({x,z,y}) => ({x,z,radius:.44,top:y+2.28}));
 

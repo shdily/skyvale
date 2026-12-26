@@ -48,7 +48,7 @@ class Locals {
   private readonly shapes=costumes.map((_,i)=>pose(i,this.paint));
   private readonly people:THREE.Mesh[];
   private time=0;
-  constructor(private readonly residents:Citizen[], compact:boolean) {
+  constructor(private readonly residents:Citizen[], private readonly compact:boolean) {
     this.people=residents.map((p,i)=>{
       const model=new THREE.Mesh(this.shapes[(i+Math.floor(i/6))%this.shapes.length],this.paint);
       model.name=p.name;
@@ -65,7 +65,10 @@ class Locals {
     for(let i=0;i<this.people.length;i++) {
       const model=this.people[i], p=this.residents[i];
       const dx=feet.x-p.x,dz=feet.z-p.z;
-      const angle=dx*dx+dz*dz<24 ? Math.atan2(dx,dz) : p.yaw;
+      const rangeSq=dx*dx+dz*dz;
+      model.visible=rangeSq<(this.compact ? 70 : 106)**2;
+      if(!model.visible) continue;
+      const angle=rangeSq<24 ? Math.atan2(dx,dz) : p.yaw;
       const turn=angle-model.rotation.y;
       model.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*4.6);
       model.scale.y=model.scale.x*(reduced ? 1 : 1+.005*Math.sin(this.time*2.5+i*3.7));
@@ -79,7 +82,7 @@ class Locals {
 
 interface District {
   group:THREE.Group;
-  update?(dt:number):void;
+  update?(dt:number, feet:THREE.Vector3):void;
   dispose():void;
 }
 
@@ -94,20 +97,21 @@ export class Settlements {
   update(feet:THREE.Vector3,dt:number,reduced:boolean) {
     for(const region of this.regions) {
       const {site}=region;
-      const distance=Math.hypot(feet.x-site.x,feet.z-site.z);
+      const distance=Math.hypot(Math.max(0, Math.abs(feet.x-site.x)-site.halfX),
+        Math.max(0, Math.abs(feet.z-site.z)-site.halfZ));
       const town=site.id==='bell-market';
-      const range=town ? 260 : 420;
+      const range=town ? 191 : 314;
       if(distance<range && !region.scenery) {
         region.scenery=town ? new MarketTown(this.compact) : new HighCastle(this.compact);
         patchPainterlyAir(region.scenery.group,true);
         this.group.add(region.scenery.group);
       }
-      if(distance<115 && !region.people) {
+      if(distance<66 && !region.people) {
         region.people=new Locals(town ? merchants : courtiers,this.compact);
         patchPainterlyAir(region.people.group,true);
         this.group.add(region.people.group);
       }
-      if(distance>175 && region.people) {
+      if(distance>116 && region.people) {
         this.group.remove(region.people.group);
         region.people.dispose();
         region.people=null;
@@ -117,7 +121,7 @@ export class Settlements {
         region.scenery.dispose();
         region.scenery=null;
       }
-      region.scenery?.update?.(reduced ? 0 : dt);
+      region.scenery?.update?.(reduced ? 0 : dt, feet);
       region.people?.update(feet,dt,reduced);
     }
   }

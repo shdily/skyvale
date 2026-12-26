@@ -1,38 +1,14 @@
 import * as THREE from 'three';
-import { FRONTIER_SITES } from '../graph/outerRanges';
+import { RIDGE_SITES } from '../graph/outerRanges';
 import type { HeightAt } from './renderedGround';
 import { Craft, cream, ink, lamp, marketPaint, oak, slate, teal, trim, vermilion,
   FABRIC, LAMP, STONE, TILE, WOOD, type Point } from './marketCraft';
+import { Stop, type Obstacle } from './frontierCraft';
+import { cedarPass, maple, skyKites, harvest, cloudPavilion, poppies } from './frontierUplands';
+import { summitBanner, copperCrown, agate, longwall, amethyst, icefield } from './frontierCrags';
+import { amberPools, coralFan, pearlShell, seaArch } from './frontierTide';
 
-type Site = (typeof FRONTIER_SITES)[number];
-type Obstacle = {
-  x:number; z:number; radius:number; top:number;
-  coping?:{ y:number; radius:number };
-};
 const pi=Math.PI, navy='#283c67', snow='#ebfbff', sky='#78e3ff';
-
-// A stop's local +Z points at its approach. Work in that frame for the
-// scenery, but sample the actual terrain triangles and index solids in world space.
-class Stop {
-  readonly craft:Craft;
-  private readonly s:number;
-  private readonly c:number;
-  constructor(readonly site:Site,private height:HeightAt,private solids:Obstacle[],compact:boolean) {
-    this.craft=new Craft(compact);
-    this.s=Math.sin(site.yaw);
-    this.c=Math.cos(site.yaw);
-  }
-  ground(u:number,v:number) {
-    return this.height(this.site.x+u*this.c+v*this.s,this.site.z+v*this.c-u*this.s)-this.site.y;
-  }
-  foot(u:number,v:number,radius:number,h:number,canopy?:[number,number]) {
-    const x=this.site.x+u*this.c+v*this.s, z=this.site.z+v*this.c-u*this.s;
-    const y=this.height(x,z);
-    const coping=canopy ? {y:y+canopy[0],radius:canopy[1]} : undefined;
-    this.solids.push({x,z,radius,top:y+h,coping});
-    return y-this.site.y;
-  }
-}
 
 function gallery(c:Craft,y:number,z:number,r:number) {
   c.column(ink,0,y,z,r+.23,.44,WOOD);
@@ -111,11 +87,14 @@ function blossomTerraces(stop:Stop) {
   for(const [i,[x,z]] of [[.32,-6.82],[6.5,-5.8],[-5,-12.1],[.6,-12.5],[7.2,-11.1],
     [-7.4,-17.8],[-1.2,-19],[5.6,-17.5]].entries()) {
     const w=1+(i%3)*.087;
-    const y=stop.foot(x,z,1.6,8.1,[4.68,3.42*w]);
+    // Lift the outer branches over the upslope side of the terrace.
+    const high=Math.max(stop.ground(x,z-3),stop.ground(x-3,z),stop.ground(x+3,z),stop.ground(x,z+3));
+    const lift=Math.max(.28,high-stop.ground(x,z)-.32);
+    const y=stop.foot(x,z,1.6,8.1+lift,[2.96+lift,3.62*w]);
     const lean=Math.sin(7.4*i+2);
     const knot:Point=[x+.27*lean,y+1.12,z-.11];
     const fork:Point=[x-.16*lean,y+2.16*w,z+.24];
-    const top:Point=[x+.82*lean,y+5.71*w,z-.46];
+    const top:Point=[x+.82*lean,y+lift+5.71*w,z-.46];
     c.beam(wood,[x,y-.45,z],knot,.51);
     c.beam(wood,knot,fork,.41);
     c.beam(wood,fork,top,.28);
@@ -124,8 +103,8 @@ function blossomTerraces(stop:Stop) {
       const a=i*2.4+k*2*pi/5;
       const sx=Math.cos(a),sz=Math.sin(a),push=1.68+.36*Math.sin(a*3.4);
       const dx=x+sx*push*w,dz=z+sz*push*w;
-      const h=y+4.56+.62*Math.sin(3*a)+.43*lean;
-      const joint:Point=[x+sx*w,y+2.74+.61*Math.cos(2*a),z+sz*w];
+      const h=y+lift+4.56+.62*Math.sin(3*a)+.43*lean;
+      const joint:Point=[x+sx*w,y+lift+2.74+.61*Math.cos(2*a),z+sz*w];
       c.beam(wood,k%2?knot:fork,joint,.218);
       c.beam(wood,joint,[dx,h,dz],.152);
       c.beam(wood,joint,[dx-sz*.96,h-.51,dz+sx*.96],.11);
@@ -172,7 +151,7 @@ function starCircle(stop:Stop) {
     c.jewel('#bdf8ff',x,y+h+.23,z,.38,.58,.38,LAMP);
     c.box('#58d3df',x,y+h*.57,z+.737,.09,h*.52,.094,LAMP);
   }
-  const z=-9.3,y=stop.foot(0,z,1.76,7.58,[2.84,2.72]);
+  const z=-9.3,y=stop.foot(0,z,1.76,7.58,[2.84,3.16]);
   c.column(slate,0,y-.44,z,1.68,1.86,STONE);
   c.column(trim,0,y+.62,z,1.46,.2);
   c.taper(navy,0,y+1.37,z,1.14,1.55,STONE);
@@ -192,7 +171,7 @@ function iceCrystals(stop:Stop) {
   const spires=[[0,-9.6,2.1,14],[-3.7,-7.5,1.54,9],[3.24,-8.2,1.28,8],
     [4.54,-5.4,.94,4.9],[-1.67,-5.8,1.1,5.6],[1.3,-6.29,.92,3.62]];
   for(const [i,[x,z,r,h]] of spires.entries()){
-    const y=stop.foot(x,z,r,h+.3,[h*.8,r+Math.abs(x)*.19]);
+    const y=stop.foot(x,z,r+Math.abs(x)*.115,h+.3,[h*.45,r+Math.abs(x)*.2]);
     const point=(a:number,t:number):Point=>[x+r*Math.sin(a)+x*t*.225,y-1+t*h,z+r*Math.cos(a)];
     for(let j=0;j<6;j++){
       const a=(j+i*.2)*pi/3,b=a+pi/3, tint=colors[(j+i)%3];
@@ -241,7 +220,7 @@ function sandstone(stop:Stop) {
     }
     // Fallen talus. Only the small rubble spills past the blocked footprint.
     for(let j=0;j<(c.compact?8:14);j++){
-      const a=j*2.4+i,scale=j%3===0?1:.37;
+      const a=j*2.4+i,scale=j%3===0?1:.31;
       const span=r*(scale===1?.85:1.11+.36*Math.sin(j*3.82));
       const u=x+span*Math.cos(a),v=z+span*Math.sin(a),b=stop.ground(u,v);
       const w=scale*(.44+.28*Math.sin(j*4.29)**2);
@@ -253,7 +232,7 @@ function sandstone(stop:Stop) {
 }
 
 function windmill(stop:Stop) {
-  const c=stop.craft,z=-8.78,y=stop.foot(0,z,3.68,19.6,[5.4,8.96]);
+  const c=stop.craft,z=-8.78,y=stop.foot(0,z,3.68,19.6,[4.34,8.96]);
   c.column('#937164',0,y-.12,z,3.69,3.37,STONE);
   c.taper(cream,0,y+6.56,z,3.61,10.34,STONE);
   c.column(oak,0,y+1.62,z,3.68,.43,WOOD);
@@ -324,10 +303,26 @@ export class FrontierLandmarks {
 
   constructor(visibleGround:HeightAt,compact:boolean) {
     this.group.name='frontier-landmarks';
-    for(const site of FRONTIER_SITES) {
+    for(const site of RIDGE_SITES) {
       const stop=new Stop(site,visibleGround,this.obstacles,compact);
       const frame=new THREE.Group();
       switch(site.id) {
+        case 'tide-pools': amberPools(stop); break;
+        case 'coral-fan': coralFan(stop); break;
+        case 'shell-bay': pearlShell(stop); break;
+        case 'opal-reef': seaArch(stop); break;
+        case 'cedar-saddle': cedarPass(stop); break;
+        case 'sunset-shelf': maple(stop); break;
+        case 'north-sky': skyKites(stop); break;
+        case 'sunfield': harvest(stop); break;
+        case 'mist-summit': cloudPavilion(stop); break;
+        case 'poppy-pass': poppies(stop); break;
+        case 'white-comb': summitBanner(stop); break;
+        case 'copper-crown': copperCrown(stop); break;
+        case 'agate-fork': agate(stop); break;
+        case 'longwall': longwall(stop); break;
+        case 'violet-shelf': amethyst(stop); break;
+        case 'icefield': icefield(stop); break;
         case 'west-light': lighthouse(stop); break;
         case 'orchard': blossomTerraces(stop); break;
         case 'cloud-dial': starCircle(stop); break;

@@ -180,7 +180,9 @@ export class GroundTravelController {
   private zoom = 10.1;
   private phoneView = false;
   private ridingOffset = 0;
-  private arrivalView: { zoom:number; tilt:number; appliedTilt:number } | null = null;
+  private arrivalView: {
+    zoom:number; tilt:number; appliedTilt:number; appliedZoom:number; x:number; z:number;
+  } | null = null;
   private pinch: { id:number; x:number; y:number; span:number; zoom:number } | null = null;
   private touchPointer = false;
   private speedMultiplier = 1;
@@ -625,8 +627,9 @@ export class GroundTravelController {
   }
 
   frameHallEntrance(tilt=.04, zoom=5.7): void {
-    // A tight gate framing must not carry over to the next destination.
-    this.arrivalView = { zoom:this.zoom, tilt:this.tilt, appliedTilt:tilt };
+    // Restore the player's own framing on the next journey.
+    this.arrivalView = { zoom:this.zoom, tilt:this.tilt, appliedTilt:tilt, appliedZoom:zoom,
+      x:this.feet.x, z:this.feet.z };
     this.setCameraView(tilt, zoom);
   }
 
@@ -1505,6 +1508,14 @@ export class GroundTravelController {
         (1-THREE.MathUtils.smoothstep(inward, cottage.d+.35, cottage.d+6.2)) *
         THREE.MathUtils.smoothstep(inward, -cottage.d-.95, -cottage.d+.34);
     }
+    // Long scenic views ease back to walking distance on departure.
+    // Reversing direction should never push the camera out again.
+    const view=this.arrivalView;
+    if (view && view.appliedZoom > MAX_CAMERA_DISTANCE) {
+      const moved=Math.hypot(view.x-this.feet.x,view.z-this.feet.z);
+      const t=THREE.MathUtils.smoothstep(moved,1.5,13);
+      this.zoom=Math.min(this.zoom,THREE.MathUtils.lerp(view.appliedZoom,view.zoom,t));
+    }
     const reach = THREE.MathUtils.lerp(this.zoom + this.ridingOffset, Math.min(this.zoom, 5.38), entry);
     const pitch = THREE.MathUtils.lerp(this.tilt, .038, entry);
     const horizontal = reach * Math.cos(pitch);
@@ -1529,7 +1540,7 @@ export class GroundTravelController {
     let armFraction = 1;
     // Four long probes used to skip a thin jamb or a narrow drum when the
     // camera was well behind the player. Keep the denser test local.
-    const masonry = cottage || (!this.sanctuaryConfig && (this.feet.z < -180 || settlementAt(this.feet.x,this.feet.z,12) || nearStronghold(this.feet.x,this.feet.z)));
+    const masonry = cottage || (!this.sanctuaryConfig && (this.feet.z < -180 || this.feet.z > 470 || settlementAt(this.feet.x,this.feet.z,12) || nearStronghold(this.feet.x,this.feet.z)));
     const nearGate = !!this.sanctuaryConfig && Math.abs(this.feet.z)>this.sanctuaryConfig.bounds.maxZ-reach-4;
     const probes = masonry || nearGate ? Math.ceil(reach/.6) : 4;
     for (let i = 1; i <= probes; i++) {
@@ -1605,7 +1616,7 @@ export class GroundTravelController {
       this.cameraGoal.copy(this.pivot).addScaledVector(this.cameraOffset,lo);
       if(this.phoneView) this.lookGoal.y -= 1.2 * (1-lo);
     }
-    const farFromWalker = this.camera.position.distanceToSquared(this.pivot) > (MAX_CAMERA_DISTANCE + 10) ** 2;
+    const farFromWalker = this.camera.position.distanceToSquared(this.pivot) > (Math.max(MAX_CAMERA_DISTANCE, reach) + 10) ** 2;
     const cameraBlend = this.touchTurn || this.reducedMotion || snap || farFromWalker || armFraction < 1 ? 1 : 1 - Math.exp(-dt * 13);
     this.touchTurn = false;
     this.camera.position.lerp(this.cameraGoal, cameraBlend);
@@ -1751,7 +1762,9 @@ export class GroundTravelController {
 
   private changeDistance(value:number,minimum:number) {
     this.arrivalView=null;
-    this.zoom=THREE.MathUtils.clamp(value,minimum,MAX_CAMERA_DISTANCE);
+    // A pinch starting from a wide arrival should ease in from its
+    // current distance, even when it exceeds the regular wheel limit.
+    this.zoom=THREE.MathUtils.clamp(value,minimum,Math.max(this.zoom,MAX_CAMERA_DISTANCE));
   }
 
   private onPointerMove = (event: PointerEvent): void => {

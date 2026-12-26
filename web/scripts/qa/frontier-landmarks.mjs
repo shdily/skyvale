@@ -7,7 +7,7 @@ import { createWorldServer } from './world-test-server.mjs';
 const vite=await createWorldServer();
 const load=path=>vite.ssrLoadModule('/world/'+path+'.ts');
 try {
-  const {FRONTIER_SITES,FRONTIER_TRAILS}=await load('graph/outerRanges');
+  const {RIDGE_SITES,FRONTIER_TRAILS}=await load('graph/outerRanges');
   const {FrontierLandmarks}=await load('render/FrontierLandmarks');
   const {GroundTravelController}=await load('render/GroundTravelController');
   const {MacroContinentTerrain}=await load('render/macroTerrain');
@@ -17,6 +17,8 @@ try {
   globalThis.document={createElementNS:()=>new EventTarget(),createElement:()=>({
     getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})
   })};
+  const original=new Set(['west-light','orchard','cloud-dial','glass-hill','sun-hill','red-quarry','glacier-beacon']);
+  assert.equal(RIDGE_SITES.length,23);
   for(const compact of [false,true]){
     const terrain=new MacroContinentTerrain(computeLook('light','start','clear'),true,compact,false);
     const visibleGround=renderedGround(terrain.group);
@@ -28,16 +30,37 @@ try {
     actor.setExclusions(region.obstacles);
     region.group.updateMatrixWorld(true);
     const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,4);
-    let triangles=0,draws=0,disposed=0,clearance=Infinity;
+    let draws=0,disposed=0,clearance=Infinity;
+    const previous={draws:0,triangles:0}, additions={draws:0,triangles:0};
     region.group.traverse(o=>{
       if(!o.isMesh)return;
       draws++;
-      triangles+=o.geometry.index.count/3;
       o.geometry.addEventListener('dispose',()=>disposed++);
     });
-    assert.equal(region.group.children.length,7);
-    for(const frame of region.group.children){
-      const site=FRONTIER_SITES.find(s=>s.name===frame.name);
+    assert.equal(region.group.children.length,RIDGE_SITES.length);
+    const probe=new Vector3();
+    for(const site of RIDGE_SITES){
+      const frame=region.group.children.find(s=>s.name===site.name);
+      assert.ok(frame,site.id+' missing scenery');
+      const budget=original.has(site.id)?previous:additions;
+      frame.traverse(mesh=>{
+        if(!mesh.isMesh)return;
+        budget.draws++;
+        budget.triangles+=mesh.geometry.index.count/3;
+        const pos=mesh.geometry.attributes.position;
+        // Allow low vegetation at the foot of a plinth. The lens must not
+        // penetrate a raised prop or canopy. Below a rider's head, also check
+        // physical clearance independently of the expanding camera volume.
+        for(let i=0;i<pos.count;i++){
+          probe.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
+          const {x,y,z}=probe;
+          const height=y-visibleGround(x,z);
+          assert.ok(Number.isFinite(height));
+          if(height<.9)continue;
+          assert.ok(!actor.isFree(x,z,null,y),site.id+' exposed prop '+probe.toArray());
+          if(height<2.5)assert.ok(!actor.isFree(x,z),site.id+' rider clearance '+probe.toArray());
+        }
+      });
       const {x,z,yaw}=site;
       assert.ok(actor.placeNear(x,z,4,yaw),site.id+' arrival');
       for(let i=-3;i<=3;i++){
@@ -70,12 +93,16 @@ try {
     assert.equal(mill.rotation.z,angle);
     region.update(.25,mill.parent.position);
     assert.notEqual(mill.rotation.z,angle);
-    assert.ok(draws<=8 && triangles<(compact?15000:19000));
+    // Keep the seven original landmarks' budget independent of the sixteen
+    // new sights. Each additional site is a single cullable batch.
+    assert.ok(previous.draws<=8 && previous.triangles<(compact?15000:19000));
+    assert.ok(additions.draws===16 && additions.triangles<(compact?25000:39000));
+    assert.equal(draws,previous.draws+additions.draws);
     actor.dispose();
     region.dispose();
     terrain.dispose();
     assert.equal(disposed,draws);
-    console.log({compact,draws,triangles,clearance});
+    console.log({compact,previous,additions,clearance});
   }
 } finally {
   await vite.close();

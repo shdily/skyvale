@@ -15,8 +15,9 @@ import { SpeciesPortrait } from './SpeciesPortrait';
 import { VoyageIcon } from './VoyageIcon';
 import './field-camp.css';
 
-type CampPage = 'tracks' | 'nest' | 'team';
+export type CampPage = 'tracks' | 'nest' | 'team';
 interface Props {
+  initialPage?: CampPage;
   game: GameSnapshot;
   roster: RosterSave;
   onMeet: () => void;
@@ -33,9 +34,9 @@ const mark = (id: string) => {
   </i>;
 };
 
-export function FieldCamp({ game, roster, onMeet, onClose }: Props) {
+export function FieldCamp({ initialPage, game, roster, onMeet, onClose }: Props) {
   const { egg } = roster.daycare;
-  const [page, show] = useState<CampPage>(egg && egg.progress >= egg.requiredSteps ? 'nest' : 'tracks');
+  const [page, show] = useState<CampPage>(initialPage ?? (egg && egg.progress >= egg.requiredSteps ? 'nest' : 'tracks'));
   return <Dialog open wide bodyScroll title="巡野营地" onClose={onClose}
     eyebrow={'仓库 ' + roster.instances.length + ' / ' + ROSTER_BOX_CAP + '　·　已孵化 ' + roster.daycare.totalHatched}>
     <div className="field-camp">

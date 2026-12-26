@@ -1,3 +1,4 @@
+import { stripe, sillGarden } from './marketOrnament';
 import type { Shop } from './marketLayout';
 import { Craft, cream, ink, lamp, oak, trim, FABRIC, LAMP, STONE, TILE, WOOD } from './marketCraft';
 
@@ -6,14 +7,14 @@ import { Craft, cream, ink, lamp, oak, trim, FABRIC, LAMP, STONE, TILE, WOOD } f
 const sides=[-1,1];
 function windowPane(c:Craft,x:number,y:number,z:number,sign:number,color:string,shutters=false){
   c.box(ink,x,y,z,1.75,2.12,.19,WOOD);
-  c.box(lamp,x,y,z+sign*.106,1.42,1.83,.04,LAMP);
+  stripe(c,lamp,x,y,z+sign*.11,1.42,1.83,LAMP);
   c.box(color,x,y-1.02,z+sign*.091,2.02,.18,.23,WOOD);
-  c.box(ink,x,y,z+sign*.145,.11,1.97,.08,WOOD);
+  stripe(c,ink,x,y,z+sign*.132,.11,1.97);
   if(c.compact)return;
-  c.box(ink,x,y+.18,z+sign*.148,1.55,.12,.09,WOOD);
+  stripe(c,ink,x,y+.18,z+sign*.147,1.55,.12);
   if(shutters)for(const s of sides){
     c.box(color,x+s*1.09,y,z,.37,2,.17,WOOD);
-    for(const k of sides)c.box(ink,x+s*1.09,y+k*.69,z+sign*.1,.41,.092,.083,WOOD);
+    for(const k of sides)stripe(c,ink,x+s*1.09,y+k*.69,z+sign*.1,.41,.092);
   }
 }
 
@@ -113,8 +114,9 @@ export function house(c:Craft,b:Shop){
       c.box(oak,x+j*w*.185,(h+4.35)*.5,wall,.211,h-4.35,.23,WOOD);
       for(const y of topRows){
         c.box(ink,flank,y,z+j*d*.245,.24,2.04,1.67,WOOD);
-        c.box(lamp,flank+s*.134,y,z+j*d*.245,.075,1.69,1.34,LAMP);
-        c.box(color,flank+s*.174,y,z+j*d*.245,.09,1.84,.14,WOOD);
+        const side=flank+s*.14, u=z+j*d*.245;
+        c.panel(lamp,LAMP,[side,y-.845,u-.67],[side,y+.845,u-.67],[side,y+.845,u+.67],[side,y-.845,u+.67]);
+        c.box(color,flank+s*.174,y,u,.09,1.84,.14,WOOD);
       }
     }
     for(const y of topRows)for(const j of [-1,0,1]){
@@ -122,6 +124,8 @@ export function house(c:Craft,b:Shop){
     }
     if(!hollow && s!==f)for(const j of [-1,1])windowPane(c,x+j*w*.24,2.1,wall+s*.11,s,color);
   }
+  const gardens=style==='hip' ? [0] : sides;
+  for(const j of gardens)sillGarden(c,b,x+j*w*.325,topRows[0]-1.017,front,f);
   if(style==='twin'){
     for(const s of sides)highRoof(c,b,x+s*w*.25,w*.5-.65,4.1);
   }else if(style==='gable')highRoof(c,b,x,w,4.95);

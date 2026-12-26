@@ -35,7 +35,7 @@ import { ShopPanel } from './ShopPanel';
 import './partner-center.css';
 
 // 只挂载当前页面。独立窗口替换中心，避免叠加遮罩和重复注册 Esc / Tab 焦点陷阱。
-type TabId =
+export type TabId =
   | 'dex' | 'quests' | 'skills' | 'evolution' | 'training' | 'interact'
   | 'park' | 'shop' | 'gym' | 'badge' | 'pvp' | 'ranking';
 
@@ -61,6 +61,7 @@ const TABS: Record<TabId, { label: string; hint: string; icon: VoyageMark }> = {
 };
 
 export interface PartnerCenterModalProps {
+  initialTab?: TabId;
   onFusionChange?: ChallengeFusionChange;
   /** gameState 快照（WorldPage 已订阅 useGameState；本组件内不再订阅）。 */
   game: GameSnapshot;
@@ -69,8 +70,8 @@ export interface PartnerCenterModalProps {
   onOpenCamp?: () => void;
 }
 
-export function PartnerCenterModal({ game, onClose, onOpenCamp, onFusionChange }: PartnerCenterModalProps) {
-  const [tab, setTab] = useState<TabId | null>(null);
+export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFusionChange }: PartnerCenterModalProps) {
+  const [tab, setTab] = useState<TabId | null>(initialTab ?? null);
   /** 技能 Tab 选中的扩展宠物 uid（null = 显示选择器）。 */
   const [skillUid, setSkillUid] = useState<string | null>(null);
   /** 互动 Tab 选中的知识伙伴（null = 显示选择器）。 */

@@ -37,6 +37,7 @@ import type { TrainingState } from '@/world/rpg/petTraining';
 import type { BondMeta } from '@/world/rpg/bondSystem';
 import type { RosterSave } from '@/world/state/rosterState';
 import { travellerById, type TravellerId } from '@/world/rpg/travellers';
+import { completeCommission, readTownLife, visitRecord, type Proof, type TownLife } from '@/world/rpg/townLife';
 import { hikeArrival, HIKE_REWARD, readHikeStamps, RIDGE_HIKE } from '@/world/rpg/ridgeHike';
 
 /**
@@ -74,6 +75,7 @@ export interface CompanionTrainingRecord {
 export interface GamePersist {
   travellerId?: TravellerId;
   ridgeStamps?: number;
+  townLife?: TownLife;
   xp: number;
   cores: number;
   discovered: Record<string, boolean>;
@@ -158,7 +160,7 @@ const KNOWN_GAME_KEYS: ReadonlySet<string> = new Set<string>([
   'inventory', 'heldItems', 'daily', 'achievements', 'bond', 'winStreak', 'bestWinStreak',
   'petPark', 'gymBadges', 'gymProgress', 'petDex',
   // 自持久化模块字段（只透传，不迁移）
-  'petStatus', 'petInteraction', 'petQuest', 'petTraining', 'bondSystem', 'roster', 'travellerId', 'ridgeStamps',
+  'petStatus', 'petInteraction', 'petQuest', 'petTraining', 'bondSystem', 'roster', 'travellerId', 'ridgeStamps', 'townLife',
 ]);
 
 /** 透传时必须跳过的键：赋值到普通对象上会污染原型链。 */
@@ -405,6 +407,7 @@ function readGame(): GamePersist {
       ...passthrough,
       travellerId: travellerById(parsed.travellerId).id,
       ridgeStamps: readHikeStamps(parsed.ridgeStamps),
+      townLife: readTownLife(parsed.townLife),
       xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? parsed.xp : 0,
       cores: typeof parsed.cores === 'number' && Number.isFinite(parsed.cores) ? parsed.cores : 0,
       // Mutations must not change an earlier snapshot still used to determine
@@ -808,16 +811,39 @@ export function captureWildCompanion(id: HabitatId, proof: WildCaptureProof): bo
 
 /* ------------------------------------------- 晴岚图鉴（dex-dev） */
 
+// Pay the stamp, materials and inventory in the same save. Re-read it
+// at hand-in so a second tap cannot redeem a stale daily receipt.
+export function finishCommission(proof:Proof) {
+  const game=readGame();
+  const book=readTownLife(game.townLife);
+  const result=completeCommission(book,proof,todayKey(),visitRecord(game));
+  if (!result.ok)return result;
+  game.townLife=book;
+  if(result.reward) {
+    const {item,cores,xp}=result.reward;
+    game.cores+=cores;
+    if(xp)game.xp=Math.max(game.xp,getGameSnapshot().xp)+xp;
+    if(item)game.inventory=addItem(game.inventory,item,1);
+  }
+  writeGame(game);
+  notify();
+  return result;
+}
+
 /**
  * 记录一次野外遭遇：图鉴点亮「已遇到」并累计次数。
  * 遭遇生成逻辑在 world/rpg/wildEncounter.ts，本函数只负责持久化。
  * @returns isNew 是否首次遇到（UI 可弹「新条目」提示）。
  */
-export function recordWildSighting(speciesId: string): { ok: boolean; isNew: boolean } {
+export function recordWildSighting(speciesId: string, outdoors=false): { ok: boolean; isNew: boolean } {
   const game = readGame();
   const result = markSeen(game.petDex ?? emptyDexState(), speciesId);
   if (result.state === game.petDex) return { ok: false, isNew: false };
   game.petDex = result.state;
+  if (outdoors) {
+    const book=game.townLife ??= readTownLife();
+    if (!book.sightings.includes(speciesId))book.sightings.push(speciesId);
+  }
   writeGame(game);
   notify();
   return { ok: true, isNew: result.isNew };

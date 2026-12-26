@@ -27,6 +27,23 @@ const shots = {
 
 // Supplemental detail views are opt-in. The default review stays at the 16 fixed cameras.
 const details = {
+  // Chart landings along the polar and southern trails.
+  // Spring settlement review. Preserve these world coordinates for future comparisons.
+  'spring-eaves': { x:747, z:-14, yaw:0, tilt:-.1, zoom:7, eye:[750,66,-12], target:[747,73,-58], weather:'clear' },
+  'spring-royal': { x:747, z:-29, yaw:0, tilt:-.15, zoom:10, eye:[804,169,119], target:[741,74,-98], weather:'clear' },
+  'spring-street': { x:-329, z:124, yaw:Math.PI/2, tilt:-.15, zoom:10, eye:[-346,43,125], target:[-268,47,125], weather:'clear' },
+  'spring-market': { x:-353, z:124, yaw:0, tilt:-.15, zoom:9, eye:[-261,133,271], target:[-330,45,118], weather:'clear' },
+  'spring-bridge': { x:-372, z:164, yaw:0, tilt:-.12, zoom:8, eye:[-394,44,156], target:[-362,45,168], weather:'clear' },
+  'spring-spire': { x:747, z:19, yaw:0, tilt:-.17, zoom:14, eye:[734,74,47], target:[747,82,-28], weather:'sunset' },
+  'spring-wild': { x:-49, z:550, yaw:Math.PI, tilt:-.02, zoom:6.5, eye:[-54,8.4,548], target:[-49.3,8.2,552], weather:'clear' },
+  'far-snow-lanterns': { x:-404, z:-559.88, yaw:0, tilt:-.13, zoom:10.5 },
+  'far-polar-orbit': { x:-68, z:-578.88, yaw:0, tilt:-.18, zoom:21.5 },
+  'far-whale-fjord': { x:230, z:-553.88, yaw:0, tilt:-.18, zoom:10.5 },
+  'far-ice-arch': { x:730, z:-562.88, yaw:0, tilt:-.18, zoom:15 },
+  'far-glow-cap': { x:-388, z:548.88, yaw:Math.PI, tilt:-.14, zoom:11 },
+  'far-silk-pagoda': { x:-49, z:549.88, yaw:Math.PI, tilt:-.18, zoom:19 },
+  'far-lotus-bay': { x:224, z:552.88, yaw:Math.PI, tilt:.39, zoom:10.5 },
+  'far-red-sails': { x:634, z:557.88, yaw:Math.PI, tilt:-.074, zoom:15 },
   // Bank heads, outfalls, still water, a station approach and the lunar reflection.
   'spring-trail': { x:17, z:54, yaw:0, tilt:.52, zoom:7 },
   'spring-bend': { x:16, z:47, yaw:0, eye:[12.9,5.7,54.6], target:[17.6,4.15,54.2] },

@@ -19,7 +19,7 @@ import { ENCOUNTER_REGIONS, type EncounterRegion } from './wildEncounter';
 import { seedFromString } from './petIV';
 
 // ── 遭遇数据源门面（R13：WorldPage 经本模块间接引用，不直接写 wildEncounter 路径）──
-export { rollEncounter } from './wildEncounter';
+export { rollEncounter, regionById } from './wildEncounter';
 export type { EncounterRegion, WildEncounter } from './wildEncounter';
 
 /** 玩家可选的遭遇区域（requiredLevel 达标；ENCOUNTER_REGIONS 已按 requiredLevel 升序）。 */

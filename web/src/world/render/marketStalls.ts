@@ -1,5 +1,6 @@
+import { shopSign, stallLamp, counterCloth } from './marketOrnament';
 import type { Goods, STALLS } from './marketLayout';
-import { Craft, cream, ink, lamp, oak, teal, trim, vermilion, FABRIC, LAMP, WOOD } from './marketCraft';
+import { Craft, cream, ink, oak, teal, trim, vermilion, FABRIC, LAMP, WOOD, type Point } from './marketCraft';
 
 const silks=['#499ba8','#ee566c','#ffc764','#9355a7','#e57836'];
 const fruit=['#ef5336','#fac63e','#99c856'];
@@ -22,8 +23,10 @@ function merchandise(c:Craft,x:number,z:number,f:number,k:number,stock:Goods){
     c.box('#b67239',x,base+.11,z,1.31,.22,.94,WOOD);
     c.box(ink,x,base+.217,z,1.18,.046,.82,WOOD);
     if(stock==='fruit'){
-      for(const s of [-1,1]){
-        for(const t of [-1,0,1])c.jewel(fruit[k],x+t*.39,base+.32,z+s*.21,.24);
+      for(const s of [-1,1])for(const t of [-1,0,1]) {
+        const dx=x+t*.39,dz=z+s*.21;
+        c.jewel(fruit[k],dx,base+.32,dz,.24);
+        c.panel('#729638',0,[dx,base+.48,dz],[dx,base+.62,dz-.05],[dx+.21,base+.63,dz],[dx+.14,base+.56,dz+.05]);
       }
       if(!c.compact)for(const s of [-1,1])c.jewel(fruit[k],x+s*.21,base+.62,z,.24);
     }else{
@@ -56,13 +59,20 @@ function merchandise(c:Craft,x:number,z:number,f:number,k:number,stock:Goods){
       const y=base+.83+.11*(i%3);
       c.beam('#568539',[x,base+.42,z],[px,y,pz],.069);
       c.jewel('#71ab36',px,y-.19,pz,.25,.18,.29);
-      c.jewel([['#ffa5c7','#e5445e'],['#fff5d5','#febc3f'],['#a877e1','#ff8fd6']][k][i%2],px,y,pz,.247,.22,.237);
-      if(!c.compact)c.jewel('#ffe25d',px,y+.079,pz+f*.145,.09);
+      const tint=([['#ffa5c7','#e5445e'],['#fff5d5','#febc3f'],['#a877e1','#ff8fd6']][k])[i%2];
+      const tip=(a:number,r:number,dy:number):Point=>[px+r*Math.cos(a),y+r*Math.sin(a)+dy*.51,pz+f*(dy-r*.4*Math.sin(a))];
+      for(let j=0;j<6;j++){
+        const a=i+j*Math.PI/3;
+        c.panel(tint,FABRIC,tip(a,.012,0),tip(a+.55,.151,.09),tip(a,.238,.121),tip(a-.55,.151,.09));
+      }
+      c.panel('#ffde42',LAMP,tip(0,.095,.065),tip(1.57,.095,.065),tip(3.14,.095,.065),tip(4.71,.095,.065));
     }
   }
 }
 
-export function stall(c:Craft,{x,z,dye,stock}:typeof STALLS[number]){
+export function stall(c:Craft,cart:typeof STALLS[number]){
+  const {x,z,dye,stock}=cart;
+  shopSign(c,cart);
   const f=z<0?1:-1;
   for(const s of [-1,1]){
     for(const a of [-1,1]){
@@ -84,8 +94,7 @@ export function stall(c:Craft,{x,z,dye,stock}:typeof STALLS[number]){
       c.pennant(hue,[a,3.31,end],[b,3.31,end],[a+.49,3.06,end]);
     }
     c.panel(dye,FABRIC,[x+s*3.42,4.6,z],[x+s*3.42,3.615,z+2.57],[x+s*3.42,3.615,z-2.57]);
-    c.column(lamp,x+s*2.36,3,z+f*1.875,.237,.64,LAMP);
-    for(const a of [-1,1])c.column(ink,x+s*2.36,3+a*.33,z+f*1.875,.226,.093,WOOD);
+    stallLamp(c,x+s*2.36,z+f*1.875);
   }
   c.box(ink,x,4.62,z,6.94,.153,.16,WOOD);
   const counter=z+1.16*f;
@@ -94,9 +103,7 @@ export function stall(c:Craft,{x,z,dye,stock}:typeof STALLS[number]){
   c.box(ink,x,.15,counter,5.16,.187,1.09,WOOD);
   for(let i=-1;i<=1;i++){
     const dx=x+1.57*i;
-    c.box(dye,dx,.636,counter+.53*f,1.22,.74,.053,FABRIC);
-    c.box(trim,dx,.618,counter+.563*f,.34,.34,.034,0,.785);
-    c.box(i?cream:vermilion,dx,.618,counter+.586*f,.206,.206,.031,0,.785);
+    counterCloth(c,dx,counter,f,dye,i?cream:vermilion);
     merchandise(c,dx,counter,f,i+1,stock);
   }
 }

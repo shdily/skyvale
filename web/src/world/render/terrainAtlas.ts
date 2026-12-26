@@ -4,7 +4,7 @@ import { unpackTerrain } from './terrainPacket';
 // offline fallback and review grids use the same procedural samplers.
 const DATA_BYTES = 512 * 512 * 4;
 export const TERRAIN_W = 1680;
-export const TERRAIN_D = 1040;
+export const TERRAIN_D = 1392;
 export const TERRAIN_CX = 215;
 export const MEADOW_GRID = 512;
 // The meadow uses square texels. Only the northern and southern margins

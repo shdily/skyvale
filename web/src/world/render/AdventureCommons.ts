@@ -5,6 +5,9 @@ import { figurePaint } from './painterly/figure';
 import { campCloth, campPennant } from './painterly/campCloth';
 import { townDetails } from './townDetails';
 import { campGarden } from './campGarden';
+import { marketPaint } from './marketCraft';
+import { villageTrades, type Footprint, type PlaceProp, type SceneryPart } from './villageTrades';
+import { watersideLife } from './watersideLife';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { HeightAt } from './renderedGround';
@@ -154,11 +157,14 @@ export class AdventureCommons {
   readonly obstacles: {
     x: number; z: number; radius: number;
     top?: number; lodge?: { half: number; depth: number; floor: number };
+    footing?: { halfX: number; halfZ: number };
   }[] = [];
   readonly lane = new CampPaving();
   readonly paving: { x: number; z: number; radius: number }[] = [];
   private readonly clusters: Array<{ group: THREE.Group; center: THREE.Vector3; radius: number }> = [];
   private readonly materials: THREE.Material[] = [];
+  private readonly scenery: SceneryPart[] = [];
+  private elapsed = 0;
   private disposed = false;
 
   constructor(visibleGround: HeightAt = sampleContinentHeight, softwareRendering = false) {
@@ -525,7 +531,7 @@ export class AdventureCommons {
         add(new THREE.OctahedronGeometry(.222), brass, px, py+5.30, pz);
         add(campPennant(), cloth, px-side*.846, py+4.04, pz);
       }
-      add(campGarden(x, z, visibleGround), garden, 0, 0, 0);
+      add(campGarden(x, z, visibleGround, camp.cloth), garden, 0, 0, 0);
       flushCluster(`camp-${sectorId}`, x, z - 8, 42);
     }
 
@@ -560,10 +566,41 @@ export class AdventureCommons {
     stoneProfile.dispose();
     paverProfile.dispose();
     flushCluster('camp-river-landing', 11, 101.5, 14);
+
+    // Keep movable batches separate and reuse the same pigment shader across
+    // the three villages, bridge, mirror lake and harbour.
+    const pigment = marketPaint();
+    this.materials.push(pigment);
+    const place: PlaceProp = (name, batch, x, y, z) => {
+      const mesh = new THREE.Mesh(batch.finish(),pigment);
+      mesh.name = name;
+      mesh.position.set(x,y,z);
+      mesh.castShadow = !softwareRendering;
+      this.group.add(mesh);
+      const part = { mesh };
+      this.scenery.push(part);
+      return part;
+    };
+    const footprints: Footprint[] = [];
+    villageTrades(place, visibleGround, softwareRendering, footprints);
+    this.paving.push(...footprints);
+    watersideLife(place, visibleGround, softwareRendering, footprints);
+    this.obstacles.push(...footprints);
+    // WorldPage freezes this subtree after construction. Exempt only moving
+    // meshes so the windmill, boat and bird transforms still reach the GPU.
+    for (const part of this.scenery) if (part.animate) part.mesh.userData.dynamicMatrix = true;
   }
 
-  update(scheduler?: FrustumScheduler, softwareRendering = false): void {
+  update(scheduler?: FrustumScheduler, softwareRendering = false, dt = 0): void {
     if (!scheduler) return;
+    this.elapsed += dt;
+    for (const part of this.scenery) {
+      const { mesh } = part;
+      if (dt > 0) part.animate?.(this.elapsed);
+      const { x, y, z } = mesh.position;
+      mesh.visible = scheduler.isSphereVisible(x,y,z,mesh.geometry.boundingSphere!.radius * 2 + 2,
+        softwareRendering ? 100 : 172);
+    }
     const maxDist = softwareRendering ? 165 : 420;
     for (const cluster of this.clusters) {
       cluster.group.visible = scheduler.isSphereVisible(
@@ -581,6 +618,7 @@ export class AdventureCommons {
     for (const material of this.materials) material.dispose();
     this.materials.length = 0;
     this.clusters.length = 0;
+    this.scenery.length = 0;
     this.group.clear();
     this.group.removeFromParent();
   }

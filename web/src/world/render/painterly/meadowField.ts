@@ -2,7 +2,7 @@ import { gorgePoolSurface, gorgeRockWetness } from '../../graph/riverGorges';
 import { harborRockExposure } from '../coastalMask';
 import { gridSampler, onHarborDeck } from '../terrainSampler';
 import { MEADOW_GRID, MARGIN_ROWS } from '../terrainAtlas';
-import { MARKET } from '../marketLayout';
+import { MARKET, TOWN_BOUNDS } from '../marketLayout';
 import { CASTLE } from '../highCastleLayout';
 import { frontierTrail } from '../frontierRelief';
 import { noise } from './meadowNoise';
@@ -69,9 +69,10 @@ export function growMeadow(map:FieldBounds, data:Float32Array, heightAt:(x:numbe
       growth[k] = smooth(water + 0.2, water + 0.9, h) * turf * (1 - smooth(.08,.54,splash));
       // Use the same eased footprint as the atlas. Short grass fringes the
       // new paths; the centre must stay clear in both the worker and fallback.
-      const onMarket=Math.abs(x-MARKET.x)<MARKET.halfX+1.8 && Math.abs(z-MARKET.z)<MARKET.halfZ+1.8;
-      const onCastle=Math.abs(x-CASTLE.x)<56 && z>CASTLE.z-62 && z<CASTLE.z+53;
-      const onBridge=Math.abs(x-CASTLE.x)<8.5 && z>=CASTLE.z+53 && z<=CASTLE.z+68;
+      const onMarket=x>MARKET.x+TOWN_BOUNDS.minX-2 && x<MARKET.x+TOWN_BOUNDS.maxX+2 &&
+        z>MARKET.z+TOWN_BOUNDS.minZ-2 && z<MARKET.z+TOWN_BOUNDS.maxZ+2;
+      const onCastle=Math.abs(x-CASTLE.x)<136 && z>CASTLE.z-130 && z<CASTLE.z+100;
+      const onBridge=Math.abs(x-CASTLE.x)<10 && z>=CASTLE.z+100 && z<=CASTLE.z+106;
       growth[k] *= onMarket || onCastle || onBridge ? 0 : 1 - frontierTrail(x,z);
       // 海港栈桥是木板，不长草
       if (x <= -75.0 && x >= -134.5 && Math.abs(z - 10) < 3.4) growth[k] = 0;

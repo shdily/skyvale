@@ -1,3 +1,7 @@
+import { addTownSolids } from './townSolids';
+import { TOWN_BOUNDS, bridgeAt, bridgeRise } from './townPlan';
+export { TOWN_BOUNDS, TOWN_COVERINGS } from './townPlan';
+
 /** All shop, awning, step and sign positions use metres east / south of the
  * market cross. The gate to the old world is the east end of the street. */
 export const MARKET = { x:-290, z:124, y:39.12, halfX:48, halfZ:37 } as const;
@@ -9,17 +13,17 @@ export interface Shop {
 }
 // Widths and depths are full dimensions. Both shop rows face the plaza.
 export const SHOPS:Shop[] = [
-  {x:-36,z:-21,w:11,d:11,h:10.1,style:'tower',coat:'#ffe5bc',tile:'#235475',trim:'#bf4241'},
-  {x:-23,z:-21,w:11,d:10,h:7.7,style:'twin',coat:'#b7e0d7',tile:'#316688',trim:'#167577'},
-  {x:-10.5,z:-20,w:9,d:11,h:9,style:'arcade',coat:'#f3ccb3',tile:'#c34240',trim:'#397d76'},
-  {x:11.5,z:-21,w:10,d:12,h:11.4,style:'dormer',coat:'#ffe6bc',tile:'#8e4265',trim:'#603952'},
-  {x:24,z:-20,w:10,d:11,h:6.6,style:'hip',coat:'#e7e6da',tile:'#157777',trim:'#df7153'},
-  {x:36,z:-22,w:10,d:12,h:8.7,style:'gable',coat:'#f8c574',tile:'#b94837',trim:'#863e31'},
-  {x:-36,z:20,w:11,d:11,h:8.4,style:'hip',coat:'#f9cf81',tile:'#ac5231',trim:'#97514a'},
-  {x:-23,z:21,w:11,d:12,h:11.4,style:'gable',coat:'#eed3c6',tile:'#167777',trim:'#453b64'},
-  {x:-10,z:21,w:10,d:10,h:6.6,style:'dormer',coat:'#fff0cd',tile:'#365e99',trim:'#3d6d95'},
-  {x:23,z:20,w:11,d:11,h:9.2,style:'arcade',coat:'#bedce4',tile:'#8f4662',trim:'#315780'},
-  {x:36,z:22,w:10,d:12,h:10.2,style:'twin',coat:'#ffeacc',tile:'#1c7579',trim:'#c75043'},
+  {x:-36,z:-21,w:11,d:11,h:10.1,style:'tower',coat:'#ffeab2',tile:'#ec5438',trim:'#287ca4'},
+  {x:-23,z:-21,w:11,d:10,h:7.7,style:'twin',coat:'#91e3cf',tile:'#15949a',trim:'#e3673f'},
+  {x:-10.5,z:-20,w:9,d:11,h:9,style:'arcade',coat:'#f9a5be',tile:'#ab3760',trim:'#548cbe'},
+  {x:11.5,z:-21,w:10,d:12,h:11.4,style:'dormer',coat:'#ffca64',tile:'#d8454f',trim:'#89375b'},
+  {x:24,z:-20,w:10,d:11,h:6.6,style:'hip',coat:'#88d8e7',tile:'#158b83',trim:'#dc4829'},
+  {x:36,z:-22,w:10,d:12,h:8.7,style:'gable',coat:'#ffda8c',tile:'#ec572c',trim:'#996032'},
+  {x:-36,z:20,w:11,d:11,h:8.4,style:'hip',coat:'#f4b5a5',tile:'#df3a4c',trim:'#187c72'},
+  {x:-23,z:21,w:11,d:12,h:11.4,style:'gable',coat:'#9ed5fc',tile:'#2174aa',trim:'#b13e48'},
+  {x:-10,z:21,w:10,d:10,h:6.6,style:'dormer',coat:'#ffdb83',tile:'#c45826',trim:'#1a8797'},
+  {x:23,z:20,w:11,d:11,h:9.2,style:'arcade',coat:'#b2ebad',tile:'#b34685',trim:'#147e74'},
+  {x:36,z:22,w:10,d:12,h:10.2,style:'twin',coat:'#ffaa8d',tile:'#2378a7',trim:'#c75043'},
 ];
 
 export type Goods = 'fruit' | 'pots' | 'loaves' | 'flowers' | 'silk' | 'bottles';
@@ -32,6 +36,9 @@ export const STALLS: {x:number;z:number;dye:string;stock:Goods}[] = [
   {x:-16,z:9,dye:'#378966',stock:'fruit'}, {x:16,z:9,dye:'#4388ac',stock:'pots'},
   {x:25,z:9,dye:'#f28227',stock:'loaves'}, {x:34,z:9,dye:'#bc3c57',stock:'silk'},
 ];
+export function stallSign({x,z}:typeof STALLS[number]){
+  return {x:x+2.87,y:3.065,z:z-Math.sign(z)*3.45};
+}
 export const LINDENS = [[-43,-11],[-43,11],[-17,32],[-22,-32],[11,-32],[28,32],
   [44,29],[43,-30],[14,21],[-9,10],[-42,32]] as const;
 
@@ -58,6 +65,32 @@ export const MARKET_PEOPLE = [
   citizen('灯舟 · 货郎',-24.2,-4.4,Math.PI,'风从海上来，听见檐下的铃铛响了吗？'),
 ];
 
+
+// The first six posts also host expedition activities. Keep these IDs stable
+// across saves and leave a clear standing spot in front of each visitor.
+export const TOWN_NEIGHBORS = [
+  citizen('茉芽 · 孵育师',-132,-19,0,'别惊动叶巢里的小家伙。看见蛋壳透出微光时，记得和伙伴一起回来。'),
+  citizen('格里 · 行会长',-79,-23,0,'商会有新委托。厅后的邮艇一装满货，就会把包裹送去各地。'),
+  citizen('青禾 · 果园主',-135,17,Math.PI,'轻轻托起一只蜜梨，梗自己脱落就熟了。南边棚里正榨第一缸梨汁。'),
+  citizen('织汐 · 染织师',-79,21,Math.PI,'水车把渠水送进染缸。看桥边晾的布，这一抹蓝要染上七遍。'),
+  citizen('禾铃 · 驿站长',61,-12,0,'欢迎到铃帆集！沿彩旗穿过老街，就能找到商会。温室还要再往西走。'),
+  citizen('松露 · 糕点师',12,-47,0,'面团在炉火旁醒一夜。清早揉进新收的梨丁，刚出炉的味道能飘过钟楼。'),
+  citizen('小满 · 花房学徒',-125,-14,-1.16,'温室有两扇门。走过叶巢，北门外的种子铺还在开着。'),
+  citizen('眠茶 · 守巢人',-138,-33,.68,'天冷时我会推开顶窗晒晒太阳。簇成一团的嫩叶，也能给精灵蛋保暖。'),
+  citizen('杉舟 · 飞艇领航员',-87,-51,2.25,'吊篮已经系稳了。两根缆绳都得拉紧，才不怕山风转向。'),
+  citizen('夏汀 · 验货员',-98,-5.3,.74,'商会记录的每一艘货船都有自己的旗色。你的家乡挂哪一面旗呢？'),
+  citizen('桑果 · 酿造师',-125,50,-2.47,'压榨前先把碰伤的果子挑出来。留下的果渣会送回园子堆肥。'),
+  citizen('阿塔 · 木匠',-88,51,2.61,'桥板晒干后才上漆。我又加固了两边的扶手，驮满布的伙伴也能放心过桥。'),
+  citizen('琉砂 · 颜料商',-73.4,22.5,-2.18,'左边一缸是靛蓝，右边是茜红。猜猜混在一起会是什么颜色？'),
+  citizen('音栞 · 乐师',-4,59,.53,'乐台顶上的木肋像贝壳一样弯。站这儿唱，最后一排也听得清。'),
+  citizen('弦冬 · 听众',5,46,-2.38,'钟楼报时前，乐师会先试几段音阶，路过的精灵都跟着摇摆。'),
+  citizen('洛安 · 车夫',57,10,.82,'马厩里备着换洗的缰绳，赶路的车就停在对面的驿站。'),
+  citizen('雪松 · 药草师',-24,-47,.64,'花房送来的薄荷不能暴晒。先挂在阴凉处，再和干花包进小布袋。'),
+  citizen('羽团 · 旅店掌柜',56,-25,1.23,'寄存的行李放在柜台边。听到东门的风铃，就知道邮车到了。'),
+  citizen('春栗 · 果篮小贩',-144,26,1.27,'果子要一层一层码好。送到烘焙巷最东边的那只篮子，是今天最甜的一批。'),
+  citizen('铃麦 · 抄谱师',27,49,-1.75,'每年秋天，集市的乐队都要为收获节写一首新曲。你也带伙伴来听吧。'),
+];
+
 // Broad ground contacts and elevated solids are separate. Walking under an
 // awning is allowed, but a lens above the player cannot pass through it.
 interface Volume {x:number; z:number; w:number; d:number; bottom:number; top:number}
@@ -80,9 +113,14 @@ for(const {x,z,w,d,h,style} of SHOPS){
     volume(x,z,w+.45,d+.7,h,4.23);
   }else volume(x,z,w+.5,d+.65,h);
   volume(x,z,w+1.72,d+(style==='dormer'?2.1:1.8),h+(style==='tower'?9.1:5.4),h-.34);
+  volume(x,z+face*(d/2+.37),w,.88,h,3.58);
   if(style!=='arcade')volume(x,z+face*d*.5,w*.62+.32,2.91,4.7,3.35);
 }
-for(const {x,z,stock} of STALLS){
+for(const cart of STALLS){
+  const {x,z,stock}=cart;
+  const emblem=stallSign(cart);
+  volume(emblem.x,emblem.z,.24,1.28,3.95,2.44);
+  volume(emblem.x,emblem.z+Math.sign(z)*.45,.24,2.44,3.81,3.61);
   const side=Math.sign(z);
   const counter=z-side*1.16;
   volume(x,counter,5.29,1.25,1.52);
@@ -119,27 +157,33 @@ volume(-32,28.68,12,1.68,17.5,4);
 volume(0,9.7,5.34,5.34,4.1);
 for(const z of [-6.1,6.1])volume(43,z,2.22,2.22,11.6);
 volume(43,0,4.8,16.18,13.78,6.3);
+volume(43,0,6.15,3.92,11.14,7.17);
+for(const z of [-7.51,7.51])volume(44.99,z,.65,1.31,8.4,2.94);
 export const FESTOONS = [-38.5,-20.5,-3,11.5,29.5] as const;
 for(const x of FESTOONS) {
   for(const z of [-6.3,6.3]) volume(x,z,.49,.49,7.97);
-  volume(x,0,.88,12.6,8,5.44);
+  volume(x,0,.88,12.6,8,5.19);
 }
+
+addTownSolids(volume);
 
 // Most movement probes are nowhere near a town. Inside, a small fixed grid
 // limits narrow-phase roof and wall tests to the current section of street.
-const cells:Volume[][]=Array.from({length:14*12},()=>[]);
-const col=(x:number)=>Math.max(0,Math.min(13,Math.floor((x+56)/8)));
-const row=(z:number)=>Math.max(0,Math.min(11,Math.floor((z+48)/8)));
+const {minX,minZ,maxX,maxZ}=TOWN_BOUNDS;
+const columns=Math.ceil((maxX-minX)/8),rows=Math.ceil((maxZ-minZ)/8);
+const cells:Volume[][]=Array.from({length:columns*rows},()=>[]);
+const col=(x:number)=>Math.max(0,Math.min(columns-1,Math.floor((x-minX)/8)));
+const row=(z:number)=>Math.max(0,Math.min(rows-1,Math.floor((z-minZ)/8)));
 for(const box of solids){
   for(let i=col(box.x-box.w);i<=col(box.x+box.w);i++)
-    for(let j=row(box.z-box.d);j<=row(box.z+box.d);j++)cells[i+j*14].push(box);
+    for(let j=row(box.z-box.d);j<=row(box.z+box.d);j++)cells[i+j*columns].push(box);
 }
 function clearance(x:number,z:number,margin:number,flight:boolean,y?:number){
   x-=MARKET.x; z-=MARKET.z;
-  if(Math.abs(x)>MARKET.halfX+margin || Math.abs(z)>MARKET.halfZ+margin)return -Infinity;
+  if(x<minX-margin || x>maxX+margin || z<minZ-margin || z>maxZ+margin)return -Infinity;
   let peak=-Infinity;
   for(let i=col(x-margin);i<=col(x+margin);i++)for(let j=row(z-margin);j<=row(z+margin);j++){
-    for(const a of cells[i+j*14]){
+    for(const a of cells[i+j*columns]){
       if(Math.abs(x-a.x)>a.w+margin || Math.abs(z-a.z)>a.d+margin)continue;
       if(!flight && (y===undefined ? a.bottom>0 : y<MARKET.y+a.bottom-margin || y>MARKET.y+a.top+margin))continue;
       peak=Math.max(peak,a.top+MARKET.y);
@@ -154,5 +198,7 @@ export function marketRoof(x:number,z:number,margin:number){
   return clearance(x,z,margin,true);
 }
 export function marketFloor(x:number,z:number){
-  if(Math.abs(x-MARKET.x)<=MARKET.halfX && Math.abs(z-MARKET.z)<=MARKET.halfZ)return MARKET.y;
+  x-=MARKET.x;z-=MARKET.z;
+  if(x<minX||x>maxX||z<minZ||z>maxZ)return;
+  return MARKET.y + (bridgeAt(x,z)?bridgeRise(z):0);
 }

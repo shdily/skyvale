@@ -1,0 +1,135 @@
+.town-play {
+  display:grid;
+  gap:14px;
+  width:min(100%,540px);
+  margin:auto;
+  text-align:center;
+  font-size:14px;
+  & header, & .town-play__actions { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  & header { flex-wrap:wrap; }
+  & header b { color:var(--cyber); }
+  & header strong { font-size:16px; }
+  & p { margin:0; color:var(--text-2); }
+  & label { display:grid; gap:12px; }
+  & input { accent-color:var(--cyber); width:100%; }
+  & .town-play__actions button { flex:1; }
+  & .city-action { width:100%; }
+}
+.orchard,.oven-art,.academy-sky {
+  position:relative;
+  overflow:hidden;
+  width:100%;
+  display:block;
+  border-radius:18px;
+  box-shadow:0 3px 0 #18283828;
+}
+.orchard {
+  & svg { display:block; width:100%; }
+  & div { display:flex; position:absolute; inset:0; }
+  & div button {
+    display:flex;
+    align-items:end;
+    justify-content:center;
+    border:0;
+    border-radius:0;
+    background:none;
+    padding:4px;
+    box-shadow:none;
+    width:25%;
+    touch-action:manipulation;
+    &:hover,&[aria-pressed=true] { background:#ffffff12; }
+    &:active { background:#ffffff33; }
+    & b { display:grid; place-items:center; width:25px; height:25px; line-height:1; color:white; background:#1b4e52ba; border-radius:100%; }
+    &[aria-pressed=true] b { background:#fff8be; color:#734826; }
+  }
+}
+.baking-line {
+  height:25px;
+  border-radius:999px;
+  position:relative;
+  margin:10px 8px;
+  background:linear-gradient(90deg,#69cbef,#ffe084,#f06649);
+  box-shadow:inset 0 1px 5px #7135266b,0 0 0 3px #9c663c;
+  & span {
+    background:repeating-linear-gradient(135deg,#10986c 0 5px,#26ad6b 5px 10px);
+    height:100%;
+    position:absolute;
+    border-inline:2px solid #fff5ac;
+  }
+  & div {
+    position:absolute;
+    height:calc(100% + 16px);
+    border-radius:5px;
+    width:9px;
+    top:-8px;
+    margin-left:-4.5px;
+    background:#253745;
+    border:2px solid white;
+    box-shadow:0 1px 4px #202330b0;
+    &::after { content:''; position:absolute; left:-6px; top:-5px; border:8px solid transparent; border-top:9px solid #fff; }
+  }
+}
+.loom {
+  display:grid;
+  grid-template-columns:.72fr repeat(4,1fr) .72fr;
+  align-items:center;
+  width:min(100%,46dvh * 1.8,490px);
+  margin:auto;
+  background:linear-gradient(#469391,#1b5967);
+  border-radius:20px;
+  padding-block:10px;
+  & .loom-start { grid-column:1; grid-row:1/span 3; }
+  & .loom-end { grid-column:6; grid-row:1/span 3; }
+  & svg { width:100%; display:block; }
+  & button {
+    background:linear-gradient(120deg,#e99c50,#ac6743);
+    padding:0;
+    border:1.5px solid #784733;
+    border-radius:9px;
+    overflow:hidden;
+    touch-action:manipulation;
+    &:enabled:hover { background:#f0af70; }
+    &.suggest { box-shadow:0 0 0 3px #fff684,0 0 14px 3px #ffdf5a; z-index:1; }
+  }
+}
+.academy-sky {
+  aspect-ratio:2;
+  min-height:172px;
+  background:radial-gradient(ellipse at 70% 100%,#976894,#39437e 52%,#102d59 90%);
+  & > svg { position:absolute; inset:0; width:100%; height:100%; }
+  & button {
+    position:absolute;
+    transform:translate(-50%,-50%);
+    width:clamp(43px,10.5%,56px);
+    padding:0;
+    aspect-ratio:1;
+    background:transparent;
+    color:#21385e;
+    border:none;
+    border-radius:50%;
+    box-shadow:none;
+    text-shadow:none;
+    &:disabled { opacity:1; }
+    & svg { width:100%; fill:#88a3d3; stroke:#d8eeff; }
+    & span { position:absolute; inset:0; display:grid; place-content:center; font-weight:950; padding-top:4px; }
+    &[data-lit] svg { fill:#fff288; stroke:white; filter:drop-shadow(0 0 10px #ffcb33); }
+    &[data-lit] { color:#964017; }
+    &:enabled:hover { background:#fff2; }
+  }
+}
+@media(max-height:490px) and (min-width:600px) {
+  .town-play {
+    width:100%;
+    grid-template-columns:minmax(0,1fr) minmax(0,230px);
+    grid-template-rows:auto auto 1fr auto;
+    align-items:center;
+    gap:7px 14px;
+    font-size:12px;
+    & :is(.orchard,.oven-art,.academy-sky,.loom) { grid-row:1/5; grid-column:1; width:min(100%,91dvh); justify-self:center; }
+    & > :not(.orchard,.oven-art,.academy-sky,.loom) { grid-column:2; }
+    & header { row-gap:0; }
+    & .oven-art { grid-row:1/4; }
+    & > .baking-line { grid-column:1; grid-row:4; }
+    & :is(.town-play__actions button,.city-action) { min-height:36px; }
+  }
+}

@@ -1,0 +1,197 @@
+import { Craft, FABRIC, LAMP, STONE, TILE, WOOD, type Point } from './marketCraft';
+import {
+  amber, archway, biscuit, blue, chalk, copper, dome, frame, gold, ice, ink, lancet, lantern,
+  lathe, medallion, oak, pave, pennon, pi, polar, rose, sea, shadow, stone, tau, terminal, type Ward,
+} from './royalCraft';
+import {
+  ACADEMY, BOTH, LIBRARY_ROWS, ORRERY_R, PAVILION_POSTS, PERGOLAS, READING_DESKS,
+  ROYAL_PAVING, SANCTUM, hallPortal, type Hall,
+} from './royalParcels';
+
+function lightwheel(c:Craft,x:number,y:number,z:number,r:number,face:number){
+  const p=frame(x,z,face);
+  const at=(i:number,k:number,d:number)=>p(k*r*Math.sin(tau*i/12),y+k*r*Math.cos(tau*i/12),d);
+  for(let i=0;i<12;i++){
+    c.panel(ink,0,at(i,.01,0),at(i,1,0),at(i+1,1,0),at(i+1,.01,0));
+    c.panel(gold,0,at(i,.9,.06),at(i,1,.06),at(i+1,1,.06),at(i+1,.9,.06));
+    c.panel([ice,amber,rose,blue][i%4],LAMP,at(i,.15,.069),at(i-.43,.6,.069),at(i,.866,.069),at(i+.43,.6,.069));
+    c.panel(amber,LAMP,at(i,.18,.09),at(i+1,.18,.09),p(0,y,.09));
+  }
+}
+
+function book(c:Craft,x:number,y:number,z:number,size:number,a=0){
+  const p=frame(x,z,a);
+  for(const s of BOTH) {
+    const page=(u:number,v:number,lift=0)=>p(u*s*size,y+size*(.38*u+lift),size*v);
+    c.panel(oak,WOOD,page(0,-.77),page(1,-.77),page(1,.77),page(0,.77));
+    c.panel(chalk,0,page(0,-.67,.06),page(.87,-.67,.062),page(.87,.67,.061),page(0,.67,.06));
+    for(let i=0;i<5;i++){
+      const t=i*.22-.49;
+      c.panel(i===0?copper:shadow,0,page(.13,t,.076),page(.69,t,.076),page(.69,t+.06,.076),page(.13,t+.06,.076));
+    }
+  }
+}
+
+function archive({body:c,detail:f,compact}:Ward) {
+  const {x,z}=ACADEMY, palette=[blue,sea,rose,'#db8049','#95568c','#a87c40'];
+  for(const s of BOTH)for(const [i,v] of LIBRARY_ROWS.entries()){
+    const u=x+s*18.16,front=u-s*.92;
+    c.box(oak,u,5,v,1.77,9.9,8.21,WOOD);
+    const shelves=compact?6:8;
+    for(let j=0;j<shelves;j++){
+      const y=.82+j*8.61/shelves;
+      c.box(copper,front,y,v,.46,.18,8.81,WOOD);
+      const row=compact?12:19;
+      const width=8.1/row;
+      for(let k=0;k<row;k++){
+        const kind=(k*13+i*7+j*17+Math.floor(k*.37))%palette.length;
+        const l=v+(k-row/2)*width,u0=front-.153*s,h=y+(.61+.089*(kind%4))*8.61/shelves;
+        f.panel(palette[kind],0,[u0,y+.09,l],[u0,y+.09,l+width*.93],[u0,h,l+width*.93],[u0,h,l]);
+        if(!compact||k%3===1){
+          const q=u0-.013*s;
+          f.panel(gold,0,[q,h-.14,l],[q,h-.14,l+width*.93],[q,h-.09,l+width*.93],[q,h-.09,l]);
+        }
+      }
+    }
+    for(const end of BOTH)c.box(oak,front,5,v+end*4.29,.42,10,.28,WOOD);
+  }
+  for(const [u,v] of READING_DESKS){
+    f.box(oak,u,1.19,v,3.42,.23,1.95,WOOD);
+    f.box(gold,u,1.02,v,3.22,.1,1.81);
+    for(const s of BOTH)f.box(oak,u+s*1.33,.66,v,.23,1.02,1.62,WOOD);
+    book(f,u,1.34,v,.8,.12);
+    lantern(f,u+1.17,1.77,v-.21,.61);
+    c.box(shadow,u,.53,v+1.17,2.53,.8,.48,WOOD);
+  }
+  c.box(oak,x,1.04,-79,5.17,1.8,2.63,WOOD);
+  book(c,x,2,-79,1.35);
+  lightwheel(c,x,10,z-16.61,5.42,0);
+  for(const s of BOTH)lancet(c,x+s*8.36,4,z-16.6,0,3.21,9.3,ice,true);
+  const p=frame(x,z+18.33,0);
+  for(const s of BOTH){
+    // Raised gilt book over the doorway, bound in the academy's teal livery.
+    const cover=(u:number,v:number,d:number)=>p(s*u,13.58+.21*u+v,d);
+    c.panel(sea,0,cover(0,-1.87,0),cover(3.3,-1.87,0),cover(3.3,1.78,0),cover(0,1.78,0));
+    c.panel(chalk,LAMP,cover(.26,-1.57,.02),cover(2.99,-1.57,.02),cover(2.99,1.49,.02),cover(.26,1.49,.02));
+    for(let j=-2;j<3;j++){
+      const y=j*.42;
+      f.panel(copper,0,cover(.57,y,.055),cover(2.64,y,.055),cover(2.63,y+.14,.055),cover(.57,y+.14,.055));
+    }
+  }
+}
+
+function chapel({body:c,detail:f}:Ward){
+  const {x,z}=SANCTUM;
+  lightwheel(c,x,12,z-14.14,6.73,0);
+  lightwheel(c,x,18.96,z+15.79,3.04,0);
+  for(const s of BOTH){
+    for(const u of [9.42,13.22])lancet(c,x+s*u,3.21,z-14.19,0,2.93,13.6,u>12?rose:ice,true);
+    for(const u of [6.7,10.9])pennon(f,s*u,19,z+14.1,2.58,10.33,pi,rose);
+    for(let j=0;j<3;j++){
+      const u=s*(2.69+.94*j);
+      lathe(c,u,-110,8,[[.6,.17],[.48,2.71],[.73,3.16]],gold);
+      c.jewel(amber,u,3.88,-110,.62,1.31,.62,LAMP);
+    }
+  }
+  c.box(chalk,0,.94,-110,9.72,1.66,3.27,STONE);
+  c.box(gold,0,1.82,-110,10,.23,3.48);
+  c.jewel(ice,0,3.3,-110,1.37,1.96,1.37,LAMP);
+  c.box(gold,0,21.08,z,.15,8.97,.15);
+}
+export function celestial(c:Craft){
+  const radius=ORRERY_R;
+  c.jewel(amber,0,0,0,2.81,2.81,2.81,LAMP);
+  for(let i=0;i<3;i++){
+    const r=radius-i*1.55;
+    const tilt=(i-1)*.66+.22,turn=i*1.61;
+    const p=(a:number,h:number):Point=>{
+      const x=r*Math.cos(a),z=r*Math.sin(a)*Math.cos(tilt);
+      return [x*Math.cos(turn)+z*Math.sin(turn),h+r*Math.sin(a)*Math.sin(tilt),z*Math.cos(turn)-x*Math.sin(turn)];
+    };
+    const count=c.compact?20:32;
+    for(let j=0;j<count;j++){
+      const u=j*tau/count,v=(j+1)*tau/count;
+      c.panel(i===1?ice:gold,LAMP,p(u,-.129),p(u,.129),p(v,.129),p(v,-.129));
+    }
+    c.jewel([ice,'#e991b5','#60d8bb'][i],...p(.86+i,.08),.7,.7,.7,LAMP);
+  }
+}
+
+export function ceremonialHall(ward:Ward,hall:Hall) {
+  const {body:c,detail:f,compact}=ward;
+  const {x,z,w,d,h,cap,tint}=hall;
+  const gate=hallPortal(hall);
+  const outer=w*.5,front=z+d/2,back=z-d/2;
+  const chapelHall=hall.name==='sanctum';
+  const diameter=chapelHall?25:22;
+  const height=chapelHall?28:16;
+  const base=ROYAL_PAVING+.021;
+  pave(c,x,z,w,d,base,chapelHall?'#a99c9e':'#c9a885',STONE);
+  pave(c,x,z+d*.19,6.25,d*.75,base+.006,tint,FABRIC);
+  medallion(c,x,base+.014,z,8.13,ink,tint,8);
+  archway(ward,gate);
+  c.box(stone,x,h/2,back,w,h,1.3,STONE);
+  for(const s of BOTH) {
+    const side=x+s*outer,offset=(w+gate.span)*.25;
+    c.box(stone,x+s*offset,h/2,front,(w-gate.span)*.5,h,1.21,STONE);
+    c.box(stone,side,h/2,z,1.2,h,d,STONE);
+    c.box(biscuit,side,1,z,1.65,2,d,STONE);
+    for(const v of [front,back]){
+      const q=x+s*(outer-.2),high=v===front?h+4:h+1.84;
+      lathe(c,q,v,8,[[2.76,.02],[2.76,1.4],[2.11,2.26],[2.11,high-.82],[2.42,high]],biscuit,STONE);
+      lathe(c,q,v,8,[[2.13,high-3.67],[2.29,high-3.45],[2.16,high-3.23]],gold);
+      terminal(c,q,v,high,2.74,v===front?7.67:5.27,blue,8);
+    }
+    for(let j=0;j<3;j++){
+      const u=x+s*(outer-6),v=z+(j-1)*d*.29;
+      lathe(c,u,v,8,[[.9,.12],[.9,1.09],[.53,1.58],[.51,h-2.54],[.93,h-.63]],stone,STONE);
+      for(const y of [1.21,h-2.19])lathe(f,u,v,8,[[.56,y-.26],[.94,y],[.92,y+.27],[.49,y+.42]],gold);
+      const hue=j===1?ice:amber;
+      lancet(c,side+.603*s,3.1,v,s*pi/2,4,h*.66,hue,true);
+      if(chapelHall)lancet(c,side-.603*s,3.25,v,-s*pi/2,4.7,h*.66,hue,true);
+      lantern(f,u,h-3.53,v+1.01,1.44);
+      f.beam(gold,[u,h-2.33,v],[u,h-2.62,v+1.04],.15);
+      f.beam(gold,[u,h-2.62,v+1.04],[u,h-3.03,v+1.01],.15);
+    }
+    lancet(c,x+s*offset,3.31,front+.63,0,4.95,h*.67,ice,true);
+    pennon(c,x+s*(outer-4.13),h-2.12,front+1.03,2.92,h*.57,0,tint);
+    c.box(gold,side,h-1.03,z,2.16,.34,d+.42);
+    c.box(chalk,side,h-.48,z,2.68,.7,d+1.03,STONE);
+  }
+  // Roof slopes meet the rim of a round lantern rather than sealing the dome.
+  for(let j=0;j<12;j++){
+    const point=(i:number,inside:boolean):Point=>{
+      const t=tau*(i+.5)/12;
+      const dx=Math.sin(t),dz=Math.cos(t),scale=inside?diameter*.5:
+        Math.min((outer+1.72)/Math.abs(dx),(d*.5+1.67)/Math.abs(dz));
+      return [x+dx*scale,h+(inside?4.49:.02),z+dz*scale];
+    };
+    c.panel(j%2?cap:blue,TILE,point(j,false),point(j+1,false),point(j+1,true),point(j,true));
+  }
+  for(const sign of BOTH) {
+    c.box(gold,x,h-.27,z+d*.5*sign,w+1,.41,2.74);
+    c.box(chalk,x,h-.79,z+d*.5*sign,w+.52,.55,2.23,STONE);
+  }
+  const radius=diameter*.5,drumTop=h+7.15;
+  lathe(c,x,z,12,[[radius+.21,h+4.08],[radius,h+4.72],[radius,drumTop]],stone,STONE,pi/12);
+  for(let j=0;j<12;j++){
+    const a=j*pi/6,at=polar(x,h+4.73,z,radius*Math.cos(pi/12)+.015,a);
+    lancet(f,...at,a,2.67,2.19,j%2?amber:ice,false);
+  }
+  dome(ward,x,z,drumTop,radius+.63,height,cap,compact?12:20);
+  if(chapelHall)chapel(ward);else archive(ward);
+}
+
+export function cloisters({body:c,detail:f}:Ward) {
+  for(const x of PERGOLAS){
+    c.box(shadow,x,7.49,-97,9,.74,28,STONE);
+    c.box(gold,x,7.88,-97,9.15,.16,28.14);
+    for(const s of BOTH)c.panel(blue,TILE,[x,11,-111],[x,11,-83],[x+s*4.56,7.91,-83],[x+s*4.56,7.91,-111]);
+    for(const z of [-111,-83])c.panel(stone,STONE,[x-4.5,7.91,z],[x+4.5,7.91,z],[x,11,z]);
+    for(const v of [-89,-97,-105])medallion(f,x,ROYAL_PAVING+.017,v,2.18);
+  }
+  for(const [x,z] of PAVILION_POSTS) {
+    lathe(c,x,z,8,[[.66,.01],[.66,.61],[.36,.87],[.36,5.64],[.66,6.41],[.66,7.38]],stone,STONE);
+    lathe(f,x,z,8,[[.38,5.39],[.51,5.61],[.44,5.78]],gold);
+  }
+}

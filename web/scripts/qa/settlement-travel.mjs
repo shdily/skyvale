@@ -1,4 +1,4 @@
-// Exercise movement with the actual camera and the 24 villagers in place.
+// Exercise movement with the actual camera and the residents of both districts in place.
 // A successful checkpoint restore alone cannot prove a stair is walkable.
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';

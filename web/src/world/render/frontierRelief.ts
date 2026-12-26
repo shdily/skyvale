@@ -1,4 +1,4 @@
-import { FRONTIER_SITES, FRONTIER_TRAILS, INNER_BOUNDS, SETTLEMENTS } from '../graph/outerRanges';
+import { FAR_SITES, FRONTIER_TRAILS, INNER_BOUNDS, OBSERVATORY_OFFSET, PAGODA_OFFSET, RIDGE_SITES, SETTLEMENTS } from '../graph/outerRanges';
 import { expeditionDivide } from '../graph/expeditionLayout';
 import { terrainNoise } from './terrainNoise';
 import { WATER_LEVEL } from './waterSurface';
@@ -47,7 +47,7 @@ const east:Ridge[] = [
   [819,325,64,98,61,-.52],
 ];
 
-const islands = FRONTIER_SITES.filter(s=>s.shore);
+const islands = RIDGE_SITES.filter(s=>s.shore);
 // Split shoulders and satellites keep the shorelines from reading as circles.
 const skerries: Ridge[] = [
   [-211,-21,13,11,3.8,.42],[-227,-49,11,13,5,.23],[-269,-28,14,9,6.8,-.42],
@@ -169,6 +169,56 @@ function ridgeHeight(x:number,z:number,h:number,range:Ridge[]) {
   return stepped<134 ? stepped : 134+34*Math.tanh((stepped-134)/34);
 }
 
+// The two rims share the old passes at 470. To the north a snow bowl
+// opens behind the weather stations. The southern valleys descend to sea.
+const polar:Ridge[] = [
+  [-550,-606,102,88,99,-.38],[-458,-546,54,69,66,.62],[-304,-603,72,96,91,.24],
+  [-161,-612,75,88,90,-.48],[-39,-690,91,59,119,.48],[47,-528,87,109,99,.41],
+  [145,-589,53,123,107,-.36],[320,-567,61,113,123,.22],[454,-642,115,118,103,.53],
+  [547,-529,76,92,113,.38],[660,-595,58,80,99,.4],[801,-580,59,73,92,-.38],
+  [885,-655,77,65,114,.35],[988,-534,103,76,112,-.37],
+];
+const islets:Ridge[] = [
+  [-540,546,92,111,52,.26],[-388,565,94,68,31,-.48],[-322,533,53,76,34,.13],
+  [-253,630,47,42,27,-.36],[-166,541,42,54,33,-.5],[-143,621,19,40,22,.31],
+  [-107,649,26,29,38,.35],[15,623,17,30,31,.45],[40,642,36,44,15,.24],
+  [132,566,34,61,32,.3],[190,633,25,46,30,-.11],[280,602,36,52,33,-.34],
+  [309,629,22,21,21,.25],[394,555,88,91,47,.46],[442,628,50,51,36,.14],
+  [533,584,29,46,30,.31],[552,628,34,36,40,-.54],[580,645,15,34,22,.13],
+  [704,638,19,31,21,-.27],[745,582,58,78,34,.62],[866,623,48,33,35,-.55],
+  [962,580,68,87,48,.64],
+];
+
+function farHeight(x:number,z:number,old:number) {
+  const grain=terrainNoise(x*.103,z*.091)-.5;
+  const roll=terrainNoise(x*.026,z*.038)-.5;
+  if(z<0) {
+    const peak=ridgeHeight(x,z,59,polar);
+    // The flat benches are wide enough for the canopy and the ice tunnel,
+    // then scallop away to a steep cirque below the whale's flight path.
+    const inlet=Math.hypot((x-230)/66,(z+608)/50)+.24*roll;
+    // Roll off high summits without slicing an even line across the skyline.
+    const crest=peak+29;
+    const snow=(crest<132?crest:132+30*Math.tanh((crest-132)/30))+9*roll-39*(1-blend(inlet,.36,1));
+    return old+(snow-old)*blend(-z,470,535);
+  }
+  let h=-6.7+1.4*roll;
+  for(const [cx,cz,w,d,rise,shear] of islets) {
+    const v=(z-cz)/d,u=(x-cx-(z-cz)*shear)/w;
+    if(Math.abs(u)>1.6 || Math.abs(v)>1.6)continue;
+    const r=Math.sqrt(u*u+v*v)+.23*roll+.09*grain;
+    const land=.4*(1-blend(r,.44,1.35))+.6*(1-blend(r,.08,.86));
+    h=Math.max(h,-6.4+land*(rise+3*grain+4*roll));
+  }
+  // A narrow neck joins the tidal island to the old road. Preserve a deep
+  // mooring in front of the boats and a shallow sill under the lotus pads.
+  const tower=Math.hypot((x+49)/34,(z-595)/33);
+  h=Math.max(h,-6.5+13.5*(1-blend(tower+.105*grain,.5,1.34)));
+  const lagoon=Math.hypot((x-224)/50,(z-573)/36);
+  h=Math.max(h,-6+3.8*(1-blend(lagoon+.21*roll,.55,1.3)));
+  return old+(h-old)*blend(z+21*roll+10*grain,474,546);
+}
+
 const trails=FRONTIER_TRAILS.flatMap(path=>path.slice(1).map(([x,z,y],i)=>{
   const [ox,oz,oy]=path[i];
   const dx=x-ox,dz=z-oz;
@@ -220,15 +270,37 @@ export function gradeFrontier(x:number,z:number,h:number) {
     y+=(h+(ridge-h)*blend(edge,0,42)-y)*(1-coast);
   }
   // Keep the natural mouths of the old regional divides open.
+  if(Math.abs(z)>470)y=farHeight(x,z,y);
   if(z>INNER_BOUNDS.maxZ&&x>70&&x<380) y=h+(y-h)*blend(expeditionDivide(x,z),11,27);
   const grade=trailAt(x,z,y,false);
   y+=(grade-y)*blend(edge,0,9);
-  for(const site of FRONTIER_SITES) {
+  for(const site of RIDGE_SITES) {
     const dx=x-site.x,dz=z-site.z;
     if(Math.abs(dx)>24||Math.abs(dz)>24)continue;
     const radius=Math.sqrt(dx*dx+dz*dz);
     const pad=1-blend(radius,site.shore?8.5:11,site.shore?15:24);
     y+=(site.y-y)*pad;
+  }
+  if(Math.abs(z)>490) {
+    for(const site of FAR_SITES) {
+      const dx=x-site.x,dz=z-site.z;
+      if(Math.abs(dx)>42||Math.abs(dz)>PAGODA_OFFSET+42)continue;
+      // Capsule-shaped terraces along the sight line. On the coast only
+      // the arrival is raised, leaving the water edge within walking range.
+      const coast=site.id==='lotus-bay'||site.id==='red-sails';
+      const back=site.id==='whale-fjord'?7:site.id==='silk-pagoda'?PAGODA_OFFSET:
+        site.id==='polar-orbit'?OBSERVATORY_OFFSET:coast?0:24;
+      const v=site.z>0?-dz:dz;
+      const radius=Math.hypot(dx, v+Math.max(0,Math.min(-v,back)));
+      const pad=1-blend(radius,coast?7.5:13,coast?16:42);
+      y+=(site.y-y)*pad;
+      if(coast && v<0) {
+        // The graded road normally extends past its end. Cut that apron
+        // back before the floating blossoms and the first boat's keel.
+        const cut=blend(-v,3,site.id==='lotus-bay'?13:23)*(1-blend(Math.abs(dx),16,37));
+        y+=(Math.min(y,site.id==='lotus-bay'?-2.55:-4.2)-y)*cut;
+      }
+    }
   }
   // Extend a level apron past the last wall so compact terrain triangles
   // cannot intrude through thresholds. Feather its edges into the hills.
@@ -236,7 +308,11 @@ export function gradeFrontier(x:number,z:number,h:number) {
     const dx=Math.abs(x-site.x)-site.halfX, dz=Math.abs(z-site.z)-site.halfZ;
     if (dx>43 || dz>43) continue;
     const d=Math.hypot(Math.max(0,dx),Math.max(0,dz));
-    y+=(site.y-y)*(1-blend(d,9,43));
+    // This apron now reaches the old river divide. Fade out before
+    // the inner landscape, and keep the offshore skerries at sea level.
+    const shore=site.id==='bell-market' ? blend(z,23,40) : 1;
+    const apron=1-blend(d,8,43);
+    y+=(site.y-y)*apron*shore*blend(edge,0,14);
   }
   return y;
 }
