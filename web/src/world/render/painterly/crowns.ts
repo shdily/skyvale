@@ -50,9 +50,9 @@ const TAU = Math.PI * 2;
 const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const C = (value: string) => new THREE.Color(value);
-const GREEN = { ramp: ['#0f4a3a', '#1f7a3c', '#4fa83a', '#9fd040', '#e2e85a'].map(C), gold: C('#f4d84a') };
-const PINE = { ramp: ['#062a30', '#0d4038', '#1b5c40', '#3c8448', '#86b050'].map(C) };
-const FAR = { ramp: ['#134a3c', '#256e40', '#4f983e', '#93c446', '#d8e060'].map(C), gold: C('#ecd658') };
+const GREEN = { ramp: ['#143d49', '#196751', '#488f48', '#9cbd49', '#f0df77'].map(C), gold: C('#ffce5a') };
+const PINE = { ramp: ['#102b3b', '#123d43', '#215b50', '#508252', '#a1b05c'].map(C) };
+const FAR = { ramp: ['#163e45', '#22654f', '#518e4c', '#94b44b', '#e4d56b'].map(C), gold: C('#f9ca5f') };
 const tmp = new THREE.Color();
 const ramp = (pal: { ramp: THREE.Color[] }, t: number) => { t = Math.min(0.999, Math.max(0, t)) * 4; const i = Math.floor(t); return tmp.copy(pal.ramp[i]).lerp(pal.ramp[i + 1], t - i); };
 
@@ -381,7 +381,12 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
         // Seasonal needles and foliage retain their authored hue.
         pigment = diffuseColor.rgb * dot(pigment, vec3(0.2126, 0.7152, 0.0722));
       }
-      vec3 albedo = pigment * (1.0 + 0.2 * dTone);
+      // Leave the large underpaint dark. Pick out small fragments of light
+      // on exposed leaves, fading the highlight before a dab becomes subpixel.
+      float lip = smoothstep(.45,1.,dR)*(1.-smoothstep(.3,.95,aa));
+      float spray = smoothstep(.13,.95,dTone+.36*dSeed)*inner*facing;
+      vec3 albedo = pigment * (.86+.28*dTone+.15*inner);
+      albedo += vec3(.135,.069,.015)*lip*spray;
       // Upturned outer sprays catch snow. Keep the needle shadow below them.
       vec3 snowTint = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
       float dust = smoothstep(-.24, .53, vCrown.y + .36 * (vDab.y - .5));
@@ -406,7 +411,7 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
       albedo = mix(albedo, snowTint, frostResponse * cap);
       vec3 col = lit(albedo, sun, sky);
       float back = pow(max(dot(normalize(vCentre-cameraPosition),uSun),0.0), 3.0);
-      col += albedo*uSunCol*vec3(1.0,0.92,0.3)*back*inner*inner*0.9;
+      col += albedo*uSunCol*vec3(1.12,.87,.32)*back*inner*inner*(.64+.76*lip)*(1.-cap*frostResponse);
       col += albedo * lamps(vCentre);
       gl_FragColor = vec4(air(col, vCentre), coverage);
     `,

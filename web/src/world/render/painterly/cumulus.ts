@@ -12,6 +12,7 @@ export function cloudAtlas(): THREE.DataTexture {
   if (!cloudAtlasPixels) {
     const depth = new Float32Array(width * height);
     const random = makeSeededRandom(79233);
+    const brush = makeSeededRandom(83101);
     // Azimuth, condensation level, half width and rise, then the offset of
     // the summit and the relative heights of its two shoulders. Vary the
     // skyline deliberately. A low cluster opens a window beside a tower.
@@ -61,8 +62,16 @@ export function cloudAtlas(): THREE.DataTexture {
         for (let i = 0; i < count; i++) {
           const angle = Math.PI * (i + .22 + .56*random()) / count;
           const radius = .28 + .19*random();
-          roll(dx + .79*rx*Math.cos(angle), dy + .79*ry*Math.sin(angle),
-            rx*radius, ry*radius, .58 + .17*random());
+          const cx = dx + .79*rx*Math.cos(angle), cy = dy + .79*ry*Math.sin(angle);
+          roll(cx, cy, rx*radius, ry*radius, .58 + .17*random());
+          // A second curl on the upper lip catches light at grazing angles.
+          // Bake its thickness once, sharing the atlas and existing mips.
+          for (let j = -1; j <= 1; j++) {
+            const tip = angle + (.67*j + .24*brush());
+            const size = radius*(.25+.27*brush());
+            roll(cx + .81*rx*radius*Math.cos(tip), cy + .81*ry*radius*Math.sin(tip),
+              rx*size, ry*size, .32+.25*brush());
+          }
         }
       };
       roll(0, .094, 1, .215, .59);

@@ -251,10 +251,15 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           // Terrain already carries the snow mask. A second coat on the solid
           // would bury exposed cliff faces and ignore the lee of the crest.
           vec3 tint = mix(stone, frost*(.89+.15*streak), coverage * .94);
-          // The highlands use the folded mineral seams instead of round
-          // cells. Blend albedo at the foothills and shade the result once.
-          vec4 kind = vec4(1.0,mix(0.95,0.38,vCoast)+.45*creek,7.31,(.38-.32*creek)*(1.-snow));
-          vec3 rock = paintedSolidLight(vLand,vLand,n,face,tint,kind,0.,ridge);
+          // Reuse the contour and grain fields to chip the exposed beds.
+          // Unlike loose stones, continuous cliffs don't need the two
+          // 27-cell Voronoi searches or the resulting tiled outlines.
+          float ledge = smoothstep(.31,.72,.53*streak+.21*mark+.26*patchTone);
+          float fleck = (.42*scratches+.58*wash-.5)*(1.-smoothstep(.06,.29,dryPixel));
+          vec3 slate = mix(vec3(.62,.76,1.01),vec3(1.21,1.05,.87),ledge);
+          tint *= mix(slate*(1.+.29*fleck),vec3(1.),max(coverage,.64*ridge));
+          vec4 kind = vec4(1.,1.,0.,(.38-.32*creek)*(1.-snow));
+          vec3 rock = paintedSolidLight(vLand,vLand,n,face,tint,kind,0.,1.);
           col = mix(col, rock, exposure);
         }
         if (grow > 0.0) {

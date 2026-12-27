@@ -17,13 +17,15 @@ const FRAGMENT_PARS = /* glsl */ `
 ${EVENING}
 uniform vec3 uPAirSun; uniform vec3 uPAirHaze; uniform vec3 uPAirHazeSun; uniform float uPAirK;
 uniform vec3 uPAirSunCol; uniform vec3 uPAirSkyCol;
+uniform float uPAirTime;
 varying vec3 vPAirDir;
 vec3 pAir(vec3 col) {
   float pD = length(vPAirDir);
   vec3 pV = vPAirDir / max(pD, 1e-3);
   float pF = (1.0 - exp(-airDistance(pD,cameraPosition.y+vPAirDir.y) * uPAirK)) * 0.97;
-  vec3 pHaze = mix(uPAirHaze, uPAirHazeSun, pow(max(dot(pV, uPAirSun), 0.0), 3.0) * 0.6);
-  return mix(col, eveningHaze(pHaze, max(dot(pV, uPAirSun),0.)), pF);
+  float facing = max(dot(pV,uPAirSun),0.);
+  vec3 pHaze = mix(uPAirHaze, uPAirHazeSun, facing*facing*facing*.6);
+  return mix(cloudShadeAt(col,cameraPosition+vPAirDir,uPAirSun,uPAirTime), eveningHaze(pHaze,facing), pF);
 }
 `;
 // 只有受光材质才声明了阴影函数（Basic 等不接收阴影），所以这段只给受光材质
@@ -212,6 +214,7 @@ function patchMaterial(material: THREE.Material): boolean {
     shader.uniforms.uPAirK = air.uniforms.uAirK;
     shader.uniforms.uPAirSunCol = air.uniforms.uSunCol;
     shader.uniforms.uPAirSkyCol = air.uniforms.uSkyCol;
+    shader.uniforms.uPAirTime = air.uniforms.uNow;
     if (ground) {
       shader.uniforms.uPGroundTex = { value: ground.texture };
       shader.uniforms.uPGroundMap = { value: ground.map };

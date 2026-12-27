@@ -60,17 +60,25 @@ const fragmentShader = /* glsl */ `
     if (uGlow) {
       vec3 glow = vec3(0.0);
       for (int i = 2; i <= 6; i++) glow += max(textureLod(tDrawn, vUv, float(i)).rgb - 0.95, 0.0) * (i < 4 ? 0.14 : 0.22);
-      c += glow * 0.55;
+      c += glow * 0.66;
     }
-    c *= 1.02;
+    c *= 1.08;
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c *= (1.0 + l / 9.0) / (1.0 + l * 0.62);
-    l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(l), c, 1.16);
+    // Give the brightest pigments a shoulder. Preserve the lighter strokes
+    // on a lit cloud or a flame instead of clipping each channel to white.
+    c = mix(vec3(l), c, 1.095) * (1.0 + .042*l) / (1.0 + .64*l);
+    float peak = max(c.r,max(c.g,c.b));
+    float excess = max(0.,peak-.77);
+    c *= 1.-(excess*excess)/((excess+.24)*max(peak,.77));
+    // A self-luminous core still reads hotter than a reflective surface.
+    c = mix(c,vec3(1.),.9*smoothstep(1.18,4.7,l));
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
     // a little more depth in the darks, and the corners eased
-    c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
-    c *= 1.0 - 0.161 * pow(length(vUv - 0.5) * 1.25, 3.0);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.38);
+    c += vec3(.007,.022,.046) * (1.-smoothstep(.0,.26,l));
+    vec2 centre = vUv - .5;
+    float r2 = dot(centre,centre);
+    c *= 1.0 - .67*r2*r2;
     outC = vec4(c, 1.0);
   }
 `;

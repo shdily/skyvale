@@ -168,18 +168,48 @@ try {
     const before=put(-53,227);
     assert.ok(rider.startGlide(24));
     hold(true);
-    run(24.2);
+    run(24);
+    assert.ok(Math.abs(rider.stamina-1/3)<1e-6 && rider.climbing);
+    run(12.2);
     assert.ok(rider.stamina===0 && rider.landing && !rider.climbing);
     const high=rider.getPlayerPosition();
-    run(8);
+    for(let frame=0;frame<12/dt && rider.gliding;frame++)rider.update(dt);
     const landed=rider.getPlayerPosition();
     assert.ok(before.distanceTo(landed)<.03 && !rider.gliding);
     hold(false);
-    run(8.2);
+    run(2);
+    assert.ok(Math.abs(rider.stamina-.5)<1e-6);
+    run(2+dt);
     assert.equal(rider.stamina,1);
     assert.equal(space(true),false);
     space(false);
     result.exhaustion.push({compact,before,high,landed});
+    // The first dodge reads the stick now, not the previous frame's
+    // velocity. Verify a frame-rate independent stop on unobstructed ground.
+    const start=put(-53,227);
+    rider.setMoveInput(1,0);
+    assert.ok(rider.dodge());
+    rider.setMoveInput(0,0);
+    run(.2);
+    assert.ok(Math.abs(rider.telemetry.dodgeProgress-.5)<.001);
+    run(.2);
+    const stop=rider.getPlayerPosition();
+    assert.ok(Math.abs(stop.x-start.x-7.2)<.001 && Math.abs(stop.z-start.z)<.001);
+    run(1);
+    assert.ok(rider.getPlayerPosition().distanceTo(stop)<.001 && rider.telemetry.dodgeProgress===0);
+    // A held stick must work again on the first step after touching down.
+    put(-53,227);
+    assert.ok(rider.startGlide(24));
+    hold(true);
+    run(1);
+    hold(false);
+    rider.setMoveInput(0,1);
+    assert.ok(rider.landGlide());
+    for(let i=0;i<3/dt && rider.gliding;i++)rider.update(dt);
+    const down=rider.getPlayerPosition();
+    run(.3);
+    assert.ok(!rider.gliding && down.z-rider.getPlayerPosition().z>1);
+    rider.setMoveInput(0,0);
     const pet=new CompanionRoam(), owner=new THREE.Group(),local=new THREE.Vector3();
     for(const hover of [true,false])for(const [x,z] of [[-24,40.5],[-53,227],[192,35.3],[411,26.5],[-123,10],[468,-70]]) {
       const at=put(x,z);

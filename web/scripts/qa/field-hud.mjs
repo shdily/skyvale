@@ -40,6 +40,15 @@ try {
       await page.screenshot({path:join(out,id+'.png')});
       run.screens.push(id);
       if(!selector)return;
+      if (duel) {
+        const clipped = await page.locator('.duel__status strong, .duel__forecast, .duel__team :is(b,small)')
+          .evaluateAll(items=>items.filter(item=>{
+            const parent=item.closest('.duel__status,button').getBoundingClientRect();
+            const box=item.getBoundingClientRect();
+            return box.right>parent.right+0.5 || box.left<parent.left-0.5 || item.scrollWidth>item.clientWidth+1;
+          }).map(item=>item.innerText));
+        assert.deepEqual(clipped,[],id+' battle text should fit the controls');
+      }
       const controls=await page.evaluate(({s,area})=>[...document.querySelectorAll(s)].filter(a=>a.checkVisibility()&&getComputedStyle(a).visibility==='visible').map(a=>{
         const {x,y,width:w,height:h}=a.getBoundingClientRect();
         const probes=[[0,0],[-.28,0],[.28,0],[0,-.28],[0,.28]];
@@ -128,9 +137,48 @@ try {
           assert.equal(applied,margin,'safe area emulation is inactive');
         }
         await capture('explore',field);
+        // The hit tests above still require 44px controls. Only their artwork shrinks.
+        for (const selector of ['.field-party__fold svg:not(.field-chevron)', '.chart-shortcut .voyage-icon', '.world__travel-toggle .voyage-icon']) {
+          const box=await el(selector).boundingBox();
+          assert.ok(box && Math.min(box.width,box.height)>=18 && Math.max(box.width,box.height)<=32,selector+' should be compact and visible');
+        }
+        const opacity=await el('[data-panels=folded] .world__pilot-deck').evaluate(node=>Number(getComputedStyle(node).opacity));
+        assert.ok(opacity>=.65 && opacity<1,'folded status should be translucent but readable');
+        const checkLeft = async () => {
+          const party = await el('.field-party').boundingBox();
+          const stick = await el('.adventure-controls__stick').boundingBox();
+          assert.ok(party.x <= stick.x + 1 && party.y + party.height <= stick.y, 'party must clear the joystick');
+          const opaque=await el('.field-party,.field-party button').evaluateAll(nodes=>nodes.filter(node=>{
+            const css=getComputedStyle(node);
+            return css.backgroundImage!=='none' || css.backgroundColor!=='rgba(0, 0, 0, 0)' || css.boxShadow!=='none';
+          }).map(node=>node.className));
+          assert.deepEqual(opaque,[],'party and buttons should not have backplates');
+          // The portrait itself used to paint a rounded tile even with clear button CSS.
+          const faces=await el('.party-medallion').evaluateAll(items=>items.map(canvas=>{
+            const {width:w,height:h}=canvas;
+            const pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
+            const alpha=(x,y)=>pixels[4*(Math.floor(y*h)*w+Math.floor(x*w))+3];
+            let ink=0;
+            for(let i=3;i<pixels.length;i+=4)if(pixels[i]>128)ink++;
+            const coverage=ink/(w*h);
+            return coverage>.1 && coverage<.6 && [.08,.92].every(x=>[.08,.92].every(y=>alpha(x,y)<8));
+          }));
+          assert.equal(faces.length,await el('.field-pet').count());
+          assert.ok(faces.every(Boolean),'portraits should be visible with transparent corners');
+        };
+        await checkLeft();
+        assert.ok(await el('.chart-shortcut').isVisible());
+        for (const selector of ['.field-bearing', '.world__pilot-deck', '.world__hud-actions']) {
+          const clear = await el(selector).evaluate(node=>{
+            const css=getComputedStyle(node);
+            return css.backgroundImage==='none' && css.backgroundColor==='rgba(0, 0, 0, 0)' && css.backdropFilter==='none';
+          });
+          assert.ok(clear,selector+' should be transparent');
+        }
         assert.equal(await el('.field-party__fold .companion-portrait').count(),0);
         await tap('.field-party__fold');
         await capture('unfold',field);
+        await checkLeft();
         assert.equal(await el('.field-pet').count(),6);
         await tap('.field-party__fold');
         await capture('fold',field);
@@ -185,6 +233,28 @@ try {
         await page.keyboard.press('Escape');
         await el('.companion-roster').waitFor({state:'hidden'});
         await tap('.world__travel-toggle');await capture('menu','.world__hud-actions button');
+        assert.ok(await el('.world__log-toggle').isVisible());
+        await tap('.city-shortcut');
+        await el('.city-map').waitFor();
+        await page.keyboard.press('Escape');
+        await el('.city-map').waitFor({state:'hidden'});
+        await tap('.world__travel-toggle');
+        await tap('.world__log-toggle');
+        await el('.travel-chart canvas[data-painted=true]').waitFor();
+        await button('关闭旅图').tap();
+        await tap('.chart-shortcut');
+        await el('.travel-chart__tools').getByText('遗迹',{exact:true}).tap();
+        const ruins=el('.travel-chart__pin[data-kind=ruin] > span');
+        assert.equal(await ruins.count(),21);
+        const label=ruins.nth(4);
+        await label.evaluate(el=>el.scrollIntoView({block:'center',inline:'center'}));
+        await label.tap();
+        await el('.travel-chart__tools').getByText('遗迹',{exact:true}).tap();
+        assert.equal(await el('.travel-chart__destination strong').innerText(),await label.innerText());
+        await button('收起地点详情').tap();
+        await el('.travel-chart__destination').waitFor({state:'detached'});
+        await button('关闭旅图').tap();
+        await tap('.world__travel-toggle');
         const skies=el('#world-weather-actions .world__weather-pill');
         assert.deepEqual(await skies.allTextContents(),['晴空','黑夜']);
         assert.ok(await el('.sky-clock__district').innerText());

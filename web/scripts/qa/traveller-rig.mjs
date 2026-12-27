@@ -48,6 +48,34 @@ try {
         frames++;
       }
       assert(wave>1 && arc>.5, JSON.stringify({id,reduced,wave,arc}));
+      // Follow the moving root in world space. During steady support a
+      // planted boot should stay on the floor, not slide with the avatar.
+      const foot=new THREE.Vector3(), root=new THREE.Vector3();
+      for(const speed of [5.4,10.2]){
+        let previousZ, supports=0;
+        for(let frame=0;frame<180;frame++){
+          root.z=frame*speed/60;
+          actor.updateGround(1/60,root,0,{...telemetry,speed,boosting:speed>6});
+          frames++;
+          if(frame<90)continue;
+          joint('ankle_l').getWorldPosition(foot);
+          if(Math.abs(foot.y-.10)>.00001){previousZ=undefined;continue;}
+          if(previousZ!==undefined){
+            assert.ok(Math.abs(foot.z-previousZ)<.001,id+' planted foot slid at '+speed);
+            supports++;
+          }
+          previousZ=foot.z;
+        }
+        assert.ok(supports>6,id+' missing support phase at '+speed);
+      }
+      const pose=(sample,air=false)=>{
+        actor.updateGround(0,origin,0,{...telemetry,...sample},air);
+        return {knee:joint('shin_l').rotation.x,arm:joint('upper_arm_l').rotation.x,
+          hip:joint('hips').position.y};
+      };
+      const rise=pose({climb:1},true), fall=pose({climb:-1},true);
+      assert.ok(rise.knee>fall.knee+.4 && rise.arm>pose({flying:true},true).arm+.5);
+      assert.ok(pose({speed:18,dodgeProgress:.5}).hip<pose({}).hip-.08);
       const heads=[];
       actor.group.traverse(o=>{if(o.name==='head') heads.push(o);});
       assert.equal(heads.length,1);

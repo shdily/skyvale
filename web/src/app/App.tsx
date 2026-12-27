@@ -2,7 +2,7 @@ import { primeTerrainAtlas, settleTerrainAtlas, terrainProgress, watchTerrain } 
 import { terrainAtlasUrl } from '@/world/render/terrainAtlasUrl';
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { enterLandscapePlay } from '@/world/ui/fullscreenPlay';
-import { ScenePassage } from '@/world/ui/ScenePassage';
+import { PagePassage, ScenePassage } from '@/world/ui/ScenePassage';
 import { useRoute } from '@/app/router';
 import { applyTheme, applyUiEffects, useSettings } from '@/app/settings';
 import { useReducedMotion } from '@/app/useReducedMotion';
@@ -84,6 +84,13 @@ function WorldRoute() {
   </>;
 }
 
+const loadingMessages: Record<string, string> = {
+  lab: '正在装载训练引擎（TensorFlow.js）…',
+  pipeline: '正在装载管线编辑器…',
+  first: '正在训练迷你模型…',
+  code: '正在装载源码拆解阅读器…',
+};
+
 export function App() {
   const route = useRoute();
   const surface = route.name === 'world' ? 'game' : 'web';
@@ -139,53 +146,21 @@ export function App() {
 
   return (
     <>
-      <Suspense fallback={<div className="lazy-loading" role="status">正在翻开旅行手册…</div>}>
+      <Suspense fallback={<PagePassage message={loadingMessages[route.name] ?? '正在翻开旅行手册…'} />}>
       {route.name === 'chapter' ? (
         <ChapterPage id={route.id} />
       ) : route.name === 'start' ? (
         <StartPage />
       ) : route.name === 'lab' ? (
-        <Suspense
-          fallback={
-            <div className="lazy-loading" role="status">
-              正在装载训练引擎（TensorFlow.js）…
-            </div>
-          }
-        >
-          <TrainLabPage />
-        </Suspense>
+        <TrainLabPage />
       ) : route.name === 'pipeline' ? (
-        <Suspense
-          fallback={
-            <div className="lazy-loading" role="status">
-              正在装载管线编辑器…
-            </div>
-          }
-        >
-          <PipelinePage />
-        </Suspense>
+        <PipelinePage />
       ) : route.name === 'first' ? (
-        <Suspense
-          fallback={
-            <div className="lazy-loading" role="status">
-              正在训练迷你模型…
-            </div>
-          }
-        >
-          <FirstRunPage />
-        </Suspense>
+        <FirstRunPage />
       ) : route.name === 'atlas' ? (
         <AtlasPage />
       ) : route.name === 'code' ? (
-        <Suspense
-          fallback={
-            <div className="lazy-loading" role="status">
-              正在装载源码拆解阅读器…
-            </div>
-          }
-        >
-          <CodePage />
-        </Suspense>
+        <CodePage />
       ) : route.name === 'world' ? (
         <WorldRoute />
       ) : route.name === 'not-found' ? (

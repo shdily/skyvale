@@ -115,29 +115,19 @@ export const PartyMedallion = memo(function PartyMedallion({id,lead,slot}:{
       p.ellipse(x,y,rx,ry,0,0,Math.PI*2);
       path(p,fill,stroke,width);
     }
-    const bg=ctx.createLinearGradient(6,4,58,60);
-    bg.addColorStop(0,lead?'#1f4859':'#102636e8');
-    bg.addColorStop(.55,lead?'#163747':'#0d1f2ee8');
-    bg.addColorStop(1,lead?'#2a3c42':'#091724eb');
-    const pad=lead?3.5:5;
-    const side=64-pad*2;
-    const card=new Path2D();
-    card.roundRect(pad,pad,side,side,12);
-    ctx.shadowColor='#06131faa';ctx.shadowOffsetY=2*unit;ctx.shadowBlur=3*unit;
-    path(card,bg,lead?'#f4c878':'#7de0ce88',lead?2.6:1.4);
-    ctx.shadowColor='transparent';
-    if(lead){
-      const beacon=new Path2D();
-      beacon.roundRect(18,pad+1.5,28,3.6,2);
-      path(beacon,'#f4c878');
-    }
+    // A narrow rim follows the ears and crest, with open sky between party members.
     ctx.save();
-    ctx.translate(32,33);ctx.scale(lead ? .78 : .72,lead ? .78 : .72);ctx.translate(-32,-31);
+    ctx.translate(32,31);
+    const scale=lead ? .71 : .65;
+    ctx.scale(scale,scale);
+    ctx.translate(-32,-31);
+    const silhouette=new Path2D(outline);
+    ctx.shadowColor='#091930e6';ctx.shadowOffsetY=unit;ctx.shadowBlur=2.5*unit;
+    path(silhouette,ink,lead?'#ffe3a2':'#e7fcff',lead?7:5.5);
+    ctx.shadowColor='transparent';
     const coat=ctx.createLinearGradient(15,4,36,60);
     coat.addColorStop(.14,light);coat.addColorStop(.57,fur);coat.addColorStop(1,ink);
-    ctx.shadowColor='#0818268c';
-    path(new Path2D(outline),coat,'#13263a',2.7);
-    ctx.shadowColor='transparent';
+    path(silhouette,coat,'#13263a',2.6);
     path(new Path2D(trim),ink,ink,1.2);
     path(new Path2D('M14 37q-2-10 5-10 9 1 13 6 8-7 13-6 7 0 5 10-1 14-18 16-17-2-18-16Z'),'#fff6d9');
     const hue=id==='seedbell'||id==='moss'?'#ace452':id==='cavern-spark'?'#77fbea':'#ffce68';
@@ -152,11 +142,16 @@ export const PartyMedallion = memo(function PartyMedallion({id,lead,slot}:{
     if(id==='kite'||id==='swift')path(new Path2D('M27 42 32 40l5 2-5 6Z'),'#ffbc37','#752e32',1.5);
     else path(new Path2D('M29 44q3 4 6 0'),'','#461f49',2.1);
     ctx.restore();
-    const badge=new Path2D();
-    badge.roundRect(6,6,15,15,4);
-    path(badge,lead?'#f4c878':'#122e3f',lead?'#fff3cc':'#7de0ce99',1.1);
-    ctx.font='750 10.5px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle=lead?'#122432':'#e8fbf7';ctx.fillText(slot,13.5,14);
+    if(lead){
+      path(new Path2D('M15 51Q32 58 49 51L32 58Z'),'#ffd074','#453345',1);
+      path(new Path2D('M32 50l4 5-4 6-4-6Z'),'#ffcb55','#573642',1.3);
+      path(new Path2D('M32 51v4h-3Z'),'#fffadf');
+    }
+    if(slot){
+      ctx.font='800 14px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.lineWidth=3.5;ctx.strokeStyle='#132a40';ctx.strokeText(slot,10,48);
+      ctx.fillStyle=lead?'#ffe090':'#edfffd';ctx.fillText(slot,10,48);
+    }
   },[id,lead,slot]);
   const pixels=Math.ceil(56*(window.devicePixelRatio||1));
   return <canvas ref={face} aria-hidden="true" width={pixels} height={pixels} className="party-medallion"/>;

@@ -591,31 +591,6 @@
 .concept-help[open] .concept-help__toggle > svg:last-child { transform: rotate(180deg); }
 .concept-help .ka-player { max-width: 590px; }
 
-.lazy-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 56dvh;
-  gap: var(--s-6);
-  padding-inline: var(--gutter);
-  color: var(--text-2);
-}
-
-.lazy-loading::before {
-  content: "";
-  width: 15px;
-  height: 15px;
-  flex: none;
-  border: 2px solid var(--line-strong);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: loading-spin 820ms linear infinite;
-}
-
-@keyframes loading-spin {
-  to { transform: rotate(1turn); }
-}
-
 @keyframes overlay-in {
   from {
     opacity: 0;

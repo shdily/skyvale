@@ -15,7 +15,7 @@ import { itemById } from '../state/items';
 import { CityMap } from './CityMap';
 import { SpeciesPortrait } from './SpeciesPortrait';
 import { TownChallenges } from './TownChallenges';
-import { VoyageIcon, type VoyageMark } from './VoyageIcon';
+import { MenuIcon, VoyageIcon, type VoyageMark } from './VoyageIcon';
 import './town-book.css';
 
 type Side=CityKey|'fauna'|'tokens';
@@ -25,7 +25,7 @@ export interface TownPage {
   feet:{x:number;z:number};
   message?:string;
 }
-type FieldSite=typeof FRONTIER_SITES[number];
+type FieldSite=Pick<typeof FRONTIER_SITES[number],'id'|'name'|'x'|'z'|'sectorId'>;
 interface Props {
   game:GameSnapshot;
   initial:TownPage;
@@ -108,41 +108,39 @@ export function TownBook({game,initial,gate1,gate2,onClose,onGo,onVisit,onStart,
     if(panel)panel.scrollTop=0;
   },[playing,side]);
   return <Dialog open wide bodyScroll closeOnBackdrop={!playing} onClose={playing?()=>play(undefined):onClose}
-    eyebrow={playing?spot.name+' · '+spot.npc.name:'双城印章　'+stamps+' / 12'+(b.seals.sanctum?'　✧ 星羽环已点亮':'')}
+    eyebrow={playing?spot.name+' · '+spot.npc.name:<>
+      <span className="city-progress">双城印章 <b>{stamps} / {ALL_SEALS.length}</b>
+        {b.seals.sanctum && <span> ✧ 星羽环已点亮</span>}</span>
+      <span className="city-stock" aria-label="委托物资">
+        <span>蜜梨 <b>{b.pears}</b></span><span>梨酥 <b>{b.tarts}</b></span>
+        <span>彩缎 <b>{b.ribbons}</b></span><span>集市券 <b>{b.tickets}</b></span>
+      </span>
+    </>}
     title={playing?spot.title:'城镇手册'}>
-    <div ref={body} className="town-book">
+    <div ref={body} className="town-book" data-section={playing?undefined:side}>
       {playing ? <TownChallenges game={playing} win={finish} back={()=>play(undefined)}/> : <>
         <nav aria-label="城镇手册分类">{tabs.map(([key,name,icon])=>
           <button type="button" key={key} aria-pressed={key===side} onClick={()=>switchSide(key)}>
-            <VoyageIcon name={icon}/>{name}</button>)}</nav>
-        <div className="city-stock" aria-label="委托物资">
-          <span>蜜梨 <b>{b.pears}</b></span><span>梨酥 <b>{b.tarts}</b></span>
-          <span>彩缎 <b>{b.ribbons}</b></span><span>集市券 <b>{b.tickets}</b></span>
-        </div>
+            <MenuIcon name={icon}/>{name}</button>)}</nav>
         {side==='fauna' ? <FieldBook book={b} game={game} gate1={gate1} gate2={gate2} onVisit={onVisit}/>
           : side==='tokens' ? <FestivalShop book={b} note={note} redeem={redeem}/>
           : <div className="city-pair">
-            <div className="city-overview">
-              <CityMap spot={spot} choose={choose} book={b} feet={initial.feet}/>
-              <div className="city-seals" aria-label="街区印章">{seals.map(k=>
-                <button key={k} type="button" data-done={!!b.seals[k]} aria-pressed={k===job} onClick={()=>choose(k)}
-                  aria-label={CITY_STOPS[k].title+(b.seals[k]?' 已完成':' 未完成')}>
-                  <VoyageIcon name={CITY_STOPS[k].mark}/><span>{CITY_STOPS[k].title}</span>
-                </button>)}</div>
-            </div>
+            <CityMap spot={spot} choose={choose} book={b} feet={initial.feet}/>
             <section className="city-tale" aria-label="当前委托" data-job={job}>
+              <div className="city-notes" key={job}>
               <div className="city-host">
-                <VoyageIcon name={spot.mark}/>
-                <div><small>{spot.name}　{spot.npc.name}</small>
+                <MenuIcon name={spot.mark}/>
+                <div><small>{spot.name}<span>{spot.npc.name}</span></small>
                   <h3>{spot.title}{b.seals[job]&&<i>已盖章</i>}</h3></div>
               </div>
               {local&&!note && <blockquote>{spot.npc.line}</blockquote>}
               <p>{spot.hint}</p>
               {note && <p className="city-receipt" role="status">{note}</p>}
               {!note && (paid ? <small>{recordText(job,b)}{!once && ' · 今日已领取，可以自由练习'}</small>
-                : <small>报酬　{PAY[job]} · 集市券 ×{job==='sanctum'?8:b.seals[job]?1:3}</small>)}
+                : <small className="city-pay"><b>报酬</b>{PAY[job]} · 集市券 ×{job==='sanctum'?8:b.seals[job]?1:3}</small>)}
               {locked ? <p className="city-need">完成银叶渡门的主线后可以前往王城。</p>
                 : need && <p className="city-need">{need}</p>}
+              </div>
               <div className="city-buttons">
                 {!locked && (local ? <>
                   {!(paid&&once) && <button type="button" className="city-action" disabled={!!need}
@@ -158,6 +156,11 @@ export function TownBook({game,initial,gate1,gate2,onClose,onGo,onVisit,onStart,
                 {job==='sanctum' && need && <button type="button" onClick={()=>choose(ALL_SEALS.find(k=>!b.seals[k])!)}>寻找下一枚印章</button>}
               </div>
             </section>
+            <div className="city-seals" role="group" aria-label="街区印章">{seals.map(k=>
+              <button key={k} type="button" data-done={!!b.seals[k]} aria-pressed={k===job} onClick={()=>choose(k)}
+                aria-label={CITY_STOPS[k].title+(b.seals[k]?' 已完成':' 未完成')}>
+                <MenuIcon name={CITY_STOPS[k].mark}/><span>{CITY_STOPS[k].title}</span>
+              </button>)}</div>
           </div>}
       </>}
     </div>
@@ -191,10 +194,10 @@ function FieldBook({book,game,gate1,gate2,onVisit}:Pick<Props,'game'|'gate1'|'ga
   const [unseen,filter]=useState(false);
   return <>
     <div className="city-species"><div>
-      <strong>野外观察　{book.sightings.length} / {total}</strong>
+      <strong>野外观察 <b>{book.sightings.length} / {total}</b></strong>
       <small>靠近精灵互动即可记录，观察两种可向商会交付。</small>
     </div><button type="button" aria-pressed={unseen} onClick={()=>filter(v=>!v)}>只看未观察</button></div>
-    <div className="festival-stalls">{sites.filter(({spot})=>!unseen||!book.sightings.includes(spot.speciesId))
+    <div className="festival-stalls" key={String(unseen)}>{sites.filter(({spot})=>!unseen||!book.sightings.includes(spot.speciesId))
       .map(({spot,level,species,place,secondary})=>{
         const locked=place.sectorId==='sector-deep'&&!gate2?'银叶渡门':place.sectorId==='sector-arch'&&!gate1?'铃风渡门':
           game.level<level?'Lv.'+level:'';
@@ -203,9 +206,10 @@ function FieldBook({book,game,gate1,gate2,onVisit}:Pick<Props,'game'|'gate1'|'ga
           <section><strong>{species.name}{book.sightings.includes(spot.speciesId)?' ✓':''}</strong>
             <small>{place.name} · {secondary?'沿路深入':'路口附近'}</small></section>
           <button type="button" disabled={!!locked} aria-label={'前往'+place.name+'寻找'+species.name}
-            onClick={()=>onVisit(place)}>{locked||'去寻找'}</button>
+            onClick={()=>onVisit({...spot,sectorId:place.sectorId,name:place.name+' · '+species.name})}>{locked||'去寻找'}</button>
         </article>;
-      })}</div>
-    {unseen&&book.sightings.length===total && <p>所有野外伙伴都观察过了！</p>}
+      })}
+      {unseen&&book.sightings.length===total && <p>所有野外伙伴都观察过了！</p>}
+    </div>
   </>;
 }

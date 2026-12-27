@@ -50,7 +50,7 @@
 
 .trn__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 10px;
 }
 
@@ -166,7 +166,96 @@
   cursor: not-allowed;
 }
 
+/* Each district lists a pair of challengers. Keep the decorative color on
+   the crest so trainers with bright accent colors also have readable text. */
+:root[data-surface=game] .trn__regions {
+  --divider: var(--voyage-line);
+  gap: 12px;
+  & .trn__region > h3 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--voyage-gold);
+    font: 700 16px/1.35 var(--voyage-display);
+    margin-bottom: 7px;
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border: 1px solid currentColor;
+      transform: rotate(45deg);
+    }
+    &::after { content: ''; flex: 1; height: 1px; background: var(--voyage-rule); }
+    & small { opacity: 1; margin: 0; font: 500 12px/1.4 system-ui; }
+  }
+  & .trn-card {
+    gap: 6px;
+    padding: 11px 15px 5px;
+    border: 1px solid var(--divider);
+    border-radius: 8px;
+    background: var(--voyage-card);
+    & > header { gap: 9px; }
+    & > header strong { font: 700 18px/1.35 var(--voyage-display); color: var(--voyage-ink); }
+    & > header::before {
+      content: '';
+      width: 12px;
+      height: 15px;
+      background: linear-gradient(125deg, var(--trn-accent) 50%,color-mix(in srgb,var(--trn-accent) 70%,var(--text)));
+      clip-path: polygon(0 0,100% 0,100% 76%,50% 100%,0 76%);
+    }
+    & > footer { border-top: 1px solid var(--divider); }
+    & .trn-card__type {
+      color: var(--voyage-muted);
+      padding: 0 0 0 9px;
+      border: 0;
+      border-radius: 0;
+      border-left: 1px solid var(--divider);
+      font-weight: 500;
+      font-size: 12px;
+    }
+    & .trn-card__element { color: var(--cyber); }
+    & .trn-card__rewards { color: var(--voyage-gold); }
+    & button {
+      position: relative;
+      isolation: isolate;
+      min-height: 44px;
+      flex: none;
+      background: none;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      box-shadow: none;
+      padding: 0 16px;
+      font: 550 13px/1.25 system-ui;
+      letter-spacing: .05em;
+      &::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 6px 0;
+        border-radius: 5px;
+        background: var(--voyage-action);
+      }
+      &:hover:enabled::before { background: var(--cyber); }
+    }
+  }
+  @media (max-height: 530px) {
+    gap: 10px;
+    & .trn-card { gap: 4px; padding: 9px 11px 2px; }
+    & .trn-card > header strong { font-size: 16px; }
+    & .trn-card button { font-size: 12px; padding: 0 12px; }
+    & .trn-card__dialogue { font-size: 12px; }
+  }
+}
+
 /* ------------------------------------------------------------ 战斗态 */
+
+:root[data-surface=game] .trn--battle {
+  --world-glass: var(--voyage-card);
+  --surface-2: var(--voyage-card);
+  & .trn__moves button:enabled:is(:hover,:focus-visible),
+  & .trn__outcome[data-outcome='won'] { background: var(--voyage-selected); }
+}
 
 .trn--battle {
   --trn-accent: var(--cyber);

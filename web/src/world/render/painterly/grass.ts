@@ -36,7 +36,9 @@ const BLADE = /* glsl */ `
   float frost = max(uFrost,alpineSnow(vec3(gW.x,gGround.r,gW.y),.5));
   gGrow *= mix(.76,1.,tuft) * (1.-frost*(.23+.34*seed.z));
   float gH = uSize.y * (0.5 + 0.8 * seed.w * seed.w + 0.25 * seed.z) * gGrow;
-  float gWd = uSize.x * (0.7 + 0.6 * seed.z) * (1.0 + gDist * uSize.z) * step(0.001, gH);
+  // Roots are buried 5 cm. Thin the blade as it reaches that height so
+  // sloping stone cannot expose dark, full-width fragments of the ribbon.
+  float gWd = uSize.x * (0.7 + 0.6 * seed.z) * (1.0 + gDist * uSize.z) * smoothstep(.05,.18,gH);
   float gT = position.y;
   // 叶片宽度方向转成大致朝向相机：永远不会被看成一条线
   vec2 gToEye = normalize(cameraPosition.xz - gW + 1e-4), gSq = vec2(-gToEye.y, gToEye.x);
@@ -45,14 +47,17 @@ const BLADE = /* glsl */ `
   transformed.xz += gLean * gT * gT * gH + gAcross * position.x * gWd * pow(1.0 - gT, 0.7);
   transformed.y += gH * gT * (1.0 - 0.3 * gLL * gLL * gT);
   vec3 gRoot, gTip; meadow(gW, gRoot, gTip);
-  gTip *= .76 + .38 * seed.w;
-  gTip += vec3(.033,.014,.006)*seed.z*seed.z;
-  gTip = mix(gTip, uG3 * 1.05, step(0.94, seed.z) * 0.7);
+  // Bright strokes follow each blade's own bend, independently of the
+  // camera-facing ribbon. The small warm edge travels with the gust.
+  float rim = smoothstep(.28,.88,dot(gFace,uSun.xz)+.26*gGust);
+  gTip *= .64+.38*seed.w+.23*rim;
+  gTip += vec3(.071,.038,.009)*rim;
+  gTip = mix(gTip,uG3*vec3(1.1,.83,.63),step(.956,seed.z)*.58);
   vT = gT; vTip = gTip; vRoot = gRoot; vWorld = transformed;
 `;
 const BLADE_FRAGMENT = /* glsl */ `
   float gSh = sunReach();
-  vec3 gAlb = mix(vRoot, vTip, smoothstep(0.0, 0.85, vT));
+  vec3 gAlb = mix(vRoot, vTip, smoothstep(.13, .97, vT));
   vec3 gV = normalize(cameraPosition - vWorld);
   // 背着太阳看草，草尖被阳光透过
   float gBack = pow(max(dot(-gV, uSun), 0.0), 2.0);
@@ -65,7 +70,7 @@ const BLADE_FRAGMENT = /* glsl */ `
   gAlb *= mix(vec3(1.),vec3(.55,.69,.82),dust);
   gAlb = mix(gAlb,vec3(.096,.152,.137)*(.72+.55*vT),altitude*.75);
   vec3 gC = lit(gAlb, gSh * (0.5 + 0.5 * vT), 0.3 + 0.7 * vT);
-  gC += gAlb * cloudSun() * vec3(0.85, 1.0, 0.3) * gBack * gSh * vT * 0.3;
+  gC += gAlb * cloudSun() * vec3(.71,.44,.14) * gBack * gSh * vT*vT;
   if (dust > .001) {
     float catchment = smoothstep(.25,.83,drift);
     float tips = smoothstep(.5-.34*catchment,.96-.2*catchment,vT);

@@ -19,7 +19,14 @@ import { hitsLakeStructure } from './mirrorBasin';
 
 /** Outdoor flight time on a full stamina bar, before descending on the current vertical. */
 export function glideSeconds(range: number) {
-  return 24 + (THREE.MathUtils.clamp(range, 24, 46) - 24) * .4;
+  return 36 + (THREE.MathUtils.clamp(range, 24, 46) - 24) * .6;
+}
+
+const STAMINA_REFILL_SECONDS = 4;
+
+export interface GroundTelemetry extends ShipTelemetry {
+  /** Zero off the dodge, otherwise normalized time through the dash. */
+  dodgeProgress?: number;
 }
 
 interface GroundTravelOptions {
@@ -209,13 +216,14 @@ export class GroundTravelController {
   private walkingDetour: { obstacle: Exclusion; target: string; side: number } | null = null;
   private shoreDetour: { target: string; from: WalkPoint; waypoint: WalkPoint | null } | null = null;
 
-  readonly telemetry: ShipTelemetry = {
+  readonly telemetry: GroundTelemetry = {
     speed: 0,
     boosting: false,
     flying: false,
     strafe: 0,
     climb: 0,
     yawRate: 0,
+    dodgeProgress: 0,
   };
 
   private readonly rockSurface?: HeightAt;
@@ -570,9 +578,10 @@ export class GroundTravelController {
     if (reduceMotion && this.guide) this.finishGuide(this.guide);
   }
 
-  lockInput(): void {
+  lockInput({ pauseFlight = false } = {}): void {
     this.inputLocked = true;
-    this.cancelCompanionFlight();
+    // A paused menu must not land the rider or rewind a scripted crossing.
+    if (!pauseFlight) this.cancelCompanionFlight();
     this.clearInput();
   }
 
@@ -596,8 +605,11 @@ export class GroundTravelController {
   dodge(): boolean {
     if (this.inWater || this.jumping || !this.enabled || this.inputLocked || this.companionFlying || this.dodgeCooldown > 0) return false;
     this.resumeFollow();
-    if (this.desiredVelocity.lengthSq() > 0.2) this.dodgeDirection.copy(this.desiredVelocity).normalize();
-    else this.dodgeDirection.set(Math.sin(this.orbitYaw), 0, Math.cos(this.orbitYaw));
+    // A stick change and dodge can arrive before the next simulation tick.
+    // Read the live axes, keeping the backward hop for neutral input.
+    const {x,z} = this.moveAxes();
+    const bearing = this.orbitYaw - (x || z ? Math.atan2(x, z) : Math.PI);
+    this.dodgeDirection.set(-Math.sin(bearing), 0, -Math.cos(bearing));
     this.dodgeTime = DODGE_DURATION;
     this.dodgeCooldown = fight.dodge.cooldown;
     return true;
@@ -681,6 +693,8 @@ export class GroundTravelController {
       glide: { altitude:-Infinity, landing:false },
     };
     this.velocity.set(0,0,0);
+    this.telemetry.strafe = 0;
+    this.telemetry.yawRate = 0;
     this.telemetry.flying = true;
     return true;
   }
@@ -882,12 +896,16 @@ export class GroundTravelController {
       }
       this.telemetry.speed = 0;
       this.telemetry.boosting = false;
+      this.telemetry.yawRate = 0;
       this.feet.y = Math.max(floor, oldY - dt * THREE.MathUtils.clamp((oldY-floor)*1.8,8.8,52));
       if (this.feet.y <= floor) {
         this.companionFlight = null;
         this.telemetry.flying = false;
         this.finishDescent(floor);
-        this.clearInput();
+        // Keep the held movement keys and captured stick. Otherwise a
+        // stationary thumb cannot move again until a new pointer event.
+        this.touchClimbing = false;
+        this.keys.delete(' ');
       }
     } else {
       const { x, z } = this.moveAxes();
@@ -896,7 +914,9 @@ export class GroundTravelController {
       // Rise in place with Space alone. Steer with the stick / WASD while
       // climbing. Releasing Space keeps the height earned above valleys.
       const angle = this.orbitYaw - (piloting ? Math.atan2(x,z) : 0);
-      this.facingYaw += turnDelta(this.facingYaw,angle)*Math.min(1,dt*6);
+      const turn = turnDelta(this.facingYaw,angle)*(1-Math.exp(-dt*6));
+      this.facingYaw = turnDelta(0, this.facingYaw + turn);
+      this.telemetry.yawRate = turn / dt;
       const sprint = this.touchSprint || this.keys.has(this.bindings.sprint);
       const cruise = sprint ? FAST_CRUISE_SPEED :
         THREE.MathUtils.lerp(12.4,CRUISE_SPEED,THREE.MathUtils.smoothstep(flight.elapsed,2,5.5));
@@ -1011,7 +1031,10 @@ export class GroundTravelController {
   }
 
   restoreGroundPosition(x: number, z: number, yaw: number): boolean {
-    if (!this.tryPlace(x, z)) return false;
+    const landing = new THREE.Vector3();
+    if (!this.tryPlace(x, z, this.sanctuaryConfig, landing)) return false;
+    this.cancelCompanionFlight();
+    this.feet.copy(landing);
     this.resetFollowPose(yaw);
     return true;
   }
@@ -1052,22 +1075,38 @@ export class GroundTravelController {
     return fallback ? this.restoreGroundPosition(fallback.x,fallback.z,basis) : false;
   }
 
-  /** Find safe footing within reach of the target, favoring the player's side. */
-  placeNear(x: number, z: number, reach: number, arrivalYaw?: number): boolean {
-    this.cancelCompanionFlight();
-    const dx = this.feet.x - x;
-    const dz = this.feet.z - z;
-    if (arrivalYaw === undefined && Math.hypot(dx, dz) <= reach && this.isFree(this.feet.x, this.feet.z)) return true;
-    const heading = arrivalYaw === undefined ? Math.atan2(dz, dx) : Math.PI / 2 - arrivalYaw;
+  /** Probe first. Neither an obstructed marker nor a rejected approach should
+   * change the current flight, camera, or checkpoint. */
+  private approachPoint(x: number, z: number, reach: number, heading: number,
+    stage: SanctuaryTravelConfig | null, accept?: (x: number, z: number) => boolean) {
+    const point = new THREE.Vector3();
     for (const distance of [reach * 0.78, reach * 0.94, reach * 0.55]) {
       for (let i = 0; i < 12; i += 1) {
         const angle = heading + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 6;
-        if (!this.tryPlace(x + Math.cos(angle) * distance, z + Math.sin(angle) * distance)) continue;
-        this.resetFollowPose(Math.atan2(this.feet.x - x, this.feet.z - z));
-        return true;
+        if (!this.tryPlace(x + Math.cos(angle) * distance, z + Math.sin(angle) * distance, stage, point)) continue;
+        if (!accept || accept(point.x, point.z)) return point;
       }
     }
-    return false;
+    return null;
+  }
+
+  outdoorApproach(x: number, z: number, reach: number, yaw: number, accept?: (x: number, z: number) => boolean) {
+    return this.approachPoint(x, z, reach, Math.PI / 2 - yaw, null, accept);
+  }
+
+  /** Local interactions can reuse nearby feet. Named destinations always
+   * supply a heading so a neighbouring site's landing cannot be reused. */
+  placeNear(x: number, z: number, reach: number, arrivalYaw?: number): boolean {
+    const dx = this.feet.x - x;
+    const dz = this.feet.z - z;
+    if (arrivalYaw === undefined && !this.companionFlying && Math.hypot(dx, dz) <= reach && this.isFree(this.feet.x, this.feet.z)) return true;
+    const heading = arrivalYaw === undefined ? Math.atan2(dz, dx) : Math.PI / 2 - arrivalYaw;
+    const next = this.approachPoint(x, z, reach, heading, this.sanctuaryConfig);
+    if (!next) return false;
+    this.cancelCompanionFlight();
+    this.feet.copy(next);
+    this.resetFollowPose(Math.atan2(next.x - x, next.z - z));
+    return true;
   }
 
   private resetFollowPose(yaw: number): void {
@@ -1101,15 +1140,17 @@ export class GroundTravelController {
     this.updateFollowCamera(0, this.reducedMotion);
   }
 
-  /** Guides the camera. Routes recorded in history also move the walker. */
-  flyTo(position: THREE.Vector3, lookAt: THREE.Vector3, duration = 1.4, recordHistory = true): void {
+  /** Guides the camera. A wide overview can be several courts away from
+   * the actual interaction, so give the walker an independent landing. */
+  flyTo(position: THREE.Vector3, lookAt: THREE.Vector3, duration = 1.4, recordHistory = true,
+    landing: {x: number; z: number} = position): void {
     this.cancelCompanionFlight();
     if (!recordHistory && this.following) this.returnYaw = this.orbitYaw;
     if (recordHistory) {
       this.returnYaw = null;
       this.history.push({ position: this.feet.clone(), yaw: this.facingYaw });
       if (this.history.length > 12) this.history.shift();
-      this.putFeetOnLand(position.x, position.z);
+      this.putFeetOnLand(landing.x, landing.z);
       const dx = lookAt.x - this.feet.x;
       const dz = lookAt.z - this.feet.z;
       if (Math.hypot(dx, dz) > 0.01) this.facingYaw = Math.atan2(-dx, -dz);
@@ -1158,7 +1199,7 @@ export class GroundTravelController {
       this.updateCompanionFlight(this.companionFlight, step);
       return;
     }
-    if (!this.jumping && !this.guide && this.following) this.energy = Math.min(1, this.energy + step/8);
+    if (!this.jumping && !this.guide && this.following) this.energy = Math.min(1, this.energy + step/STAMINA_REFILL_SECONDS);
     const guide = this.guide;
     if (guide) {
       guide.elapsed += step;
@@ -1279,7 +1320,8 @@ export class GroundTravelController {
     const dodging = this.dodgeTime > 0;
     if (dodging) this.velocity.copy(this.dodgeDirection).multiplyScalar(DODGE_SPEED * Math.min(1, this.dodgeTime / dt));
     else this.velocity.lerp(this.desiredVelocity, this.reducedMotion ? 1 : 1 - Math.exp(-dt * responsiveness));
-    this.dodgeTime = Math.max(0, this.dodgeTime - dt);
+    this.dodgeTime = this.dodgeTime <= dt + 1e-9 ? 0 : this.dodgeTime - dt;
+    this.telemetry.dodgeProgress = dodging ? 1 - this.dodgeTime / DODGE_DURATION : 0;
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
 
     const oldX = this.feet.x;
@@ -1298,6 +1340,9 @@ export class GroundTravelController {
       if (this.feet.x===px && this.feet.z===pz) break;
     }
 
+    // Do not carry the 18 m/s dodge impulse into ordinary walking. The
+    // old exponential tail made the stop position depend on the frame rate.
+    if (dodging && !this.dodgeTime) this.velocity.set(0, 0, 0);
     const dx = this.feet.x - oldX;
     const dz = this.feet.z - oldZ;
     const distance = Math.hypot(dx, dz);
@@ -1730,6 +1775,7 @@ export class GroundTravelController {
     this.velocity.set(0, 0, 0);
     this.desiredVelocity.set(0, 0, 0);
     this.dodgeTime = 0;
+    this.telemetry.dodgeProgress = 0;
     this.telemetry.speed = 0;
     this.telemetry.boosting = false;
     this.telemetry.strafe = 0;

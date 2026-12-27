@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
+import type { TrainingForm } from '../learning/companionTraining';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import { FoundationCompanion } from '../nodes/FoundationCompanion';
 import { ModelCompanion } from '../nodes/ModelCompanion';
@@ -8,7 +9,7 @@ import { Dialog } from '@/ui/components';
 import { toast } from '@/app/toast';
 import { claimDexMilestone, type GameSnapshot } from '@/app/gameState';
 import { PartnerMark } from './PartnerMark';
-import { VoyageIcon, type VoyageMark } from './VoyageIcon';
+import { MenuIcon, type VoyageMark } from './VoyageIcon';
 import { getQuestState, questViews } from '../rpg/petQuest';
 import { dexProgress, emptyDexState } from '../rpg/petDex';
 import { petLabel, type PetInstance } from '../rpg/petBreeding';
@@ -82,6 +83,14 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
   const dex = useMemo(() => game.petDex ?? emptyDexState(), [game.petDex]);
   const skillPet = skillUid ? rosterPets.find(pet => pet.uid === skillUid) ?? null : null;
 
+  // Keep one detached preview for this visit. Returning from a service must
+  // not compile the same shaders or create another WebGL context.
+  const studio = useRef<PortraitState>(null);
+  useEffect(() => () => {
+    studio.current?.dispose();
+    studio.current = null;
+  }, []);
+
   const menu = useRef<HTMLElement>(null);
   const previousTab = useRef<TabId | null>(null);
   useEffect(() => {
@@ -148,10 +157,10 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
         </span>
       )}
     >
-      <div className="pc">
+      <div className="pc" data-page={tab ?? undefined}>
         {tab === null && (
           <div className="pc__landing">
-            <PartnerBanner game={game} onOpenCamp={onOpenCamp} />
+            <PartnerBanner studio={studio} game={game} onOpenCamp={onOpenCamp} />
             <nav className="pc__bar" aria-label="伙伴中心功能" ref={menu}>
               <CenterActions game={game} onOpen={setTab} />
             </nav>
@@ -247,7 +256,7 @@ function CenterActions({ game, onOpen }: { game: GameSnapshot; onOpen: (tab: Tab
         return (
           <button key={id} type="button" className="pc__tab" data-page={id}
             data-claim={claim || undefined} onClick={() => onOpen(id)}>
-            <VoyageIcon name={entry.icon} />
+            <MenuIcon name={entry.icon} />
             <strong>{entry.label}</strong>
             <small>{subtitle}</small>
           </button>
@@ -257,7 +266,12 @@ function CenterActions({ game, onOpen }: { game: GameSnapshot; onOpen: (tab: Tab
   ));
 }
 
-function PartnerBanner({ game, onOpenCamp }: Pick<PartnerCenterModalProps, 'game' | 'onOpenCamp'>) {
+// null is an unused preview. After WebGL fails, undefined keeps the illustrated
+// portrait for the rest of this visit, including returns from service dialogs.
+type PortraitState = PortraitStudio | null | undefined;
+type PortraitRef = { studio: MutableRefObject<PortraitState> };
+
+function PartnerBanner({ game, onOpenCamp, studio }: Pick<PartnerCenterModalProps, 'game' | 'onOpenCamp'> & PortraitRef) {
   const lead = companionById(game.activeCompanion) ?? MODEL_COMPANIONS[0];
   return (
     <section className="pc__banner" aria-label="同行伙伴">
@@ -275,7 +289,7 @@ function PartnerBanner({ game, onOpenCamp }: Pick<PartnerCenterModalProps, 'game
           </g>
           <path fill="#ffdf86" d="M232 64q1 11 10 12-9 1-10 12-1-11-10-12 9-1 10-12ZM49 178q2 8 9 9-7 1-9 9-1-8-8-9 7-1 8-9Z" />
         </svg>
-        <PartnerPortrait id={lead.id} game={game}/>
+        <PartnerPortrait studio={studio} id={lead.id} game={game}/>
       </div>
       <div className="pc__lead">
         <strong>{lead.name}</strong>
@@ -293,59 +307,45 @@ function PartnerBanner({ game, onOpenCamp }: Pick<PartnerCenterModalProps, 'game
   );
 }
 
-// Only the center's landing page owns a stage. Keep world position and scale out
-// of the portrait while reusing the pet's actual pose, training form and gear.
-function PartnerPortrait({ id, game }: { id: CompanionId; game: GameSnapshot }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [fallback, setFallback] = useState(false);
-  const reduced = useReducedMotion();
-  const quality = game.companionTraining[id]?.summary.quality;
-  const knowledge = game.knowledge;
-  const angle = useRef(22);
-  const draw = useRef<() => void>(() => {});
-  useLayoutEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    } catch {
-      setFallback(true);
-      return;
-    }
-    const stage = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
-    const pet = id === FOUNDATION_ID ? new FoundationCompanion(false) : new ModelCompanion();
-    if (pet instanceof FoundationCompanion) {
-      pet.sync(knowledge);
-      pet.setQuality(quality);
-      camera.position.set(0, 1.64, 5);
-      camera.lookAt(0, 1.27, 0);
-    } else {
-      pet.setSpecies(companionById(id), quality);
-      camera.position.set(0, .04, 5);
-    }
-    const paints = new Map<THREE.MeshLambertMaterial, THREE.MeshLambertMaterial>();
-    pet.group.traverse(part => {
-      if (!(part instanceof THREE.Mesh && part.material instanceof THREE.MeshLambertMaterial)) return;
-      const source = part.material;
-      if (!paints.has(source)) paints.set(source, studioPaint(source));
-      part.material = paints.get(source);
-    });
-    stage.add(pet.group);
-    const update = (dt: number) => {
+type PortraitStudio = ReturnType<typeof createPortrait>;
+
+function createPortrait(key: string, id: CompanionId, knowledge: GameSnapshot['knowledge'], quality?: TrainingForm) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  const stage = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
+  const pet = id === FOUNDATION_ID ? new FoundationCompanion(false) : new ModelCompanion();
+  if (pet instanceof FoundationCompanion) {
+    pet.sync(knowledge);
+    pet.setQuality(quality);
+    camera.position.set(0, 1.64, 5);
+    camera.lookAt(0, 1.27, 0);
+  } else {
+    pet.setSpecies(companionById(id), quality);
+    camera.position.set(0, .04, 5);
+  }
+  const paints = new Map<THREE.MeshLambertMaterial, THREE.MeshLambertMaterial>();
+  pet.group.traverse(part => {
+    if (!(part instanceof THREE.Mesh && part.material instanceof THREE.MeshLambertMaterial)) return;
+    const source = part.material;
+    if (!paints.has(source)) paints.set(source, studioPaint(source));
+    part.material = paints.get(source);
+  });
+  stage.add(pet.group);
+  const canvas = renderer.domElement;
+  return {
+    key, canvas,
+    render(dt: number, angle: number, reduced: boolean) {
       if (pet instanceof FoundationCompanion) pet.update(dt, true, false, false, 0, reduced);
       else pet.update(dt, false, reduced);
       pet.group.scale.setScalar(1);
       pet.group.position.set(0, 0, 0);
-      pet.group.rotation.y += THREE.MathUtils.degToRad(angle.current);
+      pet.group.rotation.y += THREE.MathUtils.degToRad(angle);
       renderer.render(stage, camera);
-    };
-    draw.current = () => update(0);
-    const resize = () => {
-      const { clientWidth: w, clientHeight: h } = canvas;
+    },
+    resize(w: number, h: number) {
       if (!w || !h) return;
-      const density = Math.min(2.5, Math.max(1.5, window.devicePixelRatio));
+      const density = Math.min(2, Math.max(1.5, window.devicePixelRatio));
+      if (canvas.width === Math.floor(w * density) && canvas.height === Math.floor(h * density)) return;
       renderer.setSize(w * density, h * density, false);
       camera.top = pet instanceof FoundationCompanion
         ? Math.max(1.43, 1.35 * h / w) : Math.max(.48, .67 * h / w);
@@ -353,49 +353,99 @@ function PartnerPortrait({ id, game }: { id: CompanionId; game: GameSnapshot }) 
       camera.bottom = -camera.top;
       camera.left = -camera.right;
       camera.updateProjectionMatrix();
-      update(0);
-    };
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
-    let last = performance.now();
-    let frame = 0;
-    const animate = (time: number) => {
-      update(Math.max(0, Math.min(.05, (time - last) / 1000)));
-      last = time;
-      frame = requestAnimationFrame(animate);
-    };
-    if (!reduced) frame = requestAnimationFrame(animate);
-    return () => {
-      draw.current = () => {};
-      cancelAnimationFrame(frame);
-      observer.disconnect();
+    },
+    dispose() {
       pet.dispose();
       paints.forEach((_, original) => original.dispose());
       renderer.dispose();
-      queueMicrotask(() => { if (!canvas.isConnected) renderer.forceContextLoss(); });
+      renderer.forceContextLoss();
+    },
+  };
+}
+
+function PartnerPortrait({ id, game, studio }: { id: CompanionId; game: GameSnapshot } & PortraitRef) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fallback, setFallback] = useState(studio.current === undefined);
+  const reduced = useReducedMotion();
+  const quality = game.companionTraining[id]?.summary.quality;
+  const knowledge = game.knowledge;
+  const angle = useRef(22);
+  const drag = useRef(0);
+  const draw = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const host = ref.current;
+    if (!host || fallback) return;
+    let frame = 0;
+    let observer: ResizeObserver | undefined;
+    const mount = () => {
+      const key = JSON.stringify([id, quality, id === FOUNDATION_ID && knowledge]);
+      if (studio.current?.key !== key) {
+        studio.current?.dispose();
+        studio.current = null;
+        try {
+          studio.current = createPortrait(key, id, knowledge, quality);
+        } catch {
+          studio.current = undefined;
+          setFallback(true);
+          return;
+        }
+      }
+      const portrait = studio.current;
+      host.appendChild(portrait.canvas);
+      let last = 0;
+      const animate = (time: number) => {
+        if (!reduced) frame = requestAnimationFrame(animate);
+        // The idle pose needs only 30 fps. Dragging always draws on demand.
+        if (last && time - last < 32) return;
+        portrait.render(last ? Math.min(.05, (time - last) / 1000) : 0, angle.current, reduced);
+        last = time;
+        host.dataset.ready = 'true';
+      };
+      draw.current = () => { last = 0; if (reduced) portrait.render(0, angle.current, true); };
+      portrait.resize(host.clientWidth, host.clientHeight);
+      observer = new ResizeObserver(([entry]) => {
+        portrait.resize(entry.contentRect.width, entry.contentRect.height);
+        draw.current();
+      });
+      observer.observe(host);
+      frame = requestAnimationFrame(animate);
     };
-  }, [id, knowledge, quality, reduced]);
+    // Paint controls and an SVG stand-in first, even on cold/slow mobile GPUs.
+    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(mount); });
+    return () => {
+      draw.current = () => {};
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      studio.current?.canvas.remove();
+      delete host.dataset.ready;
+    };
+  }, [studio, fallback, id, knowledge, quality, reduced]);
 
   const rotate = (value: number) => {
     angle.current = THREE.MathUtils.euclideanModulo(value, 360);
     ref.current?.setAttribute('aria-valuenow', String(Math.floor(angle.current)));
-    if (reduced) draw.current();
+    draw.current();
   };
   if (fallback) return <PartnerMark id={id}/>;
   return (
-    <canvas ref={ref} tabIndex={0} role="slider" aria-label="旋转同行伙伴" title="拖动或按左右键旋转伙伴"
-      aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.floor(angle.current)}
-      onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+    <div className="pc__model" ref={ref} tabIndex={0} role="slider" aria-label="旋转同行伙伴"
+      title="拖动或按左右键旋转伙伴" aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.floor(angle.current)}
+      onPointerDown={e => {
+        drag.current = e.clientX;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
       onPointerMove={e => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) rotate(angle.current + e.movementX);
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        rotate(angle.current + e.clientX - drag.current);
+        drag.current = e.clientX;
       }}
       onKeyDown={e => {
         if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
         e.preventDefault();
         rotate(e.key === 'Home' ? 0 : e.key === 'End' ? 359
           : angle.current + (e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 15 : -15));
-      }}
-    />
+      }}>
+      <PartnerMark id={id}/>
+    </div>
   );
 }

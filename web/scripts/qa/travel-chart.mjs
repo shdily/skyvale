@@ -79,7 +79,9 @@ try {
       await snap('resumed');
     }
     const select=async pin=>{
-      await pin.scrollIntoViewIfNeeded();
+      const dismiss=item('收起地点详情');
+      if(await dismiss.isVisible())await press(dismiss);
+      await pin.evaluate(el=>el.scrollIntoView({block:'center',inline:'center'}));
       await press(pin);
       const name=await pin.getAttribute('title');
       assert.equal(await pin.getAttribute('aria-pressed'),'true');

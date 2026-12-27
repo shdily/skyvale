@@ -1,6 +1,6 @@
 .dialog:has(.companion-roster) {
-  max-width: min(720px, 100%);
-  max-height: calc(100dvh - 32px);
+  max-width: min(930px, 100%);
+  max-height: calc(100dvh - 2 * var(--edge-y,16px));
 }
 
 .dialog:has(.companion-roster) .dialog__head .icon-btn {
@@ -10,7 +10,7 @@
 
 .companion-roster {
   display: grid;
-  gap: 14px;
+  gap: 8px;
   color: var(--text);
 }
 
@@ -21,7 +21,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   color: var(--text-2);
-  font-size: var(--t-base);
+  font-size: 13px;
 }
 
 .companion-roster__summary p,
@@ -40,7 +40,7 @@
 
 .companion-roster__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit,minmax(min(262px,100%),1fr));
   gap: 10px;
   list-style: none;
   padding: 0;
@@ -54,40 +54,34 @@
 
 .companion-roster__card {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: 50px minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   align-items: center;
-  gap: 10px;
-  padding: 12px;
+  gap: 6px 10px;
+  padding: 12px 12px 7px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 9px;
   background: var(--surface-1);
-}
-
-.companion-roster__card[data-active='true'] {
-  border-color: var(--accent-line);
-  background: color-mix(in srgb, var(--surface-1) 93%, var(--accent));
 }
 
 .companion-roster__portrait {
   display: grid;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 50px;
+  height: 50px;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: 50%;
   background: radial-gradient(ellipse at center, color-mix(in srgb, var(--companion-accent) 24%, transparent), transparent 76%),
     var(--surface-sunken);
 }
 
 .companion-portrait {
   color: var(--companion-accent);
-  filter: drop-shadow(0 2px 3px rgb(3 16 27 / .25));
+  filter: none;
 }
 
 .companion-roster__bio h3 {
-  font-size: 1rem;
-  line-height: 1.35;
+  font: 700 17px/1.35 var(--voyage-display,serif);
   overflow-wrap: anywhere;
 }
 
@@ -95,7 +89,7 @@
 .companion-roster__ability p,
 .companion-roster__empty p {
   color: var(--text-2);
-  font-size: 0.8125rem;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
@@ -104,12 +98,15 @@
   display: grid;
   align-content: start;
   align-self: stretch;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
   gap: 3px;
   min-width: 0;
 }
 
 .companion-roster__ability strong {
-  font-size: 0.875rem;
+  font-size: 13px;
+  color: var(--pc-sea);
 }
 
 .companion-roster__ability .companion-roster__unlock {

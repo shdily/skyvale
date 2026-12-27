@@ -20,7 +20,7 @@
 }
 .travel-chart__paper:has([data-kind=ruin]) { min-width:1672px; }
 .travel-chart__paper.is-zoomed { min-width:2166px; width:165%; }
-.travel-chart__paper canvas,.travel-chart__ink {
+.travel-chart__relief,.travel-chart__paper canvas,.travel-chart__ink {
   position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
 }
 .travel-chart__region {

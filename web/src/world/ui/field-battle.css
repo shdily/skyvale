@@ -2,7 +2,10 @@
    when to bring out the damage estimates, reserve roster or retreat sheet. */
 .duel__status > .companion-portrait {display:none;}
 :root .world.world--adventure[data-field-ui] .duel {
-  --skill-height:clamp(45px,calc((100dvh - 81px - var(--t-edge) - var(--b-edge)) / 4),72px);
+  /* Four actions fit between the status row and the bottom gesture inset. */
+  --moves-top:62px;
+  --moves-gap:4px;
+  --skill-height:clamp(44px,calc((100dvh - var(--t-edge) - var(--b-edge) - var(--moves-top) - 3 * var(--moves-gap) - 4px) / 4),72px);
   --enemy:#ffb092;
   --leaf:#a6e676;
   --frame:linear-gradient(104deg,#302534ef,#263659df);
@@ -15,13 +18,13 @@
   &[data-element="岩"] {--ability:#ffbc71;}
   & .duel__head {
     position:absolute;top:var(--t-edge);left:var(--l-edge);right:var(--r-edge);width:auto;gap:4px;
-    align-items:start;display:grid;grid-template-columns:1fr auto 1fr;
+    align-items:start;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
   }
   & :is(.duel__status,.duel__turn,.duel__commands) {
     border:0; background:none; box-shadow:none; text-shadow:var(--hud-text);
   }
   & .duel__status {
-    position:relative;width:clamp(201px,30vw,283px);padding:6px 7px 6px 48px;
+    position:relative;width:min(100%,clamp(210px,30vw,283px));padding:6px 7px 6px 48px;
     background:linear-gradient(106deg,#2434517d,#14233a50 59%,transparent);
     & > :is(.companion-portrait,.voyage-icon) {
       position:absolute;display:block;left:0;top:3px;width:46px;height:46px;
@@ -42,7 +45,7 @@
   }
   & .duel__turn {
     color:#ffe2a0; font-size:11px; display:flex;align-items:center;gap:5px;
-    padding:2px 22px 4px; background:var(--label-shade);
+    padding:2px clamp(8px,2.2vw,22px) 4px; white-space:nowrap; background:var(--label-shade);
     & b {font:800 20px/25px system-ui;}
   }
   & .duel__commands {
@@ -62,8 +65,8 @@
     & span.is-heavy {color:#ffbf8e;border-color:#ff865f;}
   }
   & .duel__moves {
-    position:absolute; top:calc(var(--t-edge) + 62px); left:var(--l-edge);
-    display:grid;grid-template-columns:1fr;gap:4px;
+    position:absolute; top:calc(var(--t-edge) + var(--moves-top)); left:var(--l-edge);
+    display:grid;grid-template-columns:1fr;gap:var(--moves-gap);
     & button {
       --gem:#84e0ff;
       width:clamp(91px,14vw,116px); min-height:44px; height:var(--skill-height);
@@ -163,8 +166,14 @@
     & .duel__primary {background:linear-gradient(140deg,#fff0b0,#f7b650);color:#402841; text-shadow:none;}
   }
 }
-@media (max-height:361px) {
-  :root .world.world--adventure[data-field-ui] .duel .duel__moves button { --skill-height:clamp(44px,calc((100dvh - 95px) / 4),55px); }
+/* The charge count next to the HP already conveys the three decorative gems. */
+@media (max-width:850px) {
+  :root .world.world--adventure[data-field-ui] .duel .duel__status {
+    & .duel__gems {display:none;}
+    &:not(.duel__rival) {padding-left:40px;}
+    & > .companion-portrait {left:2px;top:6px;width:36px;height:40px;}
+    &:not(.duel__rival) > .voyage-icon {width:38px;}
+  }
 }
 @media (max-width:805px) {
   :root .world.world--adventure[data-field-ui] .duel .duel__commands[data-preview] .duel__moves button > span:not(.duel__forecast) small {
@@ -173,9 +182,18 @@
 }
 @media (max-width:610px) {
   :root .world.world--adventure[data-field-ui] .duel {
+    & .duel__turn {padding-inline:7px;}
     & .duel__tools {gap:2px;}
-    & .duel__commands[data-preview] .duel__moves {right:calc(var(--r-edge) + 169px);}
-    & .duel__team {right:calc(var(--r-edge) + 116px);}
+    & .duel__commands[data-preview] .duel__moves {
+      right:calc(var(--r-edge) + 169px);
+      & button {
+        grid-template-columns:30px minmax(0,1fr);
+        padding-inline:3px;
+        & .voyage-icon {min-width:26px;width:26px;min-height:26px;height:26px;}
+        & .duel__forecast b {font-size:10.5px;}
+      }
+    }
+    & .duel__team {grid-template-columns:repeat(2,minmax(0,1fr));}
     & .duel__team button {padding-left:36px;}
     & .duel__team button .companion-portrait {width:32px;height:32px;top:calc(50% - 16px);}
   }

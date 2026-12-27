@@ -1,5 +1,30 @@
-/* The indigo binding, honey buttons and ivory inlays repeat from the
-   traveller's pouch to the equipment shop. No fullscreen blur pass. */
+/* Shared materials for world menus, including dialogs rendered in a portal. */
+:root[data-surface=game] {
+  --voyage-display:"Songti SC","STSong","SimSun",serif;
+  --voyage-ink:#113448;
+  --voyage-muted:#254759;
+  --voyage-ivory:#fff5dc;
+  --voyage-gold:#734018;
+  --voyage-star:url('./wind-rose.svg');
+  --voyage-sea:linear-gradient(123deg,#e7c58e,#a4d6c9 32%,#81c3c9 64%,#99acda);
+  /* One local illustration under tinted glass, no backdrop sampling. */
+  --voyage-glaze:linear-gradient(121deg,#efca8ce8,#a3dacddf 31%,#7bc7cbd1 62%,#99abddde);
+  --voyage-cap:linear-gradient(99deg,#efc986f7 3%,#b4ddc9ec 34%,#93d0c750 54%,#8cccdce6 77%,#acb9e4f5);
+  --voyage-card:linear-gradient(117deg,#cae8cda3,#a8dedab3 48%,#a3cce495);
+  --voyage-action:linear-gradient(118deg,#14756f,#095971 70%,#385585);
+  --voyage-selected:linear-gradient(114deg,#f9d786ed,#edb866d4);
+  --voyage-line:#23536844;
+  --voyage-rule:linear-gradient(90deg,#99653844,#f7d68dbf 28%,#cef5ded1 68%,#4c668f55);
+  --voyage-rim:1px solid #fbe1a7b8;
+  --voyage-shadow:0 9px 27px #0c213552,inset 0 1px #fff6ba55,inset 0 -1px #33528333;
+}
+@media(prefers-reduced-transparency:reduce) {
+  :root[data-surface=game] {
+    --voyage-glaze:var(--voyage-sea);
+    --voyage-cap:var(--voyage-sea);
+    --voyage-card:linear-gradient(120deg,#c4e2c9,#9fcbdc);
+  }
+}
 .travel-pocket-title {display:none;}
 :root .world.world--adventure {
   --book-cloth:radial-gradient(ellipse at 5% 0%,#3f989667,transparent 64%),
@@ -8,75 +33,6 @@
   --gold-key:linear-gradient(149deg,#fff6d3,#ffdf91 49%,#f0ae61);
   --brass-line:linear-gradient(90deg,#dfb46f22,#ffdf9c91 45%,#e4c68530);
   --seam:inset 0 0 0 3px #0e21344d,inset 0 0 0 4px #f2c57b3b,0 7px 23px #06162f59;
-  & .world__hud-top:not([data-room]) #world-travel-actions:has(.world__travel-toggle[aria-expanded=true]) {
-    --cell:clamp(46px,14dvh,74px);--glyph:clamp(25px,8.2dvh,39px);
-    position:fixed;z-index:30;inset:var(--t-edge) var(--r-edge) auto auto;
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;justify-items:stretch;
-    width:clamp(284px,43vw,374px);max-width:calc(100vw - var(--l-edge) - var(--r-edge));
-    height:auto;min-height:0;max-height:calc(100dvh - var(--t-edge) - var(--b-edge));
-    padding:4px 10px 12px;gap:4px;margin:0;overflow:auto;overscroll-behavior:contain;
-    background:var(--book-cloth);border:1px solid #ffdd96;box-shadow:var(--seam);
-    border-radius:23px 10px;pointer-events:auto;scrollbar-width:thin;
-    & .travel-pocket-title {
-      grid-area:1/1/2/4;display:flex;align-items:center;gap:8px;padding:0 0 0 3px;
-      color:#ffefbf;background:var(--brass-line) bottom/100% 1px no-repeat;
-      & strong {font:800 18px/1.1 "STKaiti","KaiTi",serif;letter-spacing:.05em;}
-      & span {font:650 11px/1.2 system-ui;color:#c6eeeb;white-space:nowrap;}
-      & .voyage-icon {display:block;width:24px;height:24px;fill:#ffdc91;stroke:#123241;}
-    }
-    & > :is(.btn,.explore-tool,.voyage-mail,.world__travel-toggle) {
-      position:relative;inset:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
-      gap:2px;min-width:44px;min-height:44px;max-height:unset;height:var(--cell);width:100%;
-      padding:0;margin:0;letter-spacing:.02em;white-space:nowrap;
-      font:700 clamp(11px,3dvh,14px)/1.2 system-ui;color:#fffbeb;
-      background:linear-gradient(150deg,#8dc8ca20,#7599ae0a);
-      border:1px solid #aae2f119;border-radius:17px 7px;
-      text-shadow:0 1px 2px #09192f;cursor:pointer;box-shadow:inset 0 1px #e1f4f00d;
-      & > svg:not(.voyage-icon),& .field-total,& .world__key-hint {display:none;}
-      & .voyage-icon {
-        display:block;flex:none;width:var(--glyph);height:var(--glyph);color:#fff5d5;
-        fill:currentColor;stroke:#122a3e;stroke-width:1.7;filter:drop-shadow(0 2px 0 #0b2139a6);
-      }
-      & .cut-ink {fill:none;}
-      & .sun-ink {fill:#ffb653;}
-      &:is([aria-pressed=true],[aria-expanded=true]) {
-        border-color:#ffdc8e78;color:#ffde97;background:linear-gradient(145deg,#c1863e8a,#74443670);
-      }
-      &:hover:enabled {color:#ffedbb;border-color:#ffdfa464;background:linear-gradient(150deg,#48958982,#2d647784);}
-      &:focus-visible {outline:2px solid #ffe589;outline-offset:-3px;}
-    }
-    & > .chart-shortcut.explore-tool {display:none;}
-    & > .world__travel-toggle[aria-expanded=true] {
-      grid-area:1/4/2/5;justify-self:end;align-self:start;
-      width:44px;min-width:44px;height:44px;min-height:44px;gap:0;
-      font-size:0;border:none;background:radial-gradient(circle,#a76132e0,#56352eba 58%,#f3c87fc7 59% 61%,transparent 62%);
-      border-radius:50%;box-shadow:none;
-      & .voyage-icon {color:#ffe8b4;width:19px;height:19px;}
-    }
-    & > .field-crew {order:-3;}
-    & > .field-crew .sun-ink {fill:#97e8dd;}
-    & > .world__log-toggle {order:-4;}
-    & > .voyage-mail {order:-2;}
-    & > .voyage-mail b {position:absolute;top:1px;right:6px;min-width:15px;border-radius:10px;}
-    & > .explore-fold {order:3;}
-    & > .explore-mode {order:5;}
-    & > .btn:has(.travel-color-name) {order:3;}
-    & #world-weather-actions {
-      display:block;grid-column:1/-1;order:9;padding-top:6px;margin:3px 0 0;
-      background:var(--brass-line) top/100% 1px no-repeat;
-    }
-    & #world-weather-actions .world__weather-strip:not(.sky-clock) {
-      display:grid;width:100%;gap:3px;grid-template-columns:repeat(5,1fr);max-width:none;
-      padding:0;border:0;background:none;box-shadow:none;
-    }
-    & #world-weather-actions .world__weather-strip:not(.sky-clock) .world__weather-pill {
-      display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;
-      color:#cdeeea;min-height:44px;min-width:44px;padding:0;
-      background:none;border:none;border-radius:14px 6px;font:700 11px/1.14 system-ui;
-      & .voyage-icon {display:block;width:22px;height:22px;}
-      &[aria-pressed=true] {background:#6bbdb11c;color:#fff0b7;box-shadow:inset 0 -2px #ffdf8e;}
-    }
-  }
   /* Prevent two floating foldouts fighting over the same row. */
   & .world__hud-top:has(.world__travel-toggle[aria-expanded=true]) {
     & .world__center-stack {visibility:hidden;}
@@ -143,120 +99,118 @@
 /* The upgrade price and both action keys must remain above the summary,
    including 320px-high screens and devices with a bottom gesture inset. */
 :root .world.world--adventure .rpg-dialog.rpg-forge {
-  display:grid;grid-template-rows:auto minmax(0,1fr) auto;
-  border:1px solid #ffe3a29e;box-shadow:var(--seam);border-radius:25px 10px;
-  background:var(--book-cloth);
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  border:var(--voyage-rim); box-shadow:var(--voyage-shadow); border-radius:12px;
+  background:var(--voyage-glaze),
+    url('/art/panels/wind-forge.webp') center / cover;
+  color:var(--voyage-ink);
   & .rpg-forge__head {
-    background:var(--brass-line) bottom / 100% 1px no-repeat;
-    display:flex;justify-content:space-between;align-items:center;gap:10px;
-    & h2 {color:#fff2bc;}
-    & .rpg-power-label,& .rpg-cp {font-size:13px;color:#afe8dd;}
-    & p {color:#d2e3df;}
+    background:var(--voyage-rule) bottom / 100% 1px no-repeat,
+      var(--voyage-cap),
+      url('/art/panels/wind-forge.webp') center 42% / cover;
+    border:0;display:flex;justify-content:space-between;align-items:center;gap:10px;
+    min-height:50px;padding:3px 6px 3px 18px;
+    text-shadow:none;
+    & h2 {color:var(--voyage-ink);font:700 20px/1.2 var(--voyage-display);letter-spacing:.09em;}
+    & .rpg-kicker {display:none;}
+    & .rpg-power-label,& .rpg-cp {font:500 13px/1.3 system-ui;color:var(--voyage-gold);letter-spacing:.05em;}
   }
   & .rpg-forge__wallet {
-    align-items:center;padding:0;background:none;box-shadow:none;border:none;gap:10px;
-    & > span {color:#ffe2a6;background:#40221554;border-color:#efce866b;}
+    align-items:center;padding:0;background:none;box-shadow:none;border:none;gap:8px;
+    & > span {color:var(--voyage-gold);font:500 13px/1.2 system-ui;letter-spacing:.03em;background:none;border:0;}
   }
   & .rpg-close {position:static;min-width:44px;min-height:44px;display:grid;place-items:center;
-    color:#fff1bc;background:#203747;border-color:#ebd59773;}
+    color:var(--voyage-ink);background:none;border:0;box-shadow:none;}
+  & .rpg-close:hover {background:#fff3d414;}
   & .rpg-forge__scroll {scrollbar-width:thin;scrollbar-color:#ffe3a275 transparent;scroll-padding:8px;}
+  & .rpg-forge__hint {margin:0 17px 10px;color:var(--voyage-muted);font:400 12px/1.5 system-ui;}
+  & .rpg-forge__grid {gap:12px;padding:16px 20px;}
   & .rpg-forge__card {
-    background:radial-gradient(circle at 0% 0%,#30807847,transparent 50%),
-      linear-gradient(142deg,#43748744,#101e3596);
-    border:1px solid #a7ecdf40;border-radius:18px 7px;box-shadow:inset 0 1px #c3f1ec12;
-    align-content:space-between;
-    & strong {color:#fff2c7;}
-    & .rpg-forge__icon {color:#ffdd98;background:#0f334f99;border:1px solid #fbd3956e;border-radius:50%;}
-    &:nth-child(even) .rpg-forge__icon {color:#83f2da;border-color:#93e9dd61;}
-    & .rpg-forge__lv {color:#a5f8e2;}
-    & .rpg-forge__pips i {background:#8db7c148;}
-    & .rpg-forge__pips .is-on {background:#8ff5db;}
-    & .rpg-forge__stat {color:#f3ddab;}
-    & p {color:#e2f2ee;}
-    & .btn {min-height:44px;padding-inline:13px;min-width:86px;border-radius:22px 8px;}
-    & .btn--primary {color:#4f3222;background:var(--gold-key);border:1px solid #ffeeae;text-shadow:none;}
+    --crest:var(--voyage-gold);
+    background:var(--voyage-card);
+    border:1px solid var(--voyage-line);border-radius:7px;box-shadow:none;
+    align-content:space-between;gap:8px;padding:12px 16px 8px;
+    &:nth-child(even) {--crest:#075356;}
+    & strong {color:var(--voyage-ink);font:700 18px/1.25 var(--voyage-display);letter-spacing:.05em;}
+    & .rpg-forge__icon {
+      width:44px;height:44px;flex:none;border-radius:50%;border:1px solid #b5925a59;
+      color:var(--crest);background:linear-gradient(145deg,#fbe0a6bd,#ade3d471);box-shadow:none;
+    }
+    & .rpg-forge__icon svg {width:27px;height:27px;stroke-width:1.45;}
+    & .rpg-forge__lv {color:var(--crest);font:500 12px/1.3 system-ui;letter-spacing:.06em;}
+    & .rpg-forge__pips i {height:3px;background:#2260732b;}
+    & .rpg-forge__pips .is-on {background:var(--crest);}
+    & .rpg-forge__stat {color:#16495d;font:500 12px/1.35 system-ui;}
+    & p {color:var(--voyage-muted);}
+    & .tag {color:var(--voyage-muted);font:400 11px/1.3 system-ui;padding:0;background:none;border:0;box-shadow:none;}
+    & .btn {
+      position:relative;isolation:isolate;border:0;min-height:44px;min-width:94px;padding:0 15px;
+      color:var(--voyage-muted);background:none;box-shadow:none;text-shadow:none;font:600 13px/1.15 system-ui;
+      &::before {content:"";position:absolute;z-index:-1;inset:5px 0;background:#88acb621;border:1px solid #7fa2a735;border-radius:5px;}
+    }
+    & .btn--primary {
+      color:white;
+      &::before {background:var(--voyage-action);border-color:#046f7929;}
+      &:hover::before {background:#157270;}
+      &:active::before {background:#165362;}
+    }
   }
-  & .rpg-forge__summary {background:#122a40a8;color:#d6ede6;border-top:1px solid #93b7b24d;}
-  & .rpg-forge__summary b {color:#ffe2a1;}
-  & .rpg-forge__relics {background:#11273ca6;border-color:#bcddde38;}
-  & .rpg-forge__relic-pill {background:#28586a6b;}
+  & .rpg-forge__summary {background:#8ed4d230;color:var(--voyage-muted);border-top:1px solid #d5b67545;justify-content:space-between;}
+  & .rpg-forge__summary b {color:var(--voyage-gold);}
+  & .rpg-forge__relics {color:var(--voyage-ink);background:var(--voyage-card);border:1px solid var(--voyage-line);border-radius:6px;}
+  & .rpg-forge__relics > strong {color:var(--voyage-gold);}
+  & .rpg-forge__relic-pill {color:var(--voyage-ink);background:none;border-color:var(--voyage-line);border-radius:4px;opacity:1;}
+  & .rpg-forge__relic-pill small {color:var(--voyage-muted);}
+  & .rpg-forge__relic-pill em {color:var(--voyage-gold);}
   @media (max-height:525px) and (orientation:landscape) {
     height:100%;max-height:100%;max-width:100%;min-width:0;
     & .rpg-forge__head {
-      display:flex;flex-wrap:nowrap;gap:6px;padding:2px 10px 2px 15px;
+      min-height:44px;flex-wrap:nowrap;gap:6px;padding:0 4px 0 14px;
       & > div:first-child {padding:0;}
-      & h2 {margin:0;font:750 18px/1.2 system-ui;}
-      & p,& .rpg-kicker {display:none;}
+      & h2 {margin:0;font-size:18px;}
       & .rpg-forge__wallet {width:auto;gap:5px;}
+      & .rpg-forge__wallet span {font-size:12px;padding:0;}
     }
-    & .rpg-forge__grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:7px 10px;}
+    & .rpg-forge__grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:7px 10px;}
     & .rpg-forge__card {
-      padding:8px 9px;gap:6px;
-      & .rpg-forge__icon {width:38px;height:38px;flex:none;}
-      & .rpg-forge__icon svg {width:26px;height:26px;}
-      & .rpg-forge__card-top {gap:6px;}
-      & .rpg-forge__card-top strong {font:750 15px/1.14 system-ui;margin:0;}
-      & .tag {padding:1px 4px;border:0;font-size:11px;}
-      & p {font:520 12px/1.45 system-ui;}
+      padding:7px 11px 0;gap:3px;
+      & .rpg-forge__icon {width:32px;height:32px;}
+      & .rpg-forge__icon svg {width:21px;height:21px;}
+      & .rpg-forge__card-top {gap:8px;}
+      & .rpg-forge__card-top strong {display:inline;font-size:16px;margin:0;}
+      & .tag {margin-left:8px;}
+      & p {font:400 12px/1.45 system-ui;margin:1px 0 3px;}
       & .rpg-forge__card-foot {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:nowrap;}
       & .rpg-forge__stat {font-size:11px;}
-      & .btn {padding:0 8px;font-size:12px;}
+      & .btn {padding:0 10px;font-size:12px;}
     }
     & .rpg-forge__summary {gap:4px 9px;justify-content:space-between;padding:6px 12px;font-size:11px;}
+    @media(max-width:680px) {
+      & .rpg-forge__card {padding:4px 7px 0;gap:2px;}
+      & .rpg-forge__card-top .tag {display:none;}
+      & .rpg-forge__card-top .rpg-forge__icon {width:27px;height:27px;}
+      & .rpg-forge__card p {font-size:11px;line-height:1.25;}
+      & .rpg-forge__summary {padding:4px 9px;}
+    }
   }
 }
 
-:root .world.world--adventure .world__hud-top:not([data-room]) #world-travel-actions:has(.world__travel-toggle[aria-expanded=true]):not(:has(.field-capture)) > .explore-mode {
-  grid-column:span 2;flex-direction:row;gap:6px;
-  background:linear-gradient(139deg,#9067476b,#40304361);
-  border-color:#ffc5894d;color:#fff1c6;
-  & .voyage-icon {width:25px;}
-}
-/* Compare companions at a glance on a large screen. Names and actions use
-   the same positions on every card, including when a skill has two lines. */
-:root body:has(.world.world--adventure) .overlay .dialog:has(.companion-roster:not([data-album])),
 :root body:has(.world.world--adventure) .voyage-book {
-  color:#f3f8f1;
-  background:radial-gradient(ellipse at 7% -8%,#36958a7a,transparent 58%),
-    linear-gradient(134deg,#17374af7,#162841f7 77%);
-  border-radius:24px 11px;border:1px solid #ffd17ba6;
-  box-shadow:inset 0 0 0 3px #0b233066,inset 0 0 0 4px #ecc17434,0 12px 36px #07182daa;
-  & .dialog__title,& .dialog__eyebrow {color:#fff2cd;}
-  & .dialog__head,& header {background:linear-gradient(90deg,#3f8e8b19,#f4cc7512);border-bottom:1px solid #fcd28c47;}
-  & .dialog__body {background:none;scrollbar-width:thin;scrollbar-color:#ffdf9190 transparent;}
-  & .companion-roster__summary {
-    color:#d7f5e9;gap:9px;
-    & b {color:#ffe2a3;}
+  background:var(--voyage-glaze),
+    url('/art/panels/bellwind-harbor.webp') center 38% / cover;
+  color:var(--voyage-ink);border-radius:11px;border:var(--voyage-rim);box-shadow:var(--voyage-shadow);
+  & :is(small,span,li) {color:var(--voyage-muted);}
+  & header {
+    height:46px;padding:0 5px 0 16px;border-bottom:1px solid var(--voyage-line);
+    background:var(--voyage-cap);
+    & > div {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
+    & #voyage-book-title {font:700 17px/1.2 var(--voyage-display);letter-spacing:.06em;color:var(--voyage-ink);}
+    & small {font:500 12px/1.2 system-ui;}
+    & button {width:44px;height:44px;flex:none;background:none;color:var(--voyage-ink);border:0;box-shadow:none;}
+    & button:hover {color:#047576;}
   }
-  & .companion-roster__grid {gap:12px;}
-  & .companion-roster__grid li {display:flex;min-width:0;}
-  & .companion-roster__card {
-    flex:1;display:grid;align-content:stretch;grid-template-rows:auto 1fr auto;
-    grid-template-columns:62px minmax(0,1fr);gap:9px 12px;
-    color:#fff8dc;border:1px solid #aadfe13b;border-radius:20px 8px;
-    background:radial-gradient(ellipse at 8% 0%,color-mix(in srgb,var(--pet-ink) 24%,transparent),transparent 62%),
-      linear-gradient(140deg,#528da625,#081c305c);
-    box-shadow:inset 0 1px #ffffff14;
-    &[data-active=true] {border-color:#ffda8b;box-shadow:inset 0 0 0 2px #fbc4751c;}
-    & .companion-roster__portrait {
-      position:relative;width:62px;height:62px;display:grid;place-items:center;
-      border-radius:50% 50% 45% 45%;border:1px solid #ffdea39e;
-      background:radial-gradient(ellipse at 50% 46%,var(--pet-ink),#172f494a 72%);
-      & svg {width:55px;height:55px;filter:drop-shadow(0 2px 2px #0815366e);}
-    }
-    & .companion-roster__bio {align-self:center;}
-    & .companion-roster__bio h3 {color:#fff0bf;font-size:17px;}
-    & .companion-roster__bio p {color:#b9e3e4;}
-    & .companion-roster__ability {color:#e6eff1;border-top:1px solid #e1edfd22;padding-top:9px;}
-    & .companion-roster__ability strong {color:#ffdfa1;}
-    & .companion-roster__unlock {color:#b3eadf;}
-    & .companion-roster__actions {gap:6px;display:flex;flex-wrap:wrap;}
-  }
-  & .btn {min-height:44px;min-width:44px;border:1px solid #c7e2d642;color:#fff3cc;
-    background:linear-gradient(130deg,#60949441,#35567736);border-radius:18px 7px;
-    &:enabled:hover {border-color:#ffdf8cad;}
-    &[aria-disabled=true] {color:#b8eee0;opacity:1;}
-    &.btn--primary,&.party-toggle {color:#493220;background:linear-gradient(149deg,#fff6d3,#ffdf91 49%,#f0ae61);text-shadow:none;}
-  }
-  & header button {min-width:44px;min-height:44px;border-color:#f7d58973;background:#214157;color:#fff7ce;}
+  & li + li {border-color:var(--voyage-line);}
+  & b {color:#1c465b;}
+  & [data-tone=success] b {color:#054f4e;}
+  & [data-tone=warning] b {color:#803714;}
 }

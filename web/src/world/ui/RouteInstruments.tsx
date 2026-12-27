@@ -1,10 +1,8 @@
-import { VoyageIcon } from './VoyageIcon';
-import { requestWorldFullscreen, supportsWorldFullscreen } from './fullscreenPlay';
+import { MenuIcon } from './VoyageIcon';
+import { phonePortrait, requestWorldFullscreen, supportsWorldFullscreen } from './fullscreenPlay';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useToasts } from '@/app/toast';
 import './route-instruments.css';
-
-export const phonePortrait = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
 
 // Defer the first WebGL allocation until landscape. Keep the same world on subsequent rotations.
 export function LandscapePlay({ children }: { children: ReactNode }) {
@@ -41,6 +39,7 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
   return <>
     <dialog className="turn-phone" ref={curtain} onCancel={e => e.preventDefault()} aria-labelledby="turn-title"
       onClick={() => { void requestWorldFullscreen(true); }}>
+      <div className="turn-phone__brand" aria-hidden="true">晴岚物语<span>Skyvale</span></div>
       <svg viewBox="0 0 180 148" fill="none" aria-hidden="true">
         <circle cx="90" cy="74" r="64" stroke="#efcf923d" strokeDasharray="2 5"/>
         <path d="M95 14a61 61 0 0 1 55 53l-8-8m8 8 5-10M85 134a61 61 0 0 1-55-53l8 8m-8-8-5 10" stroke="#f4d18f" strokeWidth="2"/>
@@ -58,7 +57,7 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
         <button type="button" className="turn-phone__fullscreen" onClick={e => {
           e.stopPropagation();
           void requestWorldFullscreen(true);
-        }}>全屏横屏进入</button>
+        }}>全屏进入</button>
       )}
       <small>若画面没有旋转，请关闭竖屏锁定。</small>
     </dialog>
@@ -68,7 +67,7 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
 
 export type MenuHandle = { close: (restoreFocus?: boolean) => boolean };
 
-export function TravelMenu({ handle }: { handle: React.Ref<MenuHandle> }) {
+export function TravelMenu({ handle, pause }: { handle: React.Ref<MenuHandle>; pause: (open: boolean) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
@@ -77,12 +76,23 @@ export function TravelMenu({ handle }: { handle: React.Ref<MenuHandle> }) {
       if (!(event.target instanceof Element) || event.target.closest('#world-travel-actions,#world-weather-actions')) return;
       setOpen(false);
     };
+    // A keyboard action resumes the field too. Preserve keyboard navigation
+    // and Escape's existing close-and-restore-focus behavior.
+    const onKey = (event: KeyboardEvent) => {
+      if (!['Escape','Tab','Enter',' ','Shift','Control','Alt','Meta'].includes(event.key)) setOpen(false);
+    };
+    pause(true);
     document.addEventListener('pointerdown', outside, true);
-    return () => document.removeEventListener('pointerdown', outside, true);
-  }, [open]);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', onKey);
+      pause(false);
+    };
+  }, [open, pause]);
   useImperativeHandle(handle, () => ({
     close(restoreFocus) {
-      if (!open || !button.current?.offsetWidth) return false;
+      if (!open || !button.current?.isConnected) return false;
       setOpen(false);
       if (restoreFocus) button.current.focus({preventScroll:true});
       return true;
@@ -91,7 +101,7 @@ export function TravelMenu({ handle }: { handle: React.Ref<MenuHandle> }) {
   return <button type="button" ref={button} className="world__travel-toggle"
     aria-label={open ? "收起菜单" : "展开菜单"} aria-controls="world-weather-actions world-travel-actions" aria-expanded={open}
     onClick={() => setOpen(value => !value)}>
-    <VoyageIcon name={open ? "close" : "bag"}/>
+    <MenuIcon name={open ? "close" : "bag"}/>
     <svg viewBox="0 0 24 20" width="23" height="20" fill="none" aria-hidden="true">
       <path d={open ? 'M5 4l14 12M19 4 5 16' : 'M3 4h18M3 10h18M3 16h18'} stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
     </svg>
@@ -141,7 +151,7 @@ export function VoyageJournal({ pause }: { pause: (value: boolean) => void }) {
   return <>
     <button type="button" className="voyage-mail" aria-haspopup="dialog"
       aria-label={unread ? `旅途记录，${unread} 条未读` : '旅途记录'} onClick={() => setOpen(true)}>
-      <VoyageIcon name="letter"/>
+      <MenuIcon name="letter"/>
       <svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="1.5">
         <rect x="2" y="3" width="20" height="14" rx="3" fill="#22616c"/>
         <path d="m3 5 9 6 9-6M3 16l6-7m12 7-6-7"/>

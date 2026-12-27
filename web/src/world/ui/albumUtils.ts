@@ -1,5 +1,6 @@
 import { MODEL_COMPANIONS } from '@/world/rpg/modelCompanions';
 import { species } from '@/world/combat/petBattle';
+import { knowledgeById } from '@/world/learning/knowledge';
 import { getEvolutionChain, evolutionStageView, type EvolutionStage } from '@/world/rpg/evolution';
 
 /**
@@ -109,7 +110,7 @@ export function evolutionPreview(entry: AlbumEntry): string | null {
   const stage = Math.min(entry.stage, entry.chain.length - 1);
   if (stage >= entry.chain.length - 1) return '已达最终形态';
   const next = entry.chain[stage + 1];
-  const themes = next.condition?.knowledgeThemes ?? [];
+  const themes = next.condition?.knowledgeThemes.map(id => knowledgeById(id)?.title.split(' · ').at(-1) ?? id) ?? [];
   return `可进化为 ${next.formName}${themes.length ? '（掌握 ' + themes.join('、') + '）' : ''}`;
 }
 

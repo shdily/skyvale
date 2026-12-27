@@ -1,6 +1,8 @@
 # 群岛启程
 
-开场用 [横版插画](../../web/public/art/first-light.png) 由内置 image_gen 生成，无外部模型文件。仅在进入世界时请求。浮光与进度条用 CSS，进度沿用地形、场景和首帧提交信号，不人为延长加载。
+横屏加载从四幅插画中随机选图，包括[群岛启程原画](../../web/public/art/first-light.png)、[铃风港](../../web/public/art/bellwind-harbor.webp)、[银叶林海](../../web/public/art/silverleaf-grove.webp)和[星落湖](../../web/public/art/starfall-lake.webp)。运行时使用 WebP，在同一会话内轮换，慢加载每 7.5 秒尝试切到下一幅。开启减少动态效果或浏览器省流量模式后停用轮播。
+
+手机竖屏使用[独立竖版插画](../../web/public/art/high-winds.webp)提示旋转，进入横屏后再初始化三维场景。进度沿用地形、场景和首帧提交信号，不人为延长加载。
 
 ## 原始提示词
 

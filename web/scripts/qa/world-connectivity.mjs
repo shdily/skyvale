@@ -134,7 +134,7 @@ function testPath(planner, actor, origin, goal, cache) {
 }
 
 try {
-  const { GroundTravelController } = await load('render/GroundTravelController');
+  const { GroundTravelController, glideSeconds } = await load('render/GroundTravelController');
   const { WORLD_ISLANDS, WORLD_ROUTES } = await load('graph/worldContent');
   const { EXPEDITION_PLACES } = await load('graph/expeditionLayout');
   const { ADVENTURE_CAMPS, ADVENTURE_GATES } = await load('render/adventureLocations');
@@ -214,7 +214,7 @@ try {
         let elapsed=0, zeroAt, farthest=0, turns=0;
         const save = new THREE.Vector3();
         while (rider.gliding) {
-          assert.ok(elapsed<40,'Failed to land');
+          assert.ok(elapsed<glideSeconds(range)+10,'Failed to land');
           if (dryRun && elapsed>=1.4 && elapsed<2.4) {
             rider.setMoveInput(1,0);
             turns++;
@@ -245,11 +245,11 @@ try {
           assert.ok(Math.hypot(save.x-x,save.z-z)<.001 && planner.restoreGroundPosition(save.x,save.z,0));
         }
         if (dryRun) {
-          assert.ok(turns>0 && zeroAt>=24 && zeroAt<=33);
+          assert.ok(turns>0 && Math.abs(zeroAt-glideSeconds(range))<.02);
           assert.ok(!rider.startGlide(range),'Exhausted rider immediately relaunched');
         } else assert.ok(!zeroAt && farthest>11 && rider.stamina>.8);
         const spent=rider.stamina;
-        for (let i=0;i<481;i++) rider.update(1/60);
+        for (let i=0;i<241;i++) rider.update(1/60);
         assert.equal(rider.stamina,1);
         assert.ok(rider.startGlide(range),'Unable to launch after recovery');
         rider.cancelCompanionFlight();

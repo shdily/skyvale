@@ -33,13 +33,64 @@ try {
     };
     const toggle=p.locator('.world__travel-toggle');
     if(await toggle.isVisible()){await press(toggle);await p.waitForTimeout(450)}
-    await press(p.locator('.world__hud-actions button').filter({hasText:'旅图'}));
+    await press(p.locator('.world__log-toggle'));
     const log=p.locator('#travel-log');
     await log.locator('canvas[data-painted=true]').waitFor();
     await shot('paper');
     const visible=await log.locator('.travel-chart__scroll').boundingBox();
     const entry={width,height,map:visible.height,events:await p.evaluate(()=>window.clicks),sections:[]};
     report.views.push(entry);
+    if(flag!=='--before'){
+      assert.deepEqual(visible,{x:0,y:0,width,height});
+      const details=log.locator('.travel-chart__destination');
+      assert.equal(await details.count(),0);
+      // Look up a gate from another layer. Selecting a result must restore
+      // its layer and label both the centre and the distinct landing.
+      await press(log.locator('.travel-chart__tools').getByText('遗迹',{exact:true}));
+      await press(log.getByRole('button',{name:'查找地点'}));
+      const index=log.getByRole('dialog',{name:'地点索引'});
+      await index.getByRole('searchbox').fill('集市东口');
+      await shot('index');
+      await press(index.getByRole('button',{name:/铃帆集/}));
+      await details.waitFor();
+      await shot('detail');
+      assert.equal(await log.locator('.travel-chart__pin[aria-pressed=true]').getAttribute('data-site'),'bell-market');
+      assert.match(await details.locator('.travel-chart__point').innerText(),/X -331.0\s+Z 124.0/);
+      assert.match(await details.locator('.travel-chart__landing').innerText(),/集市东口.*X -206.0\s+Z 124.0/);
+      const paper=await log.locator('.travel-chart__paper').boundingBox();
+      const card=await details.boundingBox();
+      for(const [selector,x] of [['[data-site="bell-market"]',-331],['.travel-chart__entry',-206]]){
+        const r=await log.locator(selector).boundingBox();
+        const px=r.x+r.width/2,py=r.y+r.height/2;
+        assert.ok(Math.abs((px-paper.x)/paper.width*1578-574-x)<.05);
+        assert.ok(Math.abs((py-paper.y)/paper.height*1306-653-124)<.05);
+        assert.ok(px>0 && py>0 && px<width && py<height);
+        assert.ok(px<card.x || px>card.x+card.width,'detail card covers '+selector);
+        entry[selector]=[px,py];
+      }
+      await press(log.getByRole('button',{name:'收起地点详情'}));
+      assert.equal(await details.count(),0);
+      await press(log.getByRole('button',{name:'定位当前区域'}));
+      // Probe an empty point near the gesture area. Read coordinates from
+      // the pre-click viewport because the chart can pan to reveal the tip.
+      const base=await log.locator('.travel-chart__paper').boundingBox();
+      const tap=await p.evaluate(()=>{
+        for(let y=innerHeight-20;y>innerHeight-80;y-=8) for(let x=54;x<135;x+=6){
+          const el=document.elementFromPoint(x,y);
+          if(el?.closest('.travel-chart__paper') && !el.closest('button'))return {x,y};
+        }
+      });
+      assert.ok(tap);
+      if(touch)await p.touchscreen.tap(tap.x,tap.y);
+      else await p.mouse.click(tap.x,tap.y);
+      const survey=log.locator('.travel-chart__survey');
+      const coords=await survey.innerText();
+      assert.ok(coords.includes(((tap.x-base.x)/base.width*1578-574).toFixed(1)),coords);
+      assert.ok(coords.includes(((tap.y-base.y)/base.height*1306-653).toFixed(1)),coords);
+      const r=await survey.boundingBox(),tools=await log.locator('.travel-chart__tools').boundingBox();
+      assert.ok(r.x>=0 && r.y>=0 && r.x+r.width<=width && r.y+r.height<=tools.y,'clipped coordinates');
+      await press(log.getByRole('button',{name:'定位当前区域'}));
+    }
     const journal=log.getByRole('button',{name:'手记',exact:true});
     assert.ok(await journal.isVisible());
     assert.equal(await log.locator('.world__ledger').count(),0);

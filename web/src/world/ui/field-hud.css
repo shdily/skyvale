@@ -1,9 +1,9 @@
 /* Skyvale Field Almanac HUD — independent cartographic & botanical instrument layout.
    Spatial layout:
-   - Top-left: unified frosted slate-teal telemetry card (zone, mode, stamina bar)
-   - Top-center: compact astrolabe compass capsule
+   - Top-left: region and shield
+   - Top-center: compass and distance
    - Top-right: segmented instrument utility bar & collapsible drawer
-   - Bottom-center: horizontal companion squad dock with rounded-square cards
+   - Left: companion selection above the touch joystick
    - Bottom-right: 2x3 chamfered action keycap grid (touch) / ability instrument pill (desktop)
    - Bottom-left: octagonal alpine directional pad (touch)
 */
@@ -34,81 +34,40 @@
   --shift: calc(var(--main-action) + 10px);
   --shell-gold: #f4c878;
 
-  /* Bottom-center horizontal Companion Squad Dock (folded to single active partner on handheld) */
+  /* Reserve space for the status, the joystick hit area and gesture insets. */
   & .field-party {
     position:absolute; z-index:8;
-    inset:auto auto var(--b-edge) 50%;
-    transform:translateX(-50%);
-    display:flex; flex-direction:row; align-items:center;
-    gap:6px; padding:4px 7px;
-    border-radius:999px;
-    background:#0c2232c8;
-    border:var(--sky-rim);
-    box-shadow:var(--sky-shadow);
-    backdrop-filter:none;
-    pointer-events:auto;
+    inset:calc(var(--t-edge) + 64px) auto var(--b-edge) var(--l-edge);
+    margin-block:auto; width:max-content; height:max-content;
+    display:grid; grid-auto-flow:row; align-items:center;
+    gap:1px; padding:0; pointer-events:none;
     & button {
-      pointer-events:auto; isolation:isolate; position:relative; flex:none;
-      display:grid; place-items:center; padding:0; border:0; background:none;
-      width:var(--key-size); height:var(--key-size); border-radius:10px;
-    }
-    &[data-fold=false] { border-radius:14px; background:var(--sky-glass); }
-    &[data-fold=true] { padding:3px 5px; gap:4px; opacity:.88; }
-    & .field-party__fold {
+      position:relative; pointer-events:auto;
+      display:grid; place-items:center; padding:0; border:0;
+      background:none; box-shadow:none; border-radius:50%;
       width:var(--key-size); height:var(--key-size);
-      border-radius:999px;
-      background:linear-gradient(160deg,#15384bcc,#0d2232d8);
-      border:1px solid #7de0ce4d;
-      color:#e7fbf7;
-      & .field-deck-icon { width:62%; height:62%; color:#e7fbf7; }
-      & .companion-portrait { width:78%; height:78%; }
+    }
+    & .field-party__fold {
+      & .menu-icon, & .companion-portrait {
+        display:block; width:25px; height:25px; stroke:none;
+        filter:drop-shadow(0 1px 1.5px #0b1933);
+      }
+      & .menu-icon { rotate:-12deg; }
       & .field-chevron {
-        position:absolute; width:16px; height:16px; top:-5px; right:-5px;
-        transform:rotate(180deg);
+        position:absolute; width:11px; height:11px; top:5px; right:0;
+        transform:rotate(-90deg);
       }
     }
-    &[data-fold=true] .field-party__fold .field-chevron { transform:none; }
-  }
-
-  /* Rounded-square companion instrument cards with top active bar (no circles/45-deg diamonds) */
-  & .field-pet {
-    &::before {
-      content:""; position:absolute; z-index:-1; inset:2px; border-radius:10px;
-      background:linear-gradient(160deg,color-mix(in srgb,var(--fur) 26%,#143347),#0b1e2ee8 86%);
-      border:1px solid #7de0ce52;
-      box-shadow:inset 0 1px 0 #d8fff81c,0 2px 6px #04101a4d;
-    }
-    &[aria-pressed=true]::before {
-      inset:0;
-      background:linear-gradient(160deg,#1e4b5fe8,#122d3ef0 82%);
-      border:1.5px solid #f4c878;
-      box-shadow:0 0 0 1px #0b1c2a,inset 0 1px 0 #fff1c944,0 3px 10px #06142080;
-    }
-    &[aria-pressed=true]::after {
-      content:""; position:absolute; top:2px; left:22%; right:22%; height:3px;
-      border-radius:999px; background:#f4c878;
-      box-shadow:0 0 6px #f4c87899;
-    }
-    & .companion-portrait {
-      display:block; width:74%; height:74%;
-      filter:drop-shadow(0 1px 2px #071522b0);
-      transform:translateY(2px); pointer-events:none;
-    }
-    &[aria-pressed=true] .companion-portrait { width:80%; height:80%; }
-    & span {
-      position:absolute; left:3px; top:3px;
-      background:#0e2536e6; color:#e6fbf6;
-      border-radius:4px; display:grid; place-items:center;
-      min-width:14px; height:14px; padding:0 2px;
-      border:1px solid #7de0ce66; font:750 9.5px/1 system-ui;
+    &[data-fold=true] .field-party__fold .field-chevron { transform:rotate(90deg); }
+    & .party-medallion {
+      display:block; width:min(100%,48px); height:auto;
       pointer-events:none;
     }
-    &[aria-pressed=true] span { background:#f4c878; color:#0e2230; border-color:#fff1c4; }
   }
 
   & .field-tip:not(:empty) {
-    position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%);
-    width:max-content; max-width:min(320px,80vw);
+    position:absolute; top:50%; left:calc(100% + 10px); transform:translateY(-50%); pointer-events:none;
+    width:max-content; max-width:min(320px,44vw);
     padding:5px 14px; border-radius:999px;
     border:var(--sky-rim-gold);
     color:#fff7e2; background:var(--sky-glass-hi);
@@ -116,14 +75,12 @@
     box-shadow:var(--sky-shadow);
   }
 
-  /* Top-center compact Astrolabe Compass Capsule */
+  /* Let the sky show between the compass ticks. */
   & .field-bearing {
     width:clamp(136px,21vw,224px); height:44px;
     position:absolute; z-index:7; pointer-events:auto;
     top:var(--t-edge); left:50%; transform:translateX(-50%);
-    color:#e9fcf8; background:#0c2232c4;
-    border:var(--sky-rim); border-radius:999px;
-    box-shadow:var(--sky-shadow);
+    color:#e9fcf8; background:none; border:0; box-shadow:none;
     backdrop-filter:none;
     padding:0 10px; text-shadow:var(--hud-text);
     & .field-bearing__window {
@@ -150,20 +107,19 @@
 
   /* Top-right Unified Segmented Instrument Bar */
   & .world__hud-top:not([data-room]):not(:has(.world__travel-toggle[aria-expanded=true])) .world__hud-actions {
-    position:fixed; top:var(--t-edge); right:var(--r-edge);
+    position:fixed; grid-area:auto; top:var(--t-edge); right:var(--r-edge);
     display:flex; align-items:center; gap:3px; padding:3px;
-    border:var(--sky-rim); border-radius:999px;
-    background:#0c2232c4; box-shadow:var(--sky-shadow);
+    border:0; background:none; box-shadow:none;
     backdrop-filter:none;
     width:auto; min-height:44px;
   }
 
   /* Top-left Unified Telemetry Card (anchored flush to left edge, no vertical pet rail offset) */
   &[data-panels=folded] .world__hud-top:not([data-room]) .world__pilot-deck {
-    position:fixed; left:var(--l-edge); top:var(--t-edge); width:auto; min-height:38px;
+    /* Fixed children must use the whole header, not its already inset grid cell. */
+    position:fixed; grid-area:auto; left:var(--l-edge); top:var(--t-edge); width:auto; min-height:38px;
     padding:4px 11px; gap:8px;
-    border:var(--sky-rim); border-radius:999px;
-    background:#0c2232c4; box-shadow:var(--sky-shadow);
+    border:0; background:none; box-shadow:none;
     backdrop-filter:none;
     & .world__brand-mark { display:none; }
     & .world__shield-hud { color:#e9fcf8; }
@@ -242,7 +198,7 @@
     &:focus-visible { outline:2px solid #f4c878; outline-offset:-2px; }
   }
   & :is(.world__companion-actions,.room-tools,.world__hud-actions,.adventure-controls) button:enabled:active .voyage-icon,
-  & .field-pet:active .companion-portrait { scale:.91; }
+  & .field-pet:active .party-medallion { scale:.91; }
   & .world__key-hint { display:none; }
 
   & :is(.room-ledger,.room-tools,.room-kit,.world__companion-actions) {
@@ -252,8 +208,8 @@
   & .world__hud-top[data-room] .room-ledger {
     position:fixed; top:var(--t-edge); left:var(--l-edge); margin:0;
     width:clamp(148px,25vw,256px); padding:6px 10px; min-height:0;
-    color:#e9fcf8; background:var(--sky-glass); border:var(--sky-rim); border-radius:12px;
-    box-shadow:var(--sky-shadow); text-shadow:var(--hud-text); pointer-events:none;
+    color:#e9fcf8; background:none; border:0;
+    box-shadow:none; text-shadow:var(--hud-text); pointer-events:none;
     & .room-ledger__head { display:flex; width:auto; gap:6px; min-height:20px; }
     & .room-ledger__head strong { font:800 13.5px/17px system-ui; letter-spacing:.03em; }
     & .room-ledger__tags { color:#9de8dc; font-size:10px; line-height:13px; }
@@ -261,17 +217,17 @@
     & .room-steps { height:16px; width:46px; }
     & .room-cue {
       position:fixed; left:50%; top:calc(var(--t-edge) + 2px); transform:translateX(-50%);
-      color:#fff6dc; border:var(--sky-rim); border-radius:999px; width:max-content; max-width:34vw;
+      color:#fff6dc; border:0; width:max-content; max-width:34vw;
       padding:4px 16px; font:700 12px/1.4 system-ui; text-align:center; margin:0;
-      background:var(--sky-glass); text-shadow:var(--hud-text);
+      background:none; text-shadow:var(--hud-text);
     }
-    & .room-modes { position:fixed; top:var(--t-edge); right:calc(var(--r-edge) + 136px); padding:0; border:0; pointer-events:auto; }
+    & .room-modes { position:fixed; top:var(--t-edge); right:calc(var(--r-edge) + 142px); padding:0; border:0; pointer-events:auto; }
   }
   & .world__hud-top[data-room] .room-kit {
     display:flex; position:fixed; right:var(--r-edge); top:var(--t-edge); width:auto; align-items:flex-end; flex-direction:column; gap:6px;
   }
   & .world__hud-top[data-room] .room-tools {
-    display:flex; gap:3px; padding:4px; background:var(--sky-glass); border:var(--sky-rim); border-radius:12px;
+    display:flex; gap:3px; width:max-content; padding:0; background:none; border:0;
     & button:first-child { order:0; }
     & button:nth-child(2) { order:2; }
     & .room-nav { order:1; }
@@ -284,6 +240,7 @@
   & .world__hud-top[data-room] .world__pilot-deck {
     left:var(--l-edge); top:calc(var(--t-edge) + 52px);
     right:auto; padding:3px 10px; gap:4px; min-height:0; height:22px; width:auto;
+    background:none; border:0; box-shadow:none;
     & .world__brand-row { display:none; }
     & .world__shield-hud { height:16px; white-space:nowrap; color:#e9fcf8; font-size:10px; }
     & .world__shield-track { display:block; width:50px; height:6px; }
@@ -307,7 +264,7 @@
     background:var(--menu-lacquer); border:var(--sky-rim);
     border-radius:14px; box-shadow:var(--menu-depth);
     & > :is(.btn,.explore-tool,.voyage-mail,.world__travel-toggle),
-    & #world-weather-actions .world__weather-pill {
+    & :where(#world-weather-actions) .world__weather-pill {
       display:flex; justify-content:center; align-items:center; flex-direction:column;
       position:relative; inset:auto; gap:3px; align-self:center; justify-self:stretch;
       height:var(--tile-height); width:100%; min-height:44px; min-width:44px; padding:2px; margin:0;
@@ -329,7 +286,8 @@
       grid-area:1/5; color:#f4c878; background:#1b3e4fcc; border-color:#f4c87866;
       & .voyage-icon { width:20px; height:var(--glyph); color:#f4c878; }
     }
-    & > :is(.world__log-toggle,.voyage-mail) { order:-2; }
+    & > :is(.world__log-toggle,.city-shortcut) { order:-3; }
+    & > .voyage-mail { order:-2; }
     & > .voyage-mail b { top:2px; right:4px; min-width:14px; border-radius:6px; }
     & > .field-crew { order:-1; }
     & #world-weather-actions {
@@ -392,11 +350,7 @@
     & .world__hud-actions {
       padding:0; border:0; background:none; box-shadow:none; min-height:44px;
     }
-    & #world-travel-actions .explore-tool { display:none; }
-    & #world-travel-actions .world__travel-toggle {
-      width:44px; height:44px; min-width:44px; min-height:44px;
-      background:#0c2232c8; border:var(--sky-rim); box-shadow:var(--sky-shadow);
-    }
+    & #world-travel-actions .explore-fold { display:none; }
   }
   & .adventure-controls {
     position:absolute; display:flex; justify-content:space-between; align-items:flex-end;
@@ -503,17 +457,35 @@
   }
 }
 
-@media (max-width:780px) {
-  :root .world.world--adventure[data-field-ui] .field-party[data-fold=false] {
-    bottom:calc(var(--b-edge) + 116px);
+/* With little vertical room the six choices fan out to the right in two rows. */
+:root .world.world--adventure[data-field-ui] .field-party {
+  bottom:calc(var(--b-edge) + var(--stick) + 16px);
+}
+:root .world.world--adventure:has(.room-guide) .field-party {
+  top:calc(var(--t-edge) + 84px);
+}
+:root .world.world--adventure:has(.camp-record) .field-party {
+  top:calc(var(--t-edge) + 110px);
+}
+@media (max-height:620px) and (pointer:coarse), (max-height:475px) {
+  :root .world.world--adventure .field-party[data-fold=false] {
+    grid-auto-flow:column;
+    grid-template-rows:repeat(2,var(--key-size));
+    & .field-party__fold { grid-row:span 2; }
   }
+  :root .world.world--adventure .camp-record {
+    left:calc(var(--l-edge) + var(--key-size) + 22px);
+  }
+  :root .world.world--adventure:has(.camp-record) .field-party {
+    top:calc(var(--t-edge) + 64px);
+  }
+  :root .world.world--adventure:has(.field-party[data-fold=false]) .camp-record { visibility:hidden; }
 }
 @media (max-width:690px) {
   :root .world.world--adventure[data-field-ui] {
     --l-edge:max(6px,env(safe-area-inset-left)); --r-edge:max(6px,env(safe-area-inset-right));
     & .field-bearing { width:24vw; }
     & .world__pilot-deck .world__brand-meta strong { font-size:12.5px; }
-    & .field-party { gap:3px; padding:3px 5px; }
   }
 }
 @media (max-height:366px) {
@@ -524,7 +496,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) .world[data-field-ui] :is(.field-pet .companion-portrait,.voyage-icon) { transition:scale 100ms ease-out; }
+  :root:not([data-motion=reduced]) .world[data-field-ui] :is(.field-pet .party-medallion,.voyage-icon) { transition:scale 100ms ease-out; }
 }
 
 /* Directions ribbon below compass capsule */
@@ -546,7 +518,7 @@
       color:#e9fcf8; font:inherit; letter-spacing:.03em; display:flex; justify-content:center;
       align-items:center; gap:6px; min-height:32px; width:100%; padding-inline:14px;
       text-shadow:var(--hud-text);
-      background:var(--label-shade); border-radius:999px;
+      background:none; border-radius:999px;
       & span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
     }
     & .world__objective-arrow, & #field-directions strong { display:none; }
@@ -557,8 +529,7 @@
   &:has(.world__travel-toggle[aria-expanded=true]) .field-guide { visibility:hidden; }
 }
 
-/* Desktop (mouse + keyboard) layout: Top-Left Telemetry Card, Top-Center Compass Capsule,
-   Top-Right Segmented Bar, Bottom-Center Horizontal Companion Dock, Bottom-Right Ability Pill. */
+/* Mouse and keyboard */
 :root .world.world--adventure:not([data-field-ui]) {
   --l-edge:max(16px,env(safe-area-inset-left));
   --r-edge:max(16px,env(safe-area-inset-right));
@@ -572,15 +543,15 @@
   & .field-party .field-pet {
     &:is(:hover,:focus-visible)::after {
       content:attr(data-hint);
-      position:absolute; z-index:3; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%);
+      position:absolute; z-index:3; inset:50% auto auto calc(100% + 10px); transform:translateY(-50%); height:auto;
       color:#e9fcf8; white-space:nowrap; padding:6px 12px;
       background:var(--sky-glass-hi);
       border:var(--sky-rim-gold); border-radius:8px;
       box-shadow:var(--sky-shadow); text-shadow:var(--hud-text);
       pointer-events:none; font:700 12.5px/1.3 system-ui;
     }
-    &:hover .companion-portrait { scale:1.08; }
-    &:active .companion-portrait { scale:.93; }
+    &:hover .party-medallion { scale:1.08; }
+    &:active .party-medallion { scale:.93; }
   }
   & .field-party:has(.field-tip:not(:empty)) .field-pet::after { display:none; }
   & .field-party button:focus-visible, & .field-bearing:focus-visible,
@@ -600,7 +571,7 @@
     &[aria-expanded=true] svg { transform:rotate(180deg); }
   }
   & .world__hud-top:not([data-room]) .world__hud-actions .explore-tool:hover .voyage-icon,
-  & .field-party__fold:hover .field-deck-icon { scale:1.07; }
+  & .field-party__fold:hover .menu-icon { scale:1.07; }
 
   & .world__hud-top:not([data-room]) .world__pilot-deck {
     text-shadow:var(--hud-text); color:#e9fcf8;
@@ -613,8 +584,6 @@
     width:max-content; max-width:min(360px,38vw);
     display:flex; flex-direction:row; align-items:center; gap:12px;
     padding:6px 14px;
-    border:var(--sky-rim); border-radius:12px;
-    background:var(--sky-glass); box-shadow:var(--sky-shadow); backdrop-filter:none;
     & .world__pilot-stats { height:auto; display:flex; align-items:center; gap:6px; }
     & .world__shield-hud .world__shield-track { width:68px; height:7px; }
     & .world__shield-hud em { font-size:11.5px; }
@@ -637,7 +606,18 @@
       }
     }
   }
-  &:has(.field-party) .world__hud-bottom { padding-bottom:calc(var(--key-size) + 22px); }
+  &[data-panels=expanded]:has(.world__companion-actions[data-hand]) .world__radar-dock {
+    margin-bottom:calc(var(--main-action) + 8px);
+  }
+  &[data-panels=expanded]:has(.world__stamina) .world__radar-dock { margin-bottom:118px; }
+  &[data-panels=expanded]:not(:has(.room-guide)) .field-party {
+    top:calc(var(--t-edge) + 156px); bottom:calc(var(--b-edge) + 136px);
+    @media (max-height:425px) { bottom:auto; }
+    @media (max-height:690px) {
+      grid-auto-flow:column; grid-template-rows:repeat(2,var(--key-size));
+      & .field-party__fold { grid-row:span 2; }
+    }
+  }
   &:has(.world__travel-toggle[aria-expanded=true]) :is(.field-bearing,.world__companion-actions[data-hand]) { visibility:hidden; }
   & .field-bearing { top:var(--t-edge); }
 }
@@ -707,12 +687,8 @@
   }
 }
 
-:root .world.world--adventure[data-field-ui] .field-party .field-pet[data-baked] {
-  &::before, &::after { content:none; }
-  & .party-medallion { display:block; width:100%; height:100%; pointer-events:none; }
-}
 :root .world.world--adventure[data-field-ui][data-panels=folded] {
-  & :is(.field-bearing,.field-party__fold,.world__hud-actions,.world__companion-actions[data-hand]) svg {
+  & :is(.field-bearing,.world__hud-actions,.world__companion-actions[data-hand]) svg {
     filter:none;
   }
   & .world__companion-actions[data-hand] button:active svg {

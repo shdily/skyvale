@@ -57,7 +57,9 @@ export const FLOWER = /* glsl */ `
   vec3 region = meadowRegions(gW);
   if (fPick < .47*region.x) fKind = fDrift < .56 ? 1. : 4.;
   if (fPick < .44*region.y) fKind = fZone < .5 ? 2. : 1.;
-  if (fPick < .52*region.z) fKind = fZone < .65 ? 3. : 0.;
+  // Thread smaller, ivory daisies between the warm drifts on the high
+  // plateau. This choice also feeds the stems and butterfly perches.
+  if (fPick < .52*region.z) fKind = fDrift < .35 ? 2. : fZone < .65 ? 3. : 0.;
   float frost = max(uFrost,alpineSnow(vec3(gW.x,gGround.r,gW.y),fZone));
   // Leave small colonies in sheltered hollows. Stems, heads and perches
   // must agree about which plants are out of season.

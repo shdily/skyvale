@@ -106,7 +106,6 @@ export function SkillTreeModal({ onUpgraded, onClose }: SkillTreeModalProps) {
             <h2>
               行装工坊 <span className="rpg-power-label">战力</span> <span className="rpg-cp">{game.combatPower} CP</span>
             </h2>
-            <p>帮助居民、点亮遗迹或净化异象，都能获得回响碎片以强化行装。</p>
           </div>
           <div className="rpg-forge__wallet">
             <span><Icon name="spark" size={15} /> {game.cores} 回响碎片</span>
@@ -163,6 +162,7 @@ export function SkillTreeModal({ onUpgraded, onClose }: SkillTreeModalProps) {
             })}
           </div>
 
+          <p className="rpg-forge__hint">帮助居民、点亮遗迹或净化异象，都能获得回响碎片以强化行装。</p>
           <div className="rpg-forge__relics" aria-label="秘境专属行装">
             <strong>秘境专属行装（通关秘境永久生效）</strong>
             <div className="rpg-forge__relic-list">

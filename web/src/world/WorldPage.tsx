@@ -17,7 +17,7 @@ import { trainingAppearance, type TrainingInput, type TrainingResult } from './l
 import { KnowledgeTrialControls } from './learning/KnowledgeTrialControls';
 import { FORGETTING_TRIAL, KNOWLEDGE_NODES, KNOWLEDGE_REQUIREMENTS, knowledgeById, knowledgeByStation, missingKnowledge, type KnowledgeNode, type TrialValues } from './learning/knowledge';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { isWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen, toggleWorldFullscreen } from './ui/fullscreenPlay';
+import { phonePortrait, isWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen, toggleWorldFullscreen } from './ui/fullscreenPlay';
 import * as THREE from 'three';
 import { patchPainterlyAir } from './render/painterly/globalAir';
 import { figurePaint } from './render/painterly/figure';
@@ -81,7 +81,7 @@ import {
   type WorldIslandDef,
   type WorldSectorDef,
 } from '@/world/graph/worldContent';
-import { CITY_WARP, windBearing, windDeck, windInstrument, windObjective, type WindAction } from './graph/windReach';
+import { CITY_WARP, PLATFORMS, windBearing, windDeck, windInstrument, windObjective, type WindAction } from './graph/windReach';
 import { WindCity } from './render/WindCity';
 import { sampleWind } from '@/app/gameState';
 import { HallSignals } from './render/HallSignals';
@@ -97,7 +97,7 @@ import { ROAMING_SPOTS } from './render/roamingCatalog';
 import { citizenAt, citizenObstacles, type Citizen } from './render/citizens';
 import { FAR_SITES, FRONTIER_SITES, SETTLEMENTS, settlementAt } from '@/world/graph/outerRanges';
 import { hikeArrival, HIKE_REACH, HIKE_REWARD, resumeHike, RIDGE_HIKE, type HikeStop } from './rpg/ridgeHike';
-import { EXPEDITION_PLACES, expeditionTrailX } from '@/world/graph/expeditionLayout';
+import { EXPEDITION_PLACES, expeditionStageAt, expeditionTrailX, PREVIOUS_SOUTH_EDGE } from '@/world/graph/expeditionLayout';
 import walkingApproaches from '@/world/graph/walkingApproaches.json' with { type: 'json' };
 import { ExpeditionVistas } from '@/world/render/ExpeditionVistas';
 import {
@@ -132,7 +132,7 @@ import {
 import { SanctuaryPortals } from '@/world/render/SanctuaryPortals';
 import { PortalPreparation } from './render/PortalPreparation';
 import { SanctuaryStage, type SanctuaryStageHud } from '@/world/render/SanctuaryStage';
-import { worldReducer, INITIAL_WORLD_STATE } from '@/world/state/worldMachine';
+import { worldReducer, INITIAL_WORLD_STATE, type WorldPhase } from '@/world/state/worldMachine';
 import { createExplorationCheckpointWriter, readExplorationCheckpoint } from '@/world/state/explorationCheckpoint';
 import {
   questEngine,
@@ -232,13 +232,13 @@ import './world.css';
 import './ui/rpg-ui.css';
 import './ui/adventure.css';
 import './ui/voyage.css';
-import { FoldButton, LandscapePlay, phonePortrait, TravelMenu, type MenuHandle, VoyageJournal } from './ui/RouteInstruments';
+import { FoldButton, LandscapePlay, TravelMenu, type MenuHandle, VoyageJournal } from './ui/RouteInstruments';
 import './ui/station-console.css';
 import './ui/sanctuary-hud.css';
 import './ui/exploration.css';
 import './ui/amber-surfaces.css';
 import { FieldBearing, FieldParty, useFieldLayout } from './ui/FieldParty';
-import { VoyageIcon } from './ui/VoyageIcon';
+import { MenuIcon } from './ui/VoyageIcon';
 import './ui/field-hud.css';
 import './ui/field-atlas.css';
 import './ui/field-panels.css';
@@ -462,6 +462,7 @@ function placeAtCamp(cruise: GroundTravelController, camp: (typeof ADVENTURE_CAM
 }
 
 function nearestSector(x: number, z: number): WorldSectorDef {
+  if (z > PREVIOUS_SOUTH_EDGE) return WORLD_SECTORS[expeditionStageAt(x, z) - 1];
   let nearest = WORLD_SECTORS[0];
   let best = Infinity;
   for (const sector of WORLD_SECTORS) {
@@ -649,6 +650,27 @@ function questSector(target: NonNullable<ReturnType<typeof activeMainQuest>>['ta
 
 const NPC_PROMPT_REACH = 8;
 const NPC_PROMPT_RELEASE_REACH = 9.5;
+const HABITAT_TRAIL_REACH = 29;
+
+function canUseChart(phase: WorldPhase) {
+  return phase === 'cruising' || phase === 'approaching';
+}
+
+// The lens may be behind a different ruin. Probe on the selected ruin's
+// walkable rim, using the camera only to choose the preferred side.
+function stationLanding(world: WorldRefs, station: WorldIslandDef) {
+  const [x,,z] = station.position;
+  const eye = world.stationViews.get(station.id)!.position;
+  const yaw = Math.atan2(eye.x - x, eye.z - z);
+  const reach = stationExclusionRadius(station) + 6;
+  const matches = (px: number, pz: number) => nearestStation(px, pz) === station;
+  return world.cruise.outdoorApproach(x, z, reach, yaw, (px,pz) =>
+    matches(px,pz) && !nearestFieldPlace(px,pz) && !nearestSanctuaryPortal(px,pz)
+    && nearbyGateIndex(px,pz) < 0 && !deskAt(px,pz)
+    && !WILD_HABITATS.some(site => Math.hypot(site.x-px,site.z-pz) <= HABITAT_TRAIL_REACH)
+    && !WORLD_NPCS.some(npc => Math.hypot(npc.position[0]-px,npc.position[2]-pz) <= NPC_PROMPT_RELEASE_REACH))
+    ?? world.cruise.outdoorApproach(x, z, reach, yaw, matches);
+}
 
 function resolveNearbyInteraction(
   world: WorldRefs,
@@ -727,7 +749,7 @@ function resolveNearbyInteraction(
   }
   const { companions: owned, talkedNpcs } = getGameSnapshot();
   if (npc && (!talkedNpcs[npc.id] || npcDistance <= 2.5)) return { kind: 'npc', target: npc };
-  const trail = WILD_HABITATS.find((site) => !owned[site.petId] && distance(site) <= 29);
+  const trail = WILD_HABITATS.find((site) => !owned[site.petId] && distance(site) <= HABITAT_TRAIL_REACH);
   if (trail) return { kind: 'trail', target: trail };
   if (npc) return { kind: 'npc', target: npc };
   return station && station.id !== selectedId ? { kind: 'station', target: station } : null;
@@ -1173,6 +1195,17 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
 
   /* ------------------------------------------------------------- actions */
 
+  // The menu, a portal dialog and the roster can close/open in one event.
+  // Releasing one owner must not restart WebGL under another panel.
+  const panelPauses = useRef(new Set<'menu' | 'dialog' | 'roster' | 'replay'>());
+  const pausePanel = useCallback((panel: 'menu' | 'dialog' | 'roster' | 'replay', open: boolean) => {
+    const pauses = panelPauses.current;
+    if (open) pauses.add(panel);
+    else pauses.delete(panel);
+    worldRef.current?.manager.setPaused(pauses.size > 0);
+  }, []);
+  const pauseForMenu = useCallback((open: boolean) => pausePanel('menu', open), [pausePanel]);
+
   const setRosterOpen = useCallback((open: boolean) => {
     const world = worldRef.current;
     if (!world || !rosterRef.current || open === rosterOpen.current) return;
@@ -1182,11 +1215,11 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     containerRef.current?.parentElement?.toggleAttribute('inert', open);
     rosterOpen.current = open;
     modalOpenRef.current = open || otherOverlayOpen.current;
-    world.manager.setPaused(open);
-    if (open || otherInputLock.current) world.cruise.lockInput();
+    pausePanel('roster', open);
+    if (open || otherInputLock.current) world.cruise.lockInput({pauseFlight: true});
     else if (!world.exhibit) world.cruise.unlockInput();
     rosterRef.current.setOpen(open);
-  }, []);
+  }, [pausePanel]);
   const closeRoster = useCallback(() => setRosterOpen(false), [setRosterOpen]);
 
   // Retain the last 3D frame while any DOM-only panel owns the controls, including
@@ -1198,8 +1231,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       pedometer.interrupt();
       saveFieldSteps();
     }
-    worldRef.current?.manager.setPaused(fieldPanelOpen || rosterOpen.current);
-  }, [ready, fieldPanelOpen, pedometer, saveFieldSteps]);
+    pausePanel('dialog', fieldPanelOpen || forgeOpen);
+  }, [ready, fieldPanelOpen, forgeOpen, pausePanel, pedometer, saveFieldSteps]);
   // React portals sit outside the world. Remove its duplicate keyboard and
   // touch targets from the focus order while a dialog is on top.
   useLayoutEffect(() => {
@@ -1262,6 +1295,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   }, []);
 
   const resetEncounter = useCallback((world: WorldRefs) => {
+    if (world.townTrail.run) {
+      world.townTrail.cancel();
+      setCourier(undefined);
+    }
     if (duelView.current) {
       duelView.current.dispose();
       duelView.current = null;
@@ -1296,6 +1333,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   const equipFromRoster = useCallback((id: string) => {
     const world = worldRef.current;
     if (world && travelingId !== id) {
+      if (world.cruise.companionFlying) {
+        toast('落地后再换伙伴。', 'warning');
+        return;
+      }
       world.fieldFusion = undefined;
       world.companionGuardUntil = 0;
       if (world.trial.id) leaveField();
@@ -1303,22 +1344,6 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     setRoomPartner(null);
     equipCompanion(id);
   }, [leaveField, travelingId]);
-
-  const visitField = useCallback((place: FieldPlace) => {
-    const world = worldRef.current;
-    if (!world) return;
-    if (!world.cruise.placeNear(place.x, place.z, FIELD_REACH - 0.5)) {
-      toast('沿着路标靠近起点。', 'warning');
-      return;
-    }
-    resetEncounter(world);
-    arrive(world.manager, place.name);
-    world.cruise.facePoint(place.x, place.z);
-    dispatch({ type: 'CANCEL' });
-    setNearbyInteraction({ kind: 'field', target: place });
-    setTrackedField(place);
-    containerRef.current?.focus({ preventScroll: true });
-  }, [arrive, resetEncounter]);
 
   const trackField = useCallback((place: TrackedPlace) => {
     const world = worldRef.current;
@@ -1339,21 +1364,6 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     setLogOpen(false);
     containerRef.current?.focus({ preventScroll: true });
   }, []);
-
-  const visitGate = useCallback((gate: GatePlace) => {
-    const world = worldRef.current;
-    if (!world) return;
-    if (!world.cruise.placeNear(gate.x, gate.z, 7.5)) {
-      toast('请沿地面路标靠近渡门。', 'warning');
-      return;
-    }
-    resetEncounter(world);
-    arrive(world.manager, gate.name);
-    world.cruise.facePoint(gate.x, gate.z);
-    dispatch({ type: 'CANCEL' });
-    setTrackedField(gate);
-    containerRef.current?.focus({ preventScroll: true });
-  }, [arrive, resetEncounter]);
 
   const purifySanctuaryElite = useCallback((world: WorldRefs) => {
     const stage = world.sanctuary;
@@ -1514,23 +1524,69 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     toast('护势重聚 · 已回到秘境入口重试', 'warning');
   }, []);
 
+  const visitField = useCallback((place: FieldPlace) => {
+    const world = worldRef.current;
+    if (!world) return;
+    const landing = world.cruise.outdoorApproach(place.x, place.z, FIELD_REACH - 0.5, 0);
+    if (!landing) {
+      toast('沿着路标靠近起点。', 'warning');
+      return;
+    }
+    if (world.sanctuary) exitSanctuary();
+    world.cruise.placeAt(landing.x, landing.z);
+    setRiding(false);
+    resetEncounter(world);
+    arrive(world.manager, place.name);
+    world.cruise.facePoint(place.x, place.z);
+    dispatch({ type: 'CANCEL' });
+    setNearbyInteraction({ kind: 'field', target: place });
+    trackedFieldRef.current = place;
+    setTrackedField(place);
+    world.saveCheckpoint();
+    containerRef.current?.focus({ preventScroll: true });
+  }, [arrive, exitSanctuary, resetEncounter]);
+
+  const visitGate = useCallback((gate: GatePlace) => {
+    const world = worldRef.current;
+    if (!world) return;
+    const landing = world.cruise.outdoorApproach(gate.x, gate.z, 7.5, -Math.PI / 2);
+    if (!landing) {
+      toast('请沿地面路标靠近渡门。', 'warning');
+      return;
+    }
+    if (world.sanctuary) exitSanctuary();
+    world.cruise.placeAt(landing.x, landing.z);
+    setRiding(false);
+    resetEncounter(world);
+    arrive(world.manager, gate.name);
+    world.cruise.facePoint(gate.x, gate.z);
+    dispatch({ type: 'CANCEL' });
+    trackedFieldRef.current = gate;
+    setTrackedField(gate);
+    world.saveCheckpoint();
+    containerRef.current?.focus({ preventScroll: true });
+  }, [arrive, exitSanctuary, resetEncounter]);
+
   const visitSanctuary = useCallback((def: SanctuaryDef) => {
     const world = worldRef.current;
     if (!world) return;
-    if (world.sanctuary) exitSanctuary();
     const approach = sanctuaryApproach(def, 3.5);
     const landing = world.cruise.outdoorLanding(approach.x, approach.z, approach.yaw);
     if (!landing || Math.hypot(landing.x - approach.x, landing.z - approach.z) > 1.51) {
       toast('请沿小径前往秘境入口。', 'warning');
       return;
     }
+    if (world.sanctuary) exitSanctuary();
     arrive(world.manager, def.name);
     world.cruise.placeAt(landing.x, landing.z, landing.yaw);
+    setRiding(false);
     resetEncounter(world);
     world.cruise.facePoint(def.entryX, def.entryZ);
     dispatch({ type: 'CANCEL' });
     const place = SANCTUARY_PLACES.find((p) => p.sanctuaryId === def.id) ?? null;
+    trackedFieldRef.current = place;
     setTrackedField(place);
+    world.saveCheckpoint();
     setNearbyInteraction({ kind: 'sanctuary', target: def });
     setLogOpen(false);
     containerRef.current?.focus({ preventScroll: true });
@@ -1711,6 +1767,12 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       if (!world) return;
       const node = world.islands.get(def.id);
       if (!node) return;
+      const landing = preserveFeet ? null : stationLanding(world, def);
+      if (!preserveFeet && !landing) {
+        toast('遗迹附近没有安全落点。', 'warning');
+        return;
+      }
+      if (world.sanctuary) exitSanctuary();
       resetEncounter(world);
       setStationChoice(null);
       setStationCheck(null);
@@ -1718,12 +1780,13 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       const view = world.stationViews.get(def.id)!;
       dispatch({ type: 'APPROACH', islandId: def.id });
       if (!preserveFeet) arrive(world.manager, def.stationName);
-      world.cruise.flyTo(view.position, view.lookAt, reduceMotion ? 0 : 0.65, !preserveFeet);
+      world.cruise.flyTo(view.position, view.lookAt, reduceMotion ? 0 : 0.65, !preserveFeet, landing ?? undefined);
+      if (landing) world.saveCheckpoint();
       if (reduceMotion) dispatch({ type: 'ARRIVED' });
       recordDiscovery(def.chapterId);
       emitWorldEvent({ type: 'chapter-enter', chapterId: def.chapterId });
     },
-    [arrive, reduceMotion, resetEncounter],
+    [arrive, exitSanctuary, reduceMotion, resetEncounter],
   );
 
   const approachNpc = useCallback(
@@ -1924,6 +1987,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     dispatch({ type: 'CANCEL' });
     arrive(world.manager, sec.name);
     placeAtCamp(world.cruise, camp);
+    setRiding(false);
     switchSector(world, sec.id);
     world.saveCheckpoint();
     containerRef.current?.focus({ preventScroll: true });
@@ -2035,7 +2099,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const worldElement = container.parentElement;
     // The world is graded once, after the full scene has been blended in linear light.
     manager.renderer.toneMapping = THREE.NoToneMapping;
-    const missionControl = (event: Event) => event.target instanceof Element && event.target.closest('.world__mission-switch,.route-fold,.voyage-mail,.world__travel-toggle,.world__log-toggle,.explore-tool,#travel-log');
+    const missionControl = (event: Event) => event.target instanceof Element && event.target.closest('.world__mission-switch,.route-fold,#world-travel-actions,.field-bearing,.field-party,#travel-log,.rpg-dialog');
     let activeTouches = 0;
     let lastActiveWorldAt = performance.now();
     const lastCameraMatrix = new THREE.Matrix4();
@@ -3780,7 +3844,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       residentWarmTimer = window.setTimeout(warmNextResident, 180);
       // Schedule the existing relief worker after the first frame. Cache
       // against the terrain buffer, so a later visit cannot reuse a stale map.
-      if (!compact && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+      if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
         chartFrame = requestAnimationFrame(() => {
           if (!disposed) void prepareTravelChart();
         });
@@ -4128,9 +4192,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     containerRef.current?.focus({ preventScroll: true });
   }, [activeCompanion]);
 
-  const pauseForReplay = useCallback((open: boolean) => {
-    worldRef.current?.manager.setPaused(open || rosterOpen.current);
-  }, []);
+  const pauseForReplay = useCallback((open: boolean) => pausePanel('replay', open), [pausePanel]);
 
   const previewTraining = useCallback((_input: TrainingInput, result: TrainingResult) => {
     const world = worldRef.current;
@@ -4317,6 +4379,12 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       else approachIsland(station);
       return;
     }
+    const landing = stationLanding(world, station);
+    if (!landing) {
+      toast('遗迹附近没有安全落点。', 'warning');
+      return;
+    }
+    if (world.sanctuary) exitSanctuary();
     if (!world.exhibit) {
       lessonOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
@@ -4334,13 +4402,14 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     world.exhibitAspect = camera.aspect;
     world.exhibitWidth = container.clientWidth;
     const view = exhibit.focusView(camera, container.clientWidth, container.clientHeight);
-    world.cruise.flyTo(view.position, view.lookAt, reduceMotion ? 0 : 1.2);
+    world.cruise.flyTo(view.position, view.lookAt, reduceMotion ? 0 : 1.2, true, landing);
+    world.saveCheckpoint();
     dispatch({ type: 'APPROACH', islandId: station.id });
     if (reduceMotion) dispatch({ type: 'ARRIVED' });
     recordDiscovery(chapterId);
     setLogOpen(false);
     setLessonStation(station);
-  }, [approachIsland, reduceMotion]);
+  }, [approachIsland, exitSanctuary, reduceMotion]);
 
   const openLocalStation = useCallback(() => {
     const chapterId = selectedIsland?.chapterId ?? lockedTarget?.chapterId ?? gateLesson?.chapterId;
@@ -4622,14 +4691,15 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   useLayoutEffect(() => {
     const world = worldRef.current;
     if (!world) return;
-    if (rosterOpen.current || otherInputLock.current) world.cruise.lockInput();
+    if (rosterOpen.current || otherInputLock.current) world.cruise.lockInput({pauseFlight: true});
     else if (!world.exhibit) world.cruise.unlockInput();
   }, [crossing, duel, logOpen, forgeOpen, wildEncounter, captureVisible, activeKnowledge, trainingId, fieldPanelOpen, ready]);
-  // The map is a non-modal drawer. Restore focus only when leaving from inside it.
-  function warpToSite(site: Pick<ChartSite, 'id'|'kind'|'name'|'sectorId'|'x'|'z'>, hike?: HikeStop) {
+  // Resolve against terrain before changing sector, checkpoint, or camera.
+  function warpToSite(site: Pick<ChartSite, 'id'|'kind'|'name'|'sectorId'|'x'|'z'|'arrival'>, hike?: HikeStop) {
     const world = worldRef.current;
-    if (!world || transfer.current || duelView.current || phaseRef.current !== 'cruising' ||
-        (!playtest && (world.sanctuary || world.lockedEnemyId || world.trial.id || world.cruise.companionFlying || world.observingHabitat))) {
+    if (!world || transfer.current || duelView.current || !canUseChart(phaseRef.current) ||
+        (!playtest && (world.sanctuary || world.lockedEnemyId || world.trial.id ||
+          (world.cruise.companionFlying && !world.cruise.gliding) || world.observingHabitat))) {
       toast('先返回地面并结束当前活动，再使用传送。', 'warning');
       return;
     }
@@ -4639,41 +4709,40 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       toast('先解锁目标区域的渡门。', 'warning');
       return;
     }
-    // Reuse the regular exit and cancel paths. A warp never awards a clear.
-    if (world.sanctuary) exitSanctuary();
-    if (world.trial.id || world.observingHabitat) leaveField();
-    // Arrive on the approach, never inside the portal or lesson trigger.
+    // Validate in outdoor coordinates before abandoning a room, delivery,
+    // or airborne position. Authored doorways are already safe approaches.
     const room = SANCTUARIES.find(s => s.id === site.id);
-    if(world.townTrail.run)cancelDelivery();
-    const street=CITY_VISITS.find(stop=>stop.id===site.id);
+    const street = CITY_VISITS.find(stop => stop.id === site.id);
+    const animal = ROAMING_SPOTS.find(spot => spot.id === site.id);
     const town = SETTLEMENTS.find(stop => stop.id === site.id);
     const hall = HALL_STOPS.find(stop => stop.id === site.id);
-    const landing = site.kind==='sky' ? CITY_WARP.landing : room ? sanctuaryApproach(room, 3.5) : town?.landing ?? hall?.landing ?? site;
     const station = WORLD_ISLANDS.find(island => island.id === site.id);
-    const reach = site.kind==='sky' ? .16 : hall || town ? .32 : room ? 1.5 : station ? stationExclusionRadius(station) + 6 : site.kind === 'gate' ? 7.5 :
-      site.kind === 'view' ? 4 : FIELD_REACH - .5;
-    const vista = EXPEDITION_PLACES.find(place => place.id === site.id);
-    const heading = vista?.arrivalYaw ?? FRONTIER_SITES.find(place => place.id === site.id)?.yaw;
-    const placed=street ? world.cruise.restoreGroundPosition(street.x,street.z,street.yaw)
-      : world.cruise.placeNear(landing.x, landing.z, reach, heading);
-    if (!placed) {
+    const entry = site.arrival ?? street ?? town?.landing ?? hall?.landing;
+    const reach = room ? 1.5 : entry ? .32 : animal ? 3 : site.kind === 'gate' ? 7.5 : site.kind === 'view' ? 4 : FIELD_REACH - .5;
+    const heading = animal?.facing ?? EXPEDITION_PLACES.find(place => place.id === site.id)?.arrivalYaw
+      ?? FRONTIER_SITES.find(place => place.id === site.id)?.yaw ?? (site.kind === 'gate' ? -Math.PI / 2 : 0);
+    const landing = station ? stationLanding(world, station)
+      : entry ? world.cruise.outdoorLanding(entry.x, entry.z, 0)
+      : world.cruise.outdoorApproach(site.x, site.z, reach, heading);
+    if (!landing || (entry && Math.hypot(landing.x-entry.x, landing.z-entry.z) > reach + .001)) {
       toast('落点被占用，请沿路线靠近。', 'warning');
       return;
     }
-    world.cruise.setRiding(false);
+    if (world.sanctuary) exitSanctuary();
+    resetEncounter(world);
+    const focusX = street ? street.npc.x : hall?.hall === 'summit' ? landing.x : site.x;
+    const focusZ = street ? street.npc.z : site.kind === 'sky' ? CITY_WARP.z - 24 : site.z;
+    world.cruise.placeAt(landing.x, landing.z, Math.atan2(landing.x-focusX, landing.z-focusZ));
     setRiding(false);
-    world.cruise.facePoint(hall?.hall === 'summit' ? landing.x : site.x, site.kind==='sky' ? site.z-24 : site.z);
-    if (street) {
-      world.cruise.facePoint(street.npc.x,street.npc.z);
-      world.cruise.frameHallEntrance(.075,6);
-    }
+    if (street || animal) world.cruise.frameHallEntrance(.075,6);
     if (hall) world.cruise.frameHallEntrance();
     if (town) world.cruise.frameHallEntrance(town.id==='cloud-crown' ? -.18 : -.08, town.id==='cloud-crown' ? 18 : 11);
     const vistaView = FAR_SITES.find(place => place.id === site.id);
     if (vistaView) world.cruise.frameHallEntrance(vistaView.tilt, vistaView.zoom);
     if (site.id === 'tide-pools') world.cruise.frameHallEntrance(.37, 8);
-    resetEncounter(world);
-    const route=hike ?? street ?? (site.kind==='sky'?CITY_WARP:hall ?? null);
+    const route = hike ?? street ?? hall ?? (site.kind === 'sky' ? CITY_WARP
+      : room ? SANCTUARY_PLACES.find(p => p.sanctuaryId === room.id)
+      : GATE_PLACES.find(p => p.id === site.id) ?? FIELD_PLACES.find(p => p.id === site.id)) ?? null;
     if (hike) {
       const heading = RIDGE_HIKE[Math.max(1, hike.hike)];
       world.cruise.facePoint(heading.x, heading.z);
@@ -4690,11 +4759,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     containerRef.current?.focus({ preventScroll:true });
   }
 
-  function startHike(rejoin = false) {
+  function startHike() {
     if (!hikeTarget) return;
-    if (stamps && !rejoin) return trackField(hikeTarget);
-    const lastStop = RIDGE_HIKE[Math.max(0, stamps - 1)];
-    warpToSite({ ...lastStop, kind: 'view' }, hikeTarget);
+    if (stamps) return trackField(hikeTarget);
+    warpToSite({ ...hikeTarget, kind: 'view' }, hikeTarget);
   }
 
   function chartSites(): ChartSite[] {
@@ -4722,14 +4790,15 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         action: '追踪渡门', select: () => trackField(place),
       });
     }
-    sites.push({...CITY_WARP,layer:'routes',kind:'sky',action:'追踪风桥',
+    sites.push({...CITY_WARP, x: PLATFORMS.center.x, z: PLATFORMS.center.z, arrival: CITY_WARP.landing,
+      layer:'routes',kind:'sky',action:'追踪风桥',
       hint:windObjective(game.windSignals)+'。'+CITY_WARP.hint, select:()=>trackField(CITY_WARP)});
     for (const place of SETTLEMENTS) sites.push({
-      ...place, layer: 'routes', kind: 'hall',
+      ...place, layer: 'routes', kind: 'hall', arrival: place.landing,
       action: place.id === 'bell-market' ? '追踪集市' : '追踪王城', select: () => trackField(place),
     });
     for (const place of HALL_STOPS) sites.push({
-      ...place, layer: 'routes', kind: 'hall',
+      ...place, layer: 'routes', kind: 'hall', arrival: place.landing,
       hint:(game.hallSeals[place.hall]===MECHANISMS[place.hall].stages.length ? '已获'+MECHANISMS[place.hall].seal+' · ' : '')+place.hint,
       action: '追踪城门', select: () => trackField(place),
     });
@@ -4751,6 +4820,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       const unlock = getSanctuaryUnlockState(def, game);
       sites.push({
         id: def.id, sectorId: def.sectorId, x: def.entryX, z: def.entryZ, name: def.name, layer: 'routes', kind: 'grotto',
+        arrival: { ...sanctuaryApproach(def, 3.5), name: '秘境入口' },
         hint: unlock.unlocked ? def.subtitle + ' · ' + COMPANION_ABILITY_LABELS[def.requiredAbility] : unlock.reason ?? '入口封印中',
         action: '前往入口', select: () => visitSanctuary(def),
       });
@@ -4774,16 +4844,21 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       site.warpLocked = !area || (area.stage > 1 && !learningFlow.gate1Unlocked) || (area.stage > 2 && !learningFlow.gate2Unlocked);
       site.warp = () => warpToSite(site);
     }
-    // Hikers may return to their last stamp, never warp past a checkpoint.
-    for (const stop of RIDGE_HIKE) sites.push({
-      ...stop, layer: 'hike', kind: 'view',
-      hint: hikeTarget
-        ? `风信远足 ${stamps}/${RIDGE_HIKE.length} · 步行到${hikeTarget.name}集章，集齐得 ${HIKE_REWARD} 碎片。${stop.hint}`
-        : `风信远足已完成 · ${HIKE_REWARD} 回响碎片已领取。${stop.hint}`,
-      action: !hikeTarget ? '已集齐印章' : stamps ? '继续远足' : '从垭口出发',
-      select: () => startHike(), disabled: !hikeTarget,
-      warp: stamps && hikeTarget ? () => startHike(true) : undefined,
-    });
+    // Revisit each earned stamp independently. Only the next unstamped
+    // marker can start/continue a hike. Walking still earns each stamp.
+    for (const stop of RIDGE_HIKE) {
+      const visited = stop.hike < stamps;
+      const next = stop === hikeTarget;
+      sites.push({
+        ...stop, layer: 'hike', kind: 'view',
+        hint: hikeTarget
+          ? `风信远足 ${stamps}/${RIDGE_HIKE.length} · 步行到${hikeTarget.name}集章，集齐得 ${HIKE_REWARD} 碎片。${stop.hint}`
+          : `风信远足已完成 · ${HIKE_REWARD} 回响碎片已领取。${stop.hint}`,
+        action: visited ? '已集印章' : !next ? '先集前站印章' : stamps ? '追踪本站' : '从垭口出发',
+        select: () => { if (next) startHike(); }, disabled: !next,
+        warp: visited ? () => warpToSite({ ...stop, kind: 'view' }, hikeTarget) : undefined,
+      });
+    }
     return sites;
   }
   const mapPanel = useRef<HTMLElement>(null);
@@ -4859,7 +4934,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
 
       if (event.key.toLowerCase() === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
           !event.repeat && !Object.values(prefs.keys).includes('m') &&
-          (logOpen || (!modalOpenRef.current && phaseRef.current === 'cruising'))) {
+          (logOpen || (!modalOpenRef.current && canUseChart(phaseRef.current)))) {
         event.preventDefault();
         setLogOpen(!logOpen);
         return;
@@ -5110,10 +5185,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       {CLOCKS.map(w=><button key={w.key} type="button"
         className={'world__weather-pill'+(timeOfDay===w.key?' is-active':'')}
         aria-pressed={timeOfDay===w.key} title={'切换至'+w.name} onClick={()=>changeClock(w.key)}>
-        <VoyageIcon name={w.icon}/><span>{w.name}</span>
+        <MenuIcon name={w.icon}/><span>{w.name}</span>
       </button>)}
       <span className="sky-clock__district" title="天气随所在地变化">
-        <VoyageIcon name={weather}/>{district}
+        <MenuIcon name={weather}/>{district}
       </span>
     </div>
   );
@@ -5693,7 +5768,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             <>
               <button type="button" className="explore-tool chart-shortcut" aria-label="打开地图" title="地图 M"
                 onClick={() => setLogOpen(true)}>
-                <VoyageIcon name="map"/>
+                <MenuIcon name="map"/>
                 <svg viewBox="0 0 24 22" width="23" height="21" fill="none" aria-hidden="true">
                   <path d="M2 5l6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 2v15M16 5v15" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/>
                   <path d="M5 13q3-7 7-2t7-3" stroke="currentColor" strokeDasharray="2 2"/>
@@ -5701,27 +5776,27 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
               </button>
               <button type="button" className="explore-tool explore-fold" aria-expanded={!minimal}
                 aria-label={minimal ? '展开侧栏' : '收起侧栏'} onClick={togglePanels}>
-                <VoyageIcon name={minimal ? "panels" : "close"}/>
+                <MenuIcon name={minimal ? "panels" : "close"}/>
                 <svg viewBox="0 0 24 22" width="23" height="21" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                   <rect x="2" y="3" width="20" height="16" rx="3"/><path d="M9 3v16M5 8h1m-1 3h1"/>
                   <path d={minimal ? 'm14 8 3 3-3 3' : 'm17 8-3 3 3 3'} strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>{minimal ? '侧栏' : '收起'}
               </button>
               <div className="travel-pocket-title" aria-hidden="true">
-                <VoyageIcon name="bag"/><strong>旅行行囊</strong>
+                <MenuIcon name="bag"/><strong>旅行行囊</strong>
                 <span>{game.completedCount}/{WORLD_ISLANDS.length} 点亮</span>
               </div>
-              <TravelMenu handle={travelToggle} />
+              <TravelMenu handle={travelToggle} pause={pauseForMenu} />
             </>
           )}
           <VoyageJournal pause={pauseForReplay} />
           {!sanctuaryHud && <Button variant="ghost" className="traveller-open" size="sm"
             title={'当前角色 · ' + traveller.name} onClick={() => setChoosingTraveller(true)}>
-            <VoyageIcon name="traveller"/>角色选择
+            <MenuIcon name="traveller"/>角色选择
           </Button>}
           {!sanctuaryHud && <Button className="explore-mode" size="sm" variant="ghost"
             title={playtest ? '试玩档 · 切回冒险存档' : '冒险档 · 切换到独立的全开放试玩档'}
-            onClick={switchPlayMode}><VoyageIcon name="swap"/>{playtest ? '切回冒险' : '自由试玩'}</Button>}
+            onClick={switchPlayMode}><MenuIcon name="swap"/>{playtest ? '切回冒险' : '自由试玩'}</Button>}
 
           <Button
             variant="ghost"
@@ -5729,43 +5804,40 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             onClick={openLocalStation}
             data-station-lesson-opener
           >
-            <VoyageIcon name="ruins"/>遗迹<span className="world__key-hint"> [{formatWorldKey(prefs.keys.stations)}]</span>
+            <MenuIcon name="ruins"/>遗迹<span className="world__key-hint"> [{formatWorldKey(prefs.keys.stations)}]</span>
           </Button>
           {!sanctuaryHud && (
             <Button variant="ghost" size="sm" aria-pressed={riding} onClick={toggleRiding}>
-              <VoyageIcon name="hoof"/>{riding ? '下坐骑' : '基座骑行'} <span className="world__key-hint">[{formatWorldKey(prefs.keys.ride)}]</span>
+              <MenuIcon name="hoof"/>{riding ? '下坐骑' : '基座骑行'} <span className="world__key-hint">[{formatWorldKey(prefs.keys.ride)}]</span>
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => setForgeOpen(true)} title={`打开行装工坊 [${formatWorldKey(prefs.keys.workshop)}]`}>
-            <VoyageIcon name="workshop"/>行装工坊
+            <MenuIcon name="workshop"/>行装工坊
           </Button>
-          <Button className="world__log-toggle" variant="ghost" size="sm" aria-label={`旅图 (${game.completedCount}/21)`} aria-expanded={logOpen} aria-controls={logOpen ? "travel-log" : undefined} onClick={() => setLogOpen((v) => !v)}>
-            <VoyageIcon name="map"/>旅图<span className="field-total"> ({game.completedCount}/21)</span>
+          <Button className="world__log-toggle" variant="ghost" size="sm" aria-label={`旅图 (${game.completedCount}/${WORLD_ISLANDS.length}) · 群岛地图`} aria-expanded={logOpen} aria-controls={logOpen ? "travel-log" : undefined} onClick={() => setLogOpen((v) => !v)}>
+            <MenuIcon name="map"/>群岛地图<span className="field-total"> ({game.completedCount}/{WORLD_ISLANDS.length})</span>
           </Button>
+          {!sanctuaryHud && <Button className="city-shortcut" variant="ghost" size="sm" title="铃帆集与云冠王城街道地图" onClick={() => openCity()}>
+            <MenuIcon name="shop"/>城镇地图
+          </Button>}
           {/* T02 · 野外探索入口：打开区域选择浮层（rollEncounter 只在选定区域后调用一次）。
               刻意放在「伙伴」按钮之前：5027 行附近是 T03 伙伴中心的改动区间，避免锚点冲突。 */}
           <Button variant="ghost" size="sm" aria-label="野外探索" onClick={() => setRegionPick(true)}>
-            <VoyageIcon name="explore"/>野外探索
+            <MenuIcon name="explore"/>野外探索
           </Button>
           {!sanctuaryHud && <Button variant="ghost" size="sm" onClick={openCamp} title="寻迹、孵化与编队">
-            <VoyageIcon name="camp"/>巡野营地
+            <MenuIcon name="camp"/>巡野营地
           </Button>}
           {/* 任务16 · 训练师挑战入口：独立按钮挂载 TrainerPanel（训练师列表 + 回合战斗 + 奖励落盘）。 */}
           <Button variant="ghost" size="sm" aria-label="训练师挑战" title="挑战分区训练师与道馆馆主"
             onClick={openTrainerPanel}>
-            <VoyageIcon name="trainer"/>训练师
+            <MenuIcon name="trainer"/>训练师
           </Button>
           <Button variant="ghost" size="sm"
-            onPointerDown={(event) => {
-              if (event.isPrimary && event.button === 0) worldRef.current?.manager.setPaused(true);
-            }}
-            onPointerLeave={() => { if (!rosterOpen.current) worldRef.current?.manager.setPaused(false); }}
-            onPointerCancel={() => worldRef.current?.manager.setPaused(false)}
-            onPointerUp={() => { if (!rosterOpen.current) worldRef.current?.manager.setPaused(false); }}
-            aria-label={`伙伴 (${roster.length})`} className="field-crew" onClick={() => setRosterOpen(true)}><VoyageIcon name="call"/>伙伴<span className="field-total"> ({roster.length})</span></Button>
+            aria-label={`伙伴 (${roster.length})`} className="field-crew" onClick={() => setRosterOpen(true)}><MenuIcon name="call"/>伙伴<span className="field-total"> ({roster.length})</span></Button>
           <Button variant="ghost" size="sm" aria-label={`伙伴中心 (扩展宠物 ${rosterPetCount})`} title="图鉴 / 技能 / 进化 / 特训 / 互动 / 道馆 / 徽章 / 对战 / 排行"
             onClick={openPartnerCenter}>
-            <VoyageIcon name="companion"/>伙伴中心<span className="field-total"> ({rosterPetCount})</span>
+            <MenuIcon name="companion"/>伙伴中心<span className="field-total"> ({rosterPetCount})</span>
           </Button>
           {captureOptions.length > 0 && !capturePet && (
             <Button variant="ghost" size="sm" className="field-capture" onClick={() => {
@@ -5776,28 +5848,28 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
               backToCruise();
               setLogOpen(false);
               setCaptureId(captureOptions[0].id);
-            }}><VoyageIcon name="capture"/>可收服<span className="field-total"> ({captureOptions.length})</span></Button>
+            }}><MenuIcon name="capture"/>可收服<span className="field-total"> ({captureOptions.length})</span></Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => {
             setPhotoStatus('');
             setPhotoMode(true);
-          }}><VoyageIcon name="camera"/>摄影</Button>
+          }}><MenuIcon name="camera"/>摄影</Button>
           <Button variant="ghost" size="sm" aria-label="切换界面主题" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            <VoyageIcon name={theme === 'dark' ? 'clear' : 'moon'}/>
+            <MenuIcon name={theme === 'dark' ? 'clear' : 'moon'}/>
             <span className="travel-color-name">{theme === 'dark' ? '浅色' : '深色'}</span>
           </Button>
           <Button variant="ghost" size="sm" aria-pressed={showTiming} onClick={()=>{
             setShowTiming(value=>!value);
             travelToggle.current?.close();
-          }}><VoyageIcon name="timing"/>{showTiming?'关闭帧率':'帧率'}</Button>
+          }}><MenuIcon name="timing"/>{showTiming?'关闭帧率':'帧率'}</Button>
           {handHeld && supportsWorldFullscreen() && (
             <Button variant="ghost" size="sm" aria-pressed={isFullscreen} onClick={() => {
               void toggleWorldFullscreen();
               travelToggle.current?.close();
-            }}><VoyageIcon name="sail"/>{isFullscreen ? '退出全屏' : '全屏'}</Button>
+            }}><MenuIcon name="fullscreen"/>{isFullscreen ? '退出全屏' : '全屏'}</Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-            <VoyageIcon name="cottage"/>首页
+            <MenuIcon name="cottage"/>首页
           </Button>
           {weatherStrip && <div id="world-weather-actions">{weatherStrip}</div>}
         </div>
@@ -5914,7 +5986,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         </>
       )}
 
-      {/* Star-Chart Directory Drawer */}
+      {/* Full-screen terrain and the on-demand journal share one focus boundary. */}
       {logOpen && (
         <nav className="world__log" id="travel-log" data-tab={ledger ? "journal" : "chart"} ref={mapPanel} aria-label="群岛居民、遗迹与首领">
           <div className="world__log-head">
@@ -5936,7 +6008,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             </button>
           </div>
 
-          <TravelChart sites={chartSites()} current={sector.id} stamps={stamps}
+          <TravelChart sites={chartSites()} current={sector.id} stamps={stamps} yaw={worldRef.current?.cruise.playerYaw}
             origin={worldRef.current?.sanctuary ? undefined : worldRef.current?.cruise.getPlayerPosition()} />
           {ledger !== null && <div className="world__ledger">
           <nav className="world__log-camps" aria-label="营地快捷通行">

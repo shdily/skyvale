@@ -20,10 +20,8 @@
         var game = /^#\/world(?:\?|$)/.test(location.hash);
         document.documentElement.dataset.surface = game ? 'game' : 'web';
         // Keep the same shuffled order across the HTML shell and the React
-        // handoff. Touch devices only need the smaller 720p game stills.
-        var posters = ['showcase-harbor-sunset.webp', 'sanctuary-illusion-ocean.webp',
-          'sky-city.webp', 'world-canyon-dawn.webp', 'tide-eve.webp', 'cloud-crown.webp', 'bell-market.webp'];
-        if (!navigator.maxTouchPoints && !matchMedia('(pointer: coarse)').matches) posters.push('first-light.png');
+        // handoff. Keep these illustrations small enough for mobile too.
+        var posters = ['first-light.webp', 'bellwind-harbor.webp', 'starfall-lake.webp', 'silverleaf-grove.webp'];
         for (var i = posters.length - 1; i > 0; i--) {
           var j = Math.floor(Math.random() * (i + 1));
           var swap = posters[i];
@@ -32,20 +30,21 @@
         }
         try {
           if (sessionStorage.getItem('skyvale.lastPoster') === posters[0]) posters.push(posters.shift());
-          if (game) sessionStorage.setItem('skyvale.lastPoster', posters[0]);
+          sessionStorage.setItem('skyvale.lastPoster', posters[0]);
         } catch (e) { /* Storage can be unavailable in embedded browsers. */ }
         document.documentElement.dataset.posters = posters.join(' ');
         // Fill the landscape display before the loading art or WebGL mounts.
         if (game) {
           document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
-          var poster = document.createElement('link');
-          poster.rel = 'preload';
-          poster.as = 'image';
-          poster.href = '%BASE_URL%art/' + posters[0];
-          document.head.appendChild(poster);
-          document.documentElement.style.setProperty('--first-light', 'url("' + poster.href + '")');
-          document.documentElement.style.setProperty('--poster-focus', posters[0] === 'first-light.png' ? '69%' : '50%');
         }
+        var poster = document.createElement('link');
+        poster.rel = 'preload';
+        poster.as = 'image';
+        var portrait = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 700px)').matches;
+        poster.href = '%BASE_URL%art/' + (portrait ? 'high-winds.webp' : posters[0]);
+        document.head.appendChild(poster);
+        document.documentElement.style.setProperty('--first-light', 'url("' + poster.href + '")');
+        document.documentElement.style.setProperty('--poster-focus', portrait ? '50%' : '69%');
         var fallback = game ? 'dark' : 'light';
         try {
           var raw = localStorage.getItem('mtlab.settings');
@@ -64,20 +63,20 @@
       })();
     </script>
     <style>
-      [data-surface="web"][data-theme="light"] #boot-notice {
-        color:#102e23;
-        background:radial-gradient(ellipse at 80% 0%,#9fe5d6,transparent 60%),
-          radial-gradient(ellipse at 100% 100%,#d6ef94,transparent 45%),#f5f7ea;
-      }
-      [data-surface="web"][data-theme="light"] #boot-notice :is(p,a) { color:#086344; }
-      #boot-notice { color:#fff4dc; background:radial-gradient(ellipse at 50% 115%,#ec926d,#67426c 27%,#193861 61%,#07162d); }
       #boot-notice p { color:#ffe4b6; }
       #boot-retry { color:#fff; }
       html[data-surface="game"], html[data-surface="game"] body { overscroll-behavior:none; }
-      [data-surface="game"] #boot-notice {
-        background:linear-gradient(90deg,#0b1e3dcc,transparent 60%),var(--first-light) var(--poster-focus) 48% / cover #082346;
+      #boot-notice {
+        color:#fff4dc;
+        background:linear-gradient(90deg,#0b1e3dcc,transparent 60%),var(--first-light,none) var(--poster-focus,50%) 48% / cover #082346;
         place-content:center start !important; padding-left:7vw; text-shadow:0 2px 15px #041633;
         touch-action:none;
+      }
+      @media (pointer:coarse) and (orientation:portrait) and (max-width:700px) {
+        #boot-notice {
+          place-content:end center !important; padding:0 0 14dvh;
+          background:linear-gradient(transparent 45%,#061a31b8),var(--first-light) center / cover #082346;
+        }
       }
       @media (prefers-reduced-motion:no-preference) {
         html[data-surface="game"]:not([data-motion="reduced"]) #boot-notice p {

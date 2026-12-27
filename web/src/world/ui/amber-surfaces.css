@@ -126,11 +126,16 @@
   }
 }
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=reduced]) .world--adventure :is(.knowledge-trial,.rpg-dialog,
-    .room-modes__panel,.field-lesson,.world__island-card,.world__capture,.duel__commands),
-  :root:not([data-motion=reduced]) .voyage-book[open] {
+  :root:not([data-motion=reduced]) .world--adventure :is(.knowledge-trial,
+    .room-modes__panel,.field-lesson,.world__island-card,.world__capture,.duel__commands) {
     animation: amber-arrive 210ms cubic-bezier(.2,.84,.28,1) backwards;
   }
+}
+/* A portal already composites the whole viewport. Avoid scaling its contents
+   and fading its scrim simultaneously on every open. */
+:root body:has(.world--adventure) :is(.overlay, .overlay > .dialog, .voyage-book[open]),
+:root .world--adventure .rpg-dialog {
+  animation: none;
 }
 @keyframes amber-arrive {
   from { opacity:0; scale:.976; }

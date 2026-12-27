@@ -85,3 +85,20 @@ export function studioPaint(source: THREE.MeshLambertMaterial) {
   };
   return paint;
 }
+
+// Use identical materials for the live preview and the baked picker portraits.
+export function dressPortrait(group: THREE.Group, materials: Map<THREE.Material, THREE.MeshLambertMaterial>) {
+  group.traverse(node => {
+    if (!(node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial)) return;
+    const source = node.material;
+    let paint = materials.get(source);
+    if (!paint) {
+      paint = studioPaint(source);
+      materials.set(source, paint);
+    }
+    node.material = paint;
+    node.receiveShadow = node.castShadow;
+  });
+  const lamp = group.getObjectByName('inner-orbit')?.parent;
+  if (lamp) lamp.visible = false;
+}

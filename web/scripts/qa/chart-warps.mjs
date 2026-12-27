@@ -205,7 +205,14 @@ try {
   assert.deepEqual(data.errors,[]);
   assert.deepEqual(data.rows.filter(r=>!r.closed || r.after.sanctuaryId),[]);
   assert.equal(data.rows.length,visit?4:repeat?15:targets.size);
-  if(!repeat&&!visit)assert.deepEqual(data.rows.map(r=>r.id).sort(),[...targets.keys()].sort());
+  if(!repeat&&!visit){
+    assert.deepEqual(data.rows.map(r=>r.id).sort(),[...targets.keys()].sort());
+    // Adjacent ruins can share part of their valid approach circles.
+    // Check actual feet too, so a reused landing cannot pass both radii.
+    for(const [i,a] of data.rows.entries())for(const b of data.rows.slice(0,i)){
+      assert.ok(Math.hypot(a.after.x-b.after.x,a.after.z-b.after.z)>1,a.id+' shares a landing with '+b.id);
+    }
+  }
   assert.deepEqual(data.rows.filter(r=>!r.landing.within||r.timing.firstVisibleMs==null),[]);
 } finally {
   await writeFile(join(out,'warps.json'),JSON.stringify(data,null,2));

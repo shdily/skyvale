@@ -13,6 +13,8 @@ type FullscreenDoc = Document & {
   webkitExitFullscreen?: () => Promise<void> | void;
 };
 
+export const phonePortrait = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
+
 let manualExit = false;
 let ownedByWorld = false;
 let inFlight = false;

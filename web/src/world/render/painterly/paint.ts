@@ -110,8 +110,14 @@ vec3 paintedSolidLight(vec3 vWorld, vec3 vRest, vec3 vNw, vec3 face, vec3 vTint,
   sAlb = mix(sAlb, frost, surfaceFrost * smoothstep(-0.2, 0.6, sN.y + (aNoise3(vWorld * 2.0) - 0.5)) * 0.85);
   float sL = smoothstep(-0.05, 0.5, dot(sN, uSun)) * sunReach();
   vec3 sC = lit(sAlb, sL, 0.35 + 0.65 * (sN.y * 0.5 + 0.5));
-  // (stone in shade is grey with a little of the sky in it, and takes some warmth up from the grass)
-  if (sRock > 0.5) sC = sAlb * (cloudSun() * sL + mix(cloudSky(), vec3(dot(cloudSky(), vec3(0.3333))), 0.6) * (0.7 + 0.5 * (sN.y * 0.5 + 0.5)) + vec3(0.07, 0.09, 0.03) * (1.0 - sN.y) * 0.8);
+  // Cool skylight on the unlit planes, broken warm edges on tilted beds.
+  if (sRock > 0.5) {
+    vec3 skylight = cloudSky();
+    vec3 fill = mix(skylight,vec3(dot(skylight,vec3(.3333))),.28);
+    float grain = smoothstep(-.12,.62,dot(sN,uSun));
+    vec3 bounce = vec3(.065,.071,.041)*(1.-sN.y);
+    sC = sAlb*(cloudSun()*sL*(.83+.29*grain)+fill*(.95+.28*sN.y)+bounce);
+  }
   sC += sAlb * (lampsOnFace(vWorld,sN) + stormLight(vWorld,sN));
   return sC;
 }

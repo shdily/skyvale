@@ -187,11 +187,11 @@ export const CompanionRoster = memo(forwardRef<CompanionRosterControls, Companio
   if (!prepared && !open) return null;
 
   return (
-    <Dialog open={open} keepMounted={prepared} wide bodyScroll title="伙伴名册" onClose={onClose}>
+    <Dialog open={open} keepMounted={prepared} wide bodyScroll title={editing ? '出战编队' : '伙伴名册'} onClose={onClose}>
       <div className="companion-roster" data-editing={editing} data-album={(field && !editing && owned.length>0) || undefined}>
         {!editing && <div className="companion-roster__summary">
           <p role="status">{active ? `${active.name} · 等级 ${active.rank} · 同行中` : '尚无同行伙伴'}</p>
-          <span><b>{cores}</b> 回响碎片</span>
+          <span><b>{cores.toLocaleString()}</b> 回响碎片</span>
           {owned.length>0 && <Button size="sm" className="party-toggle" onClick={()=>setEditing(true)}>
             出战编队
           </Button>}

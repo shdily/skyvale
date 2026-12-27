@@ -26,7 +26,8 @@ export function createCompanionAbilityFeedback() {
     },
     getFlight: () => flight,
     updateFlight(airborne:boolean, landing:boolean, stamina:number) {
-      const percent = Math.ceil(stamina * 100);
+      // Never advertise 15% (ready to launch) or a full bar early.
+      const percent = Math.floor(stamina * 100);
       if (flight.airborne === airborne && flight.landing === landing && flight.stamina === percent) return;
       flight = { airborne, landing, stamina:percent };
       for (const listener of listeners) listener();

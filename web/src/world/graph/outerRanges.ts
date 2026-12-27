@@ -11,9 +11,9 @@ export const FRONTIER_BOUNDS = { minX: -552, maxX: 982, minZ: -634, maxZ: 634 } 
 // The same approach roads drive the chart, terrain grading and arrivals.
 export const SETTLEMENTS = [
   { id:'bell-market', name:'铃帆集', sectorId:'sector-start', x:-331, z:124, y:39,
-    halfX:126, halfZ:76, landing:{x:-206,z:124}, hint:'从东边的风铃驿站出发，沿长街经过钟楼和远帆商会，西街尽头是花房与果园。' },
+    halfX:126, halfZ:76, landing:{x:-206,z:124,name:'集市东口'}, hint:'从东边的风铃驿站出发，沿长街经过钟楼和远帆商会，西街尽头是花房与果园。' },
   { id:'cloud-crown', name:'云冠王城', sectorId:'sector-deep', x:747, z:-104, y:62,
-    halfX:142, halfZ:128, landing:{x:747,z:19}, hint:'从南门沿中轴进入内城。东侧有练武场和书院，西侧有花苑和飞羽台，北面是星辉圣堂。' },
+    halfX:142, halfZ:128, landing:{x:747,z:19,name:'王城南门'}, hint:'从南门沿中轴进入内城。东侧有练武场和书院，西侧有花苑和飞羽台，北面是星辉圣堂。' },
 ] as const;
 export function settlementAt(x:number,z:number,margin=0) {
   return SETTLEMENTS.find(s=>Math.abs(x-s.x)<=s.halfX+margin && Math.abs(z-s.z)<=s.halfZ+margin);

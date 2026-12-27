@@ -55,12 +55,20 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     refl = reflectedInk(xz, f, N.xz);
   #endif
   vec3 bedLit = bed * (lightColor * 0.75 + vec3(${skyFill.toArray().join(',')}));
+  #ifdef PAINTED_HARBOR
+    // Broken shafts of aquamarine over the shallows. Let the mirrored
+    // skyline take over at grazing angles and leave deep water indigo.
+    float shallows = 1.-smoothstep(.3,5.7,depth);
+    float ripple = smoothstep(.29,.74,.6*r1+.4*r2);
+    bedLit *= vec3(.79,1.24,1.09);
+    bedLit += vec3(.014,.16,.127)*lightColor*(.3+.7*ripple)*shallows;
+  #endif
   vec3 col = mix(bedLit, refl * 1.05, clamp(0.12 + fres * 0.85, 0.0, 1.0));
   #ifdef PAINTED_HARBOR
     float bay = smoothstep(62.0, 76.0, -xz.x) * uHarborVisibility;
     if (bay > 0.0) {
       vec3 mirror = harborInk(xz, N.xz, refl);
-      vec3 ink = mix(bedLit, mirror, 0.26 + fres * 0.70);
+      vec3 ink = mix(bedLit, mirror, .20 + fres*.76);
       col = mix(col, ink, bay);
     }
     // The mountain basin has a sheltered surface. Stretch its reflected
@@ -104,8 +112,9 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
   #ifdef PAINTED_HARBOR
     float crest = smoothstep(.59,.88,.52*r1+.39*r2+.09*grain);
     float shine = waterSunGlitter(N,V,sun,uWetnessAmount);
-    float sparkle = smoothstep(.81,.98,grain)*filtered*pow(max(dot(ray,sun),0.),8.);
-    col += vec3(.034,.079,.093)*crest + lightColor*(shine*.41+sparkle*.86);
+    float sparkle = smoothstep(.78,.98,grain)*filtered*pow(max(dot(ray,sun),0.),8.);
+    float glancing = smoothstep(.68,.93,grain)*filtered*crest*(1.-uWetnessAmount);
+    col += vec3(.017,.059,.073)*crest + lightColor*(shine*.41+sparkle*.86+glancing*.18);
     // A thin moving tideline breaks around shallow stones before blending
     // back into the deeper channel. Fog and the bridge shelter apply later.
     float front = depth + (r1-.5)*.24 + (r2-.5)*.18 + .14*cap;

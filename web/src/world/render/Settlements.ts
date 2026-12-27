@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasLowRenderingCapacity } from '@/app/settings';
 import { SETTLEMENTS } from '../graph/outerRanges';
 import { dressTraveller, releaseResidentMeshCache } from '../nodes/art/travellerMesh';
 import { palettes } from '../nodes/art/travellers.bind.json';
@@ -166,15 +167,17 @@ interface District {
   dispose():void;
 }
 
-// Collision and chart data are always resident. Allocate detailed scenery on
-// approach and pre-stage shared resident costumes incrementally so town entry
-// never stalls an animation frame.
+// Collision and chart data are always resident. Build detailed scenery on
+// first approach and prepare shared resident costumes in smaller steps.
 export class Settlements {
   readonly group=new THREE.Group();
   private readonly localPaint=figurePaint('#ffffff','story',{vertexColors:true,side:THREE.DoubleSide});
   private readonly localShapes:(THREE.BufferGeometry|null)[]=Array(costumes.length).fill(null);
   private warmedCount=0;
   private cacheReleased=false;
+  // Each district owns 9–14 MiB of geometry plus GPU buffers. Keep only the
+  // two existing towns, scoped to this world, and stream on smaller devices.
+  private readonly retainScenery=SETTLEMENTS.length<=2 && !hasLowRenderingCapacity();
   private readonly regions=SETTLEMENTS.map(site=>({
     site, scenery:null as District|null, people:null as Locals|null,
   }));
@@ -221,6 +224,8 @@ export class Settlements {
           }
         });
         patchPainterlyAir(region.scenery.group,true);
+      }
+      if(distance<range && region.scenery && !region.scenery.group.parent) {
         this.group.add(region.scenery.group);
       }
       if(distance<66 && !region.people) {
@@ -232,19 +237,28 @@ export class Settlements {
         region.people.dispose();
         region.people=null;
       }
-      if(distance>range+70 && region.scenery) {
-        this.group.remove(region.scenery.group);
-        region.scenery.dispose();
-        region.scenery=null;
+      // Detached districts skip rendering, matrix traversal and animation.
+      // Re-enter at the original approach distance, not the eviction margin.
+      if(region.scenery?.group.parent===this.group) {
+        if(distance>range+70) {
+          this.group.remove(region.scenery.group);
+          if(!this.retainScenery) {
+            region.scenery.dispose();
+            region.scenery=null;
+          }
+        } else {
+          region.scenery.update?.(reduced ? 0 : dt, feet);
+        }
       }
-      region.scenery?.update?.(reduced ? 0 : dt, feet);
       region.people?.update(feet,dt,reduced);
     }
   }
   dispose() {
-    for(const {scenery,people} of this.regions) {
-      people?.dispose();
-      scenery?.dispose();
+    for(const region of this.regions) {
+      region.people?.dispose();
+      region.people=null;
+      region.scenery?.dispose();
+      region.scenery=null;
     }
     for(let i=0;i<this.localShapes.length;i++) {
       this.localShapes[i]?.dispose();

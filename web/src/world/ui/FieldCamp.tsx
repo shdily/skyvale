@@ -12,7 +12,7 @@ import {
   hatchRosterEgg, pairRosterPets, releaseRosterPet, setFieldTrail, type RosterSave,
 } from '../state/rosterState';
 import { SpeciesPortrait } from './SpeciesPortrait';
-import { VoyageIcon } from './VoyageIcon';
+import { MenuIcon } from './VoyageIcon';
 import './field-camp.css';
 
 export type CampPage = 'tracks' | 'nest' | 'team';
@@ -42,7 +42,7 @@ export function FieldCamp({ initialPage, game, roster, onMeet, onClose }: Props)
     <div className="field-camp">
       <nav aria-label="巡野营地功能">
         {(Object.keys(pages) as CampPage[]).map(id => <button key={id} type="button" aria-pressed={page === id}
-          onClick={() => show(id)}><VoyageIcon name={icons[id]}/>{pages[id]}
+          onClick={() => show(id)}><MenuIcon name={icons[id]}/>{pages[id]}
           {id === 'nest' && egg && egg.progress >= egg.requiredSteps && ' · 可孵化'}
         </button>)}
       </nav>

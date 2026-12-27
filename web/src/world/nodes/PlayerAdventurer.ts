@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { attachLeafDrake } from './art/leafDrake';
 import { dressTraveller, type AdventurerRig } from './art/travellerMesh';
 import { travellerById, type TravellerId, type Traveller } from '../rpg/travellers';
-import type { ShipTelemetry } from './PlayerShip';
+import type { GroundTelemetry } from '../render/GroundTravelController';
 import { getGroundContactAoTexture } from '@/world/render/pbrMaterials';
 import { figurePaint, figureOutdoors } from '../render/painterly/figure';
 import { getGlowOrbTexture } from '@/scene3d/shared/studioKit';
@@ -195,9 +195,11 @@ export class PlayerAdventurer {
   private reduceMotion: boolean;
   private elapsed = 0;
   private gait = 0;
+  private pace = 0;
   private sprint = 0;
   private saddle = 0;
   private airborne = 0;
+  private jumpPose = false;
   private stepCycle = 0;
   private turn = 0;
   private attackElapsed = STEP_ATTACK_TIME;
@@ -395,7 +397,7 @@ export class PlayerAdventurer {
   }
 
   updateGround(dt: number, groundPosition: THREE.Vector3, playerYaw: number,
-    telemetry: ShipTelemetry, carried = false, guarded = false, riding = false, immersion = 0, arena = false): void {
+    telemetry: GroundTelemetry, carried = false, guarded = false, riding = false, immersion = 0, arena = false): void {
     this.group.position.copy(groundPosition);
     this.group.rotation.y = playerYaw;
     if (!this.group.visible) return;
@@ -403,41 +405,47 @@ export class PlayerAdventurer {
     this.rig.hips.rotation.x = 0;
 
     const step = Math.min(dt, 0.05);
-    const moving = telemetry.speed > 0.08;
-    // Keep the supporting foot in phase through changes of speed and mount.
+    const motion = this.reduceMotion ? 0.55 : 1;
+    const dodge = riding || carried ? 0 : Math.sin((telemetry.dodgeProgress ?? 0) * Math.PI) * motion;
+    const moving = telemetry.speed > .08 && !carried && !riding && !telemetry.dodgeProgress;
     const ease = (from:number, to:number, rate:number) =>
       this.reduceMotion || !step ? to : THREE.MathUtils.damp(from, to, rate, step);
-    const running = this.sprint = ease(this.sprint, telemetry.boosting && moving ? 1 : 0, 11);
+    // Keep the same stride through changes in input device or frame rate.
+    // Use actual speed, including slow stick input, wall slides and upgrades.
+    this.pace = ease(this.pace, moving ? telemetry.speed : 0, 18);
+    const running = this.sprint = ease(this.sprint, THREE.MathUtils.smoothstep(this.pace, 2.4, 9.8), 11);
     this.saddle = ease(this.saddle, riding ? 1 : 0, 17);
+    if (carried) this.jumpPose = !telemetry.flying;
     this.airborne = ease(this.airborne, carried ? 1 : 0, carried ? 13 : 20);
-    const motion = this.reduceMotion ? 0.55 : 1;
     this.elapsed += step;
-    this.suit?.update(step,carried,this.reduceMotion);
+    this.suit?.update(step,carried && telemetry.flying,this.reduceMotion);
     this.drake?.(this.reduceMotion ? 0 : this.elapsed);
-    const effort = moving ? Math.min(1, telemetry.speed / (3.6 + running * 3)) : 0;
-    this.gait = THREE.MathUtils.damp(this.gait, effort, 12, step);
-    const stride = (0.248 + running * 0.082) * this.gait * motion;
-    const lift = (0.087 + running * 0.073) * this.gait * motion;
-    const swingFraction = 0.5 + running * 0.15;
-    if (moving) {
-      const cadence = THREE.MathUtils.clamp(telemetry.speed * (1 - swingFraction) / Math.max(0.26, stride * 2), 0.4, 3.6);
-      this.stepCycle = (this.stepCycle + step * cadence) % 1;
-    }
+    this.gait = Math.min(1, this.pace / 3.25);
+    // During support the ankle moves backwards at the root's forward speed.
+    // Shorten contact at high speed rather than spinning both legs faster.
+    const cadence = Math.min(.74 + .20 * this.pace, 1.25 + .102 * this.pace, 2.56);
+    const advance = this.pace / (cadence * this.rig.hips.scale.z);
+    const stride = Math.min(.375 + running * .055, advance * .26);
+    const swingFraction = advance > 0 ? 1 - 2 * stride / advance : .48;
+    const lift = (.114 + running * .106) * this.gait * motion;
+    if (moving && immersion < 1.2) this.stepCycle = (this.stepCycle + step * cadence) % 1;
 
-    const phase = this.stepCycle * TWO_PI;
+    const phase = (this.stepCycle - swingFraction * .5) * TWO_PI;
     const breath = this.reduceMotion ? 0 : Math.sin(this.elapsed * 2.1) * 0.008;
     const breeze = this.reduceMotion ? 0 : Math.sin(this.elapsed * 1.9) * 0.045;
-    const hipHeight = HIP_OFFSET_Y + ANKLE_HEIGHT - this.rig.shin_l.position.y - this.rig.ankle_l.position.y;
-    this.rig.hips.position.y = hipHeight - this.gait * (0.065 + 0.065 * running)
-      + Math.abs(Math.sin(phase)) * this.gait * 0.022 * motion;
-    this.poseLeg('l', this.stepCycle, swingFraction, stride, lift);
-    this.poseLeg('r', (this.stepCycle + 0.5) % 1, swingFraction, stride, lift);
+    const leg = -this.rig.shin_l.position.y - this.rig.ankle_l.position.y;
+    const rise = Math.sin(phase) ** 2 * (.027 + .024 * running) * motion;
+    this.rig.hips.position.y = HIP_OFFSET_Y + ANKLE_HEIGHT + Math.sqrt(leg * leg - stride * stride)
+      - (.054 - rise) * this.gait - .18 * dodge;
+    this.poseLeg('l', this.stepCycle, swingFraction, stride, lift, dodge);
+    this.poseLeg('r', (this.stepCycle + 0.5) % 1, swingFraction, stride, lift, dodge);
     this.rig.chest.position.y = .302 * this.rig.chest.scale.y + breath * 1.24;
     this.rig.chest.rotation.set(this.gait * (0.05 + 0.12 * running), 0.10 * Math.sin(phase) * this.gait, -0.05 * telemetry.strafe * this.gait);
     // Lead a turn with the gaze, then trail the locks and mantle behind it.
     const turnRate = THREE.MathUtils.clamp((telemetry.yawRate ?? 0) * .24, -1, 1);
     this.turn = this.reduceMotion ? 0 : ease(this.turn, turnRate, 7);
-    const atRest = this.reduceMotion ? 0 : (1 - this.gait) * (1 - this.saddle) * (1 - this.airborne);
+    const rest = (1 - this.gait) * (1 - this.saddle) * (1 - this.airborne) * (1 - dodge);
+    const atRest = this.reduceMotion ? 0 : rest;
     const glance = atRest * .26 * Math.sin(this.elapsed * .87) * Math.sin(this.elapsed * 1.41);
     const idleBeat = atRest * Math.sin(this.elapsed * 1.64);
     const flourish = this.traveller.id === 'clover' ? 1.3 : this.traveller.id === 'dusk' ? .65 : 1;
@@ -450,7 +458,7 @@ export class PlayerAdventurer {
     this.rig.eyes.scale.y = close ? .76 + .24 * THREE.MathUtils.smoothstep(blink, .056, .098) : 1;
 
     // The arm on the planted side swings forward as that foot travels back.
-    const swing = -Math.cos(phase - .17) * (.32 + running * .21) * this.gait * motion;
+    const swing = Math.sin(phase - .1) * (.32 + running * .21) * this.gait * motion;
     // Natural relaxed heroic outdoor posture (subtle athletic shoulder poise & gently bent elbows, ZERO stiff straight puppet arms!)
     this.rig.mouth.scale.y = 1 + idleBeat * .088 * flourish + this.gait * .12;
     this.rig.upper_arm_l.rotation.set(swing - 0.06 + idleBeat * .035, 0.08, -0.238 - idleBeat * .043);
@@ -468,7 +476,7 @@ export class PlayerAdventurer {
 
     // Let each silhouette relax into a different resting pose, then release
     // the arms ahead of a strike or greeting and when the mount takes over.
-    const idle = (1-this.gait)*(1-this.saddle)*(1-this.airborne)
+    const idle = rest
       * THREE.MathUtils.smoothstep(this.attackElapsed, STEP_ATTACK_TIME*.68, STEP_ATTACK_TIME)
       * (1-THREE.MathUtils.smoothstep(immersion, .05, .65));
     const free = idle*(1-THREE.MathUtils.smoothstep(this.greeting,0,.28));
@@ -555,20 +563,43 @@ export class PlayerAdventurer {
     this.rig.chest.rotation.z -= lean * .112;
     this.rig.head.rotation.z += lean * .047;
     this.rig.chest.position.x = idleBeat * .017 + .024 * Math.cos(phase) * this.gait * motion;
-    this.poseGreeting(step, (1 - this.gait) * (1 - this.saddle) * (1 - this.airborne));
+    this.poseGreeting(step, rest);
+    if (dodge) {
+      chest.rotation.x += .52 * dodge;
+      head.rotation.x -= .32 * dodge;
+      upper_arm_l.rotation.x += .74 * dodge;
+      upper_arm_r.rotation.x -= .65 * dodge;
+      this.rig.scarf.rotation.x += .81 * dodge;
+    }
     this.poseAttack(step);
     if (this.airborne > .001) {
       const sway = this.reduceMotion ? 0 : Math.sin(this.elapsed*2.8)*.035;
       const blend = (joint:THREE.Object3D, x:number) => {
         joint.rotation.x = THREE.MathUtils.lerp(joint.rotation.x,x,this.airborne);
       };
-      blend(this.rig.chest, 0.18 + sway);
-      blend(this.rig.upper_leg_l, -0.38);
-      blend(this.rig.upper_leg_r, -0.26);
-      blend(this.rig.shin_l, 0.45);
-      blend(this.rig.shin_r, 0.35);
-      blend(this.rig.upper_arm_l, -0.78);
-      blend(this.rig.upper_arm_r, -0.82);
+      if (this.jumpPose) {
+        // Tuck the lead knee on takeoff, extend the feet on the way down.
+        const tuck = THREE.MathUtils.smoothstep(telemetry.climb, -.82, .4) * motion;
+        blend(chest, .09 + .13 * tuck);
+        blend(this.rig.upper_leg_l, -.19 - .84 * tuck);
+        blend(this.rig.upper_leg_r, -.08 - .26 * tuck);
+        blend(this.rig.shin_l, .25 + .90 * tuck);
+        blend(this.rig.shin_r, .16 + .92 * tuck);
+        blend(upper_arm_l, .14 + .34 * tuck);
+        blend(upper_arm_r, -.28 - .56 * tuck);
+        upper_arm_l.rotation.z -= this.airborne * .50 * motion;
+        upper_arm_r.rotation.z += this.airborne * .50 * motion;
+      } else {
+        blend(chest, .18 + sway);
+        blend(this.rig.upper_leg_l, -.38);
+        blend(this.rig.upper_leg_r, -.26);
+        blend(this.rig.shin_l, .45);
+        blend(this.rig.shin_r, .35);
+        blend(upper_arm_l, -.78);
+        blend(upper_arm_r, -.82);
+      }
+      blend(this.rig.ankle_l, .14);
+      blend(this.rig.ankle_r, .16);
       blend(this.rig.coat_l, 0.44 + 2*sway);
       blend(this.rig.coat_r, 0.44 - 2*sway);
       blend(this.rig.scarf, 0.52 + 2*sway);
@@ -621,11 +652,13 @@ export class PlayerAdventurer {
     this.rig.ankle_r.rotation.x = -.13;
   }
 
-  private poseLeg(side: 'l' | 'r', phase: number, swingFraction: number, stride: number, lift: number): void {
+  private poseLeg(side: 'l' | 'r', phase: number, swingFraction: number, stride: number, lift: number, dodge: number): void {
     const swinging = phase < swingFraction;
     const lane = swinging ? phase / swingFraction : (1 - phase) / (1 - swingFraction);
-    const z = (lane * 2 - 1) * stride;
-    const ankleY = ANKLE_HEIGHT + (swinging ? Math.sin(lane * Math.PI) * lift : 0);
+    const reach = (swinging ? -Math.cos(lane * Math.PI) : lane * 2 - 1) * stride;
+    const z = THREE.MathUtils.lerp(reach, side === 'l' ? .30 : -.31, dodge);
+    const ankleY = ANKLE_HEIGHT + (swinging ? Math.sin(lane * Math.PI) * lift : 0)
+      + dodge * (side === 'l' ? .035 : .155);
     const down = Math.max(0.18, this.rig.hips.position.y - HIP_OFFSET_Y - ankleY);
     const upperLength = -this.rig.shin_l.position.y;
     const lowerLength = -this.rig.ankle_l.position.y;

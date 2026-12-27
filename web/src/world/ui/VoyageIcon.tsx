@@ -350,3 +350,260 @@ export const VoyageIcon = memo(function VoyageIcon({ name }: { name: VoyageMark 
     </g>
   </svg>;
 });
+
+// Menu pieces are cut from the same six metals and glazes. Broad coloured
+// facets stay legible at 19px. Reuse the artwork without filters or paint IDs.
+type MenuMark = VoyageMark | 'fullscreen' | 'lookup' | 'zoom-in' | 'zoom-out' | 'locate' | 'hike' | 'trial';
+const edge = '#18465b';
+const sea = '#178487';
+const turquoise = '#57cabc';
+const ivory = '#fff4cf';
+const gold = '#f3af47';
+const coral = '#dc6650';
+
+function plate(d: string, fill: string, stroke = edge, width = 1.1) {
+  return <path d={d} fill={fill} stroke={stroke} strokeWidth={width}/>;
+}
+function facet(d: string, fill: string) {
+  return <path d={d} fill={fill}/>;
+}
+function trace(d: string, stroke = edge, width = 1.2) {
+  return plate(d, 'none', stroke, width);
+}
+
+const fold = 'M1.8 6.2 8 2.8l7.5 2.3 6.4-3-.5 15.5-6.3 3.1L8 18.4l-6.8 3.4Z';
+const satchel = 'M4.1 8Q4 5 8 5h8q4 0 4 3l1.3 10.8Q21.5 22 18 22H6q-3.5 0-3.3-3.2Z';
+const pawPad = 'M12 10c3.5 0 9 6.2 7 10-1.4 3-4.8.3-7 .3S6.4 23 5 20c-2-3.8 3.5-10 7-10Z';
+const pawToes = 'M7 2c3-1.1 5 5.7 2 6.6S4.4 3 7 2Zm10 0c-3-1.1-5 5.7-2 6.6S19.6 3 17 2ZM2.2 8c2-1.5 5.1 3.6 3 5s-5-3.6-3-5Zm19.6 0c-2-1.5-5.1 3.6-3 5s5-3.6 3-5Z';
+const lens = 'M10 2a8 8 0 1 0 .01 0Z';
+function glass(plus: boolean) {
+  return <>
+    {plate('M14 16.5 16.5 14l5.4 5.4q1.4 2.8-2.5 2.5Z', gold)}
+    {plate(lens, sea)}
+    {plate('M10 4.5a5.5 5.5 0 1 0 .01 0Z', '#e5ffed', ivory, 1.3)}
+    {trace(plus ? 'M7 10h6M10 7v6' : 'M7 10h6', edge, 1.7)}
+  </>;
+}
+
+const badges: Partial<Record<MenuMark, ReactNode>> = {
+  map: <>
+    {plate(fold, '#ffdfa1', ivory, 2.3)}
+    {facet('M2 6.3 8 3v15.4l-6.5 3.2ZM15.5 5.1l6.3-3-.5 15.4-6.2 3Z', '#fff1be')}
+    {facet('M1.8 7.2 8 4.4l3.8 1.3L9 9 5.6 9.5 4 13l-2.5 1.5ZM20 3l-1.4 4.9L16 9l-3 5-4 2.3-4 .4-3.6 3.6v1.2l6.6-3.1 7.1 2.2 6.1-3.1.6-15.1Z', '#6fdbca')}
+    {facet('M1.6 10 8 6.7l-3 1-.9 2.5-2.5 1.5ZM21.5 7l-3 4-5 2-2 4-3.5 1.4 7.1 2.3 6.3-3.2Z', '#278b9c')}
+    {trace('M8 3v15.4m7.5-13.3-.4 15.4','#935f45',.7)}
+    {trace(fold, '#22405c', 1.1)}
+    {plate('M16.7 10a6 6 0 1 1 0 12 6 6 0 1 1 0-12Z', gold, '#423747', 1.1)}
+    {facet('M16.7 11.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 1 1 0-9Z', '#174669')}
+    {facet('m19.9 12-1.5 5.2-3.6-2.5Z', '#ff815b')}
+    {facet('m13.4 20 1.4-5.3 3.6 2.5Z', ivory)}
+  </>,
+  bag: <>
+    {trace('M8 6V4q0-2.2 2-2.2h4q2 0 2 2.2v2',ivory,3)}
+    {trace('M8 6V4q0-2.2 2-2.2h4q2 0 2 2.2v2','#633e36',1.45)}
+    {plate(satchel, ivory, ivory, 2.6)}
+    {plate(satchel, '#b96938', '#422f43', 1.1)}
+    {facet('M4.8 11h14.4l.7 6.5q0 1.5-2 1.5H6q-2 0-2-1.5Z','#edab53')}
+    {trace('M7 11v9m10-9v9','#844537',1.8)}
+    {trace('M7 16v2m10-2v2','#ffec99',1.3)}
+    {plate('M4 7q0-2 4-2h8q4 0 4 2l.6 4.6-8.6 3-8.6-3Z','#177984','#23374e',1.2)}
+    {facet('M4.6 8q0-2.2 3.8-2.2h7.2q3.8 0 3.8 2.2L12 11Z','#46bfb4')}
+    {trace('M4 10.7 12 13.4l8-2.7','#ffdd8f',.95)}
+    {plate('M12 9.2 15.5 13 12 17.6 8.5 13Z',gold,'#653a32',.85)}
+    {facet('M12 10v3H9.5Z', cream)}
+    {facet('m12 11.4 1.6 1.7-1.6 2.4-1.6-2.4Z','#135a75')}
+  </>,
+  sail: <>
+    {plate('M11.5 2v14H2Q8 10 11.5 2Z', turquoise)}
+    {facet('M10.8 8v7.4H4.1Z', sea)}
+    {plate('M14.3 5.5q2.9 2 7 9H14Z', ivory)}
+    {plate('M1.5 17q11 2.8 21-1l-4 5q-7 2-14-.5Z', gold)}
+    {plate('M11.5 2 18.5 3.4l-7 2Z', coral, edge, .8)}
+  </>,
+  hike: <>
+    {plate('M2 19 8 9l2.5 3L15 6l7.5 13Z', turquoise)}
+    {facet('M10 13l5-6 6.5 11.5H5Z', sea)}
+    {facet('m15 7 3.7 6-3-1-1.6 2-2-2Z M8 10.4l2 2.6-4 1Z', ivory)}
+    {plate('M15 6V1.5l7 1.7-7 2.2Z', coral)}
+    {trace('M2.5 21.5Q9 20 13 18q3-1.5 0-3', gold, 1.8)}
+  </>,
+  guide: <>
+    {plate('M6 2.5H20v15H6q-3 0-3 2.2V6q0-3.5 3-3.5Z', sea)}
+    {plate('M6 17h14q-2 2 0 4.5H6q-5-2.3 0-4.5Z', ivory)}
+    {facet('M5.5 4H7v12H5.5ZM16 17h2v5l-1-1-1 1Z', gold)}
+    {facet('M13 5l1.4 3.2L18 10l-3.6 1.2L13 15l-1.3-3.8L8 10l3.7-1.8Z', ivory)}
+    {facet('m13 6 0 4-4 0 3-1.4Z', gold)}
+  </>,
+  ruins: <>
+    {plate('M5 9h14v9H5Z', sea)}
+    {plate('M5 8h2.7v11H5Zm5.7 0h2.7v11h-2.7Zm5.6 0H19v11h-2.7Z', ivory, edge, .75)}
+    {plate('M2 8.7 12 2l10 6.7Z', turquoise)}
+    {plate('M4 18.5h16l2 3H2Z', gold)}
+    {plate('m12 3.6 2.4 3-2.4 3-2.4-3Z', gold, edge, .8)}
+  </>,
+  call: <>
+    {trace(pawPad + pawToes, ivory, 2.2)}
+    {plate(pawToes, turquoise, edge, .8)}
+    {plate(pawPad, sea, edge, .9)}
+    {facet('M5.7 16.6c5-8.5 7-7 11-2.8q-5 .2-11 2.8Z', '#4bc6b7')}
+    {facet('m12 11.2 1.5 3.3 3.8 1.4-3.8 1.3-1.5 3.2-1.5-3.2L7 16l3.5-1.5Z', '#ffcd69')}
+    {facet('M12 11.2V16H7l3.5-1.5Z', cream)}
+  </>,
+  trial: <>
+    {plate('M12 2 22 6Q21 17 12 22 3 17 2 6Z', gold)}
+    {plate('M12 4.6 19 7q-1 8-7 12.3Q6 15 5 7Z', sea)}
+    {facet('M12 5.5v13Q7 15 6 7.5Z', turquoise)}
+    {facet('M12 6.4 13.3 10l3.5 1-3.5 1.4L12 17l-1.3-4.6L7 11l3.7-1Z', ivory)}
+  </>,
+  cottage: <>
+    {plate('M5 10h14v11H5Z', ivory)}
+    {plate('M1 11.5 12 2l4 3.4V3h3v5l4 3.5h-5l-6-5-6 5Z', sea)}
+    {facet('M12 3.4v2L5 11H3Z', turquoise)}
+    {plate('M10 21v-5q2-4 4 0v5Z', gold, edge, 1)}
+    {trace('M7 14v2m10-2v2M3 21h18')}
+  </>,
+  lookup: <>
+    {plate('M4 3h13v17H4Z', ivory)}
+    {trace('M7 7h7M7 11h4M7 15h2', sea, 1.6)}
+    {plate('M17 18l2-2 4 4.5L21.5 22Z', gold)}
+    {plate('M15.6 8.5a5 5 0 1 0 .01 0Z', turquoise)}
+    {trace('M12.8 13q.3-2 2.2-2', cream)}
+  </>,
+  'zoom-in': glass(true),
+  'zoom-out': glass(false),
+  locate: <>
+    {plate('M12 3.5a8.5 8.5 0 1 0 .01 0Z', turquoise)}
+    {plate('M12 6a6 6 0 1 0 .01 0Z', ivory, sea,.8)}
+    {trace('M12 1v5m0 12v5M1 12h5m12 0h5', edge, 1.7)}
+    {plate('M12 8.6 15.4 12 12 15.4 8.6 12Z', coral, edge,.8)}
+  </>,
+  shop: <>
+    {plate('M4 9h16v12H4Z', ivory)}
+    {plate('M7 21v-7h4v7Zm7-7h4v4h-4Z', sea)}
+    {plate('M2 9 5 3h14l3 6q0 4-5 1-2 3-5 0-3 3-5 0-5 3-5-1Z', turquoise)}
+    {facet('m8.6 3.6-1 6.3q2 1.8 4-.2V3.6Zm7 0 1.5 6.3q2.5 2 4-.3l-2.6-6Z', gold)}
+    {trace('M3 21h18')}
+  </>,
+  traveller: <>
+    {plate('M3 21q.8-5 6-5h6q5 0 6 5Z', sea)}
+    {plate('M6 8h12l-1 5-5 4-5-4Z', ivory)}
+    {plate('M2 10Q6 8 9 3l5-1 5 6 3 2Q11 12 2 10Z', turquoise)}
+    {plate('M13 9Q15 3 22 2q-1 6-9 7Z', gold, edge, .8)}
+    {facet('m8 12 4 1 4-1-4 4Zm-1 5 8 2-5 3Z', coral)}
+  </>,
+  companion: <>
+    {plate('M4 11 3 3l6 4q3-1 6 0l6-4-1 8q4 9-8 11Q0 20 4 11Z', turquoise)}
+    {facet('M3.9 12Q7 9 12 15q5-6 8.2-3Q22 19 12 21 2 19 3.9 12Z', ivory)}
+    {facet('M4.3 5.2 8 7.8 5 10Zm15.4 0L16 7.8 19 10Z', coral)}
+    {trace('M7.8 13v1.6m8.4-1.6v1.6M11 17l1 .5 1-.5', edge, 1.85)}
+    {plate('m12 2 2.1 3.1L12 8.3 9.9 5.1Z', gold, edge, .8)}
+  </>,
+  letter: <>
+    {plate('M2 5h20v15H2Z', ivory)}
+    {plate('M2 20v-1l10-7 10 7v1Z', turquoise, sea, .8)}
+    {plate('M2 5h20v1l-10 8L2 6Z', '#fffdf0')}
+    {plate('M12 10a3 3 0 1 0 .01 0Z', coral)}
+    {facet('M12 11.2 13.8 13 12 14.8 10.2 13Z', gold)}
+  </>,
+  hoof: <>
+    {plate('M6 21Q13 15 9 12l-3 2-4-3 7-7 5-2v2q6 1 8 11l-3-2q-1 3 1 8Z', sea)}
+    {plate('M6 21Q13 15 9 12l-3 2-4-3 7-7 5-2-1 3q5 6-1 16Z', ivory)}
+    {trace('M5 9l3 3M15 6q4 5 2 10', gold, 2)}
+    {trace('M9 8h.4', edge, 1.8)}
+  </>,
+  workshop: <>
+    {plate('M3 3l5 1 13 14-3 3L4 8Z', ivory)}
+    {plate('M2.5 18.5 15 6l3 3L5.5 21.5Z', turquoise)}
+    {plate('M11.5 6 17 1.5l5.5 6-4 4.5Z', gold)}
+    {facet('m17 2.5 4.6 5-2.5 2.7Z', coral)}
+    {trace('M12 17l5-5', edge, 2)}
+  </>,
+  explore: <>
+    {plate('M12 3a9 9 0 1 0 .01 0Z', ivory)}
+    {plate('M5.5 18.5 9 9l9.5-3.5L15 15Z', turquoise)}
+    {plate('m9 9 9.5-3.5L15 15Z', coral)}
+    {trace('M12 1v4m0 14v4M1 12h4m14 0h4', sea, 1.7)}
+    {facet('M12 10.7a1.3 1.3 0 1 0 .01 0Z', cream)}
+  </>,
+  camp: <>
+    {plate('M2 20 10 6h6l6 14Z', turquoise)}
+    {plate('m2 20 8-14 8 14Z', ivory)}
+    {plate('m6.3 20 3.7-8 3.7 8Z', sea)}
+    {plate('M10 6V1.5L18 3Z', coral)}
+    {trace('M1 20h22')}
+  </>,
+  trainer: <>
+    {plate('M3 21q1-5 6-5l3 4 3-4q5 0 6 5Z', turquoise)}
+    {plate('M6 7v3a6 6 0 0 0 12 0V7Z', ivory)}
+    {plate('M4 8q0-6 7-6t8 6Z', coral)}
+    {facet('M9 7 11 3l3 4Z', ivory)}
+    {trace('M11 8h10M8 10.5l2 1m5 0 1-1', edge, 1.6)}
+  </>,
+  capture: <>
+    {plate('M12 2.5a9.5 9.5 0 1 0 .01 0Z', ivory)}
+    {plate('M2.5 12a9.5 9.5 0 0 1 19 0Z', turquoise)}
+    {plate('M12 8a4 4 0 1 0 .01 0Z', sea)}
+    {facet('M12 9l3 3-3 3-3-3Z', gold)}
+  </>,
+  camera: <>
+    {plate('M2 8q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2Z', sea)}
+    {facet('M3 10h18v6H3Z', turquoise)}
+    {plate('M12 7a6 6 0 1 0 .01 0Z', gold)}
+    {plate('M12 9.5a3.5 3.5 0 1 0 .01 0Z', sea)}
+    {facet('M10 11h2v2h-2Zm8-4h2v1.8h-2Z', cream)}
+  </>,
+  timing: <>
+    {plate('M3.5 19a9.7 9.7 0 1 1 17 0Z', turquoise)}
+    {facet('M5 18a8 8 0 1 1 14 0Z', ivory)}
+    {trace('m6 13-1-1m4-3-1-1m4 0V6m4 3 1-1m1 5 1-1')}
+    {plate('M10 15l7-5-4 8h-3Z', coral, edge, 1)}
+  </>,
+  fullscreen: <>
+    {trace('M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6', edge, 2)}
+    {plate('M12 7.5 16.5 12 12 16.5 7.5 12Z', turquoise)}
+    {facet('M12 8.7v3.3H8.7Z', ivory)}
+  </>,
+  panels: <>
+    {plate('M3.5 5q0-1.5 2-1.5h14q2 0 2 2v13q0 2-2 2h-14q-2 0-2-2Z', '#f9da92', ivory, 2.2)}
+    {plate('M4 4q8-1.7 16 0 2 0 2 2v12q0 2-2 2-8 1.7-16 0Z', ivory)}
+    {plate('M2.5 5Q2.5 3 5 3h5.5v18H5Q2.5 21 2.5 19Z', sea)}
+    {facet('M3.1 6q0-2 2-2H10v6l-7 6Z', turquoise)}
+    {trace('M5.5 7h2m-2 5h2m-2 5h2', gold, 1.7)}
+    {trace('M14 9l3 3-3 3', sea, 2)}
+  </>,
+  close: trace('M5 5l14 14M5 19 19 5', 'currentColor', 1.8),
+  swap: <>
+    {trace('M2.5 8h18l-4-4', sea, 1.9)}
+    {trace('M21.5 16h-18l4 4', '#a8692e', 1.9)}
+  </>,
+  clear: <>
+    {trace('M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2','#ad652d',1.6)}
+    {plate('M12 6a6 6 0 1 0 .01 0Z', gold, '#af5f28')}
+    {facet('M7.5 12a4.5 4.5 0 0 1 5-4.5Z', ivory)}
+  </>,
+  moon: <>
+    {plate('M20.5 14.5A9 9 0 0 1 9 3a9.3 9.3 0 1 0 11.5 11.5Z', sea)}
+    {facet('M8.2 4.5q-8 11 8.9 13-8 6-12-1Q1 10 8.2 4.5Z', turquoise)}
+    {plate('M17 2l1.3 3.7L22 7l-3.7 1.3L17 12l-1.3-3.7L12 7l3.7-1.3Z', gold, '#a06227', .8)}
+  </>,
+};
+
+
+const remaining: Partial<Record<MenuMark, [string, string?, string?]>> = {
+  badge: ['M12 3a7 7 0 1 0 .01 0ZM7 15l-2 7 6-4m6-3 2 7-6-4', 'M12 3a7 7 0 1 0 .01 0Z', 'M12 5l1.3 3.6L17 10l-3.7 1.3L12 15l-1.3-3.7L7 10l3.7-1.4Z'],
+  storm: ['M6 15C1 15 1 8 6 8c1-7 11-7 12 0 6 0 5 8 0 8', '', 'M13 9l-6 8h5l-1 6 7-9h-5Z'],
+  flight: ['M3 21 16 8M6 18C6 7 13 4 22 2q-1 6-4 9l-4 1 2 1q-5 5-10 5Z', 'M6 18C6 7 13 4 22 2Z'],
+  touch: ['M8 13V5a2 2 0 0 1 4 0v6l6 1q3 1 2 4l-2 5H9l-6-7q0-3 3-1l2 2', 'M9 18h10l-1 3H9Z'],
+  assist: ['M12 21Q1 13 2 8q2-8 10-2 8-6 10 2 1 5-10 13Z', 'M12 21Q1 13 2 8q2-8 10-2 8-6 10 2 1 5-10 13Z', 'M11 9h2v2h2v2h-2v2h-2v-2H9v-2h2Z'],
+  duel: ['M4 21l5-5 9-13 3-1-1 4-12 12M3 15l6 6M15 21l6-6m-6-1 6 7M9 12 3 6 2 2l4 1 5 6'],
+  trophy: ['M6 3h12q0 12-6 12T6 3Zm0 2H2q0 7 6 7M18 5h4q0 7-6 7m-4 3v5m-4 1h8', 'M6 3h12q0 12-6 12T6 3Z', 'M12 5l1 2 2 1-2 1-1 2-1-2-2-1 2-1Z'],
+};
+export const MenuIcon = memo(function MenuIcon({ name }: { name: MenuMark }) {
+  const [edge, wash, detail] = remaining[name] ?? [];
+  const artwork = badges[name] ?? (edge && <>{wash && <path fill={turquoise} d={wash}/>}{trace(edge)}{detail && <path fill={gold} d={detail}/>}</>);
+  if (!artwork) return <VoyageIcon name={name as VoyageMark}/>;
+  return <svg className="voyage-icon menu-icon" data-mark={name} width="24" height="24" viewBox="0 0 24 24"
+    stroke="none" strokeLinecap="round" strokeLinejoin="round" focusable="false" aria-hidden="true">
+    {artwork}
+  </svg>;
+});

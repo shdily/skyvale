@@ -3,7 +3,7 @@ export const RIDGE_EDGE = -185;
 export const NORTH_EDGE = -304;
 export const CITY_WARP = {
   id:'sky-windward', sectorId:'sector-arch', name:'云帆天城', sky:true,
-  x:198, z:-201, landing:{x:198,z:-195.4}, hint:'从北坡循金边风桥上城。东西风塔各收一束风，再到北端观测厅合流。',
+  x:198, z:-201, landing:{x:198,z:-195.4,name:'天城南台'}, hint:'从北坡循金边风桥上城。东西风塔各收一束风，再到北端观测厅合流。',
 } as const;
 
 export const PLATFORMS = {

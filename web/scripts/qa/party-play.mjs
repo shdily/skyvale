@@ -65,7 +65,7 @@ try{
   await page.goto(url.href,{waitUntil:'commit'});
   await ready();await roster();await shot('list');
   const foundation=el(touch?'.album-page':'.companion-roster__card').filter({hasText:species.foundation.name});
-  assert.match(await foundation.innerText(),legacy?/满体力约 32 秒/:/满体力约 \d+ 秒/);
+  assert.match(await foundation.innerText(),legacy?/满体力约 48 秒/:/满体力约 \d+ 秒/);
   await hit(btn('出战编队'));await shot('automatic');
   const auto=await team();
   assert.equal(auto.length,fresh?1:6);
@@ -118,6 +118,7 @@ try{
       report.flight=[arrived];
       await ride();await flying();
       if(touch){
+        if (await el('.field-party[data-fold=true]').count()) await hit(el('.field-party__fold'));
         const standby=el('.field-pet[aria-pressed=false]').first();
         const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('mtlab.game.v1')).activeCompanion);
         await standby.tap();
@@ -127,7 +128,7 @@ try{
         report.flightGuard={before,blocked:true};
         await shot('airborne-lock');
       }
-      for(let i=0;i<100;i++){
+      for(let i=0;i<150;i++){
         const state=await sample();
         report.flight.push(state);
         if(!state.gliding)break;

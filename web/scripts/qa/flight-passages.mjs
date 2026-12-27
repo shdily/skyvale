@@ -54,8 +54,8 @@ try {
   const map=async()=>{
     const t=page.locator('.world__travel-toggle');
     if(await t.isVisible()&&await t.getAttribute('aria-expanded')!=='true')await press(t);
-    await press(page.getByRole('button',{name:/^旅图\s*\(/}));
-    await page.locator('.travel-chart__destination').waitFor();
+    await press(page.locator('.world__log-toggle'));
+    await page.locator('.travel-chart__scroll').waitFor();
   };
   await map();
   const pin=id=>page.locator('[data-site="'+id+'"]');
@@ -85,6 +85,17 @@ try {
   await page.waitForTimeout(1850);
   report.flight.push(await state());
   await shot('air');
+  // Opening the map in flight should suspend the same ride, neither
+  // spending stamina behind the chart nor forcing a landing on close.
+  await press(page.locator('.chart-shortcut'));
+  await page.locator('.travel-chart__scroll').waitFor();
+  const paused=await state();
+  await page.waitForTimeout(500);
+  const still=await state();
+  assert.ok(paused.gliding && still.gliding && !still.landing);
+  for(const key of ['x','y','z','stamina']) assert.equal(still[key],paused[key],key);
+  await press(page.getByRole('button',{name:'关闭旅图'}));
+  await page.waitForFunction(amount=>window.__worldPerf.stamina<amount,still.stamina);
   await ride();
   await page.waitForFunction(()=>!window.__worldPerf.gliding);
   report.manual=await state();
@@ -95,7 +106,7 @@ try {
     await page.waitForTimeout(3600);
     await ride();
   } else {
-    for(let k=0;k<42;k++) {
+    for(let k=0;k<70;k++) {
       await page.waitForTimeout(1000);
       const pos=await state();report.flight.push(pos);
       if(k===9)await shot('cruise');

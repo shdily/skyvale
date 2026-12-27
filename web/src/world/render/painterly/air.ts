@@ -35,10 +35,27 @@ function clearFraction(look: PainterlyLookInput) {
 export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
   const field = new FieldMotion();
   const pal = painterlyPalette();
+  // Interpolate illuminants once per weather change. Rain softens the key
+  // and reflects the canopy into the mist. Open snow returns blue light.
+  const sunlit = {
+    key: new THREE.Color('#ffdfb0').multiplyScalar(1.39),
+    fill: new THREE.Color('#628dc8').multiplyScalar(.80),
+    haze: new THREE.Color('#76c6f7'), rim: new THREE.Color('#ffe3bf'),
+  };
+  const rain = {
+    key: new THREE.Color('#d7e5ff').multiplyScalar(.63),
+    fill: new THREE.Color('#83c9da').multiplyScalar(.73),
+    haze: new THREE.Color('#6fb7c8'), rim: new THREE.Color('#c6dfdd'),
+  };
+  const snow = {
+    key: new THREE.Color('#ffeadd').multiplyScalar(1.04),
+    fill: new THREE.Color('#99bcf9').multiplyScalar(.73),
+    haze: new THREE.Color('#96cbf8'), rim: new THREE.Color('#f2dfe4'),
+  };
   const moon={
-    key:new THREE.Color('#9bbcfa').multiplyScalar(.41),
-    fill:new THREE.Color('#728bde').multiplyScalar(.41),
-    haze:new THREE.Color('#305388'),rim:new THREE.Color('#769ed4'),
+    key:new THREE.Color('#70bcff').multiplyScalar(.47),
+    fill:new THREE.Color('#547abf').multiplyScalar(.39),
+    haze:new THREE.Color('#25568c'),rim:new THREE.Color('#70ceef'),
   };
   let indoors = false;
   let outside = look;
@@ -66,7 +83,7 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
     uFrost: { value: 0 },
     uNight: { value: look.stars ?? 0 },
   };
-  return {
+  const air: PainterlyAir = {
     uniforms, field,
     share(target) {
       for (const key of Object.keys(uniforms)) target.uniforms[key] = uniforms[key];
@@ -79,11 +96,18 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
       if (indoors) return;
       uniforms.uSun.value.copy(next.sunDir).normalize();
       const night=next.moonlight??0;
-      uniforms.uClearDay.value = clearFraction(next)*(1-night);
-      uniforms.uSunCol.value.copy(pal.sun).lerp(moon.key,night);
-      uniforms.uSkyCol.value.copy(pal.sky).lerp(moon.fill,night);
-      uniforms.uHaze.value.copy(pal.haze).lerp(moon.haze,night);
-      uniforms.uHazeSun.value.copy(pal.hazeSun).lerp(moon.rim,night);
+      const clear=clearFraction(next);
+      const wet=next.cloudLayers?.y ?? 0;
+      const frost=next.cloudLayers?.z ?? 0;
+      uniforms.uClearDay.value = clear*(1-night);
+      uniforms.uSunCol.value.copy(pal.sun).lerp(sunlit.key,clear)
+        .lerp(rain.key,wet).lerp(snow.key,frost).lerp(moon.key,night);
+      uniforms.uSkyCol.value.copy(pal.sky).lerp(sunlit.fill,clear)
+        .lerp(rain.fill,wet).lerp(snow.fill,frost).lerp(moon.fill,night);
+      uniforms.uHaze.value.copy(pal.haze).lerp(sunlit.haze,clear)
+        .lerp(rain.haze,wet).lerp(snow.haze,frost).lerp(moon.haze,night);
+      uniforms.uHazeSun.value.copy(pal.hazeSun).lerp(sunlit.rim,clear)
+        .lerp(rain.rim,wet).lerp(snow.rim,frost).lerp(moon.rim,night);
       uniforms.uFrost.value = next.frostAmount ?? 0;
       uniforms.uNight.value = next.stars ?? 0;
       uniforms.uDusk.value = next.cloudLayers?.x ?? 0;
@@ -98,10 +122,6 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
       uniforms.uDusk.value = 0;
       uniforms.uSquall.value = 0;
       if (!key) {
-        uniforms.uSunCol.value.copy(pal.sun);
-        uniforms.uSkyCol.value.copy(pal.sky);
-        uniforms.uHaze.value.copy(pal.haze);
-        uniforms.uHazeSun.value.copy(pal.hazeSun);
         this.applyLook(outside);
         return;
       }
@@ -127,6 +147,8 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
         + (layers ? .24 * layers.y + .12 * layers.z + .54 * layers.w : 0);
     },
   };
+  air.applyLook(look);
+  return air;
 }
 
 /** 顶点与片元共用的部分：uniform、噪声、air()、lit()。 */
@@ -157,18 +179,26 @@ vec3 meadowRegions(vec2 p) {
 
 export const MEADOW = MEADOW_REGIONS + /* glsl */ `
 void meadow(vec2 xz, out vec3 root, out vec3 tip) {
-  float a = aNoise(xz * 0.03 + 3.0) * 0.65 + aNoise(xz * 0.09 + 31.0) * 0.35, lush = aNoise(xz * 0.07 + 17.0), dry = aNoise(xz * 0.016 + 40.0);
-  tip = mix(uG1, uG2, smoothstep(0.3, 0.72, a));
-  tip = mix(tip, uG3, smoothstep(0.6, 0.86, dry) * 0.45);
-  tip = mix(tip, uG4, smoothstep(0.58, 0.9, lush) * 0.6);
+  // Keep the palette anchored to the land as blades fade to the distant
+  // wash. Use one of the four existing noise fields for metre-wide swaths.
+  float a = aNoise(xz*.037+3.);
+  float lush = aNoise(xz*.091+17.), dry = aNoise(xz*.016+40.);
+  vec2 swath = mat2(.82,.57,-.57,.82)*xz;
+  float clump = aNoise(swath*vec2(.26,.55)+vec2(a,lush)*1.6);
+  float light = smoothstep(.32,.72,.55*clump+.31*a+.14*(1.-lush));
+  tip = mix(uG1, uG2, light);
+  tip = mix(tip, uG3, smoothstep(.62,.87,dry)*.4);
+  tip = mix(tip, uG4, smoothstep(.54,.91,lush)*.68);
   vec3 region = meadowRegions(xz);
-  vec3 sage = mix(vec3(.048,.239,.112),vec3(.275,.481,.18),a);
+  vec3 sage = mix(vec3(.026,.168,.115),vec3(.255,.433,.17),light);
   vec3 dune = mix(vec3(.128,.274,.196),vec3(.466,.524,.207),dry);
-  vec3 straw = mix(vec3(.378,.414,.075),vec3(.84,.586,.117),.32*a+.68*dry);
+  vec3 straw = mix(vec3(.184,.234,.05),vec3(.79,.495,.107),light);
   tip = mix(tip,sage,.62*region.x);
   tip = mix(tip,dune,.67*region.y);
-  tip = mix(tip,straw,region.z*(.37+.44*dry));
-  root = tip * vec3(.23,.38,.57) + vec3(.003,.009,.012)*lush;
+  tip = mix(tip,straw,region.z*(.26+.37*dry+.24*light));
+  tip *= mix(vec3(.43,.49,.83),vec3(1.08,.94,.89),light);
+  tip += vec3(.004,.013,.038)*(1.-light);
+  root = tip*vec3(.12,.24,.53)+vec3(.002,.016,.028)*lush;
 }
 `;
 
@@ -192,7 +222,18 @@ float airDistance(float distanceM, float endY) {
   float column = distanceM * (1.-.54*uHighland*fraction*smoothstep(0.,200.,distanceM));
   // On clear days the first valley is more transparent than the horizon.
   // Integrate a gradual return to the distant air mass, including in the lake.
-  return column * (1.-.669*uClearDay*(1.-smoothstep(57.,318.,distanceM)));
+  float lowerAir = .24 + .21*smoothstep(8.,88.,distanceM);
+  return column * mix(1.,mix(lowerAir,1.,smoothstep(82.,308.,distanceM)),uClearDay);
+}
+// Broad shadows from the high cloud bank move across the same world-space
+// footprint in the main camera and the water reflection. Buildings, grass
+// and characters cross a penumbra together, independent of camera distance.
+vec3 cloudShadeAt(vec3 col, vec3 world, vec3 sun, float now) {
+  if (uClearDay < .001) return col;
+  vec2 p = world.xz - world.y * sun.xz / max(sun.y,.25);
+  vec2 crests = sin(vec2(dot(p,vec2(.087,.053)),dot(p,vec2(-.046,.153))) - now*vec2(.094,.037));
+  float shade = smoothstep(.12,1.06,crests.x+.56*crests.y)*uClearDay;
+  return col * (1.-vec3(.49,.31,.082)*shade);
 }
 vec3 lowSun(vec3 beam) {
   return beam * mix(vec3(1.), vec3(${SUNSET_BEAM.toArray().join(',')}), uDusk);
@@ -201,7 +242,7 @@ vec3 eveningFill(vec3 sky) {
   return sky * mix(vec3(1.), vec3(1.13,.80,.69), uDusk);
 }
 vec3 eveningHaze(vec3 haze, float mu) {
-  vec3 colour = mix(vec3(.128,.184,.41),vec3(.52,.205,.117),mu*mu*mu*.82);
+  vec3 colour = mix(vec3(.083,.159,.419),vec3(.73,.268,.11),mu*mu*mu*.89);
   return mix(haze, colour, uDusk);
 }
 `;
@@ -242,7 +283,7 @@ vec3 air(vec3 col, vec3 world) {
   // Weather changes the light scattered into the view, not the air thickness.
   vec3 twilight = mix(vec3(.128,.166,.317),vec3(.52,.33,.24),
       .65*phase);
-  return mix(col, mix(haze,twilight,uSquall), f);
+  return mix(cloudShadeAt(col,world,uSun,uNow), mix(haze,twilight,uSquall), f);
 }
 // 一件东西在「晒到这么多太阳」与「见到这么多天空」下的颜色
 // Filter the reference illuminants through the same lower bank as the sky.

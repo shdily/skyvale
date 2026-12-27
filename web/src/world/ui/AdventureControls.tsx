@@ -87,13 +87,18 @@ export function AdventureControls({
       if (thumb.current) thumb.current.style.transform = '';
       move(0, 0);
     }
+    function releaseControls() {
+      resetStick();
+      sprint(false);
+      setRunning(false);
+    }
     const viewport = window.visualViewport;
     window.addEventListener('resize', resetStick);
-    window.addEventListener('blur', resetStick);
+    window.addEventListener('blur', releaseControls);
     viewport?.addEventListener('resize', resetStick);
     return () => {
       window.removeEventListener('resize', resetStick);
-      window.removeEventListener('blur', resetStick);
+      window.removeEventListener('blur', releaseControls);
       viewport?.removeEventListener('resize', resetStick);
       move(0, 0);
       sprint(false);
@@ -166,6 +171,9 @@ export function AdventureControls({
             // Synthetic test events without an active hardware pointer ID still track locally.
           }
           event.currentTarget.dataset.active = 'true';
+          // Transitions such as entering a town may clear the controller's
+          // inputs while the latched sprint button remains on screen.
+          sprint(running);
           pointer.current = {
             id: event.pointerId,
             restX,

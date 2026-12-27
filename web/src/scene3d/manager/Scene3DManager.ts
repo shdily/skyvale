@@ -66,6 +66,7 @@ export class Scene3DManager {
   private activeRenderingUntil = 0;
   private prioritizeNextFrame = false;
   private overlayPending = false;
+  private panelDismissed = false;
   private covered = false;
   private yieldedForInput = false;
   private readonly scheduling = (navigator as Navigator & {
@@ -180,7 +181,10 @@ export class Scene3DManager {
   setCovered(value: boolean): void {
     this.covered = value;
     if(value)this.frameObserver?.(0,this.renderer.domElement,false);
-    if (!value) this.prioritizeRendering(true);
+    if (!value) {
+      this.panelDismissed = true;
+      this.prioritizeRendering(true);
+    }
   }
 
   setIdleRendering(idle: boolean): void {
@@ -205,6 +209,7 @@ export class Scene3DManager {
     if (this.paused === paused || this.disposed) return;
     this.paused = paused;
     if(paused)this.frameObserver?.(0,this.renderer.domElement,false);
+    else this.panelDismissed = Number.isFinite(this.lastRenderAt);
     this.syncFrameLoop();
   }
 
@@ -460,6 +465,13 @@ export class Scene3DManager {
     const rawDt = now - this.last;
     this.last = now;
     if (this.covered && !this.afterSubmit) return;
+    // Composite the newly revealed HUD over the retained frame before a
+    // potentially expensive world update. A warp needs its new frame now.
+    if (this.panelDismissed) {
+      this.panelDismissed = false;
+      this.overlayPending = false;
+      if (!this.afterSubmit && !this.restoring && Number.isFinite(this.lastRenderAt)) return;
+    }
     // Let an idle touch HUD change paint before the next world update. Never
     // defer two consecutive frames or interrupt a transition / moving camera.
     if (this.overlayPending && this.idleRendering && !this.yieldedForInput &&

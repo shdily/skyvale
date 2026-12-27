@@ -5,44 +5,45 @@
   padding: var(--edge-y) var(--edge-x);
   grid-template-columns: minmax(0,1fr);
   background: rgb(10 38 60 / 45%);
-  backdrop-filter: blur(5px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   & > .dialog[role=dialog] {
-    --paper: #173d52;
-    --brass: #a65218;
-    --surface-1: #fafefd;
-    --surface-2: var(--vellum);
-    --surface-sunken: #e1eeef;
-    --world-glass: #fffef8;
-    --world-glass-quiet: #fffef8;
-    --glass-strong: #fffefa;
-    --text: #173d52;
+    --paper: var(--voyage-ink);
+    --brass: var(--voyage-gold);
+    --surface-1: #abdaccb8;
+    --surface-2: #efd19bce;
+    --surface-sunken: #76b0bd61;
+    --world-glass: #aedcd5d4;
+    --world-glass-quiet: #a3d3d5ab;
+    --glass-strong: #a7d6d8;
+    --text: var(--voyage-ink);
     --text-1: var(--text);
-    --text-2: #436479;
-    --text-3: #546874;
+    --text-2: var(--voyage-muted);
+    --text-3: #355461;
     --muted: var(--text-2);
-    --cyber: var(--pine);
+    --cyber: #064d55;
     --cyber-line: var(--reed);
-    --cyber-soft: var(--mist);
+    --cyber-soft: #91d5c8;
     --cyber-strong: var(--inlet);
     --accent-strong: var(--brass);
-    --accent: #9d4912;
-    --line: #c4dcda;
-    --line-strong: #90b9b7;
-    --line-faint: #dbe8eb;
+    --accent: var(--voyage-gold);
+    --line: var(--voyage-line);
+    --line-strong: #34657294;
+    --line-faint: #23667529;
     --c-val: var(--pine);
     --c-loss: #b43835;
     --c-danger: #ae253d;
     --c-reward: #965014;
     --c-train: #2065aa;
-    --honey: var(--gilt);
+    --honey: var(--voyage-selected);
     --card-lift: 0 5px 18px #20495c0c;
     --gold-lift: 0 4px 12px #9668251a;
     color: var(--text);
-    background: linear-gradient(128deg,#fffef8 10%,#f6fcfa 60%,color-mix(in srgb,var(--mist),white 44%));
-    border: 1px solid #ffffffdf;
-    border-radius: 30px;
-    box-shadow: 0 24px 72px #10324952;
-    scrollbar-color: var(--reed) var(--vellum);
+    background: var(--voyage-sea);
+    border: var(--voyage-rim);
+    border-radius: 12px;
+    box-shadow: var(--voyage-shadow);
+    scrollbar-color: #1a566b85 transparent;
     scrollbar-width: thin;
     &:not(:has([data-album],.wild-encounter)) {
       max-height: min(750px, calc(100dvh - 2 * var(--edge-y)));
@@ -50,10 +51,11 @@
       & .dialog__body { padding: clamp(12px, 3dvh, 22px) clamp(13px, 2vw, 23px); }
     }
     & .dialog__head {
-      padding: 10px 16px 10px 20px;
+      padding: 2px 6px 2px 18px;
+      align-items: center;
       gap: 10px;
-      background: linear-gradient(100deg,color-mix(in srgb,var(--mist),white 54%),transparent);
-      border-bottom: 1px solid #37655b19;
+      background: var(--voyage-rule) bottom / 100% 1px no-repeat;
+      border-bottom: 0;
       box-shadow: none;
     }
     & .dialog__head > div {
@@ -66,7 +68,7 @@
     }
     & .dialog__title {
       color: var(--inlet);
-      font: 750 clamp(18px, 3.4dvh, 24px)/1.24 system-ui, sans-serif;
+      font: 700 20px/1.25 var(--voyage-display);
       letter-spacing: .045em;
     }
     & .dialog__title::before {
@@ -81,8 +83,9 @@
     }
     & .dialog__eyebrow {
       color: var(--pine);
-      font: 600 13px/1.45 system-ui, sans-serif;
-      letter-spacing: .08em;
+      font: 500 12px/1.45 system-ui, sans-serif;
+      letter-spacing: .035em;
+      text-transform: none;
       margin: 0;
     }
     & .dialog__head .icon-btn {
@@ -90,23 +93,21 @@
       min-width: 44px;
       min-height: 44px;
       border: none;
-      border-radius: 50%;
-      background: #305f6a0e;
+      border-radius: 5px;
+      background: none;
       color: var(--inlet);
       box-shadow: none;
-      & svg { width: 22px; height: 22px; stroke-width: 2.3; }
-      &:hover { background: #305f6a20; }
+      & svg { width: 19px; height: 19px; stroke-width: 1.7; }
+      &:hover { color: var(--cyber); background: #1884830c; }
     }
     & .dialog__body { scrollbar-width: thin; scrollbar-gutter: auto; }
     & button:focus-visible { outline: 3px solid #1566a7; outline-offset: 2px; }
     & button:enabled:active { transform: translateY(1px); }
     &:has(.pc__landing) .dialog__head > div { flex: 1; justify-content: space-between; }
     @media (max-height: 520px) {
-      border-width: 1px;
-      border-radius: 23px;
-      & .dialog__head { padding: 2px 9px 3px 14px; }
+      & .dialog__head { padding: 0 4px 0 14px; }
       &:not(:has([data-album],.wild-encounter)) .dialog__body { padding: 9px 12px 11px; }
-      & .dialog__title { font-size: 18px; }
+      & .dialog__title { font-size: 17px; }
       & .dialog__eyebrow { font-size: 11px; }
     }
     @media (max-width: 620px) {
@@ -116,22 +117,52 @@
   }
 }
 
+/* A translucent wash over the local landscape keeps the scene visible
+   without sampling or filtering the live 3D canvas. */
+:root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.trn__regions,.field-camp,.survey-map) {
+  --landscape: url('/art/panels/first-light.webp');
+  --landscape-focus: 35%;
+  &:has(.field-camp) { --landscape: url('/art/panels/silverleaf-grove.webp'); --landscape-focus: 46%; }
+  &:has(.trn__regions) { --landscape: url('/art/panels/bellwind-harbor.webp'); }
+  background:
+    var(--voyage-glaze),
+    var(--landscape) center var(--landscape-focus) / cover, var(--voyage-sea);
+  border: var(--voyage-rim);
+  & .dialog__head {
+    background: var(--voyage-rule) bottom / 100% 1px no-repeat,
+      var(--voyage-cap),
+      var(--landscape) center var(--landscape-focus) / cover;
+  }
+  & .dialog__title { color: var(--voyage-ink); letter-spacing: .075em; }
+  & .dialog__title::before {
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: -.23em;
+    margin-right: .42em;
+    clip-path: none;
+    background: var(--voyage-star) center / contain no-repeat;
+  }
+  & .dialog__eyebrow { color: var(--voyage-muted); }
+  & .dialog__body { mask-image: none; -webkit-mask-image: none; }
+  &:has(.field-camp) .dialog__body { padding-top: 0; }
+  &:has(.trn__regions) .dialog__body { padding-block: clamp(9px, 1.7dvh, 16px); }
+}
+
 /* These panels also appear outside adventure mode. Keep the palette local. */
 :root body:has(.world--adventure) .overlay > .dialog {
-  & :is(.trn-card,.card,.prk-panel,.sbp__section,.park__section,.gym-card,
+  & :is(.card,.prk-panel,.sbp__section,.park__section,.gym-card,
     .gym-battle__side,.gym-battle__log,.badge-slot,.badge-wall__sets li,.evo-card,.evo-confirm) {
     color: var(--text);
-    border: 1px solid #fff;
-    border-radius: 19px;
+    border: 1px solid var(--voyage-line);
+    border-radius: 9px;
     box-shadow: var(--card-lift);
-    background: var(--world-glass);
+    background: var(--voyage-card);
   }
-  & :is(.trn__grid,.gym-panel__grid,.park__grid) {
+  & :is(.gym-panel__grid,.park__grid) {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
   }
   & .trn .voyage-icon { display: block; }
-  & .trn-card > footer button { min-height: 44px; white-space: nowrap; }
-  & :is(.ec-btn,.trn-card > footer button,.btn--primary,.pc__camp,.park__chip.is-on,
+  & :is(.ec-btn,.btn--primary,.pc__camp,.park__chip.is-on,
     .gym-card footer button,.gym-battle__skills button,.gym-intro__start,.gym-outcome button,
     .prk-btn:not(.prk-chip,.prk-btn--sm)):enabled {
     border: none;
@@ -169,12 +200,12 @@
       box-shadow: 0 0 0 3px var(--badge-accent), 0 4px #d9ab68;
       margin: 4px;
     }
-    & .badge-slot[data-owned=false] .badge-slot__medal { color: #44617a; background: #dce9ee; }
+    & .badge-slot[data-owned=false] .badge-slot__medal { color: #44617a; background: var(--surface-sunken); }
     & .badge-slot__name { color: var(--text); }
   }
   & .pet-album.pet-dex {
-    --pa-panel: #fffefa;
-    --pa-panel-2: #fff0b2;
+    --pa-panel: #a7dad6;
+    --pa-panel-2: #edc589;
     --pa-line: var(--line);
     --pa-text: var(--text);
     --pa-dim: var(--text-2);
@@ -186,7 +217,7 @@
     border: 0;
     padding: 0;
     & .chip-group { flex-wrap: wrap; }
-    & .pet-album__chips button { min-height: 34px; background: white; }
+    & .pet-album__chips button { min-height: 34px; background: var(--voyage-card); }
     & .pet-album__chips button[aria-pressed=true] { background: var(--honey); border-color: #eca327; }
     & :is(.pet-album__stat-bar,.pet-album__progress-bar,.pet-album__move) { background: var(--surface-sunken); }
     & .pet-album__progress-bar > i { background: linear-gradient(#52efb7,#22b59b); }
@@ -194,7 +225,7 @@
     & .pet-album__cell[aria-pressed=true] { border-color: #f6a317; }
     & .pet-album__cell[data-missing=true] .pet-album__cell-glyph,
     & .pet-album__detail-glyph:not(:has(svg)) {
-      background: linear-gradient(#eaf8ff,#c6e4f6);
+      background: var(--voyage-card);
       color: #436479;
       font-weight: 900;
       border: 2px dashed #8bbfda;
@@ -203,7 +234,7 @@
     & .pet-dex__milestone.is-claimable { background: var(--surface-2); }
     & .pet-dex__milestone-state { color: var(--brass); }
     & .pet-dex__caught-mark { color: var(--cyber); }
-    & .pa-badge { background: white; }
+    & .pa-badge { background: var(--surface-1); }
     & .pa-badge[data-rarity] { color: var(--text); }
     & .pa-badge[data-rarity=epic] { color: #7133a7; }
   }
@@ -216,51 +247,24 @@
   & .pc :is(.gym-panel__head,.badge-wall__head) > button { display: none; }
 }
 
-/* The prepared roster is a full-height spread with its own fixed rows. */
-:root body:has(.world.world--adventure) .overlay .dialog:has([data-album]) {
-  & .companion-roster__summary {
-    color: #173d52;
-    & b { color: #173d52; }
-    & .party-toggle { background: var(--honey); color: var(--text); border: 1px solid #fff; }
-  }
-  & .partner-album {
-    --paper: var(--text);
-    & :is(.album-title h3,.album-detail b,.album-collection__count b,.album-undiscovered h4) { color: var(--text); }
-    & :is(.album-detail,.album-source,.album-undiscovered b,.album-undiscovered small) { color: var(--text-2); }
-    & :is(.album-upgrade,.album-evolution,.album-detail > strong) { color: var(--cyber); }
-    & :is(.album-actions small,.album-collection__count) { color: var(--brass); }
-    & :is(.album-collection__filters,.album-tabs,.album-roll,.album-actions) button {
-      color: var(--text);
-      border: 1px solid var(--line);
-      background: #fffef8;
-      border-radius: 16px;
-      &[aria-pressed=true] { background: var(--honey); border-color: #ed9619; box-shadow: inset 0 -2px #e99a284d; }
-    }
-    & .album-tabs { border-radius: 16px; background: var(--surface-2); }
-    & .album-actions .btn:last-child { background: var(--honey); color: #57351a; }
-    & .album-actions .btn[aria-disabled=true] { background: var(--surface-sunken); color: var(--text-2); }
-    & .album-undiscovered li { background: var(--surface-1); }
-  }
-}
-
 /* The stage remains visible between the two teams and the four moves. */
 :root body .world.world--adventure[data-field-ui] .duel[role=dialog] {
-  --paper: #173d52;
-  --frame: var(--parchment);
-  --honey: var(--gilt);
-  --lift: 0 3px #195576, 0 4px 8px #173d5240;
+  --paper: var(--voyage-ink);
+  --frame: var(--voyage-sea);
+  --honey: var(--voyage-selected);
+  --lift: 0 2px 6px #173d525c, inset 0 1px #ffebba70;
   & :is(.duel__status,.duel__turn,.duel__outcome,.duel__tools button,.duel__team button) {
-    border: 1px solid #fff;
+    border: var(--voyage-rim);
     color: var(--paper);
     background: var(--frame);
     text-shadow: none;
     box-shadow: var(--lift);
-    border-radius: 23px;
+    border-radius: 12px;
   }
   & .duel__status {
     padding-block: 4px;
-    background: linear-gradient(115deg,var(--mist),#fffde8 68%);
-    &.duel__rival { background: linear-gradient(-115deg,#efc0a9,#fffde8 68%); }
+    background: linear-gradient(115deg,#96ddc6,#95cce1);
+    &.duel__rival { background: linear-gradient(-115deg,#eeae9c,#f2d292); }
     & :is(small,strong,span) { color: var(--paper); }
     & .duel__hp { box-shadow: 0 0 0 1px #23657a; }
     & .duel__hp i { background: linear-gradient(#90ea90,#19ba94); }
@@ -281,30 +285,33 @@
   & .voyage-icon { display: block; }
   & .duel__moves button {
     & .voyage-icon {
-      background: linear-gradient(#fffef6,var(--gem));
-      border: 2px solid #fff;
+      background: linear-gradient(#99c8e3,var(--gem));
+      border: var(--voyage-rim);
       border-radius: 50%;
       box-shadow: var(--lift);
       transform: none;
     }
-    & > span:not(.duel__forecast) { border-radius: 15px; transform: none; }
+    & > span:not(.duel__forecast) { border-radius: 10px; transform: none; }
     & em { background: #18526b; }
+  }
+  & .duel__commands:not([data-preview]) .duel__moves button > span:not(.duel__forecast) {
+    background: linear-gradient(120deg,#fbdca3,#bde3cb);
   }
   & .duel__commands[data-preview] .duel__moves button {
     background: var(--frame);
-    border: 1px solid #fff;
+    border: var(--voyage-rim);
     text-shadow: none;
     & > span:not(.duel__forecast) small,
     & .duel__forecast :is(b,small) { color: var(--paper); }
   }
   & .duel__tools button { min-height: 58px; border-radius: 18px; }
-  & .duel__tools button[aria-pressed=true] { background: var(--honey); }
+  & .duel__tools button[aria-pressed=true] { background: var(--voyage-selected); color: var(--voyage-ink); }
   & .duel__team button small { color: var(--paper); }
   & .duel__outcome button {
-    background: var(--mist);
+    background: var(--voyage-card);
     color: var(--paper);
     text-shadow: none;
-    border-radius: 24px;
+    border-radius: 8px;
     border: 1px solid var(--reed);
     &.duel__primary { background: var(--honey); border-color: var(--metal); }
   }
@@ -312,21 +319,21 @@
 
 /* Mouse and keyboard battles use the full command tray instead of side controls. */
 :root .world.world--adventure:not([data-field-ui]) .duel[role=dialog] {
-  --paper: #173d52;
-  --honey: var(--gilt);
-  --gold: #94521c;
-  --teal: var(--pine);
+  --paper: var(--voyage-ink);
+  --honey: var(--voyage-selected);
+  --gold: var(--voyage-gold);
+  --teal: #074c55;
   & :is(.duel__status,.duel__turn,.duel__commands) {
     color: var(--paper);
-    border: 3px solid white;
-    border-radius: 23px;
-    box-shadow: 0 3px #186779, 0 7px 13px #0d395d4d;
-    background: linear-gradient(#fffefa,#fff0c6);
+    border: var(--voyage-rim);
+    border-radius: 12px;
+    box-shadow: var(--voyage-shadow);
+    background: var(--voyage-sea);
   }
   & .duel__status {
     position: relative;
-    background: linear-gradient(120deg,#b1ffec,#ffffed);
-    &.duel__rival { background: linear-gradient(-120deg,#ffbdaa,#fffdeb); }
+    background: linear-gradient(120deg,#96ddc6,#95cce1);
+    &.duel__rival { background: linear-gradient(-120deg,#eeae9c,#f2d292); }
     & :is(span,small,strong) { color: var(--paper); }
     & .duel__hp { background: #d7ded6; box-shadow: 0 0 0 1px #2b6171; }
     & .duel__hp i { background: linear-gradient(#99e977,#13bc9a); }
@@ -336,17 +343,17 @@
   & .duel__report :is(strong,span), & .duel__tools small { color: var(--teal); }
   & .duel__report span.is-heavy { color: #b43835; }
   & .duel__commands button {
-    background: white;
+    background: var(--voyage-card);
     color: var(--paper);
-    border-radius: 16px;
-    border: 1px solid #e1c17f;
-    box-shadow: 0 2px #e4bb78;
+    border-radius: 7px;
+    border: 1px solid var(--voyage-line);
+    box-shadow: inset 0 1px #fff2bd73;
     cursor: pointer;
-    & small { color: #436479; }
+    & small { color: var(--voyage-muted); }
     & em { color: var(--teal); }
-    &:disabled { background: #efe6d3; opacity: .8; cursor: default; }
+    &:disabled { background: #8ab4c494; opacity: .8; cursor: default; }
     &.duel__primary, &[data-skill=resonance]:enabled, &[data-playing=true] { background: var(--honey); }
-    &:is(:focus-visible,:hover):enabled { background: #cdfff0; border-color: #2cc1b0; }
+    &:is(:focus-visible,:hover):enabled { background: #a3e8d8; border-color: #25887e; }
     & .voyage-icon { display: block; flex: none; }
   }
   & .duel__tools button { background: var(--honey); }

@@ -136,8 +136,3 @@
     > :is(.explore-tool,.world__travel-toggle,.voyage-mail,.btn) { height:44px; font-size:11px; padding:0 1px; }
   }
 }
-@media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=reduced]) .world__hud-actions:has(.world__travel-toggle[aria-expanded=true]),
-  :root:not([data-motion=reduced]) #travel-log { animation: explore-enter .14s ease-out; }
-}
-@keyframes explore-enter { from { opacity:.58; transform:translateY(-5px); } }

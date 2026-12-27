@@ -1,307 +1,272 @@
 import { memo } from 'react';
 
-// Each miniature has its own silhouette at map scale. A warm paper keyline
-// makes it legible over snow, water, cliff hatching and dark forest alike.
-export type AtlasKind='sky'|'hall'|'camp'|'gate'|'grotto'|'view'|'wild'|'trial'|'ruin';
-type MarkProps={kind:AtlasKind;id:string;chapter?:string|number};
-const ink='#173247',gold='#ffbd51',cream='#fff1bf',white='#fffce5';
-function Hall({site}:{site:string}) {
-  const coastal=site==='hall-harbor',storm=site==='hall-tempest',star=site==='hall-orrery';
-  if(site==='bell-market') return <>
-    <path d="M11 50V28h42v22M8 52h48" fill="#b96346" strokeWidth="4"/>
-    <path d="M18 32h28v12H18z" fill="#4a6062"/>
-    <path d="M16 41h32v8H16z" fill={gold}/>
-    <path d="M5 26 15 11h34l10 15v2q-4 11-11 2-6 10-11 0-5 10-11 0-5 10-11 0-8 8-10-2Z" fill="#e65b45"/>
-    <path d="M15 29 21 12h6l-2 17q-5 9-10 0ZM37 29l-2-17h6l6 17q-5 9-10 0Z" fill={cream} stroke="none"/>
-    <path d="M3 25h58" fill="none"/>
-  </>;
-  const tile=site==='cloud-crown'?'#2859a5':star?'#5baed7':storm?'#a88ce9':coastal?'#37bfad':'#e76c50';
-  return <>
-    <path d="M6 51h52l-4 5H11z" fill={ink}/>
-    <path d="M24 44V22h16v22" fill={cream}/>
-    {star ? <>
-      <circle cx="32" cy="18" r="11.4" fill="#338197"/>
-      <path d="M32 8q-11 10 0 20 11-10 0-20Zm-11 10h22" fill="none" stroke={cream} strokeWidth="2"/>
-      <ellipse cx="32" cy="18" rx="17" ry="5.3" transform="rotate(-24 32 18)" fill="none" stroke={gold} strokeWidth="3.3"/>
-    </> : <>
-      <path d="M32 15V3l12 4-12 4" fill={storm?gold:'#ff7554'}/>
-      <path d="M19 26 32 9l13 17Z" fill={tile}/>
-      <path d="m23 24 9-12-4 12Z" fill={white} stroke="none"/>
-      {storm&&<path d="M27 29h10l-7 12-1-7h-4" fill={gold}/>}
-    </>}
-    <path d="M16 51V34h32v17" fill="#e3a85b"/>
-    {[-1,1].map(s=><g key={s} transform={'translate('+(32+s*18)+' 0)'}>
-      <path d="M-6 51V33H6v18" fill={cream}/>
-      <path d="M-10 34 0 18l10 16Z" fill={tile}/>
-      <path d="M-3 39h3v5h-3z" fill={ink} stroke="none"/>
-    </g>)}
-    <path d="M21 51V39l11-7 11 7v12" fill={white}/>
-    <path d="M28 52V43a4 4 0 0 1 8 0v9" fill={ink}/>
-    <path d="M6 53h52" stroke={gold} strokeWidth="3"/>
-  </>;
-}
-function Pool({site}:{site:string}){
-  const water=site==='waterfall-grotto',ruin=site==='tide-echo-ruins',mirror=site==='mirror-illusion';
-  const rim=mirror?'#d799ee':water?'#75f1dc':ruin?'#ffaf67':'#bac1fe';
-  return <>
-    <path d="M5 49 10 31l7-6 4-10 14-8 12 9 1 10 7 5 4 19-22 6Z" fill="#605b99"/>
-    <path d="m11 36 7-9 4-10 11-6-4 11-7 3-3 9ZM38 14l6 4 1 10-5-6Z" fill={rim} stroke="none"/>
-    <path d="M16 49q0-24 16-27 17 4 17 27z" fill="#162d59" stroke={rim} strokeWidth="3"/>
-    <path d="M8 51q17-9 49-1l-12 6H23Z" fill="#39caca"/>
-    <path d="M19 52h24" stroke="#bbffff" strokeWidth="2"/>
-    {water?<path d="M26 25h11l3 23H21z" fill="#82ebff" stroke={white}/>:ruin?
-      <path d="M24 45V31h16v14m-18-9h20" stroke={gold} strokeWidth="4" fill="none"/>:
-      <path d="m32 25 3.6 8.3L43 36l-7.4 2.8L32 47l-3.7-8.2L21 36l7.3-2.7Z" stroke="none" fill={mirror?'#ffb5f7':white}/>}
-  </>;
-}
-const paintings={
-  sky:<>
-    <path d="M9 40h46l-9 10-6-1-8 12-7-10-9 1Z" fill="#596fa2"/>
-    <path d="m21 41 23 2-11 12Z" fill="#9ad4ef" stroke="none"/>
-    <path d="M9 39h46v5H9Z" fill={gold}/>
-    <path d="M21 38V21h22v17h-6v-7a5 5 0 0 0-10 0v7Z" fill={white}/>
-    <path d="M18 22q10-4 14-18 4 14 14 18Z" fill="#2ec9cd"/>
-    <path d="M32 4v13m-9 4h18" stroke={gold} strokeWidth="2.5"/>
-    <path d="M7 29Q1 23 2 15q10 9 17 8l2 15q-12-1-16-6h8M57 29q6-6 5-14-10 9-17 8l-2 15q12-1 16-6h-8" fill="#d0faff"/>
-    <path d="m32 1 5 6-5 5-5-5Z" fill={gold}/>
-  </>,
-  camp:<>
-    <path d="M4 50Q31 38 61 49L50 56H13Z" fill="#377269"/>
-    <path d="M44 43 54 12l6 32Z" fill="#50b889"/>
-    <path d="M28 22V5l16 5-16 6" fill="#f86b44"/>
-    <path d="M27 17 9 49h31l14-4-12-24Z" fill="#419b95"/>
-    <path d="m27 17 15 4 12 24-16 4Z" fill="#207683"/>
-    <path d="M7 49 27 17l14 32Z" fill={cream}/>
-    <path d="m18 49 8-18 6 18Z" fill="#943e35"/>
-    <path d="M8 49h35M21 12l7 8 6-8" fill="none" strokeWidth="3"/>
-    <circle cx="48" cy="45" r="5" fill={gold}/>
-    <path d="M48 43v4" stroke={white} strokeWidth="2"/>
-  </>,
-  gate:<>
-    <path d="M8 49h48l3 6H5Z" fill="#39989c"/>
-    <path d="M14 47V26a18 18 0 0 1 36 0v21Z" fill="#ffd27c"/>
-    <path d="M21 47V27a11 11 0 1 1 22 0v20" fill="#185e91"/>
-    <path d="M24 44V30q7-15 16-1v15Z" fill="#38cdc6" stroke="none"/>
-    <path d="M10 25h12v7H10Zm32 0h12v7H42ZM10 42h12v7H10Zm32 0h12v7H42Z" fill={cream}/>
-    <path d="m32 4 8 8-8 8-8-8Z" fill="#ff8952"/>
-    <path d="m32 24 2.5 7.5 6 2.5-6 2.5L32 44l-2.5-7.5-6-2.5 6-2.5ZM18 52h27" fill={white} strokeWidth="1.8" stroke={white}/>
-  </>,
-  view:<>
-    <circle cx="41" cy="20" r="14" fill={gold}/>
-    <path d="M3 51 24 12l12 18 7-7 18 28Z" fill="#54888d"/>
-    <path d="M14 33 24 12l10 16-6 4-5-5Z" fill={white}/>
-    <path d="m24 29 5 5 6-3 9 17H23Z" fill="#8ac583" stroke="none"/>
-    <path d="M9 53q23-9 48 0" stroke="#ffe2a6" fill="none" strokeWidth="4"/>
-    <path d="M36 11q5-3 8-1 2-5 9-5" strokeWidth="3" fill="none"/>
-  </>,
-  wild:<>
-    <path d="M5 42Q35 40 51 7q9 45-33 48Z" fill="#66b869"/>
-    <path d="M10 57 46 26" stroke="#287262" strokeWidth="4"/>
-    <path d="M16 42q11-28 28-6 8 19-8 14-18-2-19-1Z" fill={cream}/>
-    {[[11,30],[22,19],[36,16],[49,24]].map(([x,y])=><ellipse key={x} cx={x} cy={y} rx="5" ry="7.4" fill="#ffc07b" transform={'rotate(-14 '+x+' '+y+')'}/>)}
-  </>,
-  trial:<>
-    <path d="m10 56 9-47" strokeWidth="5"/>
-    <path d="M18 14Q37 1 43 13t17-1l-9 16 4 10q-10 3-16-2-7-9-25-2Z" fill="#df5853"/>
-    <path d="m29 10 2 5 5 2-5 2-2 6-3-5-6-2 6-3Z" stroke="none" fill={cream}/>
-    <circle cx="20" cy="9" r="5" fill={gold}/>
-    <path d="m4 55 13-14 17 14Z" fill="#78ada6"/>
-  </>
+export type AtlasKind = 'sky'|'hall'|'camp'|'gate'|'grotto'|'view'|'wild'|'trial'|'ruin';
+type MarkProps = {kind: AtlasKind; id: string; chapter?: string | number};
+
+// One set of gold and enamel settings for the entire chart. Keep these
+// inside the same document as the pins, including the one on the detail card.
+const rose = 'M32 4 36 7A25.3 25.3 0 0 1 57 28L60 32 57 36A25.3 25.3 0 0 1 36 57L32 60 28 57A25.3 25.3 0 0 1 7 36L4 32 7 28A25.3 25.3 0 0 1 28 7Z';
+const settings = {
+  view: [rose, '#41b3b0', '#157579', '#084458'],
+  sky: ['M32 4 43 11 58 14 55 33 47 43 45 50 32 60 19 50 17 43 9 33 6 14 21 11Z', '#7fbee6', '#3b689c', '#203964'],
+  hall: ['M32 4 40 7H48L57 16V48L48 57H40L32 60 24 57H16L7 48V16L16 7H24Z', '#e7a256', '#ad5633', '#752e24'],
+  camp: ['M32 4Q41 11 57 11V32Q57 49 32 60 7 49 7 32V11Q23 11 32 4Z', '#62b98b', '#167763', '#084942'],
+  gate: ['M32 4Q57 12 57 32V48L48 55 32 59 16 55 7 48V32Q7 12 32 4Z', '#58c1ce', '#1a74a0', '#143761'],
+  grotto: ['M32 4 51 13 60 32 51 51 32 60 13 51 4 32 13 13Z', '#bc96de', '#79539b', '#422d71'],
+  ruin: ['M32 4 57 16V48L32 60 7 48V16Z', '#6598b8', '#235572', '#132c51'],
+  wild: ['M32 4Q63 6 56 36 52 56 32 59 12 56 8 36 1 6 32 4Z', '#92be78', '#388459', '#144c48'],
+  trial: ['M32 8 52 6 58 24 53 43 32 59 11 43 6 24 12 6Z', '#ed8e5b', '#b33f42', '#6d2644'],
+} satisfies Record<AtlasKind,[string,string,string,string]>;
+
+export const AtlasSettings = memo(function AtlasSettings() {
+  return <svg width="0" height="0" aria-hidden="true" focusable="false" style={{position:'absolute',pointerEvents:'none'}}>
+    <defs>
+      <linearGradient id="atlas-brass" x2=".3" y2="1">
+        <stop stopColor="#fffada"/><stop offset=".29" stopColor="#f7ce89"/>
+        <stop offset=".46" stopColor="#be8640"/><stop offset=".7" stopColor="#ffedb7"/>
+        <stop offset="1" stopColor="#af7337"/>
+      </linearGradient>
+      {Object.entries(settings).map(([kind,[,light,body,shade]])=>
+        <radialGradient key={kind} id={'atlas-tint-'+kind} cx=".5" cy=".5" fx=".34" fy=".065" r=".55">
+          <stop stopColor={light}/><stop offset=".46" stopColor={body}/><stop offset=".87" stopColor={shade}/>
+          <stop offset="1" stopColor={light}/>
+        </radialGradient>)}
+    </defs>
+  </svg>;
+});
+
+// Cutouts in the ivory silhouettes expose the local enamel. Keep the ochre
+// inlays separate so they survive the smallest phone size without outlines.
+type Inlay = readonly [ivory: string, gold?: string];
+const mountain: Inlay = [
+  'M12 43 27 16 37 32 42 25 53 43H47L42 34 39 37 42 43H35L27 28 22 31 24 31 19 43Z',
+  'M36 20a5 5 0 1 0 10 0 5 5 0 1 0-10 0M22 45H43L27 48Z',
+];
+const cedar: Inlay = [
+  'M26 13 16 28 21 27 13 38 18 37 12 44 24 43 24 49 28 49 28 43 40 44 34 36 39 38 31 27 36 28Z',
+  'M42 21 46 30 44 29 50 39 45 38 51 44H41L37 39 42 40 36 31Z',
+];
+const feather: Inlay = [
+  'M16 47 26 34 25 26Q31 13 49 15L45 25 37 29 43 29Q37 39 26 38L18 49ZM23 40 38 23 27 40Z',
+  'M19 18 21 23 26 25 21 27 19 32 17 27 12 25 17 23Z',
+];
+const tower: Inlay = [
+  'M23 27H41L40 30 45 48H33V42Q32 39 30 42V48H19L24 30ZM25 25V19H39V25H35V22H29V25Z',
+  'M21 17 32 10 43 17ZM12 20 22 22 12 25ZM52 20 42 22 52 25ZM24 35 40 31 41 36 22 40Z',
+];
+const petals: Inlay = [
+  'M32 13Q40 18 36 25 43 16 50 22 50 32 41 33 53 35 47 45 37 47 36 39 38 48 32 51 25 48 28 39 24 47 17 45 12 35 23 33 14 32 14 22 21 16 28 25 24 18 32 13ZM26 32a6 6 0 1 0 12 0 6 6 0 1 0-12 0',
+  'M32 26 34 30 38 32 34 34 32 38 30 34 26 32 30 30Z',
+];
+const pavilion: Inlay = [
+  'M12 28Q24 26 32 16 40 26 52 28L46 32H18ZM20 34H25V43H39V34H44V43L49 47H15L20 43Z',
+  'M32 10 35 14 32 18 29 14ZM28 33H36L38 39Q32 42 26 39Z',
+];
+const tent: Inlay = [
+  'M12 42Q19 39 29 21L42 42H35L29 31 23 42ZM33 21 42 24 52 39 46 42Z',
+  'M27 14Q34 11 42 16L30 19V21H27ZM18 45H45L29 49Z',
+];
+const arch: Inlay = [
+  'M17 46V35H14V30H17V28Q17 18 32 12 47 18 47 28V30H50V35H47V46H41V28Q41 21 32 18 23 21 23 28V46Z',
+  'M32 22 35 30 41 33 35 36 32 44 29 36 23 33 29 30ZM16 48H48L32 52Z',
+];
+const spires: Inlay = [
+  'M12 45V26L17 19 22 26V33H25V23L32 13 39 23V33H42V26L47 19 52 26V45H37V39Q32 31 27 39V45ZM30 24H34V29H30Z',
+  'M14 47H50L32 51ZM32 8 35 12 32 16 29 12Z',
+];
+const waves='M13 42Q19 37 26 41T39 42L51 39Q44 48 32 45 21 41 13 45Z';
+const cave='M12 42 16 25 26 16 36 14 47 24 52 42H46L42 28 32 21 22 29 18 42Z';
+const paw: Inlay=[
+  'M16 40Q19 33 28 29 40 27 48 41 52 51 40 47Q32 43 24 47 12 51 16 40Z',
+  'M15 24a4 5 0 1 0 1 10 4 5 0 1 0-1-10M25 15a4 6 0 1 0 1 12 4 6 0 1 0-1-12M38 15a4 6 0 1 0-1 12 4 6 0 1 0 1-12M49 24a4 5 0 1 0-1 10 4 5 0 1 0 1-10',
+];
+const flag: Inlay = [
+  'M20 13 24 14 17 43 13 42ZM26 16Q31 13 39 16T52 16L46 25 48 33Q41 36 34 32 30 29 22 32Z',
+  'M38 17 40 22 45 24 40 26 38 31 36 26 31 24 36 22ZM20 43 32 33 45 43 32 39Z',
+];
+
+const byKind: Record<Exclude<AtlasKind,'ruin'>, Inlay> = {
+  view:mountain, camp:tent, gate:arch, hall:spires, wild:paw, trial:flag,
+  sky:['M12 20 23 25 27 36 16 32 18 30 13 28ZM52 20 41 25 37 36 48 32 46 30 51 28ZM25 23 32 12 39 23 36 36H28Z',
+    'M19 38H45L32 51ZM32 25 35 29 32 33 29 29Z'],
+  grotto:[cave,'M32 24 40 35 32 49 24 35Z'],
 };
-// Keep the tiny silhouettes distinct when the chart is zoomed out. The
-// destination card reuses the very same drawing as its pin.
-function landscape(id:string) {
-  const ice='#96e7f8',sea='#3ba8ae',red='#ec5742',jade='#257d77';
-  switch(id) {
-    case 'snow-lanterns': return <>
-      <path d="M19 57V46H3l12-14H9l11-13h-5L25 2l13 17h-6l11 13h-6l10 14H29v11Z" fill="#416e8a"/>
-      <path d="m25 2 13 17-8-2-4 5-5-5-6 2ZM9 32l8-10 6 4 8-5 8 9-9-3-6 6-6-5Z" fill={white}/>
-      <path d="M30 23h18v10m0 15v10" fill="none" strokeWidth="4"/>
-      <path d="M40 31h16l4 10-4 10H40l-4-10Z" fill={red}/>
-      <ellipse cx="48" cy="41" rx="5.3" ry="8" fill={gold} stroke="none"/>
-    </>;
-    case 'polar-orbit': return <>
-      <path d="M10 56q3-17 22-17t22 17ZM8 57h48" fill="#4583ac"/>
-      <circle cx="32" cy="25" r="20.5" fill={ink} stroke={gold} strokeWidth="4"/>
-      <circle cx="32" cy="25" r="9" fill={gold} stroke="none"/>
-      <ellipse cx="32" cy="25" rx="29" ry="9" transform="rotate(-26 32 25)" fill="none" stroke={cream} strokeWidth="3.8"/>
-      <circle cx="46" cy="9" r="6" fill={ice}/>
-      <path d="M22 51h20" stroke={white} strokeWidth="4"/>
-    </>;
-    case 'whale-fjord': return <>
-      <path d="M5 36Q5 17 21 17q12-1 19 9 12 11 12-3-10-3-9-15 8 1 12 8l8-6q1 10-6 14-1 31-34 28Q6 51 5 36Z" fill="#437ba4"/>
-      <path d="M6 37q13 5 27 3l11-3Q30 56 13 47Z" fill={ice} stroke="none"/>
-      <path d="M21 38Q12 41 5 36m23 1q3 13 15 16l-6-15" fill="#479fc5"/>
-      <circle cx="16" cy="30" r="3.1" fill={gold} stroke="none"/>
-      <path d="m20 11-5-6m11 6 2-7" strokeWidth="4"/>
-    </>;
-    case 'ice-arch': return <>
-      <path d="M3 53 8 29l9-13 13-9 16 5 11 15 5 26H43l2-19-12-10-12 8-1 21Z" fill="#4d92c2"/>
-      <path d="m8 29 9-13 13-9 16 5 11 15-17-9-10 4-9-1ZM4 53l3-26 8 12-2 14Zm48 0 1-16 7-8 2 24Z" fill={ice}/>
-      <path d="m32 1 7 13-7 11-6-11Z" fill={white}/>
-      <path d="m21 32 5 6 3-11m7 0 4 11 5-4" fill={ice}/>
-    </>;
-    case 'glow-cap': return <>
-      <path d="M22 24q5 15-7 30l21 1q-7-17-4-31Z"/>
-      <path d="M4 29Q9 6 26 6q17 0 23 22-22 13-45 1Z" fill="#9a57be"/>
-      <path d="M5 28q20 2 43-1" fill="none" stroke="#ffcdf3" strokeWidth="4"/>
-      <circle cx="21" cy="17" r="5" fill={white} stroke="none"/>
-      <circle cx="34" cy="20" r="3" fill={gold} stroke="none"/>
-      <path d="m44 42-4 15 16-1-4-15Z"/>
-      <path d="M34 43q12-26 28-2-11 9-28 2Z" fill={red}/>
-      <path d="m51 4 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" fill={gold}/>
-    </>;
-    case 'silk-pagoda': return <>
-      <path d="M16 58V37h3V22h5V12h16v10h5v15h3v21Z" fill={red}/>
-      <path d="M32 3v10M6 58h52" strokeWidth="4"/>
-      <path d="M32 22v6m0 5v8m0 8v7" strokeWidth="6" stroke={gold}/>
-      <path d="M9 14q11 1 23-9 11 10 23 9l-5 5H14ZM7 27q11 1 14-3h22q3 4 14 3l-5 5H12ZM3 41q9 2 15-4h28q7 6 15 4l-5 5H8Z" fill="#37577b"/>
-    </>;
-    case 'lotus-bay': return <>
-      <ellipse cx="32" cy="50" rx="29" ry="8" fill={jade}/>
-      <path d="M32 50Q9 50 12 14q17 5 20 17 4-13 20-17 2 35-20 36Z" fill="#f79cc6"/>
-      <path d="M32 49Q12 28 32 5q18 23 0 44Z" fill="#fff0e5"/>
-      <path d="M32 49Q10 54 3 29q20-2 29 20 11-22 29-20-7 25-29 20Z" fill="#ed5189"/>
-      <path d="m32 30 6 10-6 9-6-9Z" fill={gold}/>
-    </>;
-    case 'red-sails': return <>
-      <path d="M5 50h55l-9 8H13Z" fill={sea}/>
-      <path d="M11 43h44l5-5-7 15H12L3 39Z" fill="#a8593b"/>
-      <path d="M27 42V5m18 38V14" strokeWidth="4"/>
-      <path d="M6 38q9-12 7-22L31 6l2 31ZM37 37l4-18 10-6q-2 14 8 24Z" fill={red}/>
-      <path d="M15 22l14-6M13 30l17-4m12 2 9-1M16 47h30" stroke={gold} strokeWidth="3"/>
-    </>;
+const sites: Record<string, Inlay> = {
+  'sector-arch': [tent[0], 'M27 20Q29 10 42 12 37 22 27 20ZM18 45H45L29 49Z'],
+  'sector-deep': [tent[0], 'M28 10 31 14 36 16 31 18 28 22 25 18 20 16 25 14ZM18 45H45L29 49Z'],
+  'gate-1': [arch[0], 'M29 42Q20 28 38 23 41 42 31 42L35 29ZM16 48H48L32 52Z'],
+  'bell-market': [
+    'M12 29 19 19H45L52 29Q50 38 42 31 36 37 32 31 28 37 22 31 14 38 12 29ZM17 36H22V43H42V36H47V47H17ZM21 28 25 21H28L26 28ZM38 28 36 21H39L43 28Z',
+    'M30 15 32 11 34 15H44V17H20V15ZM28 35H36V43H28Z',
+  ],
+  'hall-harbor': [
+    'M12 29V21H16V24H21V21H25V34H28V21H36V34H39V21H43V24H48V21H52V29L49 31V38H15V31Z',
+    'M30 21V11L43 15 33 18V21Z'+waves,
+  ],
+  'hall-summit-east': pavilion,
+  'hall-orrery': [
+    'M14 38Q14 21 32 21 50 21 50 38H44Q44 26 32 26 20 26 20 38ZM16 41H48V45H16Z',
+    'M32 12 35 18 42 20 35 22 32 28 29 22 22 20 29 18ZM32 30 40 39H24Z',
+  ],
+  'hall-tempest': [
+    'M13 21 22 26 27 15 30 16 25 30 19 29 22 41H42L45 29 39 30 37 26 41 19 44 26 51 21 46 46H18Z',
+    'M33 12 42 11 34 24H40L27 40 30 28H25Z',
+  ],
+  'waterfall-grotto':[cave,'M28 26H36L41 47 32 42 23 47Z'],
+  'mirror-illusion':[
+    'M42 17A19 19 0 1 0 49 39A15 15 0 1 1 42 17Z',
+    'M39 20 42 28 50 31 42 34 39 42 36 34 28 31 36 28Z',
+  ],
+  'tide-echo-ruins':[
+    'M13 27 32 14 51 27 48 30H16ZM18 33H23V41H18ZM29 33H35V41H29ZM41 33H46V41H41Z',waves,
+  ],
+  'vista-golden-rim':[
+    'M12 39Q23 22 33 34 44 23 52 38L39 34Q24 45 16 40ZM19 45 33 41 44 39 35 47Z',
+    'M25 27a7 7 0 1 1 14 0L32 30Z',
+  ],
+  'vista-mirror-falls':[
+    'M13 25 17 18H45L51 26H41L47 44 36 39 32 23 29 42 18 47 22 25Z',
+    'M24 16 31 11 37 16Z',
+  ],
+  'vista-amethyst-coast':[
+    'M14 24H22V27H25V24H28V38H14ZM32 14H47V19L44 23V38H35V23L32 19Z',waves,
+  ],
+  'tide-pools':[
+    'M13 35Q21 25 29 31T48 32Q40 42 28 36 22 33 13 38Z'+waves,
+    'M35 12 38 20 46 23 38 26 35 32 32 26 24 23 32 20Z',
+  ],
+  'coral-fan':[
+    'M28 46V38Q13 37 14 25H19Q18 32 28 33V27Q21 25 21 16H26Q26 23 31 23 36 23 37 14H42Q42 24 34 28V35Q43 36 45 27H50Q48 40 34 40V46Z',
+    'M19 48Q31 40 46 48Z',
+  ],
+  'shell-bay':[
+    'M32 46Q3 31 16 23L24 32 19 20Q23 15 28 18L32 31 35 17Q41 15 45 20L39 32 48 23Q61 31 32 46Z',
+    'M22 46 31 38 42 46 32 49Z',
+  ],
+  'opal-reef':[
+    'M13 38 20 24 27 25 36 16 47 34 51 38H42L35 27 30 32 25 30 21 38Z',waves,
+  ],
+  'cedar-saddle':cedar,
+  'white-comb':mountain,
+  'sunset-shelf':[
+    'M31 45 25 37 13 34 18 30 16 22 25 26 25 19 29 21 32 12 36 21 40 19 40 26 49 22 46 30 51 34 39 37 35 43Z',
+    'M30 47 33 29 35 47Z',
+  ],
+  'copper-crown':[
+    'M13 24 24 31 32 14 40 31 51 24 46 41H18Z',
+    'M19 44H45L43 48H21ZM32 27 36 33 32 38 28 33Z',
+  ],
+  'north-sky':[
+    'M15 22 36 13 49 27 26 40ZM23 39Q16 41 18 49 20 42 26 42Z',
+    'M36 13 26 40 49 27 15 22Z',
+  ],
+  'sunfield':[
+    'M25 43Q13 40 16 29 25 31 25 43ZM31 33Q20 28 25 18 34 24 31 33ZM34 27Q34 15 47 14 46 25 34 27ZM34 36Q38 24 50 31 44 39 34 36ZM26 45Q34 36 45 42 37 50 26 45Z',
+    'M19 50 38 23 24 50Z',
+  ],
+  'mist-summit':pavilion,
+  'agate-fork':[
+    'M32 13 48 20 51 32 38 49 25 50 13 34 17 21ZM32 20 23 25 20 33 28 44 36 43 44 31 42 25Z',
+    'M33 23 39 31 31 42 25 33Z',
+  ],
+  'poppy-pass':[
+    'M26 49Q10 42 21 25 22 32 26 32 23 24 33 12 34 24 41 28 45 26 44 22 56 43 37 49 38 42 32 36 26 41 26 49Z',
+    'M32 36Q25 48 32 51 40 48 32 36Z',
+  ],
+  'longwall':[
+    'M14 23 26 17 36 21 47 15 50 23 37 29 26 25 14 31ZM14 34 26 28 37 32 50 27V33L37 39 26 35 14 40Z',
+    'M16 43 26 38 37 42 49 37 47 43 37 48 26 44 21 47Z',
+  ],
+  'violet-shelf':[
+    'M26 22 32 12 38 22 32 50ZM23 26 16 22 15 34 27 47ZM41 26 48 22 49 34 37 47Z',
+    'M32 12 38 22 32 28Z',
+  ],
+  'icefield':[
+    'M14 23 17 19 32 27 47 19 50 23 36 32 50 41 47 45 32 37 17 45 14 41 28 32ZM29 13H35V51H29Z',
+    'M32 23 39 32 32 41 25 32Z',
+  ],
+  'west-light':tower,
+  'orchard':petals,
+  'cloud-dial':[
+    'M13 39V23L21 17V38L25 43H17ZM51 39V23L43 17V38L39 43H47ZM24 48 28 39H36L40 48Z',
+    'M32 12 35 23 42 26 35 29 32 40 29 29 22 26 29 23Z',
+  ],
+  'glass-hill':[
+    'M15 39Q21 36 21 28 21 18 32 17 43 18 43 28 43 36 49 39L44 42H20ZM30 19V12H34V19Z',
+    'M26 44H38Q35 54 26 44ZM28 28 33 23 38 28 33 33Z',
+  ],
+  'sun-hill':[
+    'M32 31 19 21 25 14 32 25ZM33 32 42 17 49 24 38 32ZM32 33 45 43 39 50 32 39ZM31 32 22 47 15 40 26 32Z',
+    'M27 32a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+  ],
+  'red-quarry':[
+    'M11 41 16 27 23 23 26 38 29 14 38 17 41 35 46 26 52 42ZM24 45H43L31 50Z',
+    'M29 20H39V24H29ZM16 31H24V35H16Z',
+  ],
+  'glacier-beacon':[
+    'M16 47 22 32 19 28V24H45V28L42 32 48 47H36V39Q32 33 28 39V47Z',
+    'M32 10 35 16 41 18 35 20 32 26 29 20 23 18 29 16Z',
+  ],
+  'snow-lanterns':[
+    'M17 26 23 19H41L47 26V37L41 43H23L17 37ZM28 24Q20 32 28 39ZM36 24V39Q44 32 36 24Z',
+    'M29 12H35V17H29ZM25 15H39V18H25ZM29 44H35V51H29Z',
+  ],
+  'polar-orbit':[
+    'M15 35 35 14 41 21 21 41ZM35 29 46 19 51 25 40 34ZM31 35 44 47H37L31 42 25 47H18Z',
+    'M16 13 19 19 25 21 19 23 16 29 13 23 10 21 13 19Z',
+  ],
+  'whale-fjord':[
+    'M13 19Q24 15 32 26 42 15 51 20L45 25Q47 32 38 33L36 45H28L26 33Q17 33 19 25Z',
+    'M15 45Q26 40 34 44 40 46 46 43 42 50 32 48 23 44 15 47Z',
+  ],
+  'ice-arch':[
+    'M12 41 16 27 22 18 32 15 45 20 51 41H43Q40 21 32 22 24 21 21 41Z',
+    'M32 28 37 36 32 46 27 36Z',
+  ],
+  'glow-cap':[
+    'M12 31Q12 17 25 17 38 17 38 31H28L31 47H19L22 31ZM35 38Q37 29 44 29 51 29 52 38H46L48 45H38L40 38Z',
+    'M42 12 44 17 49 19 44 21 42 26 40 21 35 19 40 17Z',
+  ],
+  'silk-pagoda':[
+    'M32 11Q34 16 46 21H18Q30 16 32 11ZM25 23H39L47 29H17ZM23 31H41L50 37H14ZM21 39H43V45H35L32 40 29 45H21Z',
+    'M17 47H47L32 51Z',
+  ],
+  'lotus-bay':[
+    'M32 13Q43 27 32 39 21 27 32 13ZM15 24Q28 28 30 41 17 39 15 24ZM49 24Q36 28 34 41 47 39 49 24Z',
+    'M12 39 32 44 52 39Q32 56 12 39Z',
+  ],
+  'red-sails':[
+    'M30 13Q24 26 14 35H30ZM33 17Q46 24 49 35H33Z',
+    'M11 37Q30 43 53 37L43 46H21ZM32 12 44 16 32 18Z',
+  ],
+  'wind-perch': [paw[0], 'M17 16Q28 17 31 27 19 28 17 16ZM34 26Q36 15 48 14 47 26 34 26ZM40 30 51 23 49 31Z'],
+  'shale-creek': [paw[0], 'M26 24Q26 20 32 11 44 27 32 28 27 28 26 24ZM14 29 19 20 25 26 19 32ZM39 26 46 20 50 29 45 32Z'],
+  'ward-crossing': [flag[0], 'M29 19 36 21 43 19Q44 26 36 31 28 26 29 19ZM20 43 32 33 45 43 32 39Z'],
+  'wind-span': [flag[0], 'M29 20 37 24 45 18Q44 30 37 30 30 29 29 20ZM20 43 32 33 45 43 32 39Z'],
+  'ridge-hike-0':cedar,
+  'ridge-hike-1':[
+    'M14 25H39Q46 25 42 20L37 22Q40 12 47 18T40 30H14ZM14 34H35Q46 35 39 45 34 50 29 42L35 43Q40 38 29 39H14Z',
+    'M41 32H53L47 39Z',
+  ],
+  'ridge-hike-2':pavilion,
+  'ridge-hike-3':feather,
+};
 
-    case 'tide-pools': return <>
-      <path d="M3 44 17 26l13 5L46 21l15 21L48 54H16Z" fill="#c57538"/>
-      <ellipse cx="32" cy="42" rx="21" ry="9" fill="#4ddcc9"/>
-      <path d="M25 40q-6-12 6-24l10 8-5 16Z" fill={gold}/>
-      <path d="M11 18h10m-5-5v10M43 8v9m-4-5h8" strokeWidth="4"/>
-    </>;
-    case 'coral-fan': return <>
-      {[ink,'#ff794d'].map((stroke,i)=><path key={stroke} d="M30 51V10M8 18q-1 17 22 18 22-6 20-23M19 11v21m20-8V7M30 45q21 1 27-10" stroke={stroke} strokeWidth={i?5:10} fill="none"/>)}
-      <path d="M8 55q3-12 19-8 8-7 14 1 11-1 14 7Z" fill={sea}/>
-    </>;
-    case 'shell-bay': return <>
-      <path d="M22 50Q-2 36 7 23q1-8 9-7Q19 6 27 10q5-8 12 0 11-3 11 9 9-1 9 11 0 9-17 20Z" fill="#ffb28b"/>
-      <path d="m15 19 16 26 3-34m15 10L34 45" fill="none" stroke="#994859" strokeWidth="3"/>
-      <path d="M6 44q25 11 52 0-23 28-52 0Z" fill="#f06672"/>
-      <circle cx="32" cy="39" r="11" fill={white}/>
-    </>;
-    case 'opal-reef': return <>
-      <path d="m3 47 8-22 13-13 18 3 10 11 9 21H44q1-23-12-21-10 0-15 21Z" fill={jade}/>
-      <path d="m11 25 13-13 18 3 10 11-10 2-9-6-16 8Z" fill="#77ebc4"/>
-      <path d="M4 45q9 7 18 0t18 0 20 0l-6 11H9Z" fill={ice}/>
-    </>;
-    case 'cedar-saddle': return <>
-      <path d="M21 55V45H4l12-16H9L25 5l17 24h-8l12 16H29v10Z" fill={jade}/>
-      <path d="M28 51l12-16h-7l12-19 12 19h-7l11 16Z" fill="#61b470"/>
-      <path d="m15 27 10-15-4 13Z" fill={cream} stroke="none"/>
-    </>;
-    case 'white-comb': return <>
-      <path d="M3 53 31 17l11 12 7-5 12 29Z" fill="#5b85a6"/>
-      <path d="M14 39 31 17l11 12-7 8-5-5-6 10Z" fill={white}/>
-      <path d="M31 19V2l23 5-23 8Z" fill={red}/>
-    </>;
-    case 'sunset-shelf': return <>
-      <path d="M32 58V39" strokeWidth="5"/>
-      <path d="M32 5 41 24l13-8-3 13 10 1-16 14 3 6-16-4-17 4 3-7L3 29l11 1-3-15 13 9Z" fill="#ff6435"/>
-      <path d="m17 31 15 11 14-11M32 42V20" stroke={gold} strokeWidth="3" fill="none"/>
-    </>;
-    case 'copper-crown': return <>
-      <path d="M4 16 19 29l13-21 12 21 16-13-8 34H12Z" fill="#dc7832"/>
-      <path d="M10 38h44l-2 13H12Z" fill={jade}/>
-      <path d="m32 21 8 14-8 12-8-12Z" fill={gold}/>
-      <path d="M14 53h36" strokeWidth="4"/>
-    </>;
-    case 'north-sky': return <>
-      <path d="M32 33Q14 41 27 49T9 59" strokeWidth="4" fill="none"/>
-      <path d="M40 4 59 26 26 46 11 14Z" fill="#338ac1"/>
-      <path d="M40 4 26 46 11 14l48 12Z" fill="#ff8657"/>
-    </>;
-    case 'sunfield': return <>
-      <path d="m15 58 25-42" strokeWidth="4"/>
-      <path d="M37 23Q34 6 55 5q-2 19-18 18ZM29 35q-15-8-6-23 14 9 6 23ZM28 36q8-16 27-9-8 13-27 9ZM21 49Q4 45 9 27q13 5 12 22Zm1 0q14-13 27-4-12 15-27 4Z" fill={gold}/>
-    </>;
-    case 'mist-summit': return <>
-      <path d="M14 52V26h7v26Zm29 0V26h7v26Z" fill={red}/>
-      <path d="M4 20Q22 26 32 4q12 21 28 16l-8 10H11Z" fill={jade}/>
-      <path d="M4 56q0-10 11-8 2-11 16-6 6-9 17 4 11-4 13 10Z" fill={white}/>
-    </>;
-    case 'agate-fork': return <>
-      <path d="M9 35Q19 1 37 6t18 22q3 24-18 29T9 35Z" fill="#d24e4a"/>
-      <path d="M19 34q9-25 20-17t6 20Q37 54 25 47t-6-13Z" fill="#d04d23" strokeWidth="5" stroke={cream}/>
-      <ellipse cx="33" cy="32" rx="5" ry="8" fill="#803148"/>
-    </>;
-    case 'poppy-pass': return <>
-      <path d="M31 58V38M11 46q8-3 20 8-17 3-20-8Z" fill="#4faa6b" strokeWidth="4"/>
-      <path d="M16 18Q17 3 32 9q15-5 17 10 20 12 1 20-4 13-18 7-12 6-18-7-19-11 2-21Z" fill={red}/>
-      <circle cx="32" cy="28" r="9" fill={ink} stroke={gold} strokeWidth="4"/>
-    </>;
-    case 'longwall': return <>
-      <path d="m5 54 5-38 16-6 11 4 18-5 4 45Z" fill="#997979"/>
-      <path d="m10 22 16-6 11 4 16-5M9 36l16-5 12 4 18-4M8 48l15-4 14 4 19-4" stroke="#ffd189" strokeWidth="5" fill="none"/>
-      <path d="m26 11-4 40m15-36 1 37"/>
-    </>;
-    case 'violet-shelf': return <>
-      <path d="M23 53 7 36 6 18l15 7 9 20M35 52l5-24 17-11v19L45 53Z" fill="#9c78d5"/>
-      <path d="m20 42 2-24L35 3l10 15-5 27-11 12Z" fill="#c57bff"/>
-      <path d="m35 4-3 20-9-6ZM32 24 43 18 31 51Z" fill={white} stroke="none"/>
-    </>;
-    case 'glass-hill': return <>
-      <path d="M11 53 6 26l6-11 11 13 3 25Zm12-1 1-31L34 3l9 18 2 30Z" fill="#4c9ac9"/>
-      <path d="M39 50l3-12 13-19 3 17-9 17ZM24 21 34 3l9 18-9 7Z" fill={ice}/>
-      <path d="M3 56q16-14 29-7 10-8 29 6Z" fill={white}/>
-    </>;
-    case 'icefield': return <>
-      <circle cx="32" cy="32" r="26" fill="#456dab"/>
-      <g stroke={ice} strokeWidth="4" fill="none">{[0,60,120,180,240,300].map(a=>
-        <path key={a} d="M32 32V10m-6 4 6 7 6-7" transform={'rotate('+a+' 32 32)'}/>)}</g>
-    </>;
-    case 'west-light': return <>
-      <path d="m16 53 8-32h16l7 32Z" fill={white}/>
-      <path d="m20 36 23-6 2 9-27 6Z" fill={red}/>
-      <path d="M22 23V13h20v10Z" fill={gold}/>
-      <path d="M16 12 32 3l15 9ZM13 55h38" fill={red} strokeWidth="4"/>
-      <path d="M4 18h9m38 0h9" stroke={gold} strokeWidth="5"/>
-    </>;
-    case 'orchard': return <>
-      <path d="M21 59q16-21 31-31M26 50Q6 59 6 38q13 0 20 12Z" strokeWidth="4" fill={jade}/>
-      <path d="M26 16C22 1 46 0 44 16c17-6 22 14 7 18 10 14-9 22-16 11-9 11-23 1-15-12C3 29 9 11 26 16Z" fill="#ffbfc9"/>
-      <circle cx="35" cy="26" r="6" fill={gold}/>
-    </>;
-    case 'cloud-dial': return <>
-      <path d="M3 54V29h9l5 25Zm44 0 5-25h9v25ZM19 54l6-18h14l6 18Z" fill="#716887"/>
-      <circle cx="32" cy="24" r="19" fill="#196881" strokeWidth="4"/>
-      <path d="M32 8 37 20 49 24 37 29 32 41 27 29 15 24 27 20Z" fill={gold}/>
-    </>;
-    case 'sun-hill': return <>
-      <path d="m17 58 7-36h15l8 36Z"/>
-      <path d="M18 25 31 9l15 16Zm9 33V44h10v14Z" fill={red}/>
-      {[0,90,180,270].map(a=><path key={a} d="M31 32 25 8l11-3-2 27Z" transform={'rotate('+(a+35)+' 32 31)'} fill={jade}/>)}
-      <circle cx="32" cy="31" r="6" fill={gold}/>
-    </>;
-    case 'red-quarry': return <>
-      <path d="m4 53 7-19 8-2 2-23 17-2 4 29 4-13 10-2 4 32Z" fill="#cc4f34"/>
-      <path d="M22 14h14M22 25h15M10 43h13m21-10h10M28 47h10" stroke="#ffae5d" strokeWidth="5"/>
-    </>;
-    case 'glacier-beacon': return <>
-      <path d="m15 55 8-29h18l8 29Z" fill="#6176ae"/>
-      <path d="M21 30V16h22v14Z" fill={ice}/>
-      <path d="M12 17 32 2l20 15ZM13 32h38M9 56h46" strokeWidth="4" fill={white}/>
-      <path d="M32 39v8" strokeWidth="6" stroke={ice}/>
-    </>;
-    default: return paintings.view;
-  }
-}
-
-export const AtlasMark=memo(function AtlasMark({kind,id,chapter}:MarkProps){
-  const icon=kind==='hall'?<Hall site={id}/>:kind==='grotto'?<Pool site={id}/>
-    :kind==='ruin'?<>
-      <path d="m32 3 24 13v31L32 61 8 47V16Z" fill="#233e5b"/>
-      <path d="m32 10 17 10v23L32 53 15 43V20Z" stroke={gold} strokeWidth="2" fill="#19666f"/>
-      <text x="32" y="40" textAnchor="middle" fontSize="24" fontWeight="900" fill={white} stroke="none">{chapter}</text>
-    </>:kind==='view'?landscape(id):paintings[kind];
-  return <svg className="atlas-mark" aria-hidden="true" viewBox="-3 -3 70 70" fill={cream}
-    stroke={ink} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>;
+export const AtlasMark = memo(function AtlasMark({kind,id,chapter}:MarkProps) {
+  const [rim,,enamel] = settings[kind];
+  const art = kind==='ruin' ? undefined : sites[id] ?? byKind[kind];
+  return <svg className="atlas-mark" aria-hidden="true" viewBox="0 0 64 64"
+    fill="#fffbee" fillRule="evenodd">
+    <path d={rim} stroke="#fffbee" strokeWidth="6" strokeLinejoin="round"/>
+    <path d={rim} stroke="url(#atlas-brass) #f5c680" strokeWidth="4" strokeLinejoin="round" fill="url(#atlas-brass) #f5c680"/>
+    <path d={rim} fill={'url(#atlas-tint-'+kind+') '+enamel} stroke="#624328" strokeWidth="1.1" strokeLinejoin="round"/>
+    {art ? <>
+      <path d={art[0]}/>
+      {art[1] && <path d={art[1]} fill="#ffda77"/>}
+    </> : <>
+      <path d="M32 10 35 14 32 18 29 14ZM24 46 32 49 40 46 32 54Z" fill="#ffda77"/>
+      <text x="32" y="40" textAnchor="middle" fontFamily="system-ui,sans-serif"
+        fontSize="23" fontWeight="700" letterSpacing="-.5">{chapter}</text>
+    </>}
+  </svg>;
 });

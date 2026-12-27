@@ -1,8 +1,7 @@
 import { DISCS, SPANS } from '../graph/windReach';
 import { EXPEDITION_PLACES, expeditionTrailX } from '../graph/expeditionLayout';
 import { RIVER_GORGES, gorgeCenterX, gorgePoolEnd } from '../graph/riverGorges';
-import { WORLD_SECTORS } from '../graph/worldContent';
-import { ADVENTURE_CAMPS } from '../render/adventureLocations';
+import { loadChartArt, paintChartArt } from './chartLandmarks';
 import { continentSurface } from '../render/painterly/ground';
 import { WATER_LEVEL } from '../render/waterSurface';
 
@@ -14,10 +13,13 @@ let chartSource: ArrayBufferView | undefined;
 
 // Clone the data, never transfer the texture buffer still used by WebGL.
 async function makeChart(input: ReliefInput) {
+  const art = loadChartArt();
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  // A detached GPU-backed canvas can be discarded under 3D memory pressure.
+  // Keep this single, static texture CPU-backed between map visits.
+  const ctx = canvas.getContext('2d', {willReadFrequently:true})!;
   let worker: Worker | undefined;
   try {
     const bitmap = await new Promise<ImageBitmap>((resolve, reject) => {
@@ -27,20 +29,27 @@ async function makeChart(input: ReliefInput) {
       worker.onmessageerror = reject;
       worker.postMessage(input);
     });
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
+    try {
+      ctx.drawImage(bitmap, 0, 0);
+      // Force the transfer to finish *before* closing the bitmap. The
+      // relief is opaque everywhere, including the open sea.
+      if (!ctx.getImageData(W >> 1, H >> 1, 1, 1).data[3]) throw new Error('Empty relief transfer');
+    } finally {
+      bitmap.close();
+    }
   } catch {
-    // Offline reloads and browsers without OffscreenCanvas use identical colors.
-    paintRelief(ctx, input);
+    // A blocked worker or an older WebView should still respond to the back
+    // button while the map is being shaded on the main thread.
+    let start = performance.now();
+    for (const _ of paintRelief(ctx, input)) {
+      if (performance.now() - start < 6) continue;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      start = performance.now();
+    }
   } finally {
     worker?.terminate();
   }
   ctx.lineJoin=ctx.lineCap='round';
-  const draw=(path:string,fill:string,stroke='',line=1)=>{
-    const p=new Path2D(path);
-    if(fill){ctx.fillStyle=fill;ctx.fill(p);}
-    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke(p);}
-  };
   const route=(coords:number[][],stroke:string,size:number)=>{
     ctx.beginPath();
     for (const [x,z] of coords) ctx.lineTo(u(x),v(z));
@@ -51,10 +60,16 @@ async function makeChart(input: ReliefInput) {
       const z=g.drops[0].lip+(gorgePoolEnd(g,g.drops.length-1)-g.drops[0].lip)*i/49;
       return [gorgeCenterX(g,z),z];
     });
-    route(path,'#204864a8',23);route(path,'#3dabb5',18);route(path,'#cff8dc',4);
+    route(path,'#386e70a6',13);
+    route(path,'#4bbac6c9',10);
     for(const d of g.drops) {
-      ctx.beginPath();ctx.ellipse(u(gorgeCenterX(g,d.pool)),v(d.pool),d.width,7,0,0,Math.PI*2);
-      ctx.fillStyle='#63c2c3';ctx.fill();ctx.strokeStyle='#d9f7df';ctx.lineWidth=2;ctx.stroke();
+      const px=u(gorgeCenterX(g,d.pool)),py=v(d.pool);
+      const pool=ctx.createRadialGradient(px,py,1,px,py,d.width*.9);
+      pool.addColorStop(0,'#fffde6');
+      pool.addColorStop(.34,'#adf0d9d9');
+      pool.addColorStop(1,'#55b7c300');
+      ctx.fillStyle=pool;
+      ctx.fillRect(px-d.width,py-d.width,d.width*2,d.width*2);
     }
   }
   for (const place of EXPEDITION_PLACES) {
@@ -62,45 +77,27 @@ async function makeChart(input: ReliefInput) {
       const z=place.approachZ+(place.z-place.approachZ)*i/31;
       return [expeditionTrailX(place,z),z];
     });
-    route(path,'#765638b3',6);route(path,'#ffe4a3',3);
-  }
-  // The sunset anchorage and pier at the western coast.
-  ctx.save();ctx.translate(u(-127),v(10));
-  draw('M-37 10 Q-7 15 34 7L20 24H-22Z','#8b4a33','#583725',2);
-  draw('M-5 -45V11 M13 -27V9','','#513825',4);
-  draw('M-9 -41Q-10 -17 -35 3L-9 4Z M-1 -38L10 4H-1Z M17 -26Q26 -17 34 3H17Z','#fff2c7','#8c653d',1.5);
-  draw('M-4 -47L-4 -36 -26 -45Z','#cf5334');
-  draw('M-39 24Q-26 19 -13 27T16 27T45 24','','#def5da',2);
-  ctx.restore();
-  // Each settlement shares the camp coordinate with its arrival checkpoint.
-  for(const region of WORLD_SECTORS) {
-    const camp=ADVENTURE_CAMPS[region.id];
-    for(let i=0;i<5;i++) {
-      ctx.save();ctx.translate(u(camp.x)+[28,-38,0,46,-22][i],v(camp.z)+[-26,-18,-39,11,17][i]);
-      const s=i===2?1.52:.91;ctx.scale(s,s);
-      draw('M-13 1V-21L1 -32 14 -20V2L1 6Z','#ffe8b9','#534644',2);
-      draw('M1 -28 14 -20V2L1 6Z','#b78b69');
-      draw('M-17 -19 -2 -37 11 -33 20 -13 0 -18 -4 -25 -11 -17Z',region.stage===1?'#b84e3b':region.stage===2?'#257977':'#775484','#563b3c',1.7);
-      draw('M-9 2V-8Q-6 -13 -3 -8V4Z M5 -10H9V-4H5Z','#4b4345');
-      ctx.restore();
-    }
+    route(path,'#7950319c',4.2);route(path,'#ffe7a9',2.4);
   }
   // Use the actual bridge endpoints, including the bent approach from the ridge.
   ctx.save();
   ctx.lineCap='round';
   for (const s of SPANS) {
     ctx.beginPath();ctx.moveTo(u(s.a.x),v(s.a.z));ctx.lineTo(u(s.b.x),v(s.b.z));
-    ctx.lineWidth=10;ctx.strokeStyle='#284263';ctx.stroke();
-    ctx.lineWidth=5;ctx.strokeStyle='#ffe9a4';ctx.stroke();
+    ctx.lineWidth=4;ctx.strokeStyle='#6858416b';ctx.stroke();
+    ctx.lineWidth=2;ctx.strokeStyle='#fff5ce';ctx.stroke();
   }
   for (const p of DISCS) {
-    ctx.save();ctx.translate(u(p.x),v(p.z));
-    ctx.beginPath();ctx.arc(0,0,p.r*1.78,0,Math.PI*2);
-    ctx.fillStyle='#27728a';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#ffdc97';ctx.stroke();
-    if (p.r>8) draw('M0 -19 6 -5 15 -1 7 3 0 15 -7 3 -15 -1 -6 -5Z','#8ee4d2','#143c64',2);
-    ctx.restore();
+    const x=u(p.x),y=v(p.z);
+    ctx.fillStyle='#b48d51';
+    ctx.strokeStyle='#fff5cc';
+    ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.arc(x,y,Math.min(5,p.r*.5),0,Math.PI*2);
+    ctx.fill();ctx.stroke();
   }
   ctx.restore();
+  // Never delay a usable chart for the optional illustration sheets.
+  void art.then(sheets=>paintChartArt(ctx,sheets));
   return canvas;
 }
 

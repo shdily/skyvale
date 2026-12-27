@@ -1,218 +1,278 @@
-:root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) {
-  width:min(970px,100%);
-  background:linear-gradient(155deg,#183a4b,#12313d 63%,#163945);
-  border:1px solid #b3ddd999;
-  box-shadow:0 25px 80px #08202c80,inset 0 0 0 4px #72bfca16;
-  color:#fff7d6;
-  --paper:#fff7de;
-  --text:#fff7de;
-  --text-2:#c2deda;
-  --cyber:#ffdf87;
-  --accent:#abdcd9;
-  & .dialog__head { padding:14px 18px; align-items:center; background:linear-gradient(97deg,#7b302e,#422839 75%,#142d40); }
-  & .dialog__title { color:#fff6dc; font:800 24px/1.22 var(--font-display); }
-  & .dialog__head .dialog__eyebrow { margin-bottom:2px; color:#ffe3a2; }
-  & .dialog__head .icon-btn { color:#fff6da; background:#ffffff16; }
-  & .dialog__head .icon-btn:hover { background:#ffffff33; }
+/* Give the street map the available space. Long lists move independently
+   of the chapter tabs, stock and actions. Keep the games on their own layout. */
+:root body:has(.world--adventure) .overlay > .dialog[role=dialog].dialog--wide:has(.town-book) {
+  --paper:var(--voyage-ink);
+  --text:var(--paper);
+  --text-2:var(--voyage-muted);
+  --cyber:#054e56;
+  --rule:var(--voyage-line);
+  --accent:var(--voyage-gold);
+  --book-gap:clamp(8px,2.2dvh,16px);
+  --book-pad:clamp(12px,2vw,22px);
+  width:min(960px,100%);
+  color:var(--text);
+  background:var(--voyage-glaze),url('/art/panels/bellwind-harbor.webp') center 38% / cover,var(--voyage-sea);
+  @media(prefers-reduced-transparency:reduce) { background:var(--voyage-sea); }
+  border:var(--voyage-rim);
+  border-radius:12px;
+  box-shadow:var(--voyage-shadow);
+  & .dialog__head {
+    padding:2px 6px 2px var(--book-pad);
+    align-items:center;
+    background:var(--voyage-rule) bottom/100% 1px no-repeat,
+      var(--voyage-cap);
+    border-bottom:0;
+  }
+  & .dialog__head > div { flex:1; gap:4px 18px; }
+  & .dialog__title { color:var(--text); font:700 20px/1.3 var(--voyage-display); letter-spacing:.05em; }
+  & .dialog__eyebrow {
+    display:flex; flex:1; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 8px;
+    color:var(--text-2); font:500 13px/1.4 system-ui,sans-serif; letter-spacing:0; padding:0;
+    & b { color:var(--cyber); padding-left:3px; font-variant-numeric:tabular-nums; }
+  }
+  & .city-progress { white-space:nowrap; }
+  & .city-stock { display:flex; margin-left:auto; white-space:nowrap; gap:clamp(8px,1.4vw,18px); }
+  & .dialog__head .icon-btn { color:var(--text); background:transparent; }
+  & .dialog__head .icon-btn:hover { background:var(--voyage-selected); }
+  & .dialog__head .icon-btn svg { width:19px; height:19px; stroke-width:1.8; }
+  & button:focus-visible { outline:2px solid #168381; outline-offset:-2px; }
   & .city-map button.city-pin:enabled:active,
   & .academy-sky button:enabled:active { transform:translate(-50%,-50%); }
-  & .dialog__body { scrollbar-gutter:auto; mask-image:none; -webkit-mask-image:none; }
-  &:has(.town-play) { width:min(624px,100%); }
+  & .dialog__body {
+    padding:0 var(--book-pad) var(--book-gap);
+    scrollbar-gutter:auto;
+    mask-image:none;
+    -webkit-mask-image:none;
+  }
+  &:has(.town-book[data-section]) {
+    height:min(558px,calc(100dvh - 2 * var(--edge-y)));
+    & .dialog__body { overflow:hidden; }
+  }
+  &:has(.town-play) {
+    width:min(624px,100%);
+    & .dialog__body { padding-top:var(--book-gap); }
+  }
 }
 .town-book {
   display:grid;
-  gap:12px;
+  gap:var(--book-gap);
   color:var(--text);
-  font:500 14px/1.55 system-ui,sans-serif;
+  font:500 14px/1.6 system-ui,sans-serif;
+  &[data-section] { height:100%; grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr); }
+  &:is([data-section=fauna],[data-section=tokens]) { grid-template-rows:auto auto minmax(0,1fr); }
   & .voyage-icon { display:block; }
   & :is(h3,p,blockquote) { margin:0; }
-  & small { display:block; font-size:12px; line-height:1.48; color:var(--text-2); }
+  & small { display:block; font-size:12px; line-height:1.5; color:var(--text-2); }
   & button {
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:5px;
-    font-size:14px; line-height:1.3;
-    font-family:inherit;
-    font-weight:700;
-    border:1px solid #96d0d04d;
-    color:#e4fff8;
-    background:#5db1bf24;
-    min-height:42px;
-    min-width:0;
-    border-radius:13px;
-    padding:7px 12px;
-    cursor:pointer;
-    touch-action:manipulation;
-    &:focus-visible { outline:3px solid #ffd978; outline-offset:2px; }
-    &:disabled { cursor:default; opacity:.55; }
-    & .voyage-icon { flex:none; width:28px; height:28px; }
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    font:500 13px/1.35 system-ui,sans-serif;
+    border:1px solid var(--rule); border-radius:5px;
+    color:var(--text); background:var(--voyage-card);
+    min-height:44px; min-width:0; padding:6px 12px;
+    cursor:pointer; touch-action:manipulation;
+    &:disabled { cursor:default; color:var(--text-2); background:transparent; border-color:var(--rule); }
+    & .voyage-icon { flex:none; width:24px; height:24px; }
   }
-  & :is(nav,.city-buttons,.city-species,.festival-stalls,.town-play__actions) button:enabled:hover,
-  & :is(nav,.city-species) button[aria-pressed=true] {
-    background:#427780;
+  & :is(nav,.city-buttons,.city-host,.city-species) { display:flex; gap:10px; align-items:center; }
+  & nav { gap:0; border-bottom:1px solid var(--rule); }
+  & nav button {
+    position:relative; flex:1; border:0; background:none; border-radius:0; color:var(--text-2);
+    min-height:44px;
+    &:hover { color:var(--text); background:var(--voyage-card); }
+    &[aria-pressed=true] {
+      color:var(--text);
+      background:var(--voyage-selected);
+      &::after {
+        content:''; position:absolute; inset:auto 12% -1px; height:2px;
+        background:linear-gradient(90deg,transparent,#117a7b 22% 78%,transparent);
+      }
+    }
+  }
+  & :is(.city-buttons,.town-play__actions,.festival-stalls,.city-species) button, & .town-play > button.city-action {
+    position:relative; isolation:isolate; min-height:44px; border:none; background:none;
+    &::before {
+      content:"";position:absolute;z-index:-1;inset:5px 0;
+      border:1px solid var(--rule);border-radius:5px;background:var(--voyage-card);
+    }
+    &:disabled::before { background:transparent; border-style:dashed; }
+    &:is(:enabled:hover,[aria-pressed=true])::before {background:var(--voyage-selected);border-color:#997039a1;}
+  }
+  & :is(.city-buttons,.town-play) button.city-action:enabled {
     color:white;
-    border-color:#b3eede;
-  }
-  & :is(nav,.city-stock,.city-buttons,.city-host,.city-species) { display:flex; gap:8px; align-items:center; }
-  & nav button { flex:1; }
-  & nav button[aria-pressed=true] {
-    color:#ffebc1;
-    border-color:#ffe592b5;
-    background:linear-gradient(#557f83,#316570);
-    box-shadow:inset 0 -3px #ffcd61;
-  }
-  & .city-stock { justify-content:space-around; font-size:13px; color:var(--text-2); gap:0; }
-  & .city-stock b { color:var(--cyber); font-size:1.14em; padding-left:3px; }
-  & .city-stock span { flex:1; text-align:center; border-right:1px solid #b5e8dc42; }
-  & .city-stock span:last-child { border:none; }
-  & button.city-action {
-    color:#5c361b;
-    background:linear-gradient(175deg,#ffed9d,#ffbd4f);
-    border-color:#ffe2a0;
-    box-shadow:inset 0 -3px #ac5f2840,0 3px 9px #14242d45;
-    &:enabled:hover { color:#673b22; background:#ffe996; }
+    &::before {background:var(--voyage-action);}
+    &:hover::before {background:var(--cyber);border-color:var(--cyber);}
   }
 }
-.city-pair { display:grid; grid-template-columns:1.5fr 1fr; align-items:start; gap:16px; }
-.city-overview { min-width:0; }
+.city-pair {
+  display:grid; min-height:0;
+  grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:var(--book-gap) var(--book-pad);
+}
 .city-map {
-  position:relative;
-  width:100%;
-  aspect-ratio:278/190;
-  border-radius:19px;
-  overflow:hidden;
-  isolation:isolate;
-  border:2px solid #ffe6a1;
-  box-shadow:0 4px 8px #0d222c70;
+  position:relative; grid-row:span 2;
+  min-width:0; min-height:0; overflow:hidden; isolation:isolate;
+  border-radius:12px; border:1px solid #dfbe81b5;
   & > svg { position:absolute; inset:0; width:100%; height:100%; }
+  &::after {
+    content:''; position:absolute; inset:0; z-index:-1;
+    background:radial-gradient(ellipse,#17333f08,#17333f28);
+  }
+  & > svg { z-index:-2; }
   & .city-map__north {
-    position:absolute; right:9px; top:13px; font-size:11px; font-weight:800; font-style:normal;
-    color:#fdf6c1; padding:2px 6px; border-radius:999px; background:#184d54c2;
-    &::before { content:''; position:absolute; left:calc(50% - 4px); top:-7px; border:4px solid transparent; border-top:none; border-bottom:8px solid #184d54c2; }
+    position:absolute; right:9px; top:13px; font-size:11px; font-weight:700; font-style:normal;
+    color:#fff4ca; padding:2px 6px; border-radius:5px; background:#102e3dc9;
+    &::before { content:''; position:absolute; left:calc(50% - 4px); top:-6px; border:4px solid transparent; border-top:none; border-bottom:7px solid #102e3dc9; }
   }
   & .city-map__you {
     position:absolute; width:15px; height:15px; transform:translate(-50%,-50%);
     border-radius:50%; background:#02adf2; border:2px solid white; box-shadow:0 0 0 5px #4abff391;
   }
   & button.city-pin {
-    display:grid;
-    position:absolute;
-    transform:translate(-50%,-50%);
-    padding:0;
-    place-items:center;
-    width:42px;
-    height:42px;
-    border:none;
-    border-radius:50%;
-    color:white;
-    background:none;
+    color:#ffedb5;display:grid; position:absolute; transform:translate(-50%,-50%);
+    padding:0; place-items:center; width:44px; height:44px;
+    border:none; border-radius:50%; background:none;
     & span {
       position:relative; display:grid; place-items:center; border-radius:50%;
-      width:38px; height:38px; background:linear-gradient(#3f98a0,#184959);
-      border:2px solid #fffbdb; box-shadow:0 2px 3px #4323246b,0 0 0 1px #3c687d;
+      width:36px; height:36px; background:#174956;
+      border:1px solid #fff2cf; box-shadow:0 2px 4px #17233060,0 0 0 1px #224355;
     }
     & span i { position:absolute; font-style:normal; font-size:12px; top:-7px; right:-6px; background:#166e5b; border-radius:50%; width:18px; border:1px solid white; }
     & b {
-      display:block; position:absolute; top:calc(50% + 15px); font-size:12px; white-space:nowrap;
-      border-radius:8px; color:#fffcde; background:#173945e8; box-shadow:0 1px 3px #47381850; padding:2px 6px;
+      display:block; position:absolute; top:calc(50% + 16px); font-size:12px; white-space:nowrap;
+      border-radius:5px; color:#fff8d7; background:#102d3df2; padding:2px 6px;
     }
-    &:is([aria-pressed=true],:hover) {
+    &:is([aria-pressed=true],:focus-visible) {
       z-index:2;
-      & span { background:#f8b648; border-color:#fff9a9; box-shadow:0 0 0 4px #ff951b85,0 0 12px #fffaa5; }
-      & b { color:#6c391c; background:#fff3ad; }
+      & span { background:#9d672c; border-color:#fff5c9; box-shadow:0 0 0 3px #f9d48d,0 4px 8px #2829394d; }
+      & b { color:#432f1e; background:#ffe7b1; }
     }
   }
 }
-.city-map--royal { aspect-ratio:310/260; }
 .city-seals {
-  margin-top:10px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
   & button {
-    flex-direction:column; gap:3px; padding:6px 0; color:#bed7da; font-size:12px;
-    & .voyage-icon { opacity:.72; }
-    &[data-done=true] { color:#ffebaf; background:#f1bc5226; }
-    &[data-done=true] .voyage-icon { opacity:1; }
-    &:is(:hover,[aria-pressed=true]) { border-color:#f5da88; color:#fff2ce; }
+    gap:5px; padding:4px; color:var(--text-2); font-size:12px; font-weight:500;
+    border-color:var(--rule); background:transparent;
+    & .voyage-icon { width:22px; height:22px; }
+    &[data-done=true] { color:var(--cyber); }
+    &:is(:hover,[aria-pressed=true]) { border-color:#997039a1; color:var(--text); background:var(--voyage-selected); }
   }
 }
 .city-tale {
-  display:grid;
-  gap:13px;
-  padding:18px;
-  border:1px solid #fff1a459;
-  border-radius:19px;
-  background:radial-gradient(ellipse at 10% 0%,#ffce9d1a,transparent 64%),#0b253352;
-  & h3 { color:#fff0ba; font:bold 22px/1.45 var(--font-display); }
-  & h3 i { margin-left:8px; display:inline-block; color:#8ae5c6; font:700 12px/1.5 system-ui; vertical-align:middle; border:1px solid; padding:1px 6px; border-radius:6px; transform:rotate(-5deg); }
-  & blockquote { color:#d6eae7; font-size:13px; padding-left:10px; border-left:3px solid #feb9528c; }
-  & .city-host .voyage-icon { width:54px; height:54px; flex:none; }
-  & .city-need { font-size:13px; color:#ffd897; }
-  & .city-buttons { flex-wrap:wrap; }
-  & .city-buttons button { flex:1 0 auto; }
+  display:grid; grid-template-rows:minmax(0,1fr) auto;
+  gap:var(--book-gap); padding:var(--book-gap);
+  border:1px solid var(--rule); border-radius:12px; background:var(--voyage-card);
+  & h3 { color:var(--text); font:700 22px/1.4 var(--font-display); letter-spacing:.05em; }
+  & h3 i { margin-left:6px; display:inline-block; color:var(--cyber); font:600 12px/1.5 system-ui; vertical-align:middle; }
+  & blockquote { color:var(--text-2); font-size:13px; padding-left:9px; border-left:2px solid #e8c28280; }
+  & .city-host { padding-bottom:var(--book-gap); border-bottom:1px solid var(--rule); }
+  & .city-host small span { display:inline-block; padding-left:10px; margin-left:10px; border-left:1px solid var(--rule); }
+  & .city-host .voyage-icon { width:34px; height:34px; flex:none;color:var(--cyber); }
+  & .city-pay { color:var(--voyage-gold); font-size:13px; }
+  & .city-pay b { padding-right:10px; color:var(--text-2); font-weight:500; }
+  & .city-need { font-size:13px; color:var(--c-danger); }
+  & .city-buttons { flex-wrap:wrap; gap:6px; }
+  & .city-buttons:empty { display:none; }
+  & .city-buttons button { flex:1 0 auto; font-size:13px; padding-inline:7px; }
 }
-.city-receipt { background:#47959144; color:#fff0b8; border:1px solid #62b7ae40; padding:9px 12px; border-radius:12px; }
-.city-species { justify-content:space-between; }
-.city-species button { flex:none; }
+.city-notes,.festival-stalls {
+  display:grid; align-content:start; gap:var(--book-gap); min-height:0;
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#e6c37f80 transparent;
+}
+.city-receipt { color:var(--voyage-gold); font-size:13px; line-height:1.5; }
+.city-species {
+  justify-content:space-between;
+  & > div { display:flex; flex-wrap:wrap; gap:1px 15px; align-items:center; }
+  & b { color:var(--cyber); margin-left:6px; font-variant-numeric:tabular-nums; }
+  & button { flex:none; font-size:13px; }
+}
 .festival-stalls {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px;
+  & > p { grid-column:1/-1; }
   & article {
-    display:flex; gap:10px; align-items:center; border:1px solid #77bfba47;
-    border-radius:14px; padding:12px; background:#b0efee0b;
-    & button { flex:none; font-size:13px; }
-    & section { flex:1; }
-    & > :is(.voyage-icon,i) { flex:none; width:52px; height:52px; display:grid; place-items:center; border-radius:50%; }
+    display:flex; gap:10px; align-items:center; border:1px solid var(--rule);
+    border-radius:10px; padding:10px; background:var(--voyage-card);
+    & button { flex:none; font-size:13px; padding:5px 10px; }
+    & section { flex:1; min-width:0; }
+    & > :is(.voyage-icon,i) { flex:none; width:46px; height:46px; display:grid; place-items:center; border-radius:50%; }
     & i svg { width:100%; height:100%; }
   }
 }
-@media(max-width:770px) {
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) .dialog__head { padding:12px 14px 8px; }
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) .dialog__body { padding:0 12px 14px; }
-  .town-book { gap:9px; }
-  .city-pair { gap:10px; grid-template-columns:1.25fr 1fr; }
-  .city-seals button { font-size:10px; }
-  .city-tale { padding:12px; gap:9px; }
-  .festival-stalls { grid-template-columns:1fr; }
+@media(min-width:930px) {
+  .town-book[data-section=fauna] .festival-stalls { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
-@media(max-width:640px) and (orientation:portrait), (max-width:555px) {
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) { max-height:94dvh; }
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) .dialog__title { font-size:20px; }
+@media(max-height:530px),(max-width:790px) {
+  :root body:has(.world--adventure) .overlay > .dialog[role=dialog].dialog--wide:has(.town-book) {
+    --book-gap:8px; --book-pad:12px; border-radius:14px;
+    & .dialog__head { padding-block:0; padding-right:4px; }
+    & .dialog__head > div { column-gap:12px; }
+    & .dialog__title { font-size:17px; }
+    & .dialog__eyebrow { font-size:12px; }
+  }
   .town-book {
-    font-size:13px;
-    & nav { gap:5px; }
-    & nav button { font-size:12px; padding:5px 1px; flex-direction:column; gap:2px; }
-    & nav button .voyage-icon { width:23px; height:23px; }
-    & .city-stock { font-size:12px; }
+    font-size:13px; line-height:1.45;
+    & nav button { min-height:44px; font-size:13px; padding:3px; }
+    & nav button .voyage-icon { width:22px; height:22px; }
   }
-  .city-pair { grid-template-columns:minmax(0,1fr); }
+  .city-pair { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); }
   .city-map button.city-pin {
-    width:38px; height:38px; min-height:38px;
     & span { width:30px; height:30px; }
-    & .voyage-icon { width:23px; height:23px; }
-    & b { display:none; top:calc(50% + 11px); font-size:11px; padding-inline:3px; }
-    &[aria-pressed=true] b { display:block; }
+    & .voyage-icon { width:22px; height:22px; }
+    & b { top:calc(50% + 13px); font-size:11px; padding:2px 5px; }
+    &:not([aria-pressed=true]) b { display:none; }
   }
-  .city-seals { gap:4px; margin-top:7px; }
-  .city-seals button { padding:3px 0; border-radius:9px; }
-  .city-seals button span { display:none; }
-  .city-tale { gap:7px; }
-  .city-tale h3 { font-size:19px; }
-  .city-tale .city-host .voyage-icon { width:42px; height:42px; }
-  .festival-stalls article { padding:7px; gap:7px; }
+  .city-seals {
+    grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px;
+    & button span { display:none; }
+    & button .voyage-icon { width:24px; height:24px; }
+  }
+  .city-tale {
+    padding:10px;
+    & h3 { font-size:18px; }
+    & .city-host { padding-bottom:0; border:none; gap:6px; }
+    & .city-host .voyage-icon { width:28px; height:28px; }
+    & .city-pay, & .city-need, & blockquote { font-size:12px; }
+    & .city-buttons button { font-size:12px; padding-inline:6px; }
+  }
+  .city-notes { gap:6px; }
+  .festival-stalls { gap:7px; }
+  .festival-stalls article { padding:7px; gap:8px; }
+  .festival-stalls article > :is(.voyage-icon,i) { width:40px; height:40px; }
 }
-@media(max-height:490px) and (min-width:556px) {
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) { max-height:94dvh; width:min(960px,100%); }
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) .dialog__head { padding:4px 16px; }
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) .dialog__head > div { display:flex; align-items:center; flex-flow:row-reverse; gap:12px; }
-  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.town-book) .dialog__title { font-size:17px; }
-  .town-book { gap:6px; font-size:12px; }
-  .town-book nav button { min-height:36px; padding:2px; font-size:12px; }
-  .city-pair { grid-template-columns:1.23fr 1fr; align-items:start; }
-  .city-map { aspect-ratio:1.85; }
-  .city-seals button span,.city-map button.city-pin:not([aria-pressed=true]) b { display:none; }
-  .city-map button.city-pin span { width:32px; height:32px; }
-  .city-tale { gap:6px; padding:10px; }
-  .city-tale .city-host .voyage-icon { width:40px; height:40px; }
-  .city-tale h3 { font-size:17px; }
+@media(max-width:680px),(max-height:370px) {
+  :root body:has(.world--adventure) .overlay > .dialog[role=dialog].dialog--wide:has(.town-book) {
+    --book-gap:6px; --book-pad:9px;
+    & .dialog__head > div { column-gap:8px; }
+    & .dialog__eyebrow { font-size:11px; }
+    & .city-progress span { display:none; }
+  }
+  .town-book nav button { gap:3px; font-size:12px; }
+  .city-pair { grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  .city-seals { display:none; }
+  .city-map { grid-row:auto; }
+  .city-tale { padding:7px; font-size:12px; }
+  .city-tale .city-host small { font-size:11px; }
+  .city-tale .city-host small span { padding-left:5px; margin-left:5px; }
+  .city-tale .city-host .voyage-icon { width:32px; height:32px; }
+  .city-tale h3 { font-size:16px; }
+  .city-species small { font-size:11px; }
+  .festival-stalls article { gap:5px; padding:5px; }
+  .festival-stalls article > :is(.voyage-icon,i) { width:34px; height:34px; }
+  .festival-stalls article button { font-size:12px; padding-inline:7px; }
+  .festival-stalls article small { font-size:11px; }
+}
+@media(max-width:540px),(max-width:680px) and (orientation:portrait) {
+  :root body:has(.world--adventure) .overlay > .dialog[role=dialog].dialog--wide:has(.town-book) {
+    & .dialog__eyebrow { flex-basis:100%; }
+    & .dialog__head { padding-block:6px; }
+    & .city-stock { flex:1; justify-content:space-between; }
+  }
+  .city-pair { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(172px,1fr) auto; overflow:auto; }
+  .city-map { min-height:172px; }
+  .city-notes { overflow:visible; }
+  .festival-stalls { grid-template-columns:minmax(0,1fr); }
+  .town-book nav button { flex-direction:column; }
 }
 
 .world .city-open {
@@ -230,7 +290,7 @@
   color:#fff1af;
   background:#823737;
   border:1px solid #ffcc81a8;
-  border-radius:18px;
+  border-radius:12px;
   padding:6px 14px;
   min-height:36px;
   cursor:pointer;

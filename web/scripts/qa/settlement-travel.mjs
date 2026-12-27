@@ -13,7 +13,60 @@ try {
   const {marketRoof,hitsMarket}=await load('marketLayout');
   const {citizenAt,citizenObstacles,merchants,courtiers,guideCitizenCompanion}=await load('citizens');
   const {Settlements}=await load('Settlements');
+  const {SETTLEMENTS}=await vite.ssrLoadModule('/world/graph/outerRanges.ts');
   globalThis.window=new EventTarget();
+  // Exercise both resource policies independently of the host CPU and RAM.
+  const navigatorDescriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  try {
+    // Compact geometry is independent of memory and CPU capacity.
+    for(const [hardwareConcurrency,deviceMemory,compact,retain] of [
+      [8,8,false,true],[8,8,true,true],[8,4,false,false],[4,undefined,true,false],
+    ]) {
+      Object.defineProperty(globalThis,'navigator',{configurable:true,value:{hardwareConcurrency,deviceMemory}});
+      const towns=new Settlements(compact);
+      const [market,castle]=SETTLEMENTS;
+      const visit=site=>{
+        towns.update(new Vector3(site.x,site.y,site.z),.1,false);
+        const model=towns.group.getObjectByName(site.name);
+        assert.ok(model?.isGroup && model.children.length>0,site.name);
+        return model;
+      };
+      const releases=new Map();
+      const watch=model=>model.traverse(mesh=>{
+        if(!mesh.isMesh)return;
+        const owned=[mesh.geometry].concat(mesh.material);
+        if(mesh.isInstancedMesh)owned.push(mesh);
+        for(const resource of owned) {
+          if(releases.has(resource))continue;
+          releases.set(resource,0);
+          resource.addEventListener('dispose',()=>releases.set(resource,releases.get(resource)+1));
+        }
+      });
+      const first=visit(market);
+      watch(first);
+      const wheel=first.getObjectByName('染溪水车');
+      const rotation=wheel.rotation.z;
+      const second=visit(castle);
+      assert.equal(first.parent,null);
+      assert.equal(wheel.rotation.z,rotation);
+      for(const count of releases.values())assert.equal(count,retain?0:1);
+      watch(second);
+      // Returning inside the eviction margin must not show a stale district.
+      towns.update(new Vector3(market.x+market.halfX+220,market.y,market.z),.1,false);
+      assert.equal(towns.group.children.length,0);
+      const back=visit(market);
+      assert.equal(back===first,retain);
+      if(retain)assert.notEqual(wheel.rotation.z,rotation);
+      else watch(back);
+      assert.equal(second.parent,null);
+      towns.dispose();
+      assert.equal(towns.group.children.length,0);
+      for(const count of releases.values())assert.equal(count,1,'each active or cached resource is released once');
+    }
+  } finally {
+    if(navigatorDescriptor)Object.defineProperty(globalThis,'navigator',navigatorDescriptor);
+    else delete globalThis.navigator;
+  }
   let frames=0;
   for(const mobile of [false,true]) {
     const settlements=new Settlements(mobile);

@@ -1,7 +1,7 @@
 .survey-map {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 338px), 1fr));
-  gap: 15px;
+  gap: 12px;
 }
 
 .survey-map__site {
@@ -12,26 +12,26 @@
   align-items: center;
   padding: 0;
   text-align: left;
-  min-height: 146px;
+  min-height: 130px;
   cursor: pointer;
   color: var(--text);
-  background: linear-gradient(130deg, var(--cyber-soft), var(--world-glass));
-  border: 3px solid white;
-  border-radius: 24px;
+  background: var(--voyage-card);
+  border:1px solid var(--voyage-line);
+  border-radius:8px;
   box-shadow: var(--card-lift);
   overflow: hidden;
-  &:enabled { box-shadow: 0 0 0 2px var(--lake), 0 4px var(--pine); }
+  &:enabled {border-color:var(--cyber);box-shadow:0 2px 8px #26767720;}
   &:enabled:is(:hover,:focus-visible) {
-    background: linear-gradient(130deg, #fff2ac, var(--world-glass));
-    box-shadow: 0 0 0 2px #ffae28, 0 4px #d3841f;
+    background: var(--voyage-selected);
+    box-shadow:0 0 0 1px #c69448;
   }
   &:disabled {
-    background: var(--surface-1);
+    background: linear-gradient(116deg,#adcbc990,#9dbbdaa8),var(--voyage-card);
     cursor: not-allowed;
     opacity: 1;
-    & .survey-map__plate { opacity: .82; }
+    & .survey-map__plate { opacity: .7; }
     & strong { color: var(--text-2); }
-    & .survey-map__odds { color: var(--text-3); }
+    & .survey-map__odds { color: var(--voyage-muted); }
   }
   & > svg:last-child {
     position: absolute;
@@ -39,18 +39,15 @@
     right: 10px;
     width: 23px;
     height: 23px;
-    background: var(--honey);
-    border-radius: 50%;
-    color: var(--brass);
-    stroke-width: 3;
-    box-shadow: var(--gold-lift);
+    color: var(--cyber);
+    stroke-width: 1.8;
   }
 }
 
 .survey-map__plate {
   position: absolute;
   width: var(--plate-width);
-  border-radius: 0 28% 28% 0 / 0 50% 50% 0;
+  border-radius:0;mask-image:linear-gradient(90deg,black 75%,transparent);
   height: 100%;
   inset: 0 auto 0 0;
   background: linear-gradient(#4ea9c9, #ffe8a3 61%);
@@ -69,7 +66,7 @@
   font-size: 13px;
   line-height: 1.55;
   color: var(--text-2);
-  & strong { color: var(--paper); font-size: 17px; line-height: 1.3; }
+  & strong { color: var(--paper); font: 700 17px/1.3 var(--voyage-display); }
   & small { margin-left: 8px; font-size: 12px; color: var(--text-2); font-weight: 500; white-space: nowrap; }
 }
 
@@ -78,7 +75,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 1px 7px;
-  & span { background: var(--cyber-soft); padding: 1px 6px; border-radius: 20px; }
+  & span { background: #58bdac52; padding: 1px 5px; border-radius: 3px; }
   font-weight: 600;
   color: var(--cyber);
   font-size: 12px;
@@ -86,10 +83,10 @@
 }
 
 @media (max-height: 520px) {
-  .survey-map { gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 294px), 1fr)); }
-  .survey-map__site { min-height: 110px; border-radius: 18px; }
+  .survey-map { gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+  .survey-map__site {min-height:88px;--plate-width:clamp(58px,9vw,80px);}
   .survey-map__site > svg:last-child { width: 17px; height: 17px; }
-  .survey-map__copy { padding: 8px; gap: 4px; font-size: 12px; }
+  .survey-map__copy {padding:6px 8px;gap:3px;font-size:12px;line-height:1.4;}
   .survey-map__copy strong { font-size: 16px; }
   .survey-map__odds { font-size: 11px; }
 }

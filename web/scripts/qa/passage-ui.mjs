@@ -9,7 +9,43 @@ assert.ok(['localhost','127.0.0.1'].includes(new URL(url).hostname));
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome'});
 const report={errors:[],runs:[]};
+// Keep the scene chunk pending, independent of how fast this machine can
+// initialise WebGL. Check that art never delays the real game in the runs below.
+async function checkPosters(){
+  const viewport={width:844,height:390};
+  const page=await browser.newPage({viewport,screen:viewport,hasTouch:true,isMobile:true});
+  try {
+    await page.route(/\/WorldPage-[^/]+\.js$/,()=>{});
+    await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
+    const art='.world__loading img.first-light';
+    const loaded=async()=>page.waitForFunction(selector=>document.querySelector(selector)?.naturalWidth>0,art);
+    await loaded();
+    const first=await page.locator(art).first().evaluate(el=>el.currentSrc);
+    assert.equal(first,await page.locator('link[rel=preload][as=image]').evaluate(el=>el.href));
+    const deck=await page.evaluate(()=>document.documentElement.dataset.posters.split(' '));
+    assert.equal(new Set(deck).size,4);
+    await page.screenshot({path:join(out,'opening.png')});
+    await page.waitForFunction(({art,first})=>{
+      const frames=document.querySelectorAll(art);
+      return frames.length===1 && frames[0].naturalWidth>0 && frames[0].currentSrc!==first;
+    },{art,first},{timeout:14000});
+    const second=await page.locator(art).evaluate(el=>el.currentSrc);
+    assert.ok(second.endsWith('/art/'+deck[0]));
+    for(const [width,height] of [[568,320],[320,568]]){
+      await page.setViewportSize({width,height});
+      if(width<height)await page.waitForFunction(selector=>{
+        const frame=document.querySelector(selector);
+        return frame?.currentSrc.endsWith('/high-winds.webp') && frame.naturalWidth>0;
+      },art);
+      const bar=await page.getByRole('progressbar').boundingBox();
+      assert.ok(bar && bar.width>width*.75 && bar.x>=0 && bar.x+bar.width<=width && bar.y+bar.height<=height);
+      await page.screenshot({path:join(out,width+'-loading.png')});
+    }
+    report.posters={first,second};
+  } finally { await page.close(); }
+}
 try {
+  await checkPosters();
   for(const [width,height,touch,slow] of [[1280,720,false,false],[390,844,true,false],[844,390,true,true]]){
     const viewport={width,height};
     const page=await browser.newPage({viewport,screen:viewport,hasTouch:touch,isMobile:touch,
@@ -45,6 +81,8 @@ try {
       const turn=page.locator('.turn-phone:modal');
       await turn.waitFor();
       assert.equal(await page.locator('.world__canvas canvas').count(),0);
+      assert.ok(await turn.evaluate(el=>getComputedStyle(el).backgroundImage.includes('high-winds.webp')
+        && el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth));
       await page.screenshot({path:join(out,width+'-turn.png')});
       await page.setViewportSize({width:height,height:width});
       await turn.waitFor({state:'hidden'});
@@ -62,6 +100,7 @@ try {
       const {x,y,width,height}=button.getBoundingClientRect();
       const box=el.querySelector('[role=status]').getBoundingClientRect();
       return {width:innerWidth,focus:document.activeElement===button,
+        poster:el.querySelector('img.first-light')?.src,
         inBounds:x>=0&&y>=0&&x+width<=innerWidth&&y+height<=innerHeight,
         hit:button.contains(document.elementFromPoint(x+width/2,y+height/2)),
         separate:box.bottom<=y||box.right<=x,
@@ -80,6 +119,7 @@ try {
     console.log(JSON.stringify(info));
     await page.close();
     assert.ok(info.focus&&info.inBounds&&info.hit&&info.separate&&info.id===null);
+    assert.match(info.poster,/\/art\/[\w-]+\.webp$/);
     assert.ok(portrait ? !info.moving : info.moving>0);
   }
   assert.deepEqual(report.errors,[]);

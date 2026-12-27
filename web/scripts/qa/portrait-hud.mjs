@@ -75,7 +75,7 @@ try {
       continue;
     }
     assert.ok(await menu.isVisible());
-    const chart=actions.locator('button').filter({hasText:/旅图/});
+    const chart=actions.locator('.world__log-toggle');
     assert.ok(!await chart.isVisible());
     const bearing=hud.locator('.world__mission-bearing');
     await bearing.tap();
