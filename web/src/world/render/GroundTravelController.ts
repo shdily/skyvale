@@ -189,6 +189,7 @@ export class GroundTravelController {
   private ridingOffset = 0;
   private arrivalView: {
     zoom:number; tilt:number; appliedTilt:number; appliedZoom:number; x:number; z:number;
+    departure?: { progress:number; initialTilt:number };
   } | null = null;
   private pinch: { id:number; x:number; y:number; span:number; zoom:number } | null = null;
   private touchPointer = false;
@@ -205,8 +206,9 @@ export class GroundTravelController {
   private pointer: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
-  private pointerTravel = 0;
+  private dragging = false;
   private readonly pivot = new THREE.Vector3();
+  private readonly followPivot = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
   private readonly lookGoal = new THREE.Vector3();
   private readonly cameraOffset = new THREE.Vector3();
@@ -651,12 +653,18 @@ export class GroundTravelController {
    * the device pixel ratio. Keep the old wide view available by pinching. */
   usePhoneCamera(): void {
     this.phoneView = true;
+    // A portrait launch may have framed the meadow before the first rotation.
+    if (this.arrivalView?.departure) {
+      this.arrivalView.zoom = 7.12;
+      return;
+    }
     this.setCameraView(.14, 7.12);
   }
 
-  frameHallEntrance(tilt=.04, zoom=5.7): void {
+  frameHallEntrance(tilt=.04, zoom=5.7, restoreOnWalk=false): void {
     // Restore the player's own framing on the next journey.
     this.arrivalView = { zoom:this.zoom, tilt:this.tilt, appliedTilt:tilt, appliedZoom:zoom,
+      departure:restoreOnWalk ? { progress:0, initialTilt:tilt } : undefined,
       x:this.feet.x, z:this.feet.z };
     this.setCameraView(tilt, zoom);
   }
@@ -1590,7 +1598,18 @@ export class GroundTravelController {
     // Long scenic views ease back to walking distance on departure.
     // Reversing direction should never push the camera out again.
     const view=this.arrivalView;
-    if (view && view.appliedZoom > MAX_CAMERA_DISTANCE) {
+    if (view?.departure) {
+      // Frame the bay until the first steps. Follow distance travelled, so
+      // standing still never starts a cutscene or takes over the controls.
+      const exit = view.departure;
+      const moved = Math.hypot(view.x-this.feet.x, view.z-this.feet.z);
+      exit.progress = Math.max(exit.progress, THREE.MathUtils.smoothstep(moved, 1, 11));
+      this.zoom = THREE.MathUtils.lerp(view.appliedZoom, view.zoom, exit.progress);
+      if (this.tilt === view.appliedTilt) {
+        this.tilt = view.appliedTilt = THREE.MathUtils.lerp(exit.initialTilt, view.tilt, exit.progress);
+      }
+      if (exit.progress === 1) this.arrivalView = null;
+    } else if (view && view.appliedZoom > MAX_CAMERA_DISTANCE) {
       const moved=Math.hypot(view.x-this.feet.x,view.z-this.feet.z);
       const t=THREE.MathUtils.smoothstep(moved,1.5,13);
       this.zoom=Math.min(this.zoom,THREE.MathUtils.lerp(view.appliedZoom,view.zoom,t));
@@ -1696,9 +1715,23 @@ export class GroundTravelController {
       if(this.phoneView) this.lookGoal.y -= 1.2 * (1-lo);
     }
     const farFromWalker = this.camera.position.distanceToSquared(this.pivot) > (Math.max(MAX_CAMERA_DISTANCE, reach) + 10) ** 2;
-    const cameraBlend = this.touchTurn || this.reducedMotion || snap || farFromWalker || armFraction < 1 ? 1 : 1 - Math.exp(-dt * 13);
+    const cameraBlend = this.reducedMotion || snap || farFromWalker || armFraction < 1 ? 1 : 1 - Math.exp(-dt * 13);
+    this.followPivot.lerp(this.pivot, cameraBlend);
+    if (this.touchTurn) {
+      // Apply rotation immediately while keeping the same walking spring on
+      // frames with and without touch samples. Snapping both to the walker
+      // caused a jump on every swipe, especially at uneven input rates.
+      this.camera.position.copy(this.cameraGoal);
+      this.look.copy(this.lookGoal);
+      if (!nearGate && cameraBlend < 1) {
+        this.camera.position.add(this.followPivot).sub(this.pivot);
+        this.look.add(this.followPivot).sub(this.pivot);
+      }
+    } else {
+      this.camera.position.lerp(this.cameraGoal, cameraBlend);
+      this.look.lerp(this.lookGoal, dt === 0 ? 1 : cameraBlend);
+    }
     this.touchTurn = false;
-    this.camera.position.lerp(this.cameraGoal, cameraBlend);
     this.camera.position.y = Math.max(this.camera.position.y, this.cameraFloor(this.camera.position));
     if (this.sanctuaryConfig?.ceilingY !== undefined) {
       this.camera.position.y = Math.min(this.camera.position.y, this.sanctuaryConfig.ceilingY - 0.6);
@@ -1720,7 +1753,6 @@ export class GroundTravelController {
         }
       }
     }
-    this.look.lerp(this.lookGoal, dt === 0 ? 1 : cameraBlend);
     this.camera.lookAt(this.look);
   }
 
@@ -1836,7 +1868,7 @@ export class GroundTravelController {
     this.pointer = event.pointerId;
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
-    this.pointerTravel = 0;
+    this.dragging = false;
     this.dom.setPointerCapture(event.pointerId);
   };
 
@@ -1866,15 +1898,13 @@ export class GroundTravelController {
     if (event.pointerId !== this.pointer) return;
     const deltaX = event.clientX - this.lastPointerX;
     const deltaY = event.clientY - this.lastPointerY;
+    // Ignore tap jitter without dropping the first pixels of a slow drag.
+    if (!this.dragging && deltaX * deltaX + deltaY * deltaY < 9) return;
+    this.dragging = true;
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
-    this.pointerTravel += Math.hypot(deltaX, deltaY);
-    if (this.pointerTravel >= 3) {
-      this.lookBy(deltaX, deltaY);
-      // Only bypass the follow spring for a direct swipe. Walk smoothing,
-      // terrain clearance and the collision-limited boom remain in effect.
-      this.touchTurn = event.pointerType === 'touch';
-    }
+    this.lookBy(deltaX, deltaY);
+    this.touchTurn = this.touchPointer;
   };
 
   private onPointerEnd = (event: PointerEvent): void => {
@@ -1884,7 +1914,7 @@ export class GroundTravelController {
         this.lastPointerX=this.pinch.x;
         this.lastPointerY=this.pinch.y;
       } else if (event.pointerId !== this.pinch.id) return;
-      this.pointerTravel=0;
+      this.dragging=false;
       this.pinch=null;
       if (this.dom.hasPointerCapture(event.pointerId)) this.dom.releasePointerCapture(event.pointerId);
       return;

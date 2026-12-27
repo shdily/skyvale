@@ -33,6 +33,11 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
   const vp = new THREE.Matrix4();
   const frameSize = new THREE.Vector2();
   const eye = new THREE.Vector3();
+  const lastEye = new THREE.Vector3();
+  const lastProjection = new THREE.Matrix4();
+  const lastRotation = new THREE.Quaternion();
+  let refreshedAt = -Infinity;
+  let allowReuse = false;
 
   // Only x < -62 can sample harborInk in the bay. Bound the actual
   // water plane, with room for all three wave amplitudes.
@@ -63,14 +68,31 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
       if (view.intersectsBox(basin)) lake = 1 - THREE.MathUtils.smoothstep(distance, 16, 42);
     }
     uniforms.uLakeVisibility.value = lake;
-    if (uniforms.uHarborVisibility.value === 0 && creek === 0 && lake === 0) return;
+    if (harbor === 0 && creek === 0 && lake === 0) {
+      refreshedAt = -Infinity;
+      return;
+    }
     renderer.getDrawingBufferSize(frameSize);
     const height = Math.max(1, Math.round(width * frameSize.y / frameSize.x));
     const target = mirror.getRenderTarget();
+    // The water shader samples world positions through the projection saved
+    // with the texture. Keep that pair together for at most one extra draw.
+    // Waves, lighting and the main camera still render at full cadence.
+    const now = performance.now();
+    if (allowReuse && now-refreshedAt < 48 && height === target.height &&
+        eye.distanceToSquared(lastEye) < .81 && Math.abs(camera.quaternion.dot(lastRotation)) > .999 &&
+        camera.projectionMatrix.equals(lastProjection)) {
+      refreshedAt = -Infinity;
+      return;
+    }
     if (height !== target.height) target.setSize(width, height);
     water.visible = false;
     try {
       mirror.onBeforeRender(renderer, scene, camera, geometry, material, group);
+      refreshedAt = now;
+      lastEye.copy(eye);
+      lastRotation.copy(camera.quaternion);
+      lastProjection.copy(camera.projectionMatrix);
     } finally {
       water.visible = true;
     }
@@ -84,11 +106,13 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
     // tile GPUs to store and reload its colour and depth attachments. Draw
     // this frame's mirror first, using the very same animated world matrices.
     // On shadow refreshes retain the normal callback so both see fresh maps.
-    renderWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    renderWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, reuse = false) {
       const root = water.parent;
       if (root instanceof THREE.Group && root.parent === scene && root.visible && water.visible && water.material.visible &&
           camera.layers.test(water.layers) && !renderer.shadowMap.autoUpdate && !renderer.shadowMap.needsUpdate) {
-        reflect(renderer, scene, camera, water.geometry, water.material, root);
+        allowReuse = compact && reuse;
+        try { reflect(renderer, scene, camera, water.geometry, water.material, root); }
+        finally { allowReuse = false; }
         prepared = camera;
       }
       try { renderer.render(scene, camera); }

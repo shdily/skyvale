@@ -75,7 +75,11 @@ try{
   await page.goto(url.href,{waitUntil:'commit'});
   await waitPlaying();
   const first=await shot('entry');
-  assert.deepEqual(first.dims,[viewport.width*3,viewport.height*3]);
+  // 3x is the display density. The HDR surface has its own memory budget.
+  const memory=await page.evaluate(()=>navigator.deviceMemory);
+  const limit=memory<=2?1280*720:memory<=4?1600*900:1920*1080;
+  const ratio=Math.min(3,Math.sqrt(limit/(viewport.width*viewport.height)));
+  assert.deepEqual(first.dims,[Math.floor(viewport.width*ratio),Math.floor(viewport.height*ratio)]);
   await page.keyboard.down('w');await page.waitForTimeout(950);await page.keyboard.up('w');
   const walked=await shot('walked');
   assert.ok(Math.hypot(first.x-walked.x,first.z-walked.z)>.4);
@@ -103,6 +107,7 @@ try{
     await page.waitForFunction(n=>window.probe.restored===1&&window.probe.draws>n+4,lost.frames,{timeout:70000});
     await page.waitForTimeout(500);
     const recovered=await shot('recovered');
+    assert.ok(recovered.dims[0]*recovered.dims[1]<=1280*720);
     assert.ok(recovered.same&&Math.hypot(back.x-recovered.x,back.z-recovered.z)<.07);
   }
   await page.locator('.field-bearing').first().tap();

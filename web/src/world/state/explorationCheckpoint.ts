@@ -6,6 +6,8 @@ export interface ExplorationCheckpoint {
   yaw: number;
   trackId?: string;
   retryTrial?: boolean;
+  /** Distinguish an intentional return to camp from the old default spawn. */
+  visitedWorld?: boolean;
 }
 
 export function readExplorationCheckpoint(): ExplorationCheckpoint | null {
@@ -19,6 +21,7 @@ export function readExplorationCheckpoint(): ExplorationCheckpoint | null {
       yaw: saved.yaw,
       trackId: typeof saved.trackId === 'string' ? saved.trackId : undefined,
       retryTrial: saved.retryTrial === true,
+      visitedWorld: saved.visitedWorld === true,
     };
   } catch {
     return null;
@@ -31,7 +34,7 @@ export function createExplorationCheckpointWriter() {
     const value = JSON.stringify(checkpoint);
     if (value === written) return;
     try {
-      writeSaveRecord('checkpoint', checkpoint);
+      writeSaveRecord('checkpoint', { ...checkpoint, visitedWorld: true });
       written = value;
     } catch {
       // Exploration still works when storage is disabled or full.

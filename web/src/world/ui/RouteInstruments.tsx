@@ -1,12 +1,18 @@
 import { MenuIcon } from './VoyageIcon';
-import { phonePortrait, requestWorldFullscreen, supportsWorldFullscreen } from './fullscreenPlay';
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  appleTouchDevice, exitWorldFullscreen, isWorldApp, isWorldFullscreen, phonePortrait,
+  requestWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen,
+} from './fullscreenPlay';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useToasts } from '@/app/toast';
+import { Button } from '@/ui/components';
 import './route-instruments.css';
 
 // Defer the first WebGL allocation until landscape. Keep the same world on subsequent rotations.
 export function LandscapePlay({ children }: { children: ReactNode }) {
   const [started, setStarted] = useState(() => !matchMedia(phonePortrait).matches);
+  const [blocked, setBlocked] = useState(false);
+  const fullscreen = useSyncExternalStore(subscribeWorldFullscreen, isWorldFullscreen, () => false);
   const curtain = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const query = matchMedia(phonePortrait);
@@ -37,8 +43,7 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
     };
   }, []);
   return <>
-    <dialog className="turn-phone" ref={curtain} onCancel={e => e.preventDefault()} aria-labelledby="turn-title"
-      onClick={() => { void requestWorldFullscreen(true); }}>
+    <dialog className="turn-phone" ref={curtain} onCancel={e => e.preventDefault()} aria-labelledby="turn-title">
       <div className="turn-phone__brand" aria-hidden="true">晴岚物语<span>Skyvale</span></div>
       <svg viewBox="0 0 180 148" fill="none" aria-hidden="true">
         <circle cx="90" cy="74" r="64" stroke="#efcf923d" strokeDasharray="2 5"/>
@@ -53,13 +58,16 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
       </svg>
       <h1 id="turn-title">请横屏游玩</h1>
       <p>将手机横过来，{started ? '继续这段旅程' : '启程前往晴岚群岛'}。</p>
-      {supportsWorldFullscreen() && (
-        <button type="button" className="turn-phone__fullscreen" onClick={e => {
-          e.stopPropagation();
-          void requestWorldFullscreen(true);
-        }}>全屏进入</button>
-      )}
       <small>若画面没有旋转，请关闭竖屏锁定。</small>
+      {!fullscreen && !isWorldApp() && <>
+        {supportsWorldFullscreen() && (
+          <button type="button" className="turn-phone__fullscreen" data-fullscreen-trigger
+            onClick={async () => setBlocked(!await requestWorldFullscreen(true))}>全屏进入</button>
+        )}
+        {(blocked || !supportsWorldFullscreen()) && appleTouchDevice() ? (
+          <small className="turn-phone__tip">想隐藏地址栏？在 Safari 中点“共享”并“添加到主屏幕”，再从主屏幕启动。</small>
+        ) : blocked && <small className="turn-phone__tip">浏览器未允许全屏，横过手机即可继续。</small>}
+      </>}
     </dialog>
     {started && children}
   </>;
@@ -123,12 +131,9 @@ export function FoldButton({ className, label, controls, children }: FoldProps) 
   </button>;
 }
 
-export function VoyageJournal({ pause }: { pause: (value: boolean) => void }) {
-  const records = useToasts(state => state.journal);
+function useVoyageDialog(pause: (value: boolean) => void) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [read, setRead] = useState(0);
   const [open, setOpen] = useState(false);
-  const unread = records.filter(item => item.id > read).length;
   useLayoutEffect(() => {
     if (!open) return;
     const panel = dialog.current!;
@@ -148,6 +153,45 @@ export function VoyageJournal({ pause }: { pause: (value: boolean) => void }) {
       pause(false);
     };
   }, [open, pause]);
+  return { dialog, setOpen };
+}
+
+export function FullscreenAction({ pause }: { pause: (value: boolean) => void }) {
+  const fullscreen = useSyncExternalStore(subscribeWorldFullscreen, isWorldFullscreen, () => false);
+  const { dialog, setOpen } = useVoyageDialog(pause);
+  if (!fullscreen && isWorldApp()) return null;
+  const supported = supportsWorldFullscreen();
+  const activate = async () => {
+    if (fullscreen) await exitWorldFullscreen(true);
+    else if (!supported || !await requestWorldFullscreen(true)) setOpen(true);
+  };
+  return <>
+    <Button variant="ghost" size="sm" data-fullscreen-trigger onClick={activate}
+      aria-pressed={supported ? fullscreen : undefined} aria-haspopup={supported ? undefined : 'dialog'}>
+      <MenuIcon name="fullscreen"/>{fullscreen ? '退出全屏' : supported ? '全屏' : '全屏指南'}
+    </Button>
+    <dialog className="voyage-book fullscreen-help" ref={dialog} aria-labelledby="fullscreen-title"
+      onClose={() => setOpen(false)} onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
+      <header>
+        <strong id="fullscreen-title">全屏游玩指南</strong>
+        <button type="button" aria-label="关闭全屏指南" onClick={() => dialog.current?.close()}>×</button>
+      </header>
+      <ol>
+        <li><b>存档</b>不同入口的进度可能独立。已有进度可先到“群岛地图”的“手记”导出存档。</li>
+        {appleTouchDevice() ? <>
+          <li><b>添加</b>用 Safari 打开游戏，轻点“共享”，选择“添加到主屏幕”。</li>
+          <li><b>启动</b>如有“作为网页 App 打开”选项，请开启。轻点“添加”，从主屏幕打开游戏并横屏。</li>
+        </> : <li><b>启动</b>当前浏览器未允许全屏。请用系统浏览器打开游戏，或在浏览器菜单中安装应用后从桌面启动。</li>}
+      </ol>
+    </dialog>
+  </>;
+}
+
+export function VoyageJournal({ pause }: { pause: (value: boolean) => void }) {
+  const records = useToasts(state => state.journal);
+  const { dialog, setOpen } = useVoyageDialog(pause);
+  const [read, setRead] = useState(0);
+  const unread = records.filter(item => item.id > read).length;
   return <>
     <button type="button" className="voyage-mail" aria-haspopup="dialog"
       aria-label={unread ? `旅途记录，${unread} 条未读` : '旅途记录'} onClick={() => setOpen(true)}>

@@ -13,6 +13,7 @@ const empty = {fps:0, percentile:0, worst:0, width:0, height:0, resting:false, c
  * second rAF loop or the loader. One small update per half second. */
 export const FrameMeter = memo(function FrameMeter({manager,close}:Props) {
   const [open,setOpen]=useState(false);
+  const [resolution,setResolution]=useState(manager.worldResolution);
   const [sample,setSample]=useState(empty);
   const clear=useRef(()=>{});
   useEffect(()=>{
@@ -62,7 +63,18 @@ export const FrameMeter = memo(function FrameMeter({manager,close}:Props) {
       <header>世界画面<span>{sample.width} × {sample.height}</span></header>
       <div>近两秒 P95 <b>{sample.percentile} ms</b></div>
       <div>最长一帧 <b>{sample.worst} ms</b></div>
-      <p>按世界画面提交间隔统计，静止时可能主动节电。</p>
+      {resolution && <div className="frame-meter__resolution" role="group" aria-label="场景分辨率">
+        {([['auto','自动'],['smooth','流畅'],['quality','清晰']] as const).map(([mode,label])=>
+          <button type="button" key={mode} aria-pressed={resolution===mode} onClick={()=>{
+            manager.setWorldResolution(mode);
+            setResolution(mode);
+            clear.current();
+          }}>{label}</button>)}
+      </div>}
+      <p>{resolution==='auto' ? '持续掉帧时自动调整场景分辨率。'
+        : resolution==='smooth' ? '固定较低分辨率，减轻绘制负担。'
+        : resolution==='quality' ? '固定当前设备允许的最高分辨率。'
+        : '按世界画面提交间隔统计。'}静止时可能主动节电。</p>
       <footer>
         <button type="button" onClick={()=>clear.current()}>重新计时</button>
         <button type="button" onClick={close}>关闭读数</button>

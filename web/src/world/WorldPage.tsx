@@ -16,8 +16,8 @@ import { TrainingAstrolabe } from './nodes/TrainingAstrolabe';
 import { trainingAppearance, type TrainingInput, type TrainingResult } from './learning/companionTraining';
 import { KnowledgeTrialControls } from './learning/KnowledgeTrialControls';
 import { FORGETTING_TRIAL, KNOWLEDGE_NODES, KNOWLEDGE_REQUIREMENTS, knowledgeById, knowledgeByStation, missingKnowledge, type KnowledgeNode, type TrialValues } from './learning/knowledge';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { phonePortrait, isWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen, toggleWorldFullscreen } from './ui/fullscreenPlay';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { phonePortrait } from './ui/fullscreenPlay';
 import * as THREE from 'three';
 import { patchPainterlyAir } from './render/painterly/globalAir';
 import { figurePaint } from './render/painterly/figure';
@@ -62,7 +62,7 @@ import { FrustumScheduler } from '@/world/render/FrustumScheduler';
 import { GroundTravelController, glideSeconds } from '@/world/render/GroundTravelController';
 import { HERO_PAVING, SUMMIT } from '@/world/render/heroSites';
 import { AdventureCommons } from '@/world/render/AdventureCommons';
-import { ADVENTURE_CAMPS, ADVENTURE_GATES } from '@/world/render/adventureLocations';
+import { ADVENTURE_CAMPS, ADVENTURE_GATES, HARBOR_MEADOW } from '@/world/render/adventureLocations';
 import { DataStarfield, BackpropAurora, NanStorm } from '@/world/render/cosmos';
 import { LossIslandNode } from '@/world/nodes/LossIslandNode';
 import type { LandmarkNode } from '@/world/nodes/LandmarkNodes';
@@ -233,7 +233,7 @@ import './world.css';
 import './ui/rpg-ui.css';
 import './ui/adventure.css';
 import './ui/voyage.css';
-import { FoldButton, LandscapePlay, TravelMenu, type MenuHandle, VoyageJournal } from './ui/RouteInstruments';
+import { FoldButton, FullscreenAction, LandscapePlay, TravelMenu, type MenuHandle, VoyageJournal } from './ui/RouteInstruments';
 import './ui/station-console.css';
 import './ui/sanctuary-hud.css';
 import './ui/exploration.css';
@@ -285,7 +285,7 @@ const SANCTUARY_PLACES: readonly SanctuaryPlace[] = SANCTUARIES.map((s) => ({
   z: s.entryZ,
   name: `秘境 · ${s.name}`,
 }));
-type TrackedPlace = (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop | CityStop;
+type TrackedPlace = (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop | CityStop | typeof HARBOR_MEADOW;
 const GATE_LESSON_ORDER = [
   ['1.2', '1.4', '1.5', '1.1', '1.3'],
   ['2.3', '2.4', '2.1', '2.7', '2.5', '2.6', '2.2'],
@@ -849,7 +849,6 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
   const shieldTextRef = useRef<HTMLSpanElement>(null);
   const reticleRef = useRef<HTMLDivElement>(null);
   const handHeld = useFieldLayout();
-  const isFullscreen = useSyncExternalStore(subscribeWorldFullscreen, isWorldFullscreen, () => false);
   const bearingStrip = useRef<HTMLSpanElement>(null);
   const bearingNeedle = useRef<SVGSVGElement>(null);
   const bearingDistance = useRef<HTMLSpanElement>(null);
@@ -2058,7 +2057,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     let lowCapacity = hasLowRenderingCapacity();
     // Touch laptops with a precise primary pointer keep desktop pacing.
     // On phones, release idle GPU time even with eight CPU cores.
-    const paceIdle = lowCapacity || window.matchMedia('(pointer: coarse)').matches;
+    const paceIdle = lowCapacity || handheldSurface() || window.matchMedia('(pointer: coarse)').matches;
     let softwareRendering = false;
     const firstSector = WORLD_SECTORS[0];
     const initialWeather: WeatherPreset = climate.weather;
@@ -2095,6 +2094,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         // The canvas receives only the full-screen display transform.
         // Keep sample coverage on the HDR scene target, not the copy.
         antialias: false,
+        adaptiveWorld: true,
         idleRenderIntervalMs: paceIdle ? 31 : 0,
         maxBufferPixels: MAX_NATIVE_WORLD_PIXELS,
       });
@@ -2200,7 +2200,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     };
     const terrain = new MacroContinentTerrain(initialLook, reduceMotion, compact);
     bindTerrainHorizon(manager.camera, terrain.group);
-    postProcessor.setOutdoorPass(terrain.reflection.renderWorld);
+    postProcessor.setOutdoorPass((renderer, scene, camera) =>
+      terrain.reflection.renderWorld(renderer, scene, camera, manager.canReuseWaterFrame));
     const visualHeightAt = renderedGround(terrain.group);
     const meadow = preparePainterlyGrass(painterlyAir(), terrain.group, visualHeightAt);
     // Start the longest terrain program while constructing the harbour.
@@ -2333,6 +2334,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const sanctuaryPortals = new SanctuaryPortals(reduceMotion, compact);
     linkOutdoor(groves.group, heroLandmarks.group, frontier.group, commons.group, adventurer.group, astrolabe.group,
       sanctuaryPortals.group, fieldSites.group, habitatTrails.group, starfield.points, aurora.mesh, storm.group);
+    let skinProgramOwner: THREE.Material | undefined;
     if (overlapCompilation) {
       // Pre-warm the skinned painterly figure program during loading so meeting
       // the first wild roaming pet never stalls a walk frame for shader linking.
@@ -2351,10 +2353,14 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       skinProbe.bind(skinSkel);
       try {
         linkOutdoor(skinProbe);
+        // The material owns the program reference. Disposing it while
+        // parallel linking is in flight can invalidate the driver's query
+        // and force a second compilation on the first pet encounter.
+        skinProgramOwner = skinMat;
       } finally {
         skinGeo.dispose();
         skinSkel.dispose();
-        skinMat.dispose();
+        if (!skinProgramOwner) skinMat.dispose();
       }
     }
 
@@ -2422,8 +2428,18 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
 
 
     if (handheldSurface()) {
+      // The scene stays at the origin. Updating its identity matrix would
+      // force every frozen descendant to multiply again on every pass.
+      manager.scene.matrixAutoUpdate = false;
       const shared = [...Array.from(islands.values(), node => node.group), sanctuaryPortals.group, gates.group];
       shareStationBuffers(shared);
+      // All of these containers stay anchored. Three propagates a forced
+      // world-matrix rebuild through every descendant of an auto-updating
+      // parent, including the hidden gates and the frozen plinths.
+      for (const root of shared) {
+        root.updateMatrix();
+        root.matrixAutoUpdate = false;
+      }
     }
     const pickTargets: THREE.Object3D[] = [];
 
@@ -2487,9 +2503,19 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     cruise.setSpeedMultiplier(snap.speedMultiplier);
 
     const camp = ADVENTURE_CAMPS[firstSector.id];
-    placeAtCamp(cruise, camp);
     const saved = readExplorationCheckpoint();
-    if (saved && !cruise.restoreGroundPosition(saved.x, saved.z, saved.yaw)) {
+    const overlook = HARBOR_MEADOW;
+    // Only migrate an untouched legacy starting pose. A changed heading,
+    // tracked route, trial or deliberate return to camp is a real checkpoint.
+    const legacyStart = saved && !saved.visitedWorld && !saved.trackId && !saved.retryTrial &&
+      saved.x === camp.x + 1.65 && saved.z === camp.z + camp.arrivalOffsetZ && saved.yaw === 0 &&
+      !snap.completedCount && !snap.discoveredCount && !snap.talkedNpcCount && !snap.defeatedCount;
+    const landing = !saved || legacyStart ? overlook : saved;
+    if (cruise.restoreGroundPosition(landing.x, landing.z, landing.yaw)) {
+      if (landing.x === overlook.x && landing.z === overlook.z && Math.abs(landing.yaw-overlook.yaw) < 1e-6) {
+        cruise.frameHallEntrance(overlook.tilt, overlook.zoom, true);
+      }
+    } else if (saved && !legacyStart) {
       const savedSector = nearestSector(saved.x, saved.z).id;
       const safe = cruise.recoverCheckpoint(saved.x, saved.z, saved.yaw,
         (x,z) => nearestSector(x,z).id === savedSector,
@@ -2497,10 +2523,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       if (!safe) {
         placeAtCamp(cruise, ADVENTURE_CAMPS[savedSector]);
       }
-    }
+    } else placeAtCamp(cruise, camp);
     const resumeTrack = saved
       ? resumeHike(saved.trackId, snap.ridgeStamps)
-        ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, ...SETTLEMENTS, ...HALL_STOPS, ...CITY_VISITS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
+        ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, overlook, ...SETTLEMENTS, ...HALL_STOPS, ...CITY_VISITS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
       : null;
     const checkpointPosition = new THREE.Vector3();
     const writeCheckpoint = createExplorationCheckpointWriter();
@@ -2624,10 +2650,10 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       gate1Unlocked: initFlow.gate1Unlocked,
       gate2Unlocked: initFlow.gate2Unlocked,
     };
+    cruise.getPlayerPosition(checkpointPosition);
+    switchSector(worldRef.current, nearestSector(checkpointPosition.x, checkpointPosition.z).id);
+    if(climate.move(checkpointPosition.x,checkpointPosition.z))applyWorldWeatherRef.current(null,true);
     if (saved) {
-      cruise.getPlayerPosition(checkpointPosition);
-      switchSector(worldRef.current, nearestSector(checkpointPosition.x, checkpointPosition.z).id);
-      if(climate.move(checkpointPosition.x,checkpointPosition.z))applyWorldWeatherRef.current(null,true);
       trackedFieldRef.current = resumeTrack;
       setTrackedField(resumeTrack);
       if (saved.retryTrial && resumeTrack) toast('已回到试炼起点，互动后重试。');
@@ -2727,7 +2753,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const ownWorldGesture = (event: TouchEvent) => {
       const source = event.target;
       if (!event.cancelable || !(source instanceof Element)) return;
-      if (source === dom || source === container || source.closest('.adventure-controls__stick') || !canScrollTouch(source)) {
+      if (source === dom || source === container || source.closest('.adventure-controls__stick-zone') || !canScrollTouch(source)) {
         event.preventDefault();
       }
     };
@@ -3036,7 +3062,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       get landing() { return cruise.landing; },
       get aspect() { return manager.camera.aspect; },
       get fov() { return manager.camera.fov; },
-      active: 0, dormant: 0, companionStage: initFlow.companion.stage,
+      active: 0, scheduledActive: 0, dormant: 0, companionStage: initFlow.companion.stage,
       gate1: initFlow.gate1Unlocked, gate2: initFlow.gate2Unlocked,
       get x() { return cruise.getPlayerPosition(sampledFeet).x; },
       get y() { return cruise.getPlayerPosition(sampledFeet).y; },
@@ -3246,7 +3272,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             || world.cruise.companionFlying || Boolean(world.lockedEnemyId)
             || world.companionGuardUntil > performance.now();
           if (activeNow) lastActiveWorldAt = performance.now();
-          manager.setIdleRendering(!activeNow && performance.now() - lastActiveWorldAt >= 4500);
+          manager.setIdleRendering(!activeNow && performance.now() - lastActiveWorldAt >= 4500, activeNow);
         }
         return;
       }
@@ -3618,7 +3644,12 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
         if (shieldFillRef.current) shieldFillRef.current.style.width = `${pct}%`;
         const shield = `${Math.round(world.shieldHp)}/${maxS}`;
         if (shieldTextRef.current && shieldTextRef.current.textContent !== shield) shieldTextRef.current.textContent = shield;
-        perfTelemetry.active = world.frustum.visibleActiveCount;
+        // The animated traveller runs outside the station/NPC scheduler.
+        // Looking out over open water can put every scheduled actor behind us.
+        const visibleTraveller = world.adventurer.group.visible && world.frustum.isSphereVisible(
+          playerPosScratch.x, playerPosScratch.y + 1, playerPosScratch.z, 2, camera.far);
+        perfTelemetry.scheduledActive = world.frustum.visibleActiveCount;
+        perfTelemetry.active = perfTelemetry.scheduledActive + Number(visibleTraveller);
         perfTelemetry.dormant = world.frustum.dormantCulledCount;
         perfTelemetry.companionStage = world.companionStage;
         perfTelemetry.gate1 = world.gate1Unlocked;
@@ -3731,7 +3762,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
           || Boolean(world.exhibit) || world.inspectingRegion || world.observingHabitat
           || world.companionGuardUntil > performance.now();
         if (activeNow) lastActiveWorldAt = performance.now();
-        manager.setIdleRendering(!activeNow && performance.now() - lastActiveWorldAt >= 4500);
+        manager.setIdleRendering(!activeNow && performance.now() - lastActiveWorldAt >= 4500, activeNow);
       }
       // 画家内核：之后才进入场景的材质（例如秘境）也要接上统一的空气，每秒最多遍历一次
       patchPainterlyAir(manager.scene);
@@ -3768,6 +3799,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       cruise.dispose();
       fieldSites.dispose();
       habitatTrails.dispose();
+      skinProgramOwner?.dispose();
       modelCompanion.dispose();
       foundation.dispose();
       astrolabe.dispose();
@@ -4738,7 +4770,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const town = SETTLEMENTS.find(stop => stop.id === site.id);
     const hall = HALL_STOPS.find(stop => stop.id === site.id);
     const station = WORLD_ISLANDS.find(island => island.id === site.id);
-    const entry = site.arrival ?? street ?? town?.landing ?? hall?.landing;
+    const meadow = site.id === HARBOR_MEADOW.id ? HARBOR_MEADOW : undefined;
+    const entry = site.arrival ?? meadow ?? street ?? town?.landing ?? hall?.landing;
     const reach = room ? 1.5 : entry ? .32 : animal ? 3 : site.kind === 'gate' ? 7.5 : site.kind === 'view' ? 4 : FIELD_REACH - .5;
     const heading = animal?.facing ?? EXPEDITION_PLACES.find(place => place.id === site.id)?.arrivalYaw
       ?? FRONTIER_SITES.find(place => place.id === site.id)?.yaw ?? (site.kind === 'gate' ? -Math.PI / 2 : 0);
@@ -4753,8 +4786,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     resetEncounter(world);
     const focusX = street ? street.npc.x : hall?.hall === 'summit' ? landing.x : site.x;
     const focusZ = street ? street.npc.z : site.kind === 'sky' ? CITY_WARP.z - 24 : site.z;
-    world.cruise.placeAt(landing.x, landing.z, Math.atan2(landing.x-focusX, landing.z-focusZ));
+    world.cruise.placeAt(landing.x, landing.z, meadow?.yaw ?? Math.atan2(landing.x-focusX, landing.z-focusZ));
     setRiding(false);
+    if (meadow) world.cruise.frameHallEntrance(meadow.tilt, meadow.zoom, true);
     if (street || animal) world.cruise.frameHallEntrance(.075,6);
     if (hall) world.cruise.frameHallEntrance();
     if (town) world.cruise.frameHallEntrance(town.id==='cloud-crown' ? -.18 : -.08, town.id==='cloud-crown' ? 18 : 11);
@@ -4826,6 +4860,11 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     for (const place of EXPEDITION_PLACES) sites.push({
       ...place, layer: 'routes', kind: 'view', hint: '沿南境步道走向观景台，金色虚线标出山道。',
       action: '追踪步道', select: () => trackField(place),
+    });
+    sites.push({
+      ...HARBOR_MEADOW, layer:'routes', kind:'view',
+      hint:'沿着湖畔的野花走上山坡，向西眺望帆船和城堡。',
+      action:'追踪风景', select:()=>trackField(HARBOR_MEADOW),
     });
     for (const place of FRONTIER_SITES) {
       const species = ROAMING_SPOTS.filter(spot=>spot.siteId===place.id)
@@ -5228,6 +5267,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
           : 'street' in trackedField ? '进城沿蓝色箭头找'+trackedField.npc.name+'，靠近后互动'
           : 'hall' in trackedField || 'halfX' in trackedField ? trackedField.hint
           : 'trailStart' in trackedField ? '沿石径登上观景台'
+          : trackedField.id === HARBOR_MEADOW.id ? '沿罗盘走向湖边，在花坡上向西看'
           : 'yaw' in trackedField ? '沿罗盘方向飞行，到达观景点上空后降落'
           : 'gateIndex' in trackedField ? '沿指向找到渡门，靠近后互动'
           : 'petId' in trackedField ? '沿地面足迹到栖地，再互动'
@@ -5883,12 +5923,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
             setShowTiming(value=>!value);
             travelToggle.current?.close();
           }}><MenuIcon name="timing"/>{showTiming?'关闭帧率':'帧率'}</Button>
-          {handHeld && supportsWorldFullscreen() && (
-            <Button variant="ghost" size="sm" aria-pressed={isFullscreen} onClick={() => {
-              void toggleWorldFullscreen();
-              travelToggle.current?.close();
-            }}><MenuIcon name="fullscreen"/>{isFullscreen ? '退出全屏' : '全屏'}</Button>
-          )}
+          {handHeld && <FullscreenAction pause={pauseForReplay} />}
           <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
             <MenuIcon name="cottage"/>首页
           </Button>

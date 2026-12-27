@@ -144,6 +144,35 @@ try {
     assert(!offCentre.hides(shifted), 'partially exposed box');
   }
   assert(hidden > 20);
+
+  // The third probe is at 12.3776. On this asymmetric grid it tests +12
+  // eastwards and -14 westwards. Both the probe AND the sampled edge must
+  // stay in front of the target, even when sharing a scan between boxes.
+  const scene = new THREE.Scene(), terrain = new THREE.Group();
+  const ridges = new THREE.Mesh(terrainPlane(120, 40,
+    [-60, -15, -14, -10, -5, -2, 0, 2, 5, 12, 15, 20, 60], [-20, 0, 20],
+    undefined, x => x === 12 || x === -14 ? 10 : 0));
+  terrain.add(ridges);
+  scene.add(terrain);
+  scene.updateMatrixWorld(true);
+  bindTerrainHorizon(camera, terrain);
+  function scan(x) {
+    camera.position.set(x, 5, 0);
+    camera.lookAt(x + 1, 5, 0);
+    camera.updateMatrixWorld();
+    return horizonFor(camera, ridges);
+  }
+  const targetAt = x => new THREE.Box3(
+    new THREE.Vector3(Math.min(x, x + Math.sign(x)), 1, -1),
+    new THREE.Vector3(Math.max(x, x + Math.sign(x)), 4, 1));
+  const horizon = scan(0);
+  assert(horizon.hides(targetAt(12.5)));
+  assert(!horizon.hides(targetAt(12.25)), 'probe behind front face');
+  assert(horizon.hides(targetAt(-14.3)));
+  assert(!horizon.hides(targetAt(-14.1)), 'snapped edge within safety margin');
+  assert(!scan(16).hides(targetAt(100)), 'discard stale edges after moving past a ridge');
+  assert(!scan(-16).hides(targetAt(-100)), 'clamp scans beyond the first knot');
+  assert(scan(0).hides(targetAt(12.5)), 'restore edges when returning');
   console.log({hidden, rays});
 } finally {
   await vite.close();

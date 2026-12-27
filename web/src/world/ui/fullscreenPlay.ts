@@ -15,13 +15,28 @@ type FullscreenDoc = Document & {
 
 export const phonePortrait = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
 
-let manualExit = false;
+let suppressAuto = false;
 let ownedByWorld = false;
 let inFlight = false;
 
 function isTouchDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   return navigator.maxTouchPoints > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+}
+
+// Home Screen apps already run without browser navigation. A native element
+// fullscreen session can also match display-mode: fullscreen and needs Exit.
+export function isWorldApp(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return Boolean((navigator as Navigator & { standalone?: boolean }).standalone) ||
+    (typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches ||
+      (!isWorldFullscreen() && matchMedia('(display-mode: fullscreen)').matches)));
+}
+
+// Only used to select help text. Always gate fullscreen on API support.
+export function appleTouchDevice(): boolean {
+  return /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
 export function isWorldFullscreen(): boolean {
@@ -54,9 +69,7 @@ export function lockWorldLandscape(): void {
   const orientation = screen.orientation as (ScreenOrientation & {
     lock?: (mode: 'landscape') => Promise<void>;
   }) | undefined;
-  const standalone = (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
-    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-  if (!standalone && !isWorldFullscreen()) return;
+  if (!isWorldApp() && !isWorldFullscreen()) return;
   try {
     void orientation?.lock?.('landscape').catch(() => undefined);
   } catch {
@@ -64,11 +77,27 @@ export function lockWorldLandscape(): void {
   }
 }
 
+// Older WebKit returns void before the fullscreen transition completes.
+// Don't offer setup instructions over a successful native transition.
+function waitForWebkitFullscreen(): Promise<void> {
+  return new Promise(resolve => {
+    const done = () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('webkitfullscreenchange', done);
+      document.removeEventListener('webkitfullscreenerror', done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, 1500);
+    document.addEventListener('webkitfullscreenchange', done);
+    document.addEventListener('webkitfullscreenerror', done);
+  });
+}
+
 export async function requestWorldFullscreen(explicit = false): Promise<boolean> {
   if (typeof document === 'undefined') return false;
-  if (explicit) manualExit = false;
-  else if (manualExit || !isTouchDevice()) return false;
-  if (isWorldFullscreen()) {
+  if (explicit) suppressAuto = false;
+  else if (suppressAuto || !isTouchDevice()) return false;
+  if (isWorldFullscreen() || isWorldApp()) {
     lockWorldLandscape();
     return true;
   }
@@ -81,15 +110,23 @@ export async function requestWorldFullscreen(explicit = false): Promise<boolean>
     if (document.fullscreenEnabled && root.requestFullscreen) {
       await root.requestFullscreen({ navigationUI: 'hide' });
     } else if (host.webkitFullscreenEnabled && root.webkitRequestFullscreen) {
-      await root.webkitRequestFullscreen();
+      const pending = root.webkitRequestFullscreen();
+      if (pending) await pending;
+      else if (!isWorldFullscreen()) await waitForWebkitFullscreen();
     } else {
+      return false;
+    }
+    if (!isWorldFullscreen()) {
+      suppressAuto = true;
       return false;
     }
     ownedByWorld = true;
     lockWorldLandscape();
-    return isWorldFullscreen();
+    return true;
   } catch {
-    /* Embedded WebViews or unactivated calls can reject element fullscreen. */
+    // Some webviews advertise the API but reject every request. Keep the
+    // explicit menu action, never prompt again on each camera/stick release.
+    suppressAuto = true;
     return false;
   } finally {
     inFlight = false;
@@ -98,7 +135,7 @@ export async function requestWorldFullscreen(explicit = false): Promise<boolean>
 
 export async function exitWorldFullscreen(explicit = false): Promise<void> {
   if (typeof document === 'undefined') return;
-  if (explicit) manualExit = true;
+  if (explicit) suppressAuto = true;
   const host = document as FullscreenDoc;
   const orientation = typeof screen !== 'undefined' ? screen.orientation as (ScreenOrientation & { unlock?: () => void }) | undefined : undefined;
   try {
@@ -110,9 +147,42 @@ export async function exitWorldFullscreen(explicit = false): Promise<void> {
   }
 }
 
-export async function toggleWorldFullscreen(): Promise<void> {
-  if (isWorldFullscreen()) await exitWorldFullscreen(true);
-  else await requestWorldFullscreen(true);
+// Safari can change the visible height independently of the layout viewport
+// while its toolbars move or a page resumes. Keep WebGL and the HUD on one
+// rounded CSS size. Scene3DManager already debounces drawing-buffer allocation.
+function observePlayHeight(root: HTMLElement) {
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+  let frame = 0;
+  let previous = 0;
+  const sync = () => {
+    frame = 0;
+    if (viewport.scale !== 1 || document.hidden ||
+      document.activeElement?.matches('textarea,input:not([type=range]),[contenteditable=true]')) return;
+    const height = Math.round(viewport.height);
+    if (height > 0 && height !== previous) {
+      previous = height;
+      root.style.setProperty('--world-height', height + 'px');
+    }
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(sync);
+  };
+  sync();
+  viewport.addEventListener('resize', schedule);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('pageshow', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  document.addEventListener('focusout', schedule);
+  return () => {
+    cancelAnimationFrame(frame);
+    viewport.removeEventListener('resize', schedule);
+    window.removeEventListener('resize', schedule);
+    window.removeEventListener('pageshow', schedule);
+    document.removeEventListener('visibilitychange', schedule);
+    document.removeEventListener('focusout', schedule);
+    root.style.removeProperty('--world-height');
+  };
 }
 
 export function enterLandscapePlay() {
@@ -120,15 +190,18 @@ export function enterLandscapePlay() {
   const root = document.documentElement;
   const host = document as FullscreenDoc;
   const isFull = () => document.fullscreenElement ?? host.webkitFullscreenElement;
-  const standalone = matchMedia('(display-mode: standalone)').matches ||
-    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  const standalone = isWorldApp();
+  const stopObserving = observePlayHeight(root);
   let disposed = false;
   let armed = false;
 
   const request = async (event?: Event) => {
-    if (disposed || manualExit || isFull() || inFlight) return;
+    if (disposed || suppressAuto || isFull() || inFlight) return;
     if (event && !event.isTrusted) return;
-    if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent && event.pointerType === 'mouse') return;
+    if (event?.target instanceof Element && event.target.closest('[data-fullscreen-trigger]')) return;
+    if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent &&
+      (event.pointerType === 'mouse' || (event.pointerType === 'touch' && 'ontouchend' in window))) return;
+    if (typeof TouchEvent !== 'undefined' && event instanceof TouchEvent && event.touches.length) return;
     if (!supportsWorldFullscreen()) {
       off();
       return;
@@ -139,11 +212,11 @@ export function enterLandscapePlay() {
       leave();
       return;
     }
-    if (ok || isFull()) off();
+    if (ok || isFull() || suppressAuto) off();
   };
 
   const arm = () => {
-    if (armed || disposed || manualExit || isFull() || !supportsWorldFullscreen()) return;
+    if (armed || disposed || suppressAuto || isFull() || !supportsWorldFullscreen()) return;
     armed = true;
     document.addEventListener('pointerup', request, { capture: true, passive: true });
     document.addEventListener('touchend', request, { capture: true, passive: true });
@@ -163,7 +236,7 @@ export function enterLandscapePlay() {
     if (isFull()) {
       off();
       lockWorldLandscape();
-    } else if (!manualExit && !standalone) {
+    } else if (!suppressAuto && !standalone) {
       // Re-arm automatically if OS app-switch, rotation or shade exited fullscreen.
       arm();
     }
@@ -194,7 +267,8 @@ export function enterLandscapePlay() {
     off();
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
-    manualExit = false;
+    stopObserving();
+    suppressAuto = false;
     leave();
   };
 }

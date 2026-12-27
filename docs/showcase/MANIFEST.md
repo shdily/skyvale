@@ -1,8 +1,36 @@
-﻿# Showcase Screenshots Manifest / 实机截图清单与来源声明
+# Skyvale screenshots · 画面与来源
 
-All 6 images under `docs/showcase/web/` are **authentic, unretouched native 2560×1440 in-engine captures** produced silently (`headless: true`, `--mute-audio`, Chrome WebGL 2 on NVIDIA GeForce RTX 3060, `dpr = 1`, `fov = 49°`, 0 console/page errors) on **2026-12-25** in a single verifiable run from `https://github.com/shdily/skyvale` (`web/`, Three.js r170 + React 18 + Vite 6, `cd web && npm run build:playtest`).
+## README gallery · 首页图集
 
-本目录 6 张图片均为 **2026-12-25** 在完全无窗口静默环境下运行本仓库清理后的 `web/`（Three.js r170，`cd web && npm run build:playtest`）单次确定性截取的 2560×1440 无修实机画面，按游戏实际区域精选，**每区严格一张、无重复或近重复**。
+The English and Chinese guides use the same 14 images. Eleven new captures live in [journey/](./journey/). They show the local Web build during development, with the new starting position in place. Landscape views use the game’s camera and weather controls with the HUD hidden. The four lab panels show the running application. These are separate from the six archived PNGs below.
+
+中英文首页共用 14 张图，其中 11 张是本次开发期间在本地 Chrome 拍摄的 Web 版画面。风景照隐藏了操作界面，实验图保留了实际控件和读数。封面使用游戏内夕照天气，新档仍按游戏的天气设置进入。触屏图来自桌面浏览器模拟，不能用来判断手机真机帧率。
+
+| Capture · 截图 | View · 取景 | Reproduction · 复现条件 |
+| --- | --- | --- |
+| [Harbor Meadow · 晴帆花坡](./journey/harbor-meadow.webp) | 1920 × 900 | Fresh story save, sunset · 新存档，夕照 `(-65, -18, 1.51, -0.15, 9.7)` |
+| [Red Sails · 赤帆泊](./journey/red-sails.webp) | 1920 × 1080 | Clear · 晴 `(634, 561, 3.08, -0.06, 14)` |
+| [Cloudwhale Fjord · 云鲸峡](./journey/sky-whale.webp) | 1920 × 1080 | Snow · 雪 `(231, -554, -0.063, -0.16, 12)` |
+| [Lanterns · 绯霞塔](./journey/lanterns.webp) | 1920 × 1080 | Sunset · 夕照 `(-49, 553, 3.14, -0.12, 15)` |
+| [Golden Rim · 金穗望川台](./journey/canyon-flight.webp) | 1920 × 1080 | Clear · 晴 `(-51, 215, -0.03, 0.17, 9.5)`, fly for about 0.95 s |
+| [Cloud Crown · 云冠王城](./journey/aurora.webp) | 1920 × 1080 | Night · 晴夜 `(747, 18, 0.22, -0.04, 9)`, fly for about 2.7 s |
+| [Touch controls · 横屏移动](./journey/touch.png) | 844 × 390 | Chrome touch emulation, DPR 3, CSS pixels · [phone-stick.mjs](../../web/scripts/qa/phone-stick.mjs) |
+| [Two moons · 双月分类](./journey/moons.webp) | 1440 × 900 | `#/lab?tab=moons` · step 180 |
+| [Attention · 注意力](./journey/attention.webp) | 1440 × 900 | `#/lab?tab=attention` · token weights |
+| [Autograd · 自动微分](./journey/autograd.webp) | 1440 × 900 | `#/lab?tab=autograd` · step 4 of 6 |
+| [Pipeline · 训练管线](./journey/pipeline.webp) | 1440 × 900 | `#/pipeline` · completed training run |
+| [Market · 铃帆集](../progress/spring/street.webp) · [Encounter · 野外相遇](../progress/spring/wild.webp) | 1080 × 608 | [Spring town captures · 双城迎春实景](../progress/threejs-handoff.md#本次实景) |
+| [Mirror Illusion · 镜面幻境](../../web/public/art/sanctuary-illusion-ocean.webp) | 1280 × 720 | [In-game loading gallery · 加载画面来源](../../web/assets/CREDITS.md) |
+
+Camera tuples follow `__worldPlacePlayer(x, z, yaw, tilt, zoom)` on `?playtest=1#/world`. For flight, press `E` and hold `W` + `Space`. Clouds, companions and flight timing vary between runs. See [NOTICE](../../NOTICE.md) and [asset credits](../../web/assets/CREDITS.md) for licensing.
+
+取景参数依次为横坐标、纵深、朝向、俯仰和镜头距离。飞行画面按 `E` 起飞后按住 `W` 和空格。云层、精灵动作和飞行位置会随拍摄时刻变化。许可分层见[项目声明](../../NOTICE.md)与[素材署名](../../web/assets/CREDITS.md)。
+
+## Archived Web captures · 2026-12-25 历史原图
+
+The six original 2560 × 1440 PNGs in [web/](./web/) are tied to the historical Web tree recorded below. The original verifier checks that exact tree, so a newer checkout with changes to `web/` will fail its HEAD comparison. Those checks do not describe the README gallery.
+
+下方六张 2560 × 1440 PNG 和对应构建记录属于 2026-12-25 的存档。原校验工具要求检出的 Web 代码树与当时一致，后续改过 Web 的版本会在 HEAD 对比时报告差异。历史清单不用于校验上方的新图。
 
 ## Machine-Verifiable Provenance / 可机械核验的构建与提交闭环
 
@@ -28,12 +56,12 @@ Full machine-readable metadata is recorded in [capture-provenance.json](./web/ca
 
 | File | Game Region / 实际区域 | Weather / Mode | HUD | Highlights |
 | --- | --- | --- | --- | --- |
-| `web/01-bellwind-meadow-hud.png` | **Sector I · Bellwind Meadow**（一区 · 铃风原野 `sector-start`） | Clear Day | **Live Field Almanac HUD** | Redesigned original HUD (slate-teal telemetry card, astrolabe compass, bottom-center horizontal companion deck), hero + companion, `1.1` Ring Pipeline monument & floating Sky City |
-| `web/02-silverleaf-mirror-lake.png` | **Sector II · Silverleaf Woods**（二区 · 银叶林海 `sector-arch`） | Clear Day | Hidden | Wildflower slope with butterflies, hero + companion, glowing blue `2.2` CNN Feature-Map Pyramid monument & Mirror Lake reflections |
-| `web/03-starfall-coast-snow.png` | **Sector III · Starfall Coast**（三区 · 星落海岸 `sector-deep`） | Winter Snow | Hidden | Falling snow, `3.3` stepped training-horizon monument, glowing cyan portal, frosted conifers & Stage 3 red-roof castle |
-| `web/04-golden-rim-overlook-sunset.png` | **South Expedition · Golden Rim Overlook**（南境远征 · 金穗望川台 `vista-golden-rim`） | Golden Sunset | Hidden | Red/violet wildflower cliff, hero + companion, twin cascading waterfalls, sunlit canyon cliff & distant Floating Sky City |
-| `web/05-bellwind-harbor-sunset.png` | **Bellwind Harbor Citadel**（晨汐海港） | Golden Sunset | Hidden | Harbor stone bridge, hero + companion, Skyvale-crested sailing galleon, warm pier lanterns & K01 sparkling harbor water |
-| `web/06-mirror-illusion-sanctuary.png` | **Mirror Illusion Sanctuary**（秘境 · 镜面幻境 `mirror-illusion`） | Starlit Night | Hidden | Starlit gothic arches, weeping cherry blossoms, galaxy full-moon sky, hero + spirit companion & planar mirror-pool reflections |
+| [01-bellwind-meadow-hud.png](./web/01-bellwind-meadow-hud.png) | **Sector I · Bellwind Meadow**（一区 · 铃风原野 `sector-start`） | Clear Day | **Live Field Almanac HUD** | Redesigned original HUD (slate-teal telemetry card, astrolabe compass, bottom-center horizontal companion deck), hero + companion, `1.1` Ring Pipeline monument & floating Sky City |
+| [02-silverleaf-mirror-lake.png](./web/02-silverleaf-mirror-lake.png) | **Sector II · Silverleaf Woods**（二区 · 银叶林海 `sector-arch`） | Clear Day | Hidden | Wildflower slope with butterflies, hero + companion, glowing blue `2.2` CNN Feature-Map Pyramid monument & Mirror Lake reflections |
+| [03-starfall-coast-snow.png](./web/03-starfall-coast-snow.png) | **Sector III · Starfall Coast**（三区 · 星落海岸 `sector-deep`） | Winter Snow | Hidden | Falling snow, `3.3` stepped training-horizon monument, glowing cyan portal, frosted conifers & Stage 3 red-roof castle |
+| [04-golden-rim-overlook-sunset.png](./web/04-golden-rim-overlook-sunset.png) | **South Expedition · Golden Rim Overlook**（南境远征 · 金穗望川台 `vista-golden-rim`） | Golden Sunset | Hidden | Red/violet wildflower cliff, hero + companion, twin cascading waterfalls, sunlit canyon cliff & distant Floating Sky City |
+| [05-bellwind-harbor-sunset.png](./web/05-bellwind-harbor-sunset.png) | **Bellwind Harbor Citadel**（晨汐海港） | Golden Sunset | Hidden | Harbor stone bridge, hero + companion, Skyvale-crested sailing galleon, warm pier lanterns & K01 sparkling harbor water |
+| [06-mirror-illusion-sanctuary.png](./web/06-mirror-illusion-sanctuary.png) | **Mirror Illusion Sanctuary**（秘境 · 镜面幻境 `mirror-illusion`） | Starlit Night | Hidden | Starlit gothic arches, weeping cherry blossoms, galaxy full-moon sky, hero + spirit companion & planar mirror-pool reflections |
 
 > **Camera Note for `06-mirror-illusion-sanctuary.png`**: Captured via the sanctuary's default orbit camera (`__worldEnterSanctuary('mirror-illusion', true)` + `__worldPlacePlayer(0, 34, 0, 0.08, 10)` at `fov = 49°`) without calling `__worldFrameCamera(eye, target)`. Because the capture script did not read back world-space `camera.position` / `target`, `eye` and `target` are honestly recorded as `null` in `capture-provenance.json` rather than fabricated.
 

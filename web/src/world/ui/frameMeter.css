@@ -13,12 +13,17 @@
   & i {height:6px;width:6px;background:#8debb0;border-radius:50%}
   & section {
     pointer-events:auto; width:213px; padding:9px 13px 3px;
+    max-height:calc(var(--world-height,100dvh) - 112px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y:auto; overscroll-behavior:contain;
     background:linear-gradient(125deg,#553725f2,#262137f7 87%);border:1px solid #ffd59c87;
     border-radius:16px;box-shadow:0 5px 18px #14142240;
   }
   & :is(header,div,footer){display:flex;justify-content:space-between;align-items:center;gap:6px}
   & :is(header,div){min-height:22px;}
   & :is(b,header span){color:#a2e6dc}
+  & .frame-meter__resolution {margin:4px 0;gap:2px;border-radius:12px;background:#160f214f}
+  & .frame-meter__resolution button {flex:1;border-radius:12px}
+  & .frame-meter__resolution button[aria-pressed=true] {background:#ffe0a6;color:#472f27}
   & p {font-size:11px;line-height:1.35;color:#ebd8bb;margin:4px 0;}
   & footer {border-top:1px solid #ffdd9b38}
   & footer button{flex:1;color:#ffe1a0;}

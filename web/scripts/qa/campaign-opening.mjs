@@ -213,9 +213,12 @@ async function toggleTravel(open) {
 }
 
 async function openMainRoute() {
+  // The phone HUD keeps the sidebar switch inside the travel menu.
+  if (await page.locator('.world[data-panels="folded"]').isVisible()) {
+    await toggleTravel(true);
+    await page.getByRole('button', { name: '展开侧栏', exact: true }).tap();
+  }
   await toggleTravel(false);
-  const panels=page.locator('.explore-fold[aria-expanded="false"]');
-  if(await panels.isVisible())await panels.tap();
   const button=objective.locator('.world__mission-bearing');
   await button.waitFor();
   if(await button.getAttribute('aria-expanded')==='false')await button.tap();
@@ -875,19 +878,21 @@ async function traverseDeepTrials() {
 }
 
 async function opening() {
-  report.currentStep = 'Start a new save at the normal camp spawn';
+  report.currentStep = 'Start a new save on the harbour meadow';
   await page.goto(url + '#/world', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__worldPerf?.active > 0 && !document.querySelector('.world__loading'), null, { timeout: 85000 });
   report.readySec = elapsed();
   report.bundle = await page.evaluate(() => performance.getEntriesByType('resource')
     .find(entry => /\/WorldPage-[^/]+\.js$/.test(entry.name))?.name);
+  const spawn = await position();
+  assert.deepEqual([spawn.x, spawn.z], [-65, -18], 'A new adventure should start on 晴帆花坡.');
   await expectStep(1, '初到铃风镇');
   const initialSave = (await savedGame())?.game ?? {};
   assert.deepEqual(initialSave.knowledge ?? {}, {});
   assert.deepEqual(initialSave.defeatedEnemies ?? {}, {});
   assert.ok(!initialSave.legacyLearningPath);
   assert.ok(!Object.values(initialSave.upgrades ?? {}).some(Boolean));
-  await record('Fresh save at the normal camp spawn');
+  await record('Fresh save on the harbour meadow');
 
   const mentorApproach = await walkToPrompt('苔灯');
   report.currentStep = 'Complete the mentor lesson and apply data knowledge';

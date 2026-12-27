@@ -131,7 +131,8 @@ try {
     assert(pan?rotation>1:travel>1, name+' expected camera or avatar movement');
     if(name==='flight')assert(await page.evaluate(()=>__worldPerf.gliding));
   };
-  await run('camp');
+  await run('opening');
+  await run('camp',[-22.35,40.5,0]);
   await run('walk',[-22.35,40.5,0],false);
   await run('harbor',[-85,15,0]);
   await run('market',[-331,124,0]);

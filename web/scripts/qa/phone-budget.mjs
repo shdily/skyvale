@@ -5,21 +5,21 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-const [origin,out,ratio='3',limit='4']=process.argv.slice(2);
+const [origin,out,ratio='3',limit='4',route='opening']=process.argv.slice(2);
 const url=new URL(origin);
 assert(['localhost','127.0.0.1'].includes(url.hostname));
 url.searchParams.set('playtest','1');
 url.hash='/world';
 await mkdir(out,{recursive:true});
 const viewport={width:932,height:430};
-const report={viewport,dpr:+ratio,scale:+limit,errors:[],phases:[]};
+const report={viewport,route,dpr:+ratio,scale:+limit,errors:[],phases:[]};
 const browser=await chromium.launch({channel:'chrome'});
 try{
   const page=await browser.newPage({viewport,screen:viewport,hasTouch:true,isMobile:true,deviceScaleFactor:+ratio});
   page.on('pageerror',e=>report.errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|Shader Error|context lost/i.test(m.text()))report.errors.push(m.text().slice(0,500))});
   await page.addInitScript(()=>{
-    const log=window.trial={mark:'',frames:[],queries:[],groups:{},tasks:[],moves:[]};
+    const log=window.trial={mark:'',frames:[],queries:[],groups:{},tasks:[],moves:[],sizes:[],memory:navigator.deviceMemory};
     if(PerformanceObserver.supportedEntryTypes.includes('longtask'))
       new PerformanceObserver(l=>l.getEntries().forEach(e=>log.tasks.push([log.mark,e.startTime,e.duration]))).observe({type:'longtask'});
     addEventListener('pointermove',e=>log.moves.push([log.mark,performance.now(),e.clientX]),true);
@@ -77,6 +77,10 @@ try{
         const hdr=rt?.depthTexture&&rt.texture.type===1016&&camera.isPerspectiveCamera&&rt.width===r.domElement.width;
         const display=!rt&&scene.children[0]?.material?.uniforms?.tDrawn;
         if(hdr&&!track){
+          const previous=log.sizes.at(-1);
+          if(!previous || previous[1]!==rt.width || previous[2]!==rt.height) {
+            log.sizes.push([log.mark,rt.width,rt.height]);
+          }
           drain();
           track=true;
           index++;
@@ -109,6 +113,7 @@ try{
   const cdp=await page.context().newCDPSession(page);
   await page.goto(url.href,{waitUntil:'commit'});
   await page.waitForFunction(()=>window.__worldShaderWarmupDone&&window.__worldPerf?.active>0&&!document.querySelector('.world__loading'),null,{timeout:90000});
+  if(route==='camp')await page.evaluate(()=>__worldPlacePlayer(-22.35,40.5,0,.14,7.12));
   await page.waitForTimeout(900);
   const phase=name=>page.evaluate(name=>{window.trial.mark=name},name);
   const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y:166,id:1}]});
@@ -136,6 +141,7 @@ try{
   const raw=await page.evaluate(()=>window.trial);
   await writeFile(join(out,'trace.json'),JSON.stringify(raw));
   report.target=raw.target;
+  report.sizes=raw.sizes;
   for(const name of ['rest','pan','total','sweep','slower']){
     const frames=raw.frames.filter(([m])=>m===name);
     if(!frames.length)continue;
@@ -156,7 +162,15 @@ try{
     if(['pan','slower'].includes(name))assert.ok(detail.rotation>1);
   }
   assert.ok(!report.errors.length);
-  assert.deepEqual(report.target.slice(0,2),[viewport.width*ratio,viewport.height*ratio]);
+  // The original DPR may already exceed the device's HDR memory limit.
+  // Count any subsequent adaptation separately from the initial allocation.
+  const pixels=raw.memory<=2?1280*720:raw.memory<=4?1600*900:1920*1080;
+  const dpr=Math.min(+ratio,Math.sqrt(pixels/(viewport.width*viewport.height)));
+  assert.deepEqual(raw.sizes[0].slice(1),[Math.floor(viewport.width*dpr),Math.floor(viewport.height*dpr)]);
+  for(const [,w,h] of raw.sizes) {
+    assert.ok(w*h<=pixels && w>=viewport.width*Math.min(1,dpr) && h>=viewport.height*Math.min(1,dpr));
+    assert.ok(Math.abs(w-h*viewport.width/viewport.height)<3);
+  }
 }finally{
   await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
   await browser.close();

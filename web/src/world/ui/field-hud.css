@@ -336,7 +336,7 @@
   &:has(:is(.room-nav,.room-choice,.world__travel-toggle)[aria-expanded=true]) .field-party,
   &:has(.world__travel-toggle[aria-expanded=true]) .field-bearing { visibility:hidden; }
 
-  /* Enlarged, translucent, finger-following analog joystick + airy unboxed right-thumb action arc */
+  /* The left thumb picks a fresh origin on each press. */
   &:has(.adventure-controls__actions[data-combat]) {
     --shift: calc(var(--main-action) + 64px);
   }
@@ -356,6 +356,16 @@
     position:absolute; display:flex; justify-content:space-between; align-items:flex-end;
     inset:auto var(--r-edge) var(--b-edge) var(--l-edge);
   }
+  & .adventure-controls__stick-zone {
+    position:relative; width:min(43vw,340px); touch-action:none;
+    -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;
+    /* Expand the start area independently of the moving artwork. The party
+       and right-hand actions stay above it, and the upper half is for look. */
+    &::before {
+      content:""; position:absolute; inset:auto 0 -12px -12px;
+      height:max(calc(100% + 24px),min(45dvh,270px)); pointer-events:auto;
+    }
+  }
   & .adventure-controls .adventure-controls__stick {
     width:var(--stick); height:var(--stick);
     border:1.5px solid #7de0ce6e; border-radius:50%; touch-action:none;
@@ -367,16 +377,15 @@
       opacity:1; border-color:#f4c878d9;
       box-shadow:0 0 18px #7de0ce2e,var(--sky-shadow);
     }
-    &:not([data-active=true]), &:not([data-active=true]) span {
+    &:not([data-active=true]) { transition:opacity 140ms ease-out; }
+    &:not([data-active=true]) span {
       transition:transform 140ms ease-out,opacity 140ms ease-out;
     }
     &::before {
       position:absolute; content:""; inset:14%; pointer-events:none;
       border:1px dashed #7de0ce3d; border-radius:50%;
     }
-    &::after {
-      position:absolute; content:""; inset:-14px; border-radius:50%;
-    }
+    &::after { content:none; }
     & span {
       width:41%; height:41%; border-radius:50%; position:relative;
       border:1.5px solid #f4c878dd;

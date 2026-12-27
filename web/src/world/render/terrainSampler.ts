@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 // The terrain axes are fixed after displacement. Starting at the first
 // interval in each bin makes repeated height tests cheap without changing
 // the knots. Close knots and coordinates exactly on a bin edge are valid.
-function axisLookup(last: number, axisAt: (i: number) => number) {
+export function axisLookup(last: number, axisAt: (i: number) => number) {
   const axis = Float64Array.from({length: last + 1}, (_, i) => axisAt(i));
   const first = axis[0], end = axis[last];
   const bins = new Uint32Array(4 * last);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { axisLookup } from './terrainSampler';
 
 // A height field is continuous along every grid edge, even on the irregular
 // high-resolution strips next to paths. Test the original Float32 positions,
@@ -7,19 +8,41 @@ const horizons = new WeakMap<THREE.Camera, TerrainHorizon>();
 const identity = new THREE.Matrix4();
 const margin = .15;
 
-function cell(axis: Float32Array, value: number) {
-  let lo = 0, hi = axis.length - 1;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1;
-    if (axis[mid] <= value) lo = mid;
-    else hi = mid;
+type Grid = ReturnType<typeof axisLookup>;
+
+// All boxes in one direction try the same edges, up to their front face.
+// Keep the unsnapped probe as well as the exact distance to each grid edge:
+// either one can reach the front first on an irregular grid.
+class RidgeScan {
+  readonly probes: number[] = [];
+  readonly distances: number[] = [];
+  readonly bases: number[] = [];
+  count = 0;
+
+  prepare(grid: Grid, origin: number, start: number, sign: number, stride: number) {
+    const last = sign > 0 ? grid.axis.length - 2 : 0;
+    let previous = -1;
+    this.count = 0;
+    for (let d = 4; previous !== last && d < Infinity; d = d * 1.38 + 2) {
+      const line = grid.cell(Math.max(grid.first, origin + sign * d));
+      if (line === previous) continue;
+      previous = line;
+      if ((grid.axis[line] - start) * sign <= 0) continue;
+      const i = this.count++;
+      this.probes[i] = d;
+      this.distances[i] = (grid.axis[line] - origin) * sign;
+      this.bases[i] = line * stride + 1;
+    }
   }
-  return lo;
 }
 
 export class TerrainHorizon {
-  private readonly xs: Float32Array;
-  private readonly zs: Float32Array;
+  private readonly xs: Grid;
+  private readonly zs: Grid;
+  private readonly east = new RidgeScan();
+  private readonly west = new RidgeScan();
+  private readonly north = new RidgeScan();
+  private readonly south = new RidgeScan();
   private readonly xyz: ArrayLike<number>;
   private readonly eye = new THREE.Vector3();
   private readonly corner = new THREE.Vector3();
@@ -31,8 +54,8 @@ export class TerrainHorizon {
   constructor(private readonly ground: THREE.Mesh<THREE.PlaneGeometry>) {
     const {widthSegments, heightSegments} = ground.geometry.parameters;
     const xyz = this.xyz = ground.geometry.attributes.position.array;
-    this.xs = Float32Array.from({length: widthSegments + 1}, (_, i) => xyz[i * 3]);
-    this.zs = Float32Array.from({length: heightSegments + 1}, (_, i) => xyz[i * this.xs.length * 3 + 2]);
+    this.xs = axisLookup(widthSegments, i => xyz[i * 3]);
+    this.zs = axisLookup(heightSegments, i => xyz[i * (widthSegments + 1) * 3 + 2]);
   }
 
   prepare(camera: THREE.Camera) {
@@ -54,15 +77,19 @@ export class TerrainHorizon {
     box.expandByScalar(margin);
     this.enabled = false;
     const {xs, zs, xyz} = this;
-    if (box.min.x < xs[0] || box.max.x > xs[xs.length-1] ||
-        box.min.z < zs[0] || box.max.z > zs[zs.length-1]) return false;
-    const x0 = cell(xs, box.min.x), x1 = cell(xs, box.max.x) + 1;
-    const z0 = cell(zs, box.min.z), z1 = cell(zs, box.max.z) + 1;
+    if (box.min.x < xs.first || box.max.x > xs.end ||
+        box.min.z < zs.first || box.max.z > zs.end) return false;
+    const x0 = xs.cell(box.min.x), x1 = xs.cell(box.max.x) + 1;
+    const z0 = zs.cell(box.min.z), z1 = zs.cell(box.max.z) + 1;
     for (let j = z0; j <= z1; j++) {
       for (let i = x0; i <= x1; i++) {
-        if (xyz[3 * (j * xs.length + i) + 1] >= box.min.y) return false;
+        if (xyz[3 * (j * xs.axis.length + i) + 1] >= box.min.y) return false;
       }
     }
+    this.east.prepare(xs, this.eye.x, box.max.x, 1, 3);
+    this.west.prepare(xs, this.eye.x, box.min.x, -1, 3);
+    this.south.prepare(zs, this.eye.z, box.max.z, 1, xs.axis.length * 3);
+    this.north.prepare(zs, this.eye.z, box.min.z, -1, xs.axis.length * 3);
     return this.enabled = true;
   }
 
@@ -70,40 +97,34 @@ export class TerrainHorizon {
   // hides it only if even the lowest vertex spanning the projected width
   // is above the highest ray. Testing fewer rows can only miss a saving.
   hides({min, max}: THREE.Box3) {
-    const {eye, xs, zs, near} = this;
+    const {eye, xs, zs} = this;
     const dx = Math.max(min.x - eye.x, eye.x - max.x);
     const dz = Math.max(min.z - eye.z, eye.z - max.z);
     if (Math.max(dx, dz) < 12) return false;
     const alongX = dx > dz;
-    const axis = alongX ? xs : zs, across = alongX ? zs : xs;
-    const origin = alongX ? eye.x : eye.z, offset = alongX ? eye.z : eye.x;
-    const sign = (alongX ? min.x : min.z) > origin ? 1 : -1;
+    const across = alongX ? zs : xs, offset = alongX ? eye.z : eye.x;
+    const scan = alongX ? (min.x > eye.x ? this.east : this.west)
+                        : (min.z > eye.z ? this.south : this.north);
     const front = alongX ? dx : dz;
     const back = front + (alongX ? max.x - min.x : max.z - min.z);
     const left = (alongX ? min.z : min.x) - offset, right = (alongX ? max.z : max.x) - offset;
     const lowSlope = left / (left < 0 ? front : back);
     const highSlope = right / (right > 0 ? front : back);
     const slope = (max.y - eye.y) / (max.y > eye.y ? front : back);
-    const step = alongX ? xs.length * 3 : 3;
-    const start = alongX ? (sign > 0 ? near.max.x : near.min.x) : (sign > 0 ? near.max.z : near.min.z);
-    // Try successively more distant edges, with a bounded number of tests.
-    let previous = -1;
-    for (let d = 4; d < front; d = d * 1.38 + 2) {
-      const line = cell(axis, origin + sign * d);
-      if (line === previous || (axis[line] - start) * sign <= 0) continue;
-      previous = line;
-      const dist = (axis[line] - origin) * sign;
-      if (dist >= front - margin) break;
+    const step = alongX ? xs.axis.length * 3 : 3;
+    for (let k = 0; k < scan.count; k++) {
+      const dist = scan.distances[k];
+      if (scan.probes[k] >= front || dist >= front - margin) break;
       const lo = offset + lowSlope * dist - margin, hi = offset + highSlope * dist + margin;
-      if (lo < across[0] || hi > across[across.length-1]) continue;
+      if (lo < across.first || hi > across.end) continue;
       const high = eye.y + slope * dist + margin;
-      const base = line * (alongX ? 3 : xs.length * 3) + 1;
-      const first = cell(across, lo);
+      const base = scan.bases[k];
+      const first = across.cell(lo);
       let i = first;
       // Both endpoints of each intersected edge are needed. Stop as soon
       // as a single gap could expose part of the box.
       while (this.xyz[base + i * step] > high) {
-        if (i > first && across[i] >= hi) return true;
+        if (i > first && across.axis[i] >= hi) return true;
         i++;
       }
     }

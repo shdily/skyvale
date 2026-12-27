@@ -465,7 +465,7 @@ export class SanctuaryPortals {
       if (sealMesh) animatedObjs.add(sealMesh);
       root.updateMatrixWorld(true);
       root.traverse((obj) => {
-        if (obj === root || animatedObjs.has(obj)) return;
+        if (animatedObjs.has(obj)) return;
         obj.matrixAutoUpdate = false;
       });
       this.obstacles.push(

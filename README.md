@@ -1,75 +1,60 @@
 <div align="center">
 
-# Skyvale · 青岚物语
+# Skyvale · 晴岚物语
 
-**An open-source, painterly open-world companion RPG and interactive 3D model-training lab — built for both the Web (Three.js) and native cross-platform play (Godot 4.8).**
+**Fly across the islands with a spirit companion and train your first model along the way.**
 
-[中文 README](./README.zh-CN.md) · [Quick Start](#quick-start) · [Live Three.js Regions](#live-threejs-regions) · [Repository Structure](#repository-structure) · [Contributing](./CONTRIBUTING.md) · [GitHub](https://github.com/shdily/skyvale)
-
-[![License: MIT](https://img.shields.io/badge/Code-MIT-2f855a.svg)](./LICENSE)
-[![Content: CC BY-SA 4.0](https://img.shields.io/badge/Content-CC%20BY--SA%204.0-b7791f.svg)](./shared/content/LICENSE-CC-BY-SA.md)
-[![Web: Three.js r170](https://img.shields.io/badge/Web-Three.js%20%2B%20React%20%2B%20TF.js-3182ce.svg)](./web)
-[![Native: Godot 4.8 Mobile](https://img.shields.io/badge/Native-Godot%204.8%20Mobile-478cbf.svg)](./godot)
+[简体中文](./README.zh-CN.md) · [Play locally](#quick-start) · [Island guide](#island-guide) · [Training lab](#training-lab)
 
 </div>
 
-![Skyvale Web — Golden Rim Overlook at Sunset](./docs/showcase/web/04-golden-rim-overlook-sunset.png)
-*South Expedition · Golden Rim Overlook (`vista-golden-rim`) — native 2560×1440 silent WebGL 2 in-engine capture from `web/` (Three.js r170, 2026-12-25).*
+![A traveller and a blue spirit among wildflowers, overlooking a lakeside castle and sailing ships at sunset](./docs/showcase/journey/harbor-meadow.webp)
 
-**Spring in Skyvale** · Explore the expanded market and royal capital, meet 62 residents, look for wild companions at 28 landmarks and take on 12 commissions. [Screenshots, setup and development handoff (中文)](./docs/progress/threejs-handoff.md)
+*Harbor Meadow at sunset. New journeys start on this hillside. To visit from an existing save, search the travel chart for 晴帆花坡 and select 传送.*
 
----
+## Your first expedition
 
-## What Is Skyvale?
+Skyvale is an open-source 3D adventure RPG. Follow the compass for about 62 metres to meet your mentor in Bellwind.
 
-**Skyvale (青岚物语)** brings together a hand-painted 3D open-world companion adventure and verifiable, hands-on machine learning labs:
+A set of photos shows the same stone bridge from almost identical angles. If you put some of those photos in your training set and the rest in your test set, can you trust the result? Solve the field trial, then change your companion’s training examples and see how its abilities change.
 
-- **Explore & Fly Across the Archipelago**: Roam Bellwind Village, Silverleaf Woods, Dusktide Coast, walkable castles, themed sanctuaries, and the floating Windward Sky City — on foot or soaring with flying companions.
-- **Original Skyvale Field Almanac HUD & Companion Mechanics**: Both Web and Godot share Skyvale's independent **Field Almanac HUD** (top-left alpine slate-teal telemetry card, top-center astrolabe compass capsule, bottom-center horizontal companion deck, 2×3 architectural action grid, and original cartographic vector icons), paired with Skyvale's **6-Affinity Resonance Ring** (`pulse / gale / tide / stone / prism / mist`), 0–100 percentile Resonance Aptitude, nonlinear growth curves, and 48 original skills.
-- **Real, Verifiable ML Kernels (21 Chapters)**: Run real backpropagation, micrograd-verified autograd (`< 1e-12` numerical parity), optimizer races (SGD / Momentum / RMSProp / AdamW), BPE tokenization, attention visualization, and in-browser TensorFlow.js training on a **100% original CC0/MIT synthetic handwritten-digit dataset** (`tools/generate_synthetic_digits.mjs`).
-- **Privacy-First & Zero Weights in Repo**: No accounts, no telemetry, no cloud uploads, and zero pretrained model weights committed to Git. All progress and training runs stay strictly local.
+Or follow the coast first. The two towns have 62 residents and 12 commissions between them. Wild spirits make their homes at 28 landmarks. Watch them up close, challenge them and choose who travels with you.
 
----
-
-## Two Editions in One Repository
-
-| Aspect | Web Edition (`web/`) | Native Edition (`godot/`) |
-| --- | --- | --- |
-| **Stack** | Three.js r170 + React 18 + TypeScript + Vite 6 + TensorFlow.js | Godot 4.8 (Mobile Renderer + Jolt Physics) + GDScript |
-| **Platforms** | Desktop & mobile browsers (offline-friendly static build & LAN play) | PC (Windows / macOS Universal / Linux), Android (arm64 Vulkan), iOS (Metal) |
-| **Highlights** | Procedural 3D open world (`#/world`), 21-chapter interactive web curriculum, 3D loss terrain, TF.js live training lab, pipeline builder & code walkthrough | Painterly open world, 44 procedural `.glb` models, 42 custom `.gdshader` shaders, turn-based 3D battles, 21-chapter AI kernels |
-| **Verification** | `tsc --noEmit`, `vite build`, `build:playtest` & silent headless WebGL 2 capture verified | Headless `--import`, 100% reachability gate, 2,513 unit tests & `< 1e-12` micrograd parity verified |
-
----
-
-## Live Three.js Regions
-
-> All 6 screenshots (the Golden Rim Overlook hero banner above plus 5 additional distinct regions below) are **authentic, unretouched native 2560×1440 in-engine captures** from `web/` (**Three.js r170**, WebGL 2, silent headless RTX 3060, 0 errors, captured **2026-12-25**) — strictly **one unique capture per game region**. See [docs/showcase/MANIFEST.md](./docs/showcase/MANIFEST.md) for camera coordinates, licensing, and provenance.
->
-> **Godot 4.8 visual status**: Native Godot 3D screenshots are intentionally **not** included in this release because Godot 4.8 `--display-driver headless` on Windows forces the `dummy` renderer (no pixels) and we do not substitute outdated captures. Godot headless import, 100% reachability, 2,513 unit tests, and `< 1e-12` micrograd parity are verified.
-
-| Sector I · Bellwind Meadow (`sector-start` + Live HUD) | Sector II · Silverleaf Woods & Mirror Lake (`sector-arch`) |
+| Follow the pennants through Bellwind Market | Meet a wild spirit under the blossoms |
 | :---: | :---: |
-| ![Bellwind Meadow with Skyvale Field Almanac HUD](./docs/showcase/web/01-bellwind-meadow-hud.png) | ![Silverleaf Woods and Mirror Lake](./docs/showcase/web/02-silverleaf-mirror-lake.png) |
-| *Clear day · Live redesigned **Skyvale Field Almanac HUD**, `1.1` Ring Pipeline monument & floating Sky City* | *Clear day · Butterflies, `2.2` CNN Feature-Map Pyramid monument & Mirror Lake reflections* |
+| ![The traveller and companion on a market street lined with colourful stalls](./docs/progress/spring/street.webp) | ![A small blue and white spirit approaches the party under a flowering tree](./docs/progress/spring/wild.webp) |
 
-| Sector III · Starfall Coast (`sector-deep`) | Bellwind Harbor Citadel |
+## Island guide
+
+Look for red sails along the southern shore and a flying whale between the snowy peaks. After dark, take off with your companion to catch the northern lights above Cloud Crown.
+
+| Red Sails Anchorage | Snowfall in Cloudwhale Fjord |
 | :---: | :---: |
-| ![Starfall Coast in Snowfall](./docs/showcase/web/03-starfall-coast-snow.png) | ![Bellwind Harbor Citadel at Sunset](./docs/showcase/web/05-bellwind-harbor-sunset.png) |
-| *Winter snow · `3.3` stepped training-horizon monument, cyan portal & Stage 3 castle* | *Golden sunset · Stone pier, Skyvale-crested sailing galleon, warm lanterns & K01 harbor water* |
+| ![Two red-sailed vessels beneath a bright blue sky](./docs/showcase/journey/red-sails.webp) | ![A whale gliding between snowy cliffs above the pines](./docs/showcase/journey/sky-whale.webp) |
+| **The lantern bridge to the pagoda** | **The reflecting pool in Mirror Illusion** |
+| ![Rows of lanterns and pink blossoms leading to a pagoda at dusk](./docs/showcase/journey/lanterns.webp) | ![Arches and hanging blossoms reflected in a starlit sanctuary](./web/public/art/sanctuary-illusion-ocean.webp) |
+| **Above the falls at Golden Rim** | **Flying over Cloud Crown by moonlight** |
+| ![A traveller with blue wings flying past cascades in a mountain valley](./docs/showcase/journey/canyon-flight.webp) | ![A traveller in flight above the castle spires under a blue-green aurora](./docs/showcase/journey/aurora.webp) |
 
-| Mirror Illusion Sanctuary (`mirror-illusion`) |
-| :---: |
-| ![Mirror Illusion Sanctuary](./docs/showcase/web/06-mirror-illusion-sanctuary.png) |
-| *Starlit night · Gothic arches, weeping cherry blossoms, galaxy moon sky & planar water reflections* |
+These are Web edition scenes with the controls hidden for the landscape shots. See the [capture notes and six full-resolution scenes](./docs/showcase/MANIFEST.md) and [more views of the towns and their quests](./docs/progress/threejs-handoff.md#本次实景).
 
----
+## Training lab
 
-## Quick Start
+The Web edition has **20 guided chapters and an open lab**. Follow the questions you encounter in the story or jump straight into an experiment. Make a prediction, change one setting and check your idea against the plot.
 
-### 1. Run the Web Edition (`web/`)
+| Two moons · Watch the decision boundary bend | Attention · Pick a word and follow its connections |
+| :---: | :---: |
+| ![Two-moons classifier at step 180 with its decision boundary and training curves](./docs/showcase/journey/moons.webp) | ![Attention arcs, a weight heatmap and the calculation for one attention head](./docs/showcase/journey/attention.webp) |
+| **Autograd · Trace how two gradients add up** | **Pipeline · Assemble and train a digit classifier** |
+| ![Step four of backpropagation highlighting gradient accumulation](./docs/showcase/journey/autograd.webp) | ![A training pipeline with dataset, model, optimiser and results](./docs/showcase/journey/pipeline.webp) |
 
-Requires **Node.js 20+** (Node 22 recommended).
+Training runs in your browser. The digit examples come from the project’s [synthetic data generator](./tools/generate_synthetic_digits.mjs). No account is required. Story and playtest progress are saved separately in the current browser.
+
+## Quick start
+
+### 1. Run the Web edition
+
+Use Node.js 20 or later. Node.js 22 is recommended. From the repository root, run
 
 ```bash
 cd web
@@ -77,16 +62,31 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/#/world` (dev mode defaults to playtest mode so all regions and sanctuaries are unlocked).
+Use the address printed by Vite. These shortcuts work on the default port, 5173. The game and lab interfaces are in Chinese.
 
-```bash
-cd web
-npm run typecheck        # TypeScript strict verification
-npm run build            # Standard progression build -> web/dist/
-npm run build:playtest   # All-unlocked build -> web/dist/
-npm run preview          # Local static preview
-npm run play:lan         # Serve web/dist/ over trusted local Wi-Fi for mobile play
-```
+| What to try | Local link |
+| --- | --- |
+| Start at the meadow and unlock regions through quests | [Story](http://127.0.0.1:5173/?playtest=0#/world) |
+| Explore with the gates open. Some encounters still require a minimum level. | [Playtest](http://127.0.0.1:5173/?playtest=1#/world) |
+| Go straight to an experiment | [Two moons](http://127.0.0.1:5173/#/lab?tab=moons) · [Attention](http://127.0.0.1:5173/#/lab?tab=attention) · [Autograd](http://127.0.0.1:5173/#/lab?tab=autograd) · [Pipeline](http://127.0.0.1:5173/#/pipeline) |
+
+**On desktop**, move with `W A S D`, drag to look around and press `E` to fly with your companion.
+
+**On a phone**, turn to landscape. Touch the lower left to anchor the joystick, drag to walk and release to stop. The next touch sets a new centre. Swipe on the right to look around and pinch to zoom.
+
+![The touch joystick held forward while the player pans towards the harbour on a landscape phone layout](./docs/showcase/journey/touch.png)
+
+*Chrome touch emulation at 844 × 390. Open 菜单 → 帧率 and tap the FPS reading to choose automatic, smooth or high-resolution rendering. On iPhone, 菜单 → 全屏指南 offers Home Screen instructions when browser fullscreen is unavailable.*
+
+Run `npm run typecheck` in `web/` to check types. Build with either `npm run build` for story mode or `npm run build:playtest` for exploration. Both write to `web/dist/`. Then use `npm run preview` locally or `npm run play:lan` to try the build on a phone over a trusted local network.
+
+### Choose an edition
+
+| | Web | Godot |
+| --- | --- | --- |
+| Entry point | [web/](./web) · Desktop and mobile browsers with WebGL 2 | [godot/](./godot) · Native project targeting desktop, Android and iOS |
+| Stack | Three.js r170, React 18, TypeScript, Vite 6, TensorFlow.js | Godot 4.8, Mobile renderer, Jolt Physics, GDScript |
+| Highlights | Open world, interactive chapters, 3D loss surfaces and browser training | 3D exploration, turn-based companion battles, procedural models and learning experiments |
 
 ### 2. Run the Godot 4.8 Edition (`godot/`)
 

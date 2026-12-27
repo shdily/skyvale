@@ -63,6 +63,29 @@ for (const [tile,count] of [[30,150000],[104,250000],[84,110000]]) {
   mesh.material.dispose();
 }
 
+// A green neighbour can have too little bilinear weight anywhere inside
+// the block. Conversely a long block can straddle a peak at a cell boundary
+// even when all four of the block's outer corners are bare.
+{
+  const mask=new GrowthMask(new THREE.Vector4(-4,-4,1/8,8),8);
+  const data=new Float32Array(8*8*4);
+  data[4*(4*8+4)+1]=1; // centre (.5,.5)
+  mask.bake(data);
+  assert.equal(mask.empty(0,0,.01,.01),true);
+  assert.equal(mask.empty(0,0,.05,.05),false);
+  assert.equal(mask.empty(0,0,2,2),false);
+  assert.equal(mask.empty(.5,.5,0,0),false);
+  for(const x of [0,7]) for(const z of [0,7]){
+    data.fill(0);
+    data[4*(z*8+x)+1]=.29999;
+    mask.bake(data);
+    const side=x?1:-1,end=z?1:-1;
+    assert.equal(mask.empty(side*4,end*4,0,0),false);
+    assert.equal(mask.empty(side*4.5,end*4.5,.5,.5),false);
+    assert.equal(mask.empty(side*4.5,end*4.5,.1,.1),true);
+  }
+}
+
 // A sparse, clamped ground texture, including cells on either side of the
 // half-float cutoff. Check retained blocks against an independent sample
 // of the four texels and both distances in meadowPlacement.ts.

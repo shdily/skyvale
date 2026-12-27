@@ -1,4 +1,4 @@
-import { handheldPixelBudget, handheldSurface, surfacePixelRatio } from './MobileRenderScale';
+import { handheldPixelBudget, handheldSurface, surfacePixelRatio, WorldFrameBudget, type WorldResolution } from './MobileRenderScale';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
@@ -24,6 +24,7 @@ export interface SceneManagerOptions {
   canvas?: HTMLCanvasElement;
   idleRenderIntervalMs?: number;
   maxBufferPixels?: number;
+  adaptiveWorld?: boolean;
 }
 
 const LOW_CAPACITY_FRAME_BUDGET_MS = 13;
@@ -58,8 +59,11 @@ export class Scene3DManager {
   private contextGeneration = 0;
   private readonly onDisplayInterrupted?: SceneManagerOptions['onDisplayInterrupted'];
   private resizePending = false;
-  private resizeTimer?: number;
+  private resizeAfter = 0;
   private readonly handheld = handheldSurface();
+  private readonly budget?: WorldFrameBudget;
+  private resolutionPending = false;
+  private activeMotion = false;
   private readonly idleRenderIntervalMs: number;
   private idleRendering = false;
   private lastRenderAt = -Infinity;
@@ -74,17 +78,19 @@ export class Scene3DManager {
   }).scheduling;
   private steeringUntil = 0;
   private renderPressure = 0;
+  private lastFrameCost = 0;
   private renderOverBudget = false;
   private readonly maxBufferPixels: number;
   private readonly maxBufferEdge: number;
   private warmup: Promise<void> | null = null;
   private warmedOnce = false;
 
-  constructor({ container, onFrame, onDisplayInterrupted, canvas, antialias = true, idleRenderIntervalMs = 0, maxBufferPixels = Infinity }: SceneManagerOptions) {
+  constructor({ container, onFrame, onDisplayInterrupted, canvas, antialias = true, idleRenderIntervalMs = 0, maxBufferPixels = Infinity, adaptiveWorld = false }: SceneManagerOptions) {
     this.container = container;
     this.onDisplayInterrupted = onDisplayInterrupted;
     this.frameHandler = onFrame ?? null;
     this.idleRenderIntervalMs = idleRenderIntervalMs;
+    if (adaptiveWorld && this.handheld) this.budget = new WorldFrameBudget();
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -150,6 +156,12 @@ export class Scene3DManager {
   }
 
   capturePng(): Promise<Blob> {
+    // Render photos at the original device budget. Restore the gameplay
+    // size just before another draw, never clear the displayed frame here.
+    if (this.budget) {
+      this.resize(true);
+      this.resolutionPending = true;
+    }
     this.drawScene();
     return new Promise((resolve, reject) => {
       this.renderer.domElement.toBlob(blob => {
@@ -180,6 +192,7 @@ export class Scene3DManager {
    * Its own animation and the loader have independent frame callbacks. */
   setCovered(value: boolean): void {
     this.covered = value;
+    this.budget?.resetWindow();
     if(value)this.frameObserver?.(0,this.renderer.domElement,false);
     if (!value) {
       this.panelDismissed = true;
@@ -187,8 +200,26 @@ export class Scene3DManager {
     }
   }
 
-  setIdleRendering(idle: boolean): void {
+  setIdleRendering(idle: boolean, moving = !idle): void {
     this.idleRendering = idle;
+    this.activeMotion = moving;
+  }
+
+  get worldResolution() { return this.budget?.mode; }
+
+  /** Only a moving handheld needs to trade reflection cadence for input time.
+   * Keep photos, transitions and explicit quality mode fully synchronous. */
+  get canReuseWaterFrame() {
+    if (!this.budget || !this.activeMotion || this.afterSubmit || this.resolutionPending ||
+        this.restoring || this.paused || this.covered) return false;
+    return this.budget.mode === 'smooth' || (this.budget.mode === 'auto' && this.renderOverBudget);
+  }
+
+  setWorldResolution(mode: WorldResolution) {
+    if (!this.budget || this.budget.mode === mode) return;
+    this.budget.select(mode);
+    this.resolutionPending = true;
+    this.prioritizeRendering(true);
   }
 
   /** Wake a resting scene. Action releases can also bypass a loaded scene's draw interval once. */
@@ -281,12 +312,11 @@ export class Scene3DManager {
       this.camera.updateProjectionMatrix();
     }
     this.resizePending = true;
-    window.clearTimeout(this.resizeTimer);
-    this.resizeTimer = window.setTimeout(() => this.resize(), 140);
+    this.resizeAfter = performance.now() + 140;
   }
 
-  resize(): void {
-    window.clearTimeout(this.resizeTimer);
+  resize(photo = false): void {
+    this.resizeAfter = 0;
     if (this.disposed) return;
     const { clientWidth: width, clientHeight: height } = this.container;
     if (!width || !height || document.hidden || this.paused || this.orientationPaused || this.displayLost) {
@@ -294,12 +324,15 @@ export class Scene3DManager {
       return;
     }
     this.resizePending = false;
+    this.resolutionPending = false;
+    this.budget?.resetWindow();
     this.lastRenderAt = -Infinity;
     const maxPixels = this.handheld
       ? Math.min(this.maxBufferPixels, handheldPixelBudget(
         (navigator as Navigator & { deviceMemory?: number }).deviceMemory, this.contextGeneration > 0))
       : this.maxBufferPixels;
-    const pixelRatio = surfacePixelRatio(window.devicePixelRatio || 1, width, height, maxPixels, this.maxBufferEdge);
+    const native = surfacePixelRatio(window.devicePixelRatio || 1, width, height, maxPixels, this.maxBufferEdge);
+    const pixelRatio = this.budget && !photo ? this.budget.ratio(native) : native;
     // The observer also fires after the initial layout. Reassigning canvas.width
     // or canvas.height clears the retained frame even if the value is identical.
     const size = this.renderer.getSize(new THREE.Vector2());
@@ -315,7 +348,6 @@ export class Scene3DManager {
     this.disposed = true;
     this.frameObserver=undefined;
     cancelAnimationFrame(this.raf);
-    window.clearTimeout(this.resizeTimer);
     this.resizeObserver.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.post?.dispose?.();
@@ -436,12 +468,12 @@ export class Scene3DManager {
   };
 
   private syncFrameLoop(): void {
+    this.budget?.resetWindow();
     if (document.hidden || this.paused || this.orientationPaused || this.displayLost) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
     } else if (!this.disposed && this.raf === 0) {
-      // Resizing a paused canvas clears its retained frame. Apply any resize on resume.
-      if (this.resizePending) this.resize();
+      if (this.resizePending && !this.handheld) this.resize();
       this.last = performance.now();
       this.renderPressure = 0;
       this.renderOverBudget = false;
@@ -450,6 +482,7 @@ export class Scene3DManager {
   }
 
   private recordRenderPressure(frameCost: number): void {
+    this.lastFrameCost = frameCost;
     if (frameCost >= LOW_CAPACITY_FRAME_BUDGET_MS) {
       this.renderPressure = Math.min(RENDER_PRESSURE_LIMIT, this.renderPressure + 1);
       if (this.renderPressure === RENDER_PRESSURE_LIMIT) this.renderOverBudget = true;
@@ -514,6 +547,16 @@ export class Scene3DManager {
     }
     this.yieldedForInput = false;
     this.prioritizeNextFrame = false;
+    if (this.budget) {
+      if (!this.activeMotion || resting || this.resizePending || this.covered || this.afterSubmit || this.restoring) {
+        this.budget.resetWindow();
+      } else if (this.budget.advance(now - this.lastRenderAt, this.lastFrameCost)) {
+        this.resolutionPending = true;
+      }
+    }
+    // Switching between two modals can resume and pause within one event.
+    // Reallocate only when a draw will immediately replace the old image.
+    if ((this.resizePending || this.resolutionPending) && now >= this.resizeAfter) this.resize();
     this.lastRenderAt = now;
     this.drawScene();
     if ((this.afterSubmit || this.restoring) && this.renderer.getContext().isContextLost()) return;

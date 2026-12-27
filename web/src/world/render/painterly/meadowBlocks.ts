@@ -48,41 +48,51 @@ function horizontalClip(matrix: THREE.Matrix4, sides: THREE.Vector3[]) {
   return used;
 }
 
-// A prefix sum of possible growth, built *after* roads and stone footprints
-// are stamped into the ground. A zero sum proves all four bilinear neighbours
-// of every seed in the block are bare. Keep borderline half floats.
+// A grass block can be smaller than a single growth texel. One green
+// neighbour doesn't mean any root actually reaches the growth threshold.
+// Bound the bilinear interpolation over the block, using the same data as
+// the GPU. Results are cached per translated block below.
 export class GrowthMask {
-  private readonly sums: Uint32Array;
-  private readonly stride: number;
+  private data?: Float32Array;
   private readonly scale: number;
   revision = 0;
   constructor(private readonly map: THREE.Vector4, private readonly size: number,
               readonly heightRange?: ReturnType<typeof meadowSurface>['heightRange']) {
-    this.stride=size+1;
     this.scale=size/map.w;
-    this.sums=new Uint32Array(this.stride*this.stride);
   }
   bake(data:Float32Array) {
-    const n=this.size, s=this.stride, prefix=this.sums;
-    for(let z=0,i=1;z<n;z++){
-      let row=0;
-      for(let x=1,base=z*s;x<=n;x++,i+=4){
-        if(data[i]>=.298) row++;
-        prefix[base+s+x]=row+prefix[base+x];
-      }
-    }
+    this.data = data;
     this.revision++;
   }
   empty(x:number,z:number,w:number,d:number) {
-    if(!this.revision)return false;
-    const k=this.scale,n=this.size,s=this.stride;
-    x=(x-this.map.x)*k-.5;z=(z-this.map.y)*k-.5;
-    const l=Math.max(0,Math.floor(x-w*k-.002));
-    const r=Math.min(n,Math.floor(x+w*k+.002)+2);
-    const a=Math.max(0,Math.floor(z-d*k-.002))*s;
-    const b=Math.min(n,Math.floor(z+d*k+.002)+2)*s;
-    const p=this.sums;
-    return l>=r || a>=b || p[b+r]-p[b+l]===p[a+r]-p[a+l];
+    const {data, size:n, scale:k} = this;
+    if (!data) return false;
+    x = (x-this.map.x)*k-.5;
+    z = (z-this.map.y)*k-.5;
+    // Allow for the float transform and texture filter rounding. Include
+    // the clamped half-texel at all four borders of the growth texture.
+    const left = Math.max(-.5, x-w*k-.01), right = Math.min(n-.5, x+w*k+.01);
+    const top = Math.max(-.5, z-d*k-.01), bottom = Math.min(n-.5, z+d*k+.01);
+    if (!(left <= right && top <= bottom)) return true;
+    // A bilinear function reaches its maximum at a corner of each clipped
+    // cell. Visit each shared corner just once. Use .28 for the shader's
+    // .30 cutoff to retain borderline RGBA16F and filtered samples.
+    for (let v = top; ; ) {
+      const j = Math.floor(v), t = v-j;
+      const a = Math.max(0,j)*n, b = Math.min(n-1,j+1)*n;
+      for (let u = left; ; ) {
+        const i = Math.floor(u), s = u-i;
+        const l = Math.max(0,i), r = Math.min(n-1,i+1);
+        const lo = data[4*(a+l)+1]*(1-s) + data[4*(a+r)+1]*s;
+        const hi = data[4*(b+l)+1]*(1-s) + data[4*(b+r)+1]*s;
+        if (lo*(1-t) + hi*t >= .28) return false;
+        if (u >= right) break;
+        u = Math.min(i+1, right);
+      }
+      if (v >= bottom) break;
+      v = Math.min(j+1, bottom);
+    }
+    return true;
   }
 }
 

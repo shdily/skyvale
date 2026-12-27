@@ -204,7 +204,7 @@
     height:46px;padding:0 5px 0 16px;border-bottom:1px solid var(--voyage-line);
     background:var(--voyage-cap);
     & > div {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
-    & #voyage-book-title {font:700 17px/1.2 var(--voyage-display);letter-spacing:.06em;color:var(--voyage-ink);}
+    & strong {font:700 17px/1.2 var(--voyage-display);letter-spacing:.06em;color:var(--voyage-ink);}
     & small {font:500 12px/1.2 system-ui;}
     & button {width:44px;height:44px;flex:none;background:none;color:var(--voyage-ink);border:0;box-shadow:none;}
     & button:hover {color:#047576;}

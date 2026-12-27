@@ -14,7 +14,7 @@ import { meadowMargins, MEADOW_GRID, MARGIN_ROWS } from '../terrainAtlas';
 import { ALPINE_SNOW, MEADOW, type PainterlyAir } from './air';
 import { shadowed } from './paint';
 import { GrowthMask, meadowBlocks, ROOT_LOOKUP, ROOT_PARS } from './meadowBlocks';
-import { groupRoots, LEAN, VISIBLE_ROOT } from './meadowPlacement';
+import { groupRoots, LEAN, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
 import { MEADOW_SURFACE, meadowSurface } from './meadowSurface';
 import { createFlowers, flowerSeeds } from './flowers';
 import { createButterflies } from './butterflies';
@@ -30,12 +30,22 @@ interface GroundCoverage {
 }
 
 const BLADE = /* glsl */ `
-  float gGrow = smoothstep(0.3, 0.7, gGround.g * gIn) * gKeep * (0.75 + 0.6 * aNoise(gW * 0.06 + 9.0));
+  float growth = smoothstep(0.3, 0.7, gGround.g * gIn) * gKeep;
+  float height = uSize.y * (0.5 + 0.8 * seed.w * seed.w + 0.25 * seed.z);
+  // Below 5 cm the width is zero at every vertex. Even the strongest
+  // possible noise (1.35) cannot open this ribbon. Keep a rounding margin.
+  if (height * growth * 1.36 < .05) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+  ${PROJECT_ROOT}
+  float gGrow = growth * (0.75 + 0.6 * aNoise(gW * 0.06 + 9.0));
   // A broken line of low tussocks stays at the banks and path margins.
   float tuft = smoothstep(.45,.94,gGround.g);
   float frost = max(uFrost,alpineSnow(vec3(gW.x,gGround.r,gW.y),.5));
   gGrow *= mix(.76,1.,tuft) * (1.-frost*(.23+.34*seed.z));
-  float gH = uSize.y * (0.5 + 0.8 * seed.w * seed.w + 0.25 * seed.z) * gGrow;
+  float gH = height * gGrow;
+  ${LEAN}
   // Roots are buried 5 cm. Thin the blade as it reaches that height so
   // sloping stone cannot expose dark, full-width fragments of the ribbon.
   float gWd = uSize.x * (0.7 + 0.6 * seed.z) * (1.0 + gDist * uSize.z) * smoothstep(.05,.18,gH);
@@ -197,7 +207,7 @@ function createLayer(
     key: 'painterly-grass',
     side: THREE.DoubleSide,
     vertexPars: ALPINE_SNOW + MEADOW + MEADOW_SURFACE + ROOT_PARS + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
-    vertex: ROOT_LOOKUP + VISIBLE_ROOT + LEAN + BLADE,
+    vertex: ROOT_LOOKUP + VISIBLE_ROOT + BLADE,
     fragmentPars: ALPINE_SNOW + 'varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
     fragment: BLADE_FRAGMENT,
   });

@@ -1,3 +1,9 @@
+/** A walkable slope above the harbour, in the same sector as the first mentor. */
+export const HARBOR_MEADOW = {
+  id: 'harbor-meadow', sectorId: 'sector-start', name: '晴帆花坡',
+  x: -65, z: -18, yaw: 1.51, tilt: -.15, zoom: 9.7,
+} as const;
+
 export const ADVENTURE_CAMPS: Record<string, {
   x: number; z: number; arrivalOffsetZ: number; roof: string; cloth: string;
 }> = {

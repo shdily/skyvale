@@ -46,6 +46,10 @@ export const VISIBLE_ROOT = roots + /* glsl */ `
     gl_Position = vec4(2., 2., 2., 1.);
     return;
   }
+`;
+// Run species-specific rejection first. Computing the ground height takes
+// three texture fetches per vertex, even for a stem with no blossom.
+export const PROJECT_ROOT = /* glsl */ `
   gGround.r = meadowHeight(gW);
   vec4 gClip = projectionMatrix * (viewMatrix * vec4(gW.x, gGround.r, gW.y, 1.));
   vec2 gMargin = 2.5 * (vec2(abs(projectionMatrix[0].x), abs(projectionMatrix[1].y))

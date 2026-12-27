@@ -65,8 +65,54 @@ try{
     assert.equal(actor.tilt,.32);
     actor.update(.016);
     assert(camera.position.toArray().every(Number.isFinite));
+    // Very slow swipes may cross the tap threshold over multiple events.
+    actor.placeAt(-22.35,40.5,0);
+    fire('pointerdown',13,620);
+    fire('pointermove',13,619);
+    fire('pointermove',13,618);
+    assert.equal(actor.orbitYaw,0);
+    fire('pointermove',13,617);
+    assert.ok(Math.abs(actor.orbitYaw-.012)<1e-6);
+    fire('pointerup',13);
+    // A 20 Hz stream of direct touch turns while walking at 60 Hz used to
+    // snap the follow spring on every third frame and freeze the next two.
+    actor.usePhoneCamera();
+    actor.placeAt(-22.35,40.5,0);
+    actor.setMoveInput(0,1);
+    for(let i=0;i<48;i++)actor.update(1/60);
+    const deltas=[];
+    fire('pointerdown',14,620);
+    for(let i=1;i<=72;i++){
+      if(i%3===0)fire('pointermove',14,620-i);
+      const previous=camera.position.clone();
+      actor.update(1/60);
+      deltas.push(previous.distanceTo(camera.position));
+      assert.ok(Math.abs(actor.orbitYaw-.012*Math.floor(i/3))<1e-6);
+    }
+    fire('pointerup',14);
+    const stepRange=[Math.min(...deltas),Math.max(...deltas)];
+    assert.ok(stepRange[0]>.07 && stepRange[1]<.16,JSON.stringify(stepRange));
+    // Starting in portrait should not replace the landscape composition.
+    // The first few steps restore walking distance without fighting a drag.
+    for(const pan of [false,true]) {
+      actor.placeAt(-22.35,40.5,0);
+      actor.setCameraView(.14,10.1);
+      actor.frameHallEntrance(-.15,9.7,true);
+      actor.usePhoneCamera();
+      assert.equal(actor.zoom,9.7);
+      if(pan)actor.lookBy(0,20);
+      const pitch=actor.tilt;
+      actor.setMoveInput(0,1);
+      for(let i=0;i<160;i++){
+        const before=actor.zoom;
+        actor.update(1/60);
+        assert.ok(actor.zoom<=before+.0001 && before-actor.zoom<.1);
+      }
+      assert.ok(Math.abs(actor.zoom-selected)<1e-5);
+      assert.ok(Math.abs(actor.tilt-(pan?pitch:.14))<1e-5);
+    }
     actor.dispose();
-    report.push({reduceMotion,selected,gestures:6,blur:true,restore:true});
+    report.push({reduceMotion,selected,gestures:8,blur:true,restore:true,stepRange});
   }
   console.log(report);
 }finally{

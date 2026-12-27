@@ -160,7 +160,13 @@ function SiteIndex({sites,origin,pick,close}:Pick<Props,'sites'|'origin'> & {
         <button type="button" aria-label="关闭地点索引" onClick={close}><MenuIcon name="close"/></button>
         <input type="search" aria-label="查找地点" placeholder="搜索地名、区域或入口"
           value={search} onChange={e=>setSearch(e.target.value)}
-          onKeyDown={e=>{if (e.key==='Enter' && !e.nativeEvent.isComposing && results.length) pick(results[0].site);}}/>
+          onKeyDown={e=>{
+            if (e.key!=='Enter' || e.nativeEvent.isComposing || !results.length) return;
+            // Closing the dialog restores focus to its opener. Do not let
+            // the same Enter activate that button and reopen the index.
+            e.preventDefault();
+            pick(results[0].site);
+          }}/>
       </header>
       <div className="travel-chart__results" key={search}>
         {!results.length && <p role="status">没有找到匹配的地点</p>}

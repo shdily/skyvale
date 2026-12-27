@@ -1,75 +1,60 @@
 <div align="center">
 
-# Skyvale · 青岚物语
+# Skyvale · 晴岚物语
 
-**开源手绘风开放世界精灵冒险 × 3D 模型训练实验室 —— 同时提供 Web（Three.js）与原生跨端（Godot 4.8）双版本。**
+**和精灵飞越群岛，在冒险中训练第一个模型。**
 
-[English README](./README.md) · [快速开始](#快速开始) · [最新 Three.js 分区实机画面](#最新-threejs-分区实机画面) · [仓库结构](#仓库结构) · [参与贡献](./CONTRIBUTING.md) · [GitHub](https://github.com/shdily/skyvale)
-
-[![License: MIT](https://img.shields.io/badge/Code-MIT-2f855a.svg)](./LICENSE)
-[![Content: CC BY-SA 4.0](https://img.shields.io/badge/Content-CC%20BY--SA%204.0-b7791f.svg)](./shared/content/LICENSE-CC-BY-SA.md)
-[![Web: Three.js r170](https://img.shields.io/badge/Web-Three.js%20%2B%20React%20%2B%20TF.js-3182ce.svg)](./web)
-[![Native: Godot 4.8 Mobile](https://img.shields.io/badge/Native-Godot%204.8%20Mobile-478cbf.svg)](./godot)
+[English](./README.md) · [开始试玩](#快速开始) · [群岛图鉴](#群岛图鉴) · [训练实验室](#训练实验室)
 
 </div>
 
-![Skyvale Web — 南境远征 · 金穗望川台夕照](./docs/showcase/web/04-golden-rim-overlook-sunset.png)
-*南境远征 · 金穗望川台（`vista-golden-rim`）—— Web 版（Three.js r170）后台静默实机原生 2560×1440 截图（2026-12-25）。*
+![晴帆花坡的晚霞。旅人与蓝色精灵站在野花间，望向湖对岸的城堡、桅杆和落日。](./docs/showcase/journey/harbor-meadow.webp)
 
-**Three.js 双城迎春** · 探访扩建后的铃帆集与云冠王城，与 62 位居民交谈，在 28 个地标寻找野外精灵，完成 12 份委托。[查看实景、启动方式、需求与多 Agent 交接](./docs/progress/threejs-handoff.md)
+*晴帆花坡 · 夕照。新旅程从这里开始。已有存档可以打开旅图，查找「晴帆花坡」并传送。*
 
----
+## 第一次出发
 
-## 项目简介
+Skyvale 是一款开源 3D 精灵冒险游戏。沿罗盘走约 62 米，就能在铃风镇见到导师苔灯。
 
-**Skyvale · 青岚物语** 将明亮温暖的手绘风开放世界精灵探索，与可交互、可验证的机器学习训练实验融为一体：
+第一道题来自一叠石桥照片。同一地点拍下的近似照片，能不能同时放进训练集和测试集？做完这次试炼，再给伙伴换一批训练素材，看看它的能力有什么变化。
 
-- **群岛探索与御风飞行**：漫步铃风原野、银叶林海、暮潮海岸、可进入的城堡大厅与浮空群岛「云帆天城」，支持步行探索与乘风飞行。
-- **原创「青岚野考仪」HUD 与六亲和共鸣战斗体系**：Web 与 Godot 双端统一采用独立设计的「青岚野考仪（Skyvale Field Almanac）」界面（左上青黛遥测卡、中上星盘罗盘胶囊、底部居中水平伙伴槽、右下 2×3 方形按键台与原创矢量图标集）；搭配 **六亲和共鸣环**（回响 / 岚风 / 汐潮 / 磐岩 / 晶光 / 云岚）、0–100 百分位共鸣潜质、非线性成长曲线与 48 个原创技能。
-- **真实可核验的 21 章 AI 训练内核**：内置与 Karpathy `micrograd` 梯度对齐（误差 `< 1e-12`）的自动微分、优化器峡谷竞速（SGD / Momentum / RMSProp / AdamW）、BPE 分词、注意力可视化，以及基于 **100% 原创 CC0/MIT 合成手写数字数据集**（`tools/generate_synthetic_digits.mjs`）的浏览器端 TensorFlow.js 实时训练。
-- **零账号、零上传、仓库零模型权重**：所有实验与存档均保存在本地设备，不收集用户数据，仓库不分发任何预训练模型权重。
+也可以先去探险。两座城镇有 62 位居民和 12 份委托，野外的 28 处地标藏着不同的精灵。靠近观察、交手、收服，再决定带谁一起出发。
 
----
-
-## 双版本一览
-
-| 维度 | Web 版（`web/`） | 原生跨端版（`godot/`） |
-| --- | --- | --- |
-| **技术栈** | Three.js r170 + React 18 + TypeScript + Vite 6 + TensorFlow.js | Godot 4.8（Mobile 渲染器 + Jolt Physics）+ GDScript |
-| **目标平台** | 桌面 / 手机浏览器（支持离线静态构建与局域网横屏试玩） | PC（Windows / macOS Universal / Linux）、Android（arm64 Vulkan）、iOS（Metal） |
-| **核心内容** | 程序化 3D 开放世界（`#/world`）、21 章交互课程、3D 损失曲面、TF.js 实战训练、管线拼装与源码拆解 | 手绘开放世界、44 个程序化 `.glb` 模型、42 套 `.gdshader` 着色器、3D 回合对战与 21 章 AI 内核 |
-| **当前验证** | `tsc --noEmit`、`vite build`、`build:playtest` 与后台无窗口 WebGL 2 截帧通过 | 无头 `--import`、100% 玩家可达性、2,513 项单测与 `< 1e-12` micrograd 对齐通过 |
-
----
-
-## 最新 Three.js 分区实机画面
-
-> 以上首图与下方 5 张分区域截图共 6 张，均为 **2026-12-25** 在完全无窗口静默环境下运行本仓库最新 `web/`（**Three.js r170**，WebGL 2，RTX 3060，0 报错）截取的 **原生 2560×1440 无修实机原图**，按游戏实际区域精选，**每区仅一张、无重复或近重复**。详细参数、来源与许可见 [docs/showcase/MANIFEST.md](./docs/showcase/MANIFEST.md)。
->
-> **Godot 4.8 端实拍状态**：本版本暂不含 Godot 3D 截图（Windows 下 `--display-driver headless` 仅支持无像素的 `dummy` 后端，且本仓库绝不用旧图冒充）；Godot 端无头导入、100% 玩家可达性、2,513 项单测与 `< 1e-12` micrograd 梯度对齐均已验证通过。
-
-| 一区 · 铃风原野（`sector-start` · 含新版 HUD） | 二区 · 银叶林海与镜湖（`sector-arch`） |
+| 铃帆集 · 循着彩旗逛到街尾 | 野外相遇 · 树下有只新朋友 |
 | :---: | :---: |
-| ![铃风原野与青岚野考仪 HUD](./docs/showcase/web/01-bellwind-meadow-hud.png) | ![银叶林海与叶影叠纹阵](./docs/showcase/web/02-silverleaf-mirror-lake.png) |
-| *晴空 · 实机展示原创「青岚野考仪」HUD、`1.1 晨环回响台` 与远空浮空城* | *晴空 · 花海蝴蝶、`2.2 叶影叠纹阵`（CNN 特征图层）与镜湖倒影* |
+| ![彩旗横跨铃帆集的街道，旅人与伙伴走在摊位之间](./docs/progress/spring/street.webp) | ![旅人与随行伙伴在花树下遇见一只蓝白色野生精灵](./docs/progress/spring/wild.webp) |
 
-| 三区 · 星落海岸（`sector-deep`） | 晨汐海港（`Bellwind Harbor`） |
+## 群岛图鉴
+
+想看海，到赤帆泊找红帆。想看鲸，去云鲸峡听风。等到夜幕降临，和伙伴合体飞过云冠王城，极光就在塔尖上方。
+
+| 赤帆泊 · 海风鼓起船帆 | 云鲸峡 · 抬头看雪峰之间 |
 | :---: | :---: |
-| ![星落海岸飞雪](./docs/showcase/web/03-starfall-coast-snow.png) | ![晨汐海港夕照](./docs/showcase/web/05-bellwind-harbor-sunset.png) |
-| *飞雪 · `3.3 暮刻锚库` 阶梯纪念碑、青光星门与三区城堡* | *暮霞 · 海港栈桥、青岚徽章帆船、暖灯与 K01 夕照海面* |
+| ![两艘红帆船停在碧海与白云之间](./docs/showcase/journey/red-sails.webp) | ![云鲸掠过覆雪的峡谷与松林](./docs/showcase/journey/sky-whale.webp) |
+| **绯霞塔 · 走过灯笼长桥** | **镜面幻境 · 穿过垂樱与倒影** |
+| ![夕阳下的绯霞塔、灯笼和粉色花树](./docs/showcase/journey/lanterns.webp) | ![星光下的拱廊与垂樱倒映在水中](./web/public/art/sanctuary-illusion-ocean.webp) |
+| **金穗望川台 · 贴着瀑布飞过山谷** | **云冠王城 · 在月下追逐极光** |
+| ![旅人展开蓝色羽翼飞过层叠的瀑布和青山](./docs/showcase/journey/canyon-flight.webp) | ![旅人飞过王城尖塔，夜空中升起蓝绿色极光](./docs/showcase/journey/aurora.webp) |
 
-| 秘境 · 镜面幻境圣所（`mirror-illusion`） |
-| :---: |
-| ![镜面幻境圣所](./docs/showcase/web/06-mirror-illusion-sanctuary.png) |
-| *星夜 · 发光哥特拱门、垂樱、银河满月与平面水镜倒影* |
+以上画面来自 Web 版。风景照隐藏了操作界面，拍摄位置和天气见[截图记录与六张原图](./docs/showcase/MANIFEST.md)。还可以看看[双城街景与委托](./docs/progress/threejs-handoff.md#本次实景)。
 
----
+## 训练实验室
+
+Web 版包含 **20 章主课和 1 个自由实验区**。可以从主线遇到的问题出发，也可以直接打开实验室。先预测会发生什么，改一个参数，再用画面和数据检查自己的判断。
+
+| 双月分类 · 看决策边界如何弯曲 | 注意力 · 选一个词，看看它在关注谁 |
+| :---: | :---: |
+| ![双月分类运行到第 180 步，决策边界和训练曲线同时可见](./docs/showcase/journey/moons.webp) | ![注意力连线、权重热图和单头计算过程](./docs/showcase/journey/attention.webp) |
+| **自动微分 · 沿两条分支追踪梯度如何相加** | **训练管线 · 组装模型，跑一次数字分类** |
+| ![单步反传至第 4 步，图中高亮了梯度累加过程](./docs/showcase/journey/autograd.webp) | ![管线编辑器中的数据、模型、优化器和训练结果](./docs/showcase/journey/pipeline.webp) |
+
+训练由浏览器本地执行，数字样本来自项目的[合成数据生成器](./tools/generate_synthetic_digits.mjs)。游戏无需注册，进度保存在当前设备的浏览器中，常规冒险与自由试玩各用一份存档。
 
 ## 快速开始
 
-### 1. 运行 Web 版（`web/`）
+### 1. 启动 Web 版
 
-环境要求：**Node.js 20+**（推荐 Node 22）。
+在仓库根目录使用 Node.js 20 或更高版本，推荐使用 Node.js 22。
 
 ```bash
 cd web
@@ -77,16 +62,31 @@ npm ci
 npm run dev
 ```
 
-打开 `http://127.0.0.1:5173/#/world`（开发模式默认开启自由试玩）。
+打开终端给出的地址。默认端口为 5173 时，可以直接选择以下入口。
 
-```bash
-cd web
-npm run typecheck        # TypeScript 严格类型检查
-npm run build            # 常规剧情解锁构建 -> web/dist/
-npm run build:playtest   # 全开放构建 -> web/dist/
-npm run preview          # 本地静态预览
-npm run play:lan         # 在可信局域网内启动手机横屏试玩服务
-```
+| 想做什么 | 本地入口 |
+| --- | --- |
+| 从花坡出发，跟随主线解锁区域 | [常规冒险](http://127.0.0.1:5173/?playtest=0#/world) |
+| 先逛群岛，渡门已开启，部分精灵仍有等级要求 | [自由试玩](http://127.0.0.1:5173/?playtest=1#/world) |
+| 直接做实验 | [双月分类](http://127.0.0.1:5173/#/lab?tab=moons) · [注意力](http://127.0.0.1:5173/#/lab?tab=attention) · [单步反传](http://127.0.0.1:5173/#/lab?tab=autograd) · [训练管线](http://127.0.0.1:5173/#/pipeline) |
+
+**电脑上**用 `W A S D` 移动，拖动鼠标转动视角，按 `E` 和伙伴一起飞行。
+
+**手机上**请横屏。左下方按在哪里，摇杆就固定在哪里。拖动控制方向，松手停下，下次按下可以换位置。右手滑动转动视角，双指捏合调整镜头距离。
+
+![手机横屏触控演示。玩家在花坡上推住左侧摇杆，同时转动视角看向码头。](./docs/showcase/journey/touch.png)
+
+*Chrome 触控模拟，844 × 390。打开「菜单 → 帧率」再点帧率读数，可以选择自动、流畅或清晰。iPhone 若无法直接全屏，打开「菜单 → 全屏指南」查看主屏幕启动方法。*
+
+在 `web/` 中运行 `npm run typecheck` 做类型检查。构建时选择 `npm run build`（常规冒险）或 `npm run build:playtest`（自由试玩），两者都会写入 `web/dist/`。之后用 `npm run preview` 本地预览，或用 `npm run play:lan` 在可信的局域网内打开手机试玩地址。
+
+### 版本选择
+
+| | Web 版 | Godot 版 |
+| --- | --- | --- |
+| 入口 | [web/](./web) · 桌面与手机浏览器，需 WebGL 2 | [godot/](./godot) · 桌面、Android 和 iOS 原生工程 |
+| 技术栈 | Three.js r170、React 18、TypeScript、Vite 6、TensorFlow.js | Godot 4.8、Mobile 渲染器、Jolt 物理、GDScript |
+| 内容 | 群岛冒险、互动课程、3D 损失曲面和浏览器训练 | 3D 探索、精灵回合对战、程序化模型与学习实验 |
 
 ### 2. 运行 Godot 4.8 版（`godot/`）
 

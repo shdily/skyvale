@@ -201,7 +201,7 @@ export function buildOrbitalPlatform(options: {
   group.add(dock);
   const screenSet = new Set<THREE.Object3D>(holoScreens);
   group.traverse((obj) => {
-    if (obj === group || screenSet.has(obj)) return;
+    if (screenSet.has(obj)) return;
     if (obj instanceof THREE.Mesh && !obj.geometry.boundingSphere) {
       obj.geometry.computeBoundingSphere();
     }

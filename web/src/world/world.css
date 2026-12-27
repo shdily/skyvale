@@ -13,7 +13,7 @@ html:has(.world), html:has(.world) body, html:has(.world) #root {
   touch-action: none;
   position: fixed;
   inset: 0;
-  height: 100dvh;
+  height: var(--world-height, 100dvh);
   overflow: hidden;
   background: var(--scene-fog);
 }

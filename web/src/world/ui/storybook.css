@@ -19,7 +19,7 @@
     display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); grid-template-rows:var(--cap);
     grid-auto-rows:max-content; align-content:start; align-items:stretch; justify-items:stretch;
     width:min(522px,64vw); max-width:calc(100vw - var(--l-edge) - var(--r-edge));
-    max-height:calc(100dvh - var(--t-edge) - var(--b-edge)); height:auto; min-height:0;
+    max-height:calc(var(--world-height,100dvh) - var(--t-edge) - var(--b-edge)); height:auto; min-height:0;
     margin:0; padding:0 clamp(9px,1.35vw,17px) 3px; gap:clamp(2px,.8dvh,6px) 1px;
     background:var(--voyage-glaze),
       url('/art/panels/first-light.webp') center 38% / cover;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ALPINE_SNOW, MEADOW_REGIONS, type PainterlyAir } from './air';
 import { shadowed } from './paint';
 import { meadowBlocks, ROOT_LOOKUP, ROOT_PARS } from './meadowBlocks';
-import { groupRoots, LEAN, VISIBLE_ROOT } from './meadowPlacement';
+import { groupRoots, LEAN, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
 import { MEADOW_SURFACE } from './meadowSurface';
 
 export function flowerSeeds(count: number, seed: number) {
@@ -42,6 +42,7 @@ const VISIBLE_FLOWER = VISIBLE_ROOT + /* glsl */ `
     gl_Position = vec4(2., 2., 2., 1.);
     return;
   }
+  ${PROJECT_ROOT}
 `;
 
 export const FLOWER = /* glsl */ `
