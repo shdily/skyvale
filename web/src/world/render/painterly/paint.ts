@@ -22,6 +22,8 @@ export interface PainterlyMaterialOptions {
   /** 替换 `#include <begin_vertex>` 的代码，必须自行包含该 include 或定义 transformed。 */
   vertex?: string;
   project?: string;
+  /** World-space position already computed by a custom projection. */
+  worldPosition?: string;
   fragmentPars?: string;
   /** 替换 `#include <opaque_fragment>` 的代码，负责写 gl_FragColor。 */
   fragment?: string;
@@ -42,6 +44,13 @@ export function shadowed(air: PainterlyAir, options: PainterlyMaterialOptions): 
   // Without a multisampled attachment alpha-to-coverage cannot clip the
   // brush footprint. Clip at the analytic contour before the display resolve.
   const singleSample = options.alphaToCoverage && handheldSurface();
+  // A brush can clip as soon as its final coverage is known. Other materials
+  // still use the alpha they write at the end of the fragment.
+  const source = options.fragment ?? '#include <opaque_fragment>';
+  const cutoff = '#include <paint_coverage>';
+  const fragment = source.includes(cutoff)
+    ? source.replace(cutoff, singleSample ? 'if (coverage < .46) discard;' : '')
+    : source + (singleSample ? '\nif(gl_FragColor.a < .46) discard;' : '');
   const material = new THREE.MeshLambertMaterial({
     side: options.side ?? THREE.FrontSide,
     vertexColors: false,
@@ -67,11 +76,11 @@ export function shadowed(air: PainterlyAir, options: PainterlyMaterialOptions): 
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', `${AIR}${options.vertexPars ?? ''}\nvoid main() {`)
       .replace('#include <begin_vertex>', options.vertex ?? '#include <begin_vertex>')
-      .replace('#include <project_vertex>', options.project ?? '#include <project_vertex>');
+      .replace('#include <project_vertex>', options.project ?? '#include <project_vertex>')
+      .replace('#include <worldpos_vertex>', options.worldPosition ?? '#include <worldpos_vertex>');
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${AIR}${AIR_FRAGMENT}${LOCAL_LAMPS}${options.fragmentPars ?? ''}\nvoid main() {`)
-      .replace('#include <opaque_fragment>', (options.fragment ?? '#include <opaque_fragment>')
-        + (singleSample ? '\nif(gl_FragColor.a < .46) discard;' : ''));
+      .replace('#include <opaque_fragment>', fragment);
   };
   if (options.finish) material.userData.paintFinish = options.finish.name;
   material.customProgramCacheKey = () => options.key;
@@ -86,7 +95,7 @@ vec3 paintedFaceNormal(vec3 world, vec3 fallback) {
   // A subpixel face can collapse in a fragment quad. Keep its vertex normal there.
   return area > 1e-8 ? areaNormal / area : fallback;
 }
-vec3 paintedSolidLight(vec3 vWorld, vec3 vRest, vec3 vNw, vec3 face, vec3 vTint, vec4 vKind, float surfaceFrost, float strata) {
+vec3 paintedSolidLight(vec3 vWorld, vec3 vRest, vec3 vNw, vec3 face, vec3 vTint, vec4 vKind, float surfaceFrost, float strata, float reach) {
   vec3 sN = normalize(vNw);
   if (vKind.x > 0.5) { sN = normalize(mix(sN, face * sign(dot(face, sN)), 0.75)); }
   float sRock = step(0.5, vKind.x);
@@ -103,12 +112,17 @@ vec3 paintedSolidLight(vec3 vWorld, vec3 vRest, vec3 vNw, vec3 face, vec3 vTint,
     sAlb = mix(sAlb, vTint * mix(vec3(0.3, 0.26, 0.4), vec3(0.62, 0.6, 0.66), sRock), (1.0 - smoothstep(0.012, mix(0.05, 0.03, sRock), sEdge)) * mix(1.0, 0.8, sRock));
     sAlb = mix(sAlb,vTint,strata);
   }
-  // moss where it faces the sky, in patches
-  float sMoss = vKind.w * smoothstep(0.25, 0.75, sN.y + (aNoise3(vWorld * 1.4) - 0.5) * 0.9);
-  sAlb = mix(sAlb, mix(uG4, uG2, aNoise3(vWorld * 3.0)) * 0.8, sMoss);
-  vec3 frost = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
-  sAlb = mix(sAlb, frost, surfaceFrost * smoothstep(-0.2, 0.6, sN.y + (aNoise3(vWorld * 2.0) - 0.5)) * 0.85);
-  float sL = smoothstep(-0.05, 0.5, dot(sN, uSun)) * sunReach();
+  // A trilinear noise field takes eight hashes. Flat materials and snow-free
+  // weather need none of the corresponding colour fields.
+  if (vKind.w != 0.) {
+    float sMoss = vKind.w * smoothstep(0.25, 0.75, sN.y + (aNoise3(vWorld * 1.4) - 0.5) * 0.9);
+    if (sMoss != 0.) sAlb = mix(sAlb, mix(uG4, uG2, aNoise3(vWorld * 3.0)) * 0.8, sMoss);
+  }
+  if (surfaceFrost != 0.) {
+    vec3 frost = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
+    sAlb = mix(sAlb, frost, surfaceFrost * smoothstep(-0.2, 0.6, sN.y + (aNoise3(vWorld * 2.0) - 0.5)) * 0.85);
+  }
+  float sL = smoothstep(-0.05, 0.5, dot(sN, uSun)) * reach;
   vec3 sC = lit(sAlb, sL, 0.35 + 0.65 * (sN.y * 0.5 + 0.5));
   // Cool skylight on the unlit planes, broken warm edges on tilted beds.
   if (sRock > 0.5) {
@@ -147,6 +161,7 @@ export function createPainterlySolid(air: PainterlyAir, surface?: {color: string
     fragmentPars: `${SOLID_LIGHT}${gorge ? GORGE_BEDS + 'varying float vImmersion;' : ''}varying vec3 vRest; varying vec3 vNw; varying vec3 vTint; flat varying vec4 vKind; varying vec3 vWorld;`,
     fragment: /* glsl */ `
       vec3 face = paintedFaceNormal(vWorld,vNw);
+      float reach = sunReach();
       ${gorge ? `
       vec4 rock = vKind;
       rock.w *= 1. - smoothstep(-.62, -.02, vImmersion);
@@ -179,16 +194,16 @@ export function createPainterlySolid(air: PainterlyAir, surface?: {color: string
         stone *= 1.+mask*(.35*light*(.3+.7*sunward)-.55*depth);
         rock.w *= .23+.77*lip;
       }
-      vec3 col = paintedSolidLight(vWorld,vRest,vNw,face,stone,rock,uFrost,layered);
+      vec3 col = paintedSolidLight(vWorld,vRest,vNw,face,stone,rock,uFrost,layered,reach);
       // Fine sand collects on the submerged apron. Match the adjoining
       // river bed's pigment and light as the rock recedes into the silt.
       if (vImmersion > 0.) {
         float grain = aNoise(vWorld.xz*4.2);
         float depth = vImmersion * (.76 + .48*grain);
         float settlement = smoothstep(.01,.38,depth);
-        vec3 silt = lit(gorgeSediment(vWorld.xz), smoothstep(-.05,.5,uSun.y)*sunReach(), 1.);
+        vec3 silt = lit(gorgeSediment(vWorld.xz), smoothstep(-.05,.5,uSun.y)*reach, 1.);
         col = mix(col, silt, settlement * .94);
-      }` : 'vec3 col = paintedSolidLight(vWorld,vRest,vNw,face,vTint,vKind,uFrost,0.);'}
+      }` : 'vec3 col = paintedSolidLight(vWorld,vRest,vNw,face,vTint,vKind,uFrost,0.,reach);'}
       gl_FragColor = vec4(air(col, vWorld), 1.0);`,
   });
   if (surface) {

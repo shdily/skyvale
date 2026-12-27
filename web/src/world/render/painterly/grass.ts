@@ -235,7 +235,7 @@ export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heig
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   const terrainMaterial = terrain.material;
   const surface = meadowSurface(terrain.geometry);
-  const growthMask = new GrowthMask(map,N);
+  const growthMask = new GrowthMask(map,N,surface.heightRange);
   texture.userData.growthMask = growthMask;
   texture.userData.surfaceUniforms = surface.uniforms;
   texture.addEventListener('dispose', surface.dispose);

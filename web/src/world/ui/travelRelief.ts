@@ -22,21 +22,17 @@ async function makeChart(input: ReliefInput) {
   const ctx = canvas.getContext('2d', {willReadFrequently:true})!;
   let worker: Worker | undefined;
   try {
-    const bitmap = await new Promise<ImageBitmap>((resolve, reject) => {
+    const pixels = await new Promise<Uint8ClampedArray>((resolve, reject) => {
       worker = new Worker(new URL('./chartPaint.worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = e => resolve(e.data);
       worker.onerror = e => { e.preventDefault(); reject(e.message); };
       worker.onmessageerror = reject;
       worker.postMessage(input);
     });
-    try {
-      ctx.drawImage(bitmap, 0, 0);
-      // Force the transfer to finish *before* closing the bitmap. The
-      // relief is opaque everywhere, including the open sea.
-      if (!ctx.getImageData(W >> 1, H >> 1, 1, 1).data[3]) throw new Error('Empty relief transfer');
-    } finally {
-      bitmap.close();
-    }
+    // Check the transferred bytes directly. Querying even one pixel of
+    // the display canvas can block behind an entire queue of 3D frames.
+    if (!pixels[4 * ((H >> 1) * W + (W >> 1)) + 3]) throw new Error('Empty relief transfer');
+    ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
   } catch {
     // A blocked worker or an older WebView should still respond to the back
     // button while the map is being shaded on the main thread.

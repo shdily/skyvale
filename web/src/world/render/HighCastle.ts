@@ -24,44 +24,70 @@ export class HighCastle {
   readonly group=new THREE.Group();
   private readonly ceramics=windStone();
   private readonly masonry=createPieceMaterial();
-  private readonly city:RoyalCity;
+  private city?:RoyalCity;
+  readonly assembly: Generator<void, void>;
 
-  constructor(compact:boolean) {
+  constructor(compact:boolean, staged=false) {
+    this.assembly=this.assemble(compact);
+    if(!staged) while(!this.assembly.next().done) { /* synchronous entry */ }
+  }
+
+  private *assemble(compact:boolean) {
     this.group.position.set(CASTLE.x,CASTLE.y,CASTLE.z);
     this.group.name='云冠王城';
-    const build=(name:string,draw:(work:CastleWorks)=>void)=>{
-      const work=new CastleWorks(compact);
-      draw(work);
+    // Keep the original batches and instance IDs. Only yield between
+    // construction steps, never attach a partially built structure.
+    const finish=(name:string,work:CastleWorks)=>{
       const mesh=work.stone.mesh(this.ceramics,name);
       mesh.castShadow=!compact;
       this.group.add(mesh);
       work.tiles.build(this.group,this.masonry,!compact);
     };
-    build('王城·外郭',work=>{
-      for(const wall of WALLS) work.wall(wall);
-      work.portal(GATES[0]);
-      for(const tower of TOWERS) if(tower.ledge<30) work.tower(tower);
-    });
-    build('王城·云冠',work=>{
-      work.portal(GATES[1]);
-      work.keep();
-      for(const tower of TOWERS) if(tower.ledge>=30) work.tower(tower);
-    });
-    build('王城·星穹殿',work=>work.hall());
-    build('王城·双泉庭',work=>work.garden());
-    this.city=new RoyalCity(this.group,compact);
+    let work=new CastleWorks(compact);
+    for(const wall of WALLS) work.wall(wall);
+    yield;
+    work.portal(GATES[0]);
+    yield;
+    for(const tower of TOWERS) if(tower.ledge<30) {
+      work.tower(tower);
+      yield;
+    }
+    finish('王城·外郭',work);
+    yield;
+    work=new CastleWorks(compact);
+    work.portal(GATES[1]);
+    yield;
+    work.keep();
+    yield;
+    for(const tower of TOWERS) if(tower.ledge>=30) {
+      work.tower(tower);
+      yield;
+    }
+    finish('王城·云冠',work);
+    yield;
+    work=new CastleWorks(compact);
+    work.hall();
+    finish('王城·星穹殿',work);
+    yield;
+    work=new CastleWorks(compact);
+    work.garden();
+    finish('王城·双泉庭',work);
+    yield;
+    this.city=new RoyalCity();
+    yield* this.city.assemble(this.group,compact);
   }
 
   update(dt:number,feet?:THREE.Vector3){
-    this.city.update(dt,feet);
+    this.city?.update(dt,feet);
   }
 
   dispose() {
+    this.assembly.return();
     this.group.traverse(object=>{
       if(object instanceof THREE.InstancedMesh) object.dispose();
       if(object instanceof THREE.Mesh) object.geometry.dispose();
     });
-    this.city.dispose();
+    this.city?.dispose();
     this.ceramics.dispose();
     this.masonry.dispose();
     this.group.clear();

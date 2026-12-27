@@ -21,6 +21,7 @@ import { buildKnowledgeTree, buildSummitCitadel } from './painterly/heroLandmark
 import { gradeCourt, LAKE_HALL, LAKE_AXIS, LAKE_BANK, LAKE_PATH, pathLength, LAKE_SPAN_START, STORM_GATE, STORM_HALL } from './strongholdSites';
 import { ECHO_TREE_GROVES, HERO_PAVING, SUMMIT } from './heroSites';
 import type { FrustumScheduler } from './FrustumScheduler';
+import { groveTiles } from './groveTiles';
 import { createBrushedBronzeMaterial, createWeatheredStoneMaterial } from './pbrMaterials';
 import { createAaaMaterial, syncAaaMaterialWeather } from './aaaMaterials';
 import { buildAlpineSpruceGeometry, buildBroadleafTreeGeometry, buildUnderstoryBushGeometry, createBarkMaterial, createBotanicalFoliageMaterial } from './BotanicalFoliage';
@@ -717,7 +718,7 @@ export function bakeTerrainAtlas(): Uint8Array {
 export class MacroContinentTerrain {
   readonly group = new THREE.Group();
   private waterMat: THREE.ShaderMaterial;
-  private readonly disposeHarborReflection: () => void;
+  readonly reflection: ReturnType<typeof attachHarborReflection>;
   readonly riverbed: PaintedRiverbed | null;
   private clock = 0;
   private reduceMotion: boolean;
@@ -918,7 +919,7 @@ export class MacroContinentTerrain {
     const waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     waterMesh.name = 'continent-water';
     waterMesh.position.set(TERRAIN_CX, WATER_LEVEL, 0);
-    this.disposeHarborReflection = attachHarborReflection(waterMesh, WATER_LEVEL, compact || softwareRendering);
+    this.reflection = attachHarborReflection(waterMesh, WATER_LEVEL, compact || softwareRendering);
     this.group.add(waterMesh);
 
     syncAaaMaterialWeather(look);
@@ -950,7 +951,7 @@ export class MacroContinentTerrain {
   }
 
   dispose(): void {
-    this.disposeHarborReflection();
+    this.reflection.dispose();
     this.waterMat.uniforms.uCreekDepth.value.dispose();
     this.riverbed?.dispose();
     disposeSubtree(this.group);
@@ -1975,9 +1976,9 @@ export class PineAndCrystalGroves {
   }
   private fireflyMat: THREE.ShaderMaterial;
   private readonly fireflies: THREE.Points;
-  private readonly groveProps: { mesh: THREE.Mesh; bounds: THREE.Sphere }[] = [];
+  private readonly groveProps: { mesh: THREE.Object3D; bounds: THREE.Sphere }[] = [];
   private readonly coniferCards: THREE.BufferGeometry[] = [];
-  private readonly coniferBatches: { trunk: THREE.InstancedMesh; crown: THREE.InstancedMesh }[] = [];
+  private readonly coniferBatches: { trunk: THREE.InstancedMesh; crowns: THREE.InstancedMesh[]; bounds: THREE.Sphere }[] = [];
   private readonly weatherUniforms = { uTreeFrost: { value: 0 }, uTreeWet: { value: 0 } };
   private readonly clonedMats: THREE.Material[] = [];
   private clock = 0;
@@ -2367,9 +2368,12 @@ export class PineAndCrystalGroves {
       leafInst.instanceMatrix.needsUpdate = true;
       if (leafInst.instanceColor) leafInst.instanceColor.needsUpdate = true;
       trunkInst.computeBoundingSphere();
-      leafInst.computeBoundingSphere();
-      this.coniferBatches.push({ trunk: trunkInst, crown: leafInst });
-      buckets[secIdx].add(trunkInst, leafInst);
+      trunkInst.computeBoundingBox();
+      // Split dense stands into quadrants. Sparse stands gain little from
+      // the extra draws, especially with the distant needle cards.
+      const { bounds, tiles } = groveTiles(leafInst, list.length < 8 ? 68 : 34, this.coniferCards[1]);
+      this.coniferBatches.push({ trunk: trunkInst, crowns: tiles, bounds });
+      buckets[secIdx].add(trunkInst, ...tiles);
     });
 
     // AAA Gnarled Broadleaf Meadow Oaks (`REF 05 / REF 20 / REF 21`!)
@@ -2404,15 +2408,12 @@ export class PineAndCrystalGroves {
         trunkInst.instanceMatrix.needsUpdate = true;
         leafInst.instanceMatrix.needsUpdate = true;
         trunkInst.computeBoundingSphere();
-        leafInst.computeBoundingSphere();
-        // The shadow and reflected views may see trees outside the main
-        // frustum. Let each pass test the complete sway envelope itself.
-        leafInst.boundingSphere!.radius+=4;
-        buckets[secIdx].add(trunkInst,leafInst);
+        buckets[secIdx].add(trunkInst, ...groveTiles(leafInst, 24).tiles);
       });
     }
 
-    // Lush GPU-Instanced Understory Ferns, Alpine Shrubs & Wildflowers (1 draw call/sector — eliminates sparse ground!)
+    // Group undergrowth for per-camera culling while retaining the original
+    // sector's distance gate, even in compact mode.
     const curatedBushes: [number, number, number][] = [
       // REF 20 Portal Valley lush meadow shrubs & ferns
       [-68, -86, 1.15], [-52, -86, 1.05], [-70, -96, 1.25], [-54, -98, 1.18], [-66, -104, 1.10], [-42, -98, 1.22],
@@ -2490,8 +2491,11 @@ export class PineAndCrystalGroves {
         });
         bushInst.instanceMatrix.needsUpdate = true;
         if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
-        bushInst.computeBoundingSphere();
-        addProp(secIdx,bushInst);
+        const { bounds, tiles } = groveTiles(bushInst, 68);
+        const patch = new THREE.Group();
+        patch.add(...tiles);
+        this.groveProps.push({ mesh: patch, bounds });
+        buckets[secIdx].add(patch);
       });
     }
 
@@ -2643,13 +2647,14 @@ export class PineAndCrystalGroves {
       for (const {mesh, bounds: {center, radius}} of this.groveProps) {
         mesh.visible = scheduler.isSphereVisible(center.x, center.y, center.z, radius + 4, range + radius + 4);
       }
-      for (const { trunk, crown } of this.coniferBatches) {
-        const { center, radius } = crown.boundingSphere!;
+      for (const { trunk, crowns, bounds: { center, radius } } of this.coniferBatches) {
         const visible = scheduler.isSphereVisible(center.x, center.y, center.z, radius + 4, range + radius + 4);
-        trunk.visible = crown.visible = visible;
-        if (visible && this.coniferCards.length > 1) {
-          const high = !softwareRendering && scheduler.isSphereVisible(center.x, center.y, center.z, radius + 4, 75 + radius);
-          crown.geometry = this.coniferCards[high ? 0 : 1];
+        trunk.visible = visible;
+        const high = visible && !softwareRendering && this.coniferCards.length > 1
+          && scheduler.isSphereVisible(center.x, center.y, center.z, radius + 4, 75 + radius);
+        for (const crown of crowns) {
+          crown.visible = visible;
+          if (visible && this.coniferCards.length > 1) crown.geometry = this.coniferCards[high ? 0 : 1];
         }
       }
     }
@@ -2658,7 +2663,7 @@ export class PineAndCrystalGroves {
   dispose(): void {
     for (const m of this.clonedMats) m.dispose();
     this.clonedMats.length = 0;
-    const usedCards = new Set(this.coniferBatches.map(({ crown }) => crown.geometry));
+    const usedCards = new Set(this.coniferBatches.flatMap(({ crowns }) => crowns.map(crown => crown.geometry)));
     for (const geometry of this.coniferCards) if (!usedCards.has(geometry)) geometry.dispose();
     disposeSubtree(this.group);
   }

@@ -39,7 +39,10 @@ async function crossInRain(page) {
   assert.ok(first && motion.length > 30);
   const gaps = motion.slice(1).map((f,i) => f.t-motion[i].t).sort((a,b) => a-b);
   const mirrored = motion.filter(f => f.eyes.length);
+  const percentile = (key,q) => motion.map(f=>f[key]).sort((a,b)=>a-b)[Math.ceil(motion.length*q)-1];
   const result = {
+    medianCalls:percentile('calls',.5), medianTriangles:percentile('triangles',.5),
+    medianSubmissionMs:percentile('submissionMs',.5), p95SubmissionMs:percentile('submissionMs',.95),
     frames, moveAt, cameraResponseMs:first.t-moveAt, buffer:first.buffer,
     fps:1000*gaps.length/(motion.at(-1).t-motion[0].t),
     p95:gaps[Math.ceil(gaps.length*.95)-1], peak:gaps.at(-1), over50:gaps.filter(ms=>ms>50).length,
@@ -103,30 +106,38 @@ try {
       window.__THREE_DEVTOOLS__ = new EventTarget();
       window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail:r }) => {
         if (!r.isWebGLRenderer) return;
-        const render = r.render;
+        const render = r.render, autoReset = r.info.autoReset;
         let water, oak, sample;
+        // Aggregate the same two passes in either order. The default reset
+        // at the start of each render would lose one pass or part of it.
+        const begin = () => {
+          r.info.reset();
+          r.info.autoReset = false;
+          return { t:performance.now(), eyes:[], wood:0 };
+        };
         r.render = function(scene, camera) {
           const target = r.getRenderTarget();
           if (!target || !camera.isPerspectiveCamera) return render.apply(this, arguments);
-          if (sample) {
-            if (target.texture === water.uHarborReflection.value) {
-              sample.eyes.push(camera.position.toArray());
-              sample.size = [target.width, target.height];
+          if (!water || !oak) scene.traverse(o => {
+            if (o.material?.uniforms?.uCreekVisibility) water = o.material.uniforms;
+            if (!oak && o.geometry?.attributes?.pieceExtent && o.material?.customProgramCacheKey?.().includes('rain-bridge-oak')) {
+              oak = o;
+              const before = o.onBeforeRender;
+              o.onBeforeRender = function(...args) {
+                if (sample && r.getRenderTarget()?.texture === water.uHarborReflection.value) sample.wood++;
+                return before.apply(this, args);
+              };
             }
+          });
+          // A mirror may precede the HDR pass or run inside it when
+          // the shadow atlas is refreshed. Pair both with the same eye.
+          if (target.texture === water?.uHarborReflection.value) {
+            sample ??= begin();
+            sample.eyes.push(camera.position.toArray());
+            sample.size = [target.width, target.height];
             return render.apply(this, arguments);
           }
           if (target.depthTexture) {
-            if (!water || !oak) scene.traverse(o => {
-              if (o.material?.uniforms?.uCreekVisibility) water = o.material.uniforms;
-              if (!oak && o.geometry?.attributes?.pieceExtent && o.material?.customProgramCacheKey?.().includes('rain-bridge-oak')) {
-                oak = o;
-                const before = o.onBeforeRender;
-                o.onBeforeRender = function(...args) {
-                  if (sample && r.getRenderTarget()?.texture === water.uHarborReflection.value) sample.wood++;
-                  return before.apply(this, args);
-                };
-              }
-            });
             if (water && !window.grove) {
               const grove = { count:0, approach:[] };
               scene.traverse(o => {
@@ -146,10 +157,14 @@ try {
               if (grove.count) window.grove = grove;
             }
             if (water) {
-              sample = { t:performance.now(), eye:camera.position.toArray(), eyes:[], wood:0,
-                buffer:[target.width, target.height] };
+              sample ??= begin();
+              sample.eye = camera.position.toArray();
+              sample.buffer = [target.width, target.height];
               const result = render.apply(this, arguments);
-              window.framesSeen.push({ ...sample, strength:water.uCreekVisibility.value, wet:water.uWetnessAmount.value,
+              r.info.autoReset = autoReset;
+              window.framesSeen.push({ ...sample, submissionMs:performance.now()-sample.t,
+                triangles:r.info.render.triangles, calls:r.info.render.calls,
+                strength:water.uCreekVisibility.value, wet:water.uWetnessAmount.value,
                 level:water.uWaterLevel.value, port:water.uHarborVisibility.value,
                 lake:water.uLakeVisibility?.value ?? 0, time:water.uTime.value });
               sample = null;

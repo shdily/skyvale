@@ -68,7 +68,9 @@ try {
     await p.waitForFunction(()=>window.samples.length>0,null,{timeout:8000});
     await take('clear',950);
     await p.evaluate(()=>{window.samples=[]});
-    await p.locator('.world__weather-pill').filter({hasText:'暮霞'}).click();
+    // The HUD now controls day/night only. Exercise the gradual weather
+    // transition, keeping the same pose for both directions.
+    await p.evaluate(()=>window.__worldSetWeather('sunset',false));
     await take('turn',330);
     await p.waitForFunction(()=>window.samples.at(-1)?.layer>.99,null,{timeout:10000});
     await take('amber');
@@ -81,7 +83,7 @@ try {
     await take('shore',950);
     await p.evaluate(()=>{window.__worldSetWeather('sunset',true);window.__worldPlacePlayer(-87,10,Math.PI/2,.1,6)});
     await take('fixed');
-    await p.locator('.world__weather-pill').filter({hasText:'晴空'}).click();
+    await p.evaluate(()=>window.__worldSetWeather('clear',false));
     await p.waitForFunction(()=>window.samples.at(-1)?.layer<.01,null,{timeout:10000});
     await take('back',1000);
     const diff=(v,w)=>Math.hypot(...v.map((x,i)=>x-w[i]));

@@ -22,8 +22,10 @@ await page.addInitScript(()=>{
     let frame=0,boat;
     r.render=function(scene,camera){
       const rt=r.getRenderTarget();
+      // Presentation ends a frame regardless of whether the mirror ran
+      // before the main camera or during its water draw.
+      if(!rt && scene.children[0]?.material?.uniforms?.tDrawn) frame++;
       if(camera.isPerspectiveCamera && rt?.depthTexture && rt.width===1920 && rt.height===1080){
-        frame++;
         if(!boat)scene.traverse(o=>{
           if(o.parent?.position.x!==-114 || o.material?.customProgramCacheKey?.()!=='painted-harbor-canvas')return;
           boat=o.parent;

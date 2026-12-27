@@ -34,11 +34,22 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
   const frameSize = new THREE.Vector2();
   const eye = new THREE.Vector3();
 
-  water.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+  // Only x < -62 can sample harborInk in the bay. Bound the actual
+  // water plane, with room for all three wave amplitudes.
+  const bay = new THREE.Box3(
+    new THREE.Vector3(water.position.x - water.geometry.parameters.width / 2 - .4, level - .4, -water.geometry.parameters.height / 2 - .4),
+    new THREE.Vector3(-61.6, level + .4, water.geometry.parameters.height / 2 + .4),
+  );
+  const reflect: typeof water.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
     eye.setFromMatrixPosition(camera.matrixWorld);
     const shore = THREE.MathUtils.smoothstep(-eye.x, 48, 76)
       * (1 - THREE.MathUtils.smoothstep(Math.abs(eye.z - 5), 72, 112));
-    uniforms.uHarborVisibility.value = eye.y > level ? shore : 0;
+    let harbor = 0;
+    if (eye.y > level && shore > 0) {
+      view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (view.intersectsBox(bay)) harbor = shore;
+    }
+    uniforms.uHarborVisibility.value = harbor;
     let creek = 0;
     if (eye.y > level && reach.distanceToPoint(eye) < 28) {
       view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -64,8 +75,28 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
       water.visible = true;
     }
   };
-  return () => {
-    mirror.geometry.dispose();
-    mirror.dispose();
+  let prepared: THREE.Camera | undefined;
+  water.onBeforeRender = (...args) => {
+    if (args[2] !== prepared) reflect(...args);
+  };
+  return {
+    // Do not interrupt the multisampled HDR pass halfway through, forcing
+    // tile GPUs to store and reload its colour and depth attachments. Draw
+    // this frame's mirror first, using the very same animated world matrices.
+    // On shadow refreshes retain the normal callback so both see fresh maps.
+    renderWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+      const root = water.parent;
+      if (root instanceof THREE.Group && root.parent === scene && root.visible && water.visible && water.material.visible &&
+          camera.layers.test(water.layers) && !renderer.shadowMap.autoUpdate && !renderer.shadowMap.needsUpdate) {
+        reflect(renderer, scene, camera, water.geometry, water.material, root);
+        prepared = camera;
+      }
+      try { renderer.render(scene, camera); }
+      finally { prepared = undefined; }
+    },
+    dispose() {
+      mirror.geometry.dispose();
+      mirror.dispose();
+    },
   };
 }

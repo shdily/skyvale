@@ -303,8 +303,10 @@ const crownVertex = /* glsl */ `
       float dGust = aNoise(offset.xz * 0.05 - uWind.xy * uNow * 0.85);
       vCentre.xz += uWind.xy * uWind.z * brush.w * (0.05 + 0.28 * dGust * dGust) * (0.6 + 0.4 * sin(uNow * 1.3 + offset.y * 0.7 + dSeed * 6.0));
       vCentre.y += brush.w * 0.03 * sin(uNow * 2.1 + dSeed * 40.0) * uWind.z;
-      transformed += inverse(mat3(treeWorld)) * (vCentre - offset);
 `;
+// The wind has already displaced the centre in world space. Use it for
+// shadow coordinates too, without inverting and reapplying every tree matrix.
+const crownWorld = 'vec4 worldPosition = vec4(vCentre, 1.0);';
 const crownProject = /* glsl */ `
       vec4 mvPosition = viewMatrix * vec4(vCentre, 1.0);
       float a = brush.x + brush.w * 0.16 * sin(uNow * 1.7 + dSeed * 30.0) * uWind.z;
@@ -366,6 +368,7 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
     vertexPars: '\n#define CROWN_VIEW\n' + crownAttributes,
     vertex: crownVertex,
     project: crownProject,
+    worldPosition: crownWorld,
     fragmentPars: varyings + 'uniform float frostResponse;',
     fragment: shape + /* glsl */ `
       float aa = fwidth(dR) + 1e-4;
@@ -376,6 +379,7 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
       float facing = smoothstep(-0.45, 0.7, dot(vCrown, uSun));
       float sky = (0.3 + 0.7 * (vCrown.y * 0.5 + 0.5)) * inner;
       float sun = facing * mix(0.5, 1.0, sunReach()) * (0.35 + 0.65 * inner);
+      #include <paint_coverage>
       vec3 pigment = vColour.rgb;
       if (any(notEqual(diffuseColor.rgb, vec3(1.0)))) {
         // Seasonal needles and foliage retain their authored hue.
@@ -435,6 +439,7 @@ export function createBlossomMaterial() {
     vertexPars: '\n#define CROWN_VIEW\n' + crownAttributes,
     vertex: crownVertex,
     project: crownProject,
+    worldPosition: crownWorld,
     fragmentPars: varyings,
     fragment: /* glsl */ `
       float seed = vDab.y;
@@ -444,6 +449,7 @@ export function createBlossomMaterial() {
       float aa = min(.57, fwidth(radius)) + .0001;
       float coverage = 1. - smoothstep(1.-aa,1.+aa,radius);
       if (coverage < .04) discard;
+      #include <paint_coverage>
       vec3 toMoon = normalize(vec3(-.14,.34,-.93));
       float facing = dot(vCrown,toMoon);
       float key = vColour.a + .11*facing + .09*vC.y + .14*(seed-.5);

@@ -94,6 +94,8 @@ export function createPainterlyOutput(
   // Rendering the reflection re-enters WebGLRenderer.render. Synchronize
   // the world once here so the mirror can reuse the same animated pose.
   // Preserve the normal scene policy for other passes and external tools.
+  let drawOutdoor: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void =
+    (r, scene, view) => r.render(scene, view);
   function drawWorld() {
     if (!world.matrixWorldAutoUpdate) { renderer.render(world,camera); return; }
     const changed = world.matrixWorldNeedsUpdate;
@@ -108,7 +110,7 @@ export function createPainterlyOutput(
       root.updateMatrixWorld(changed);
     }
     world.matrixWorldAutoUpdate=false;
-    try { renderer.render(world,camera); }
+    try { drawOutdoor(renderer,world,camera); }
     finally { world.matrixWorldAutoUpdate=true; }
   }
   // Keep the existing multisample allocation limit for oversize photo captures.
@@ -157,10 +159,21 @@ export function createPainterlyOutput(
   quad.frustumCulled = false;
   const stage = new THREE.Scene();
   stage.add(quad);
+  // Three r170 uploads the attributes of a visible mesh before checking
+  // material visibility. A non-rendering proxy on the display pass stages
+  // one geometry per frame without a new shader, framebuffer or draw.
+  // Its geometry is borrowed and still owned by the settlement.
+  const pending: THREE.BufferGeometry[] = [];
+  const stagingPaint = new THREE.MeshBasicMaterial({ visible: false });
+  const staging = new THREE.Mesh<THREE.BufferGeometry>(quad.geometry, stagingPaint);
+  staging.frustumCulled = false;
+
   const flat = new THREE.Camera();
   let plainDepth: THREE.MeshDepthMaterial | undefined;
   let lesson: {scene:THREE.Scene; camera:THREE.PerspectiveCamera} | undefined;
   return {
+    stageVertices(geometry: THREE.BufferGeometry) { pending.push(geometry); },
+    setOutdoorPass(draw: typeof drawOutdoor) { drawOutdoor = draw; },
     setLesson(view?: typeof lesson) { lesson = view; },
     set glowEnabled(enabled: boolean) { uniforms.uGlow.value = enabled; },
     setSun(direction: THREE.Vector3, layers: THREE.Vector4, moonlight=0) {
@@ -229,17 +242,35 @@ export function createPainterlyOutput(
       // Read the active dome at presentation time. A prepared portal, an
       // indoor weather update or a duel must not re-enable outdoor sun.
       const direct = !outdoorSky || (outdoorSky.visible && outdoorSky.parent !== null &&
-        camera.layers.test(outdoorSky.layers) && Math.abs(projected.x) < 1.10 && Math.abs(projected.y) < 1.10);
+        // The shaft mask is zero beyond a .046 UV radius, including
+        // the horizontal aspect correction. Keep a small rounding guard.
+        camera.layers.test(outdoorSky.layers) && Math.abs(projected.x) < 1.10 &&
+        (Math.abs(projected.x) - 1) * size.x < .093 * size.y && Math.abs(projected.y) < 1.093);
       if (outdoorSky) uniforms.uSolarClip.value.set(camera.near,camera.far);
       uniforms.uSunUv.value.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5,
         !lesson && direct && facing > 0 ? Math.min(1, facing * 1.6) * sunVisibility : 0);
+      // Only the light shafts sample scene depth. Skip the 4x depth
+      // resolve when there is no beam, without changing MSAA or colour.
+      target.resolveDepthBuffer = uniforms.uSunUv.value.z > 0;
       renderer.setRenderTarget(target);
       if (lesson) renderer.render(lesson.scene, lesson.camera);
       else drawWorld();
       renderer.setRenderTarget(null);
-      renderer.render(stage, flat);
+      if (!pending.length) {
+        renderer.render(stage, flat);
+        return;
+      }
+      staging.geometry = pending.shift()!;
+      stage.add(staging);
+      try { renderer.render(stage, flat); }
+      finally {
+        stage.remove(staging);
+        staging.geometry = quad.geometry;
+      }
     },
     dispose() {
+      pending.length = 0;
+      stagingPaint.dispose();
       plainDepth?.dispose();
       quad.geometry.dispose();
       material.dispose();

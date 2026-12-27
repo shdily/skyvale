@@ -39,7 +39,28 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
   const cells=new THREE.DataTexture(corners,nx,nz,THREE.RGBAFormat,THREE.FloatType);
   axes.needsUpdate=cells.needsUpdate=true;
   const transform=new THREE.Vector4(xs[0],zs[0],1/step,stride);
+  // Use the very same knots and edge clamping as meadowAxis. A triangle
+  // interpolates its three vertex heights, so the extrema over all cells a
+  // block touches bound every possible root, including narrow ridges.
+  function cell(p: number, origin: number, offset: number) {
+    const bin = Math.min(stride-1, Math.max(0, Math.floor((p-origin)*transform.z)));
+    const i = (bin+offset)*4;
+    return lookup[i] + Number(p >= lookup[i+2] && lookup[i+3] > lookup[i+2]);
+  }
+  function heightRange(x: number, z: number, w: number, d: number, out: THREE.Vector2) {
+    const left = cell(x-w, transform.x, 0), right = cell(x+w, transform.x, 0);
+    const top = cell(z-d, transform.y, stride), bottom = cell(z+d, transform.y, stride);
+    let low = Infinity, high = -Infinity;
+    for (let j = top; j <= bottom; j++) {
+      for (let p = 4*(left+j*nx), last = 4*(right+j*nx); p <= last; p += 4) {
+        low = Math.min(low, corners[p], corners[p+1], corners[p+2], corners[p+3]);
+        high = Math.max(high, corners[p], corners[p+1], corners[p+2], corners[p+3]);
+      }
+    }
+    out.set(low, high);
+  }
   return {
+    heightRange,
     uniforms:{tAxes:{value:axes},tCells:{value:cells},uAxisMap:{value:transform}},
     dispose(){axes.dispose(); cells.dispose();},
   };

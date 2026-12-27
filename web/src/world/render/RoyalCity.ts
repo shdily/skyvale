@@ -18,9 +18,9 @@ interface WardDetail {
 // book spines and flowers are culled by street as the camera travels.
 export class RoyalCity {
   private readonly material=marketPaint();
-  private readonly planets:THREE.Mesh;
+  private planets!:THREE.Mesh;
   private readonly details:WardDetail[]=[];
-  constructor(parent:THREE.Group,compact:boolean) {
+  *assemble(parent:THREE.Group,compact:boolean) {
     const add=(c:Craft,name:string,shadow:boolean)=>{
       const mesh=new THREE.Mesh(c.finish(),this.material);
       mesh.name=name;
@@ -39,26 +39,37 @@ export class RoyalCity {
     const ground=new Craft(compact);
     avenues({body:ground,detail:ground,compact});
     add(ground,'王都·环城大道',false);
+    yield;
     ward('王都·天翼门',0,67,79,w=>outerFort(w,0));
+    yield;
     ward('王都·潮汐书院',ACADEMY.x,ACADEMY.z,27,w=>ceremonialHall(w,ACADEMY));
+    yield;
     ward('王都·星辉圣堂',SANCTUM.x,SANCTUM.z,29,w=>ceremonialHall(w,SANCTUM));
+    yield;
     ward('王都·月廊',0,-98,49,cloisters);
+    yield;
     ward('王都·琉璃花苑',CONSERVATORY.x,CONSERVATORY.z,28,conservatory);
+    yield;
     ward('王都·飞羽台',SKY.x,SKY.z,28,falconry);
+    yield;
     ward('王都·曦光练武场',TILT_YARD.x,TILT_YARD.z,28,trainingYard);
+    yield;
     const sky=new Craft(compact);
     celestial(sky);
     this.planets=add(sky,'王都·流转星轨',false);
     this.planets.position.set(SANCTUM.x,14.45,SANCTUM.z);
     this.planets.userData.dynamicMatrix=true;
     for(const side of BOTH){
+      yield;
       const flank=side===1?'东':'西';
       ward('王都·'+flank+'墙',side*114,-13,115,w=>outerFort(w,side));
+      yield;
       const district=(w:Ward,north:boolean)=>{
         streets(w,side,north);
         cityPlanting(w,side,north);
       };
       ward('王都·'+flank+'街',side*68,56,71,w=>district(w,false));
+      yield;
       ward('王都·'+flank+'驿',side*70,-64,76,w=>district(w,true));
     }
   }

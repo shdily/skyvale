@@ -163,8 +163,35 @@ class Locals {
 
 interface District {
   group:THREE.Group;
+  assembly:Generator<void,void>;
   update?(dt:number, feet:THREE.Vector3):void;
   dispose():void;
+}
+
+// At 24.8 m/s this allows over two seconds of preparation. The lead stays
+// inside the 70 m eviction margin so departing players don't rebuild a town.
+const BUILD_AHEAD=60;
+const BUILD_BUDGET_MS=1.5;
+
+function prepareDistrict(district:District, required:boolean) {
+  // Normal approaches build off-scene, one or more batches at a time.
+  // Warps and restored checkpoints must have the whole district now.
+  const deadline=performance.now()+BUILD_BUDGET_MS;
+  while(!district.assembly.next().done) {
+    if(!required && performance.now()>=deadline) return false;
+  }
+  district.group.updateMatrixWorld(true);
+  district.group.traverse(obj=>{
+    if(obj instanceof THREE.Mesh && !obj.geometry.boundingSphere) {
+      obj.geometry.computeBoundingSphere();
+    }
+    if(obj!==district.group && !obj.userData.dynamicMatrix) {
+      obj.updateMatrix();
+      obj.matrixAutoUpdate=false;
+    }
+  });
+  patchPainterlyAir(district.group,true);
+  return true;
 }
 
 // Collision and chart data are always resident. Build detailed scenery on
@@ -179,9 +206,10 @@ export class Settlements {
   // two existing towns, scoped to this world, and stream on smaller devices.
   private readonly retainScenery=SETTLEMENTS.length<=2 && !hasLowRenderingCapacity();
   private readonly regions=SETTLEMENTS.map(site=>({
-    site, scenery:null as District|null, people:null as Locals|null,
+    site, building:null as District|null, scenery:null as District|null, people:null as Locals|null,
   }));
-  constructor(private readonly compact:boolean) {
+  constructor(private readonly compact:boolean,
+              private readonly stageVertices?: (geometry:THREE.BufferGeometry) => void) {
     const probe=new THREE.BufferGeometry();
     patchPainterlyAir(new THREE.Mesh(probe,this.localPaint),true);
     probe.dispose();
@@ -190,7 +218,10 @@ export class Settlements {
   prewarmStep():boolean {
     if(this.warmedCount>=costumes.length) return false;
     const slot=this.warmedCount++;
-    if(!this.localShapes[slot]) this.localShapes[slot]=pose(slot,this.localPaint);
+    const shape=this.localShapes[slot] ??= pose(slot,this.localPaint);
+    // High-memory clients keep these two towns resident. Queue one
+    // shared costume at a time instead of transferring all six on entry.
+    if(this.retainScenery && !this.compact) this.stageVertices?.(shape);
     if(this.warmedCount>=costumes.length && !this.cacheReleased) {
       this.cacheReleased=true;
       releaseResidentMeshCache();
@@ -201,6 +232,27 @@ export class Settlements {
     while(this.prewarmStep()) { /* finish any remaining unbuilt poses */ }
     return this.localShapes as THREE.BufferGeometry[];
   }
+  private build(region:typeof this.regions[number], required:boolean) {
+    const district=region.building ??= region.site.id==='bell-market'
+      ? new MarketTown(this.compact,true) : new HighCastle(this.compact,true);
+    if(prepareDistrict(district,required)) {
+      region.scenery=district;
+      region.building=null;
+    }
+  }
+
+  /** The world is covered while the chart is open. Prepare only unlocked,
+   * cacheable destinations, and never attach them before actual travel. */
+  prepareChartStep(castleUnlocked:boolean):boolean {
+    if(!this.retainScenery) return false;
+    for(const region of this.regions) {
+      if(region.scenery || (region.site.id==='cloud-crown' && !castleUnlocked)) continue;
+      this.build(region,false);
+      return true;
+    }
+    return false;
+  }
+
   update(feet:THREE.Vector3,dt:number,reduced:boolean) {
     for(const region of this.regions) {
       const {site}=region;
@@ -211,20 +263,7 @@ export class Settlements {
       if(distance<range+85 && this.warmedCount<costumes.length) {
         this.prewarmStep();
       }
-      if(distance<range && !region.scenery) {
-        region.scenery=town ? new MarketTown(this.compact) : new HighCastle(this.compact);
-        region.scenery.group.updateMatrixWorld(true);
-        region.scenery.group.traverse(obj=>{
-          if(obj instanceof THREE.Mesh && !obj.geometry.boundingSphere) {
-            obj.geometry.computeBoundingSphere();
-          }
-          if(obj!==region.scenery!.group && !obj.userData.dynamicMatrix) {
-            obj.updateMatrix();
-            obj.matrixAutoUpdate=false;
-          }
-        });
-        patchPainterlyAir(region.scenery.group,true);
-      }
+      if(distance<range+BUILD_AHEAD && !region.scenery) this.build(region,distance<range);
       if(distance<range && region.scenery && !region.scenery.group.parent) {
         this.group.add(region.scenery.group);
       }
@@ -239,16 +278,20 @@ export class Settlements {
       }
       // Detached districts skip rendering, matrix traversal and animation.
       // Re-enter at the original approach distance, not the eviction margin.
-      if(region.scenery?.group.parent===this.group) {
-        if(distance>range+70) {
-          this.group.remove(region.scenery.group);
+      if(distance>range+70) {
+        if(region.building) {
+          region.building.dispose();
+          region.building=null;
+        }
+        if(region.scenery) {
+          if(region.scenery.group.parent===this.group) this.group.remove(region.scenery.group);
           if(!this.retainScenery) {
             region.scenery.dispose();
             region.scenery=null;
           }
-        } else {
-          region.scenery.update?.(reduced ? 0 : dt, feet);
         }
+      } else if(region.scenery?.group.parent===this.group) {
+        region.scenery.update?.(reduced ? 0 : dt, feet);
       }
       region.people?.update(feet,dt,reduced);
     }
@@ -257,6 +300,8 @@ export class Settlements {
     for(const region of this.regions) {
       region.people?.dispose();
       region.people=null;
+      region.building?.dispose();
+      region.building=null;
       region.scenery?.dispose();
       region.scenery=null;
     }

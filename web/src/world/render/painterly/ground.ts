@@ -142,125 +142,141 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           exposureFace = max(exposureFace,easternRange*.94);
           cliff = max(cliff,easternRange*.96);
         }
-        vec3 alb=mix(soil,stone,cliff);
-        vec3 earth = vec3(${new THREE.Color('#d4a468').toArray().join(',')});
-        vec3 frost = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
+        // Fetch the maps, evaluate derivatives and sample the shadow outside
+        // the material branches. Exposed rock reuses this same shadow lookup.
         vec2 xz = vLand.xz;
-        alb *= 0.76 + 0.28 * ground.b;
-        alb = mix(alb, earth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), ground.a * (1.0 - cliff));
-        // Layer broken ochre washes and paired light/dark chips along dry
-        // paths. The smaller marks fade once their footprint is subpixel.
         vec2 dryUV = mat2(.93,.36,-.36,.93)*xz;
         float dryPixel = max(.001, length(fwidth(dryUV)));
-        float scratches = aNoise(dryUV*vec2(1.35,4.6)+patchTone*5.);
-        float wash = smoothstep(.32,.57,aNoise(dryUV*.62+.28*scratches));
-        float hatch = smoothstep(.59,.66,scratches)*(1.-smoothstep(.06,.22,dryPixel));
-        alb *= 0.91 + 0.13*wash + .11*hatch;
-        vec2 grit = dryUV*vec2(1.7,2.5);
-        float fleckSeed = aHash(floor(grit));
-        vec2 center = fract(grit)-.5+.27*vec2(sin(fleckSeed*92.),cos(fleckSeed*238.));
-        float edge = max(abs(center.y),abs(center.x)*.63+abs(center.y)*.31);
-        float width = clamp(dryPixel*1.8,.008,.08);
-        float chip = (1.-smoothstep(.081-width,.081+width,edge)) * step(.76,fleckSeed)
-          * (1.-smoothstep(.025,.09,dryPixel));
-        alb *= 1.+chip*mix(-.46,.34,smoothstep(-.02,.01,center.y));
-        // Worn trail centre and irregular groups of pale chips toward
-        // either verge. Follow the existing trail atlas, including forks.
-        float pathWear = ground.a*(1.-cliff);
-        if (pathWear>.025) {
-          float gritField = smoothstep(.36,.77,scratches*.57+wash*.19+patchTone*.24);
-          float verge = 4.*pathWear*(1.-pathWear);
-          vec3 silt = mix(vec3(.249,.172,.106),vec3(.578,.394,.218),.35*wash+.65*patchTone);
-          vec3 dust = mix(alb*.89,silt*vec3(.91,.99,1.12),verge*.65);
-          vec3 gravel = mix(vec3(.183,.161,.134),vec3(.69,.551,.334),smoothstep(.0,.11,center.y));
-          float stones = (1.-smoothstep(.145-width,.145+width,edge))
-            * smoothstep(.39,.74,fleckSeed) * (1.-smoothstep(.032,.136,dryPixel));
-          dust = mix(dust,gravel,stones*gritField);
-          alb = mix(alb,dust,pathWear*(.48+.51*gritField));
-          alb *= 1.-pathWear*uWetnessAmount*(.18+.26*gritField);
-        }
         float shore = 1.0 - smoothstep(${(water+0.14).toFixed(2)}, ${(water+1.8).toFixed(2)}, vLand.y);
         float bank = max(shore, vWetBank);
-        alb = mix(alb, gorgeSediment(xz), bank);
-        // Follow the creek's contours. Break the damp line where the silt
-        // drains around gravel, leaving the cliff and distant banks alone.
-        float rise = vLand.y - (${water.toFixed(2)});
-        // The sediment pass above also covers steep faces at the waterline.
-        float floodplain = creek * (1.-smoothstep(2.1,3.5,rise)) * (1.-cliff*(1.-bank));
-        float film = 0.;
-        if (floodplain > 0.) {
-          vec2 drift = vec2(xz.y-.24*xz.x, rise+.15*xz.x);
-          float drag = aNoise(drift*vec2(1.7,9.) + patchTone*2.7);
-          float gritTone = aNoise(drift*vec2(6.,21.) + drag*1.6);
-          float tide = rise + (wash-.5)*.14 + (drag-.5)*.095 + (gritTone-.5)*.044;
-          float wet = 1.-smoothstep(.085,.42,tide);
-          float band = 1.-smoothstep(.014,.052+footprint,abs(tide-.24));
-          float brush = smoothstep(.34,.63,.58*drag+.42*gritTone);
-          vec3 loam = mix(vec3(.18,.123,.066),vec3(.46,.348,.161),.29*wash+.71*brush);
-          loam = mix(loam,vec3(.145,.193,.067),.66*smoothstep(.42,.76,.36*patchTone+.64*drag+.12*mark));
-          vec3 clay = mix(loam,vec3(.082,.107,.074),.72*wet);
-          clay = mix(clay,stone,.36*cliff) * vec3(1.11,1.28,.76);
-          clay *= 1.+.34*band*min(1.,.065/max(.001,footprint)) + .33*hatch;
-          vec2 bedUV = mat2(.94,.342,-.342,.94)*(xz-.68*rise*n.xz)*vec2(5.,7.);
-          float seed = aHash(floor(bedUV));
-          vec2 q = fract(bedUV)-.5+.19*vec2(sin(seed*157.),cos(seed*73.));
-          float radius = length(vec2(q.x,q.y+q.x*(seed-.5))) + .21*abs(q.x+q.y);
-          float aa = clamp(.012+dryPixel*3.,.016,.14);
-          float grain = (1.-smoothstep(.21-aa,.21+aa,radius))*smoothstep(.66,.91,seed)
-            *(1.-smoothstep(.014,.065,dryPixel));
-          vec3 slate = mix(vec3(.087,.081,.064),vec3(.62,.52,.32),smoothstep(-.07,.09,q.y));
-          clay = mix(clay,slate,grain);
-          film = max(wet,uWetnessAmount*smoothstep(.24,.63,.67*drag+.33*wash)) * (1.-grain);
-          alb = mix(alb,clay*(1.-.26*film),floodplain);
-        }
-        float snow = max(uFrost, alpineSnow(vLand,patchTone));
-        // The B channel measures relief against four neighbouring heights.
-        // Drift into lee hollows but expose the steep faces and blown rims.
-        float hollow = clamp((.62-ground.b)*3.6,-.75,.75);
-        float lee = dot(n.xz,uWind.xy);
-        // Wind-blown streaks break at exposed beds, especially near the crest.
-        float streak = aNoise(vec2(dot(xz,uWind.xy)*.17, bed*5.4 + .4*patchTone));
-        float pocket = patchTone + .25*lee + .27*hollow + .38*(streak-.5);
-        float shelter = .21 + .79*smoothstep(.17,.68,pocket);
-        float grade = mix(n.y,min(n.y,abs(face.y)),.42);
-        float driftEdge = (streak-.5)*.12 + .08*(mark-.5);
-        float hold = smoothstep(.52,.91,grade + .24*(pocket-.5) + driftEdge*ridge);
-        // Small shelves catch snow between exposed seams, even on a steep ridge.
-        float shelf = smoothstep(.34,.76,grade)*smoothstep(.57,.82,streak+.12*hollow);
-        hold = max(hold,.68*ridge*shelf);
-        float coverage = snow * hold * (1.0 - bank) * shelter;
-        vec3 coldSnow = mix(vec3(.37,.52,.74),frost,smoothstep(.10,.89,pocket));
-        frost = mix(frost,coldSnow,uFrost);
-        vec3 soilTint = mix(alb, frost * (0.78 + 0.14 * aNoise(xz * 2.2 + 3.0)), coverage * 0.85);
-        float sun = smoothstep(-0.05, 0.5, dot(n,uSun)) * sunReach();
-        float sky = 0.35 + 0.65 * (n.y * 0.5 + 0.5);
-        vec3 lamp = lamps(vLand);
-        vec3 col = lit(soilTint,sun,sky) + soilTint * lamp;
-        if (film > 0.) {
-          float grazing = 1.-clamp(dot(normalize(cameraPosition-vLand),n),0.,1.);
-          col += cloudSky() * film * floodplain * (1.-coverage) * (.012+.065*grazing*grazing);
-        }
-
         vec2 grassUv = (xz - growthMap.xy) * growthMap.z;
         float inMap = step(0.0,grassUv.x) * step(grassUv.x,1.0) * step(0.0,grassUv.y) * step(grassUv.y,1.0);
         float grow = smoothstep(0.3,0.7,texture2D(growthTexture,grassUv).g * inMap);
         float margin = streamBank(xz);
         grow *= (1.0 - exposureFace)*smoothstep(-.12,.39,margin);
         float exposure = cliff * (1.0 - bank);
-        if (exposure > 0.0 && grow < 1.0) {
-          // Terrain already carries the snow mask. A second coat on the solid
-          // would bury exposed cliff faces and ignore the lee of the crest.
-          vec3 tint = mix(stone, frost*(.89+.15*streak), coverage * .94);
-          // Reuse the contour and grain fields to chip the exposed beds.
-          // Unlike loose stones, continuous cliffs don't need the two
-          // 27-cell Voronoi searches or the resulting tiled outlines.
-          float ledge = smoothstep(.31,.72,.53*streak+.21*mark+.26*patchTone);
-          float fleck = (.42*scratches+.58*wash-.5)*(1.-smoothstep(.06,.29,dryPixel));
-          vec3 slate = mix(vec3(.62,.76,1.01),vec3(1.21,1.05,.87),ledge);
-          tint *= mix(slate*(1.+.29*fleck),vec3(1.),max(coverage,.64*ridge));
-          vec4 kind = vec4(1.,1.,0.,(.38-.32*creek)*(1.-snow));
-          vec3 rock = paintedSolidLight(vLand,vLand,n,face,tint,kind,0.,1.);
-          col = mix(col, rock, exposure);
+        float reach = sunReach();
+        float sun = smoothstep(-0.05, 0.5, dot(n,uSun)) * reach;
+        float sky = 0.35 + 0.65 * (n.y * 0.5 + 0.5);
+        vec3 lamp = lamps(vLand);
+        float snow = max(uFrost, alpineSnow(vLand,patchTone));
+        vec3 frost = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
+        // Wind-blown streaks break at exposed beds, especially near the crest.
+        float streak = 0.;
+        if (snow != 0. || (exposure > 0. && grow < 1.)) {
+          streak = aNoise(vec2(dot(xz,uWind.xy)*.17, bed*5.4 + .4*patchTone));
+        }
+        float coverage = 0.;
+        if (snow != 0.) {
+          // The B channel measures relief against four neighbouring heights.
+          // Drift into lee hollows but expose the steep faces and blown rims.
+          float hollow = clamp((.62-ground.b)*3.6,-.75,.75);
+          float lee = dot(n.xz,uWind.xy);
+          float pocket = patchTone + .25*lee + .27*hollow + .38*(streak-.5);
+          float shelter = .21 + .79*smoothstep(.17,.68,pocket);
+          float grade = mix(n.y,min(n.y,abs(face.y)),.42);
+          float driftEdge = (streak-.5)*.12 + .08*(mark-.5);
+          float hold = smoothstep(.52,.91,grade + .24*(pocket-.5) + driftEdge*ridge);
+          // Small shelves catch snow between exposed seams, even on a steep ridge.
+          float shelf = smoothstep(.34,.76,grade)*smoothstep(.57,.82,streak+.12*hollow);
+          hold = max(hold,.68*ridge*shelf);
+          coverage = snow * hold * (1.0 - bank) * shelter;
+          vec3 coldSnow = mix(vec3(.37,.52,.74),frost,smoothstep(.10,.89,pocket));
+          frost = mix(frost,coldSnow,uFrost);
+        }
+
+        // Full turf replaces the entire soil pass. The stream's gravel
+        // overlay still uses dry brush fields, even on a fully grown bank.
+        vec3 col = vec3(0.);
+        float scratches = 0., wash = 0., hatch = 0., chip = 0.;
+        if (grow != 1. || margin < .58) {
+          vec3 alb=mix(soil,stone,cliff);
+          vec3 earth = vec3(${new THREE.Color('#d4a468').toArray().join(',')});
+          alb *= 0.76 + 0.28 * ground.b;
+          float pathWear = ground.a*(1.-cliff);
+          if (pathWear != 0.) alb = mix(alb, earth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), pathWear);
+          // Layer broken ochre washes and paired light/dark chips along dry
+          // paths. The smaller marks fade once their footprint is subpixel.
+          scratches = aNoise(dryUV*vec2(1.35,4.6)+patchTone*5.);
+          wash = smoothstep(.32,.57,aNoise(dryUV*.62+.28*scratches));
+          hatch = smoothstep(.59,.66,scratches)*(1.-smoothstep(.06,.22,dryPixel));
+          alb *= 0.91 + 0.13*wash + .11*hatch;
+          vec2 grit = dryUV*vec2(1.7,2.5);
+          float fleckSeed = aHash(floor(grit));
+          vec2 center = fract(grit)-.5+.27*vec2(sin(fleckSeed*92.),cos(fleckSeed*238.));
+          float edge = max(abs(center.y),abs(center.x)*.63+abs(center.y)*.31);
+          float width = clamp(dryPixel*1.8,.008,.08);
+          chip = (1.-smoothstep(.081-width,.081+width,edge)) * step(.76,fleckSeed)
+            * (1.-smoothstep(.025,.09,dryPixel));
+          alb *= 1.+chip*mix(-.46,.34,smoothstep(-.02,.01,center.y));
+          // Worn trail centre and irregular groups of pale chips toward
+          // either verge. Follow the existing trail atlas, including forks.
+          if (pathWear>.025) {
+            float gritField = smoothstep(.36,.77,scratches*.57+wash*.19+patchTone*.24);
+            float verge = 4.*pathWear*(1.-pathWear);
+            vec3 silt = mix(vec3(.249,.172,.106),vec3(.578,.394,.218),.35*wash+.65*patchTone);
+            vec3 dust = mix(alb*.89,silt*vec3(.91,.99,1.12),verge*.65);
+            vec3 gravel = mix(vec3(.183,.161,.134),vec3(.69,.551,.334),smoothstep(.0,.11,center.y));
+            float stones = (1.-smoothstep(.145-width,.145+width,edge))
+              * smoothstep(.39,.74,fleckSeed) * (1.-smoothstep(.032,.136,dryPixel));
+            dust = mix(dust,gravel,stones*gritField);
+            alb = mix(alb,dust,pathWear*(.48+.51*gritField));
+            alb *= 1.-pathWear*uWetnessAmount*(.18+.26*gritField);
+          }
+          if (bank != 0.) alb = mix(alb, gorgeSediment(xz), bank);
+          // Follow the creek's contours. Break the damp line where the silt
+          // drains around gravel, leaving the cliff and distant banks alone.
+          float rise = vLand.y - (${water.toFixed(2)});
+          // The sediment pass above also covers steep faces at the waterline.
+          float floodplain = creek * (1.-smoothstep(2.1,3.5,rise)) * (1.-cliff*(1.-bank));
+          float film = 0.;
+          if (floodplain > 0.) {
+            vec2 drift = vec2(xz.y-.24*xz.x, rise+.15*xz.x);
+            float drag = aNoise(drift*vec2(1.7,9.) + patchTone*2.7);
+            float gritTone = aNoise(drift*vec2(6.,21.) + drag*1.6);
+            float tide = rise + (wash-.5)*.14 + (drag-.5)*.095 + (gritTone-.5)*.044;
+            float wet = 1.-smoothstep(.085,.42,tide);
+            float band = 1.-smoothstep(.014,.052+footprint,abs(tide-.24));
+            float brush = smoothstep(.34,.63,.58*drag+.42*gritTone);
+            vec3 loam = mix(vec3(.18,.123,.066),vec3(.46,.348,.161),.29*wash+.71*brush);
+            loam = mix(loam,vec3(.145,.193,.067),.66*smoothstep(.42,.76,.36*patchTone+.64*drag+.12*mark));
+            vec3 clay = mix(loam,vec3(.082,.107,.074),.72*wet);
+            clay = mix(clay,stone,.36*cliff) * vec3(1.11,1.28,.76);
+            clay *= 1.+.34*band*min(1.,.065/max(.001,footprint)) + .33*hatch;
+            vec2 bedUV = mat2(.94,.342,-.342,.94)*(xz-.68*rise*n.xz)*vec2(5.,7.);
+            float seed = aHash(floor(bedUV));
+            vec2 q = fract(bedUV)-.5+.19*vec2(sin(seed*157.),cos(seed*73.));
+            float radius = length(vec2(q.x,q.y+q.x*(seed-.5))) + .21*abs(q.x+q.y);
+            float aa = clamp(.012+dryPixel*3.,.016,.14);
+            float grain = (1.-smoothstep(.21-aa,.21+aa,radius))*smoothstep(.66,.91,seed)
+              *(1.-smoothstep(.014,.065,dryPixel));
+            vec3 slate = mix(vec3(.087,.081,.064),vec3(.62,.52,.32),smoothstep(-.07,.09,q.y));
+            clay = mix(clay,slate,grain);
+            film = max(wet,uWetnessAmount*smoothstep(.24,.63,.67*drag+.33*wash)) * (1.-grain);
+            alb = mix(alb,clay*(1.-.26*film),floodplain);
+          }
+          vec3 soilTint = alb;
+          if (coverage != 0.) soilTint = mix(alb, frost * (0.78 + 0.14 * aNoise(xz * 2.2 + 3.0)), coverage * 0.85);
+          col = lit(soilTint,sun,sky) + soilTint * lamp;
+          if (film > 0.) {
+            float grazing = 1.-clamp(dot(normalize(cameraPosition-vLand),n),0.,1.);
+            col += cloudSky() * film * floodplain * (1.-coverage) * (.012+.065*grazing*grazing);
+          }
+          if (exposure > 0.0 && grow < 1.0) {
+            // Terrain already carries the snow mask. A second coat on the solid
+            // would bury exposed cliff faces and ignore the lee of the crest.
+            vec3 tint = mix(stone, frost*(.89+.15*streak), coverage * .94);
+            // Reuse the contour and grain fields to chip the exposed beds.
+            // Unlike loose stones, continuous cliffs don't need the two
+            // 27-cell Voronoi searches or the resulting tiled outlines.
+            float ledge = smoothstep(.31,.72,.53*streak+.21*mark+.26*patchTone);
+            float fleck = (.42*scratches+.58*wash-.5)*(1.-smoothstep(.06,.29,dryPixel));
+            vec3 slate = mix(vec3(.62,.76,1.01),vec3(1.21,1.05,.87),ledge);
+            tint *= mix(slate*(1.+.29*fleck),vec3(1.),max(coverage,.64*ridge));
+            vec4 kind = vec4(1.,1.,0.,(.38-.32*creek)*(1.-snow));
+            vec3 rock = paintedSolidLight(vLand,vLand,n,face,tint,kind,0.,1.,reach);
+            col = mix(col, rock, exposure);
+          }
         }
         if (grow > 0.0) {
           vec3 root, tip;

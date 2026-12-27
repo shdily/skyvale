@@ -56,7 +56,7 @@ function plates() {
 /** Independent of traveller art and of the roaming/mount meshes. */
 export class FusionSuit {
   private readonly enamel = new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.DoubleSide});
-  private readonly parts: ReturnType<ReturnType<typeof plates>['build']>[] = [];
+  private readonly parts: (ReturnType<ReturnType<typeof plates>['build']> & { joint: keyof AdventurerRig })[] = [];
   private readonly wings: THREE.Mesh[] = [];
   private readonly shields: THREE.Mesh[] = [];
   private readonly talons: THREE.Mesh[] = [];
@@ -66,9 +66,9 @@ export class FusionSuit {
   private current?: FusionForm;
 
   constructor(rig:AdventurerRig) {
-    const add = (p:ReturnType<typeof plates>, name:string, joint:THREE.Group) => {
-      const part = p.build(name,joint,this.enamel);
-      this.parts.push(part);
+    const add = (p:ReturnType<typeof plates>, name:string, joint:keyof AdventurerRig) => {
+      const part = p.build(name,rig[joint],this.enamel);
+      this.parts.push({ ...part, joint });
       return part.mesh;
     };
     const armor = plates();
@@ -80,7 +80,7 @@ export class FusionSuit {
         armor.kite([sign*.202,.12,0],[sign*.355,.083,s*.124],.093,.082,1);
       }
       armor.kite([0,.117,z*1.35],[0,-.098,z*1.35],.079,.042,4,.46);
-      const joint = s < 0 ? rig.forearm_l : rig.forearm_r;
+      const joint = s < 0 ? 'forearm_l' : 'forearm_r';
       const cuff = plates();
       cuff.kite([0,.016,0],[0,-.29,0],.101,.098,1);
       cuff.kite([s*.075,.043,0],[s*.064,-.239,.028],.047,.089,4);
@@ -100,13 +100,24 @@ export class FusionSuit {
         fan.kite([0,0,0],[s*(1.36-.121*i),.66-.236*i,-.23-.044*i],.116,.039,i%2 ? 1 : 4,.54);
       }
       for (let i=0;i<4;i++) fan.kite([0,0,-.055],[s*(.82-.106*i),.4-.218*i,-.27],.102,.041,4,.51);
-      const wing = add(fan,'fusion-wing',rig.chest);
+      const wing = add(fan,'fusion-wing','chest');
       wing.position.set(s*.099,.024,-.206);
       this.wings.push(wing);
     }
-    add(armor,'fusion-armor',rig.chest);
+    add(armor,'fusion-armor','chest');
     this.wave.name = 'fusion-wave';
     this.wave.rotation.x = -Math.PI/2;
+    rig.hips.add(this.wave);
+    // The world can link these materials during loading, before the
+    // first fusion. Never show the unpainted suit in the resting pose.
+    this.wave.visible = false;
+    for (const part of this.parts) part.mesh.visible = false;
+  }
+
+  // All travellers share these joints. Keep the linked materials and
+  // vertex buffers alive across swaps instead of compiling on takeoff.
+  rebind(rig: AdventurerRig) {
+    for (const { mesh, joint } of this.parts) rig[joint].add(mesh);
     rig.hips.add(this.wave);
   }
 

@@ -16,8 +16,16 @@ try {
   let frames = 0;
   for (const reduced of [false,true]) {
     const actor = new PlayerAdventurer(reduced);
+    actor.prepareFusion();
+    const wing = actor.group.getObjectByName('fusion-wing');
+    assert(wing && !wing.visible && !actor.fusion);
+    assert.equal(actor.group.getObjectByName('fusion-wave').visible, false);
+    let releases = 0;
+    wing.geometry.addEventListener('dispose', () => releases++);
     for (const {id} of TRAVELLERS) {
       actor.setTraveller(id);
+      assert.equal(actor.group.getObjectByName('fusion-wing'), wing);
+      assert.equal(releases, 0, 'swapping rigs must retain warmed equipment');
       const previous = actor.fusion;
       if(previous) assert.equal(actor.group.getObjectByName('fusion-armor').visible,true);
       actor.setFusion();
@@ -91,6 +99,7 @@ try {
       }
     }
     actor.dispose();
+    assert.equal(releases, 1);
   }
   console.log('PASS',TRAVELLERS.length,'travellers,',frames,'frames, normal and reduced motion');
 } finally {

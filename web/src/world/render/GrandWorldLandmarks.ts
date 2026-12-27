@@ -1,3 +1,4 @@
+import { clipStaticRanges, type IndexBlock } from './clipStaticRanges';
 import { createGalleonHull } from './galleonHull';
 import { createBoulder } from './painterly/boulder';
 import { createPieceMaterial, createSailMaterial, MasonryBatch } from './painterly/masonry';
@@ -74,21 +75,23 @@ export class GeometryBatcher {
       // Geometry buckets share one pigment program per surface.
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = 'landmark-' + slot;
-      if(slot==='harborDeck' && !casters?.has(slot) && merged.index && merged.index.count>240000){
-        // The pier is long and very shallow. Its old sphere spans much
-        // of the headland even when the entire pier is outside the view.
-        // Test the real box per camera, including oblique water views.
-        const frustum=new THREE.Frustum(), clip=new THREE.Matrix4();
-        merged.computeBoundingBox();
-        const bounds=merged.boundingBox!;
-        const count=merged.index.count;
-        mesh.onBeforeRender=(_r,_s,camera)=>{
-          clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-          clip.multiply(mesh.matrixWorld);
-          frustum.setFromProjectionMatrix(clip);
-          merged.setDrawRange(0,frustum.intersectsBox(bounds)?count:0);
-        };
-        mesh.onAfterRender=()=>{merged.setDrawRange(0,count)};
+      if (slot === 'harborDeck' && !casters?.has(slot) && merged.index && merged.index.count > 240000) {
+        // The main pier and side pier are laid out in plank order. Keep the
+        // stream intact, but clip short runs separately in each camera.
+        const blocks: IndexBlock[] = [];
+        const indices = merged.index.array, position = merged.attributes.position;
+        const point = new THREE.Vector3();
+        merged.boundingBox = new THREE.Box3();
+        for (let start = 0; start < indices.length; start += 3072 * 3) {
+          const end = Math.min(start + 3072 * 3, indices.length);
+          const box = new THREE.Box3();
+          for (let i = start; i < end; i++) box.expandByPoint(point.fromBufferAttribute(position, indices[i]));
+          box.expandByScalar(.05);
+          blocks.push({start, end, box});
+          merged.boundingBox.union(box);
+        }
+        merged.setDrawRange(0, indices.length);
+        clipStaticRanges(mesh, blocks);
       }
       mesh.receiveShadow = true;
       mesh.castShadow = casters?.has(slot) ?? (slot==='voussoir');

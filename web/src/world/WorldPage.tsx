@@ -57,6 +57,7 @@ import {
   PineAndCrystalGroves,
   SectorWarpGates,
 } from '@/world/render/macroTerrain';
+import { bindTerrainHorizon } from './render/terrainHorizon';
 import { FrustumScheduler } from '@/world/render/FrustumScheduler';
 import { GroundTravelController, glideSeconds } from '@/world/render/GroundTravelController';
 import { HERO_PAVING, SUMMIT } from '@/world/render/heroSites';
@@ -1045,6 +1046,21 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     manager?.setCovered(true);
     return () => manager?.setCovered(false);
   }, [crossing, logOpen]);
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!logOpen || !world || world.lowCapacity || typeof window.requestIdleCallback !== 'function') return;
+    // The map covers the renderer. Yield to input and map paint between
+    // small assembly steps, cancelling immediately on close or unmount.
+    let job: number;
+    const prepare = (idle: IdleDeadline) => {
+      if (worldRef.current !== world) return;
+      if (idle.timeRemaining() < 4 || world.settlements.prepareChartStep(world.gate2Unlocked)) {
+        job = window.requestIdleCallback(prepare);
+      }
+    };
+    job = window.requestIdleCallback(prepare);
+    return () => window.cancelIdleCallback(job);
+  }, [logOpen]);
   const cancelCrossing = useCallback(() => {
     const job = transfer.current;
     if (!job) return;
@@ -2183,6 +2199,8 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
       postProcessor.prepareRoots([...outdoorLights, ...roots]);
     };
     const terrain = new MacroContinentTerrain(initialLook, reduceMotion, compact);
+    bindTerrainHorizon(manager.camera, terrain.group);
+    postProcessor.setOutdoorPass(terrain.reflection.renderWorld);
     const visualHeightAt = renderedGround(terrain.group);
     const meadow = preparePainterlyGrass(painterlyAir(), terrain.group, visualHeightAt);
     // Start the longest terrain program while constructing the harbour.
@@ -2281,7 +2299,7 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     }
     const heroLandmarks = new MacroHeroLandmarks();
     const commons = new AdventureCommons(visualHeightAt, compact);
-    const settlements = new Settlements(compact);
+    const settlements = new Settlements(compact, postProcessor.stageVertices);
     const frontier = new FrontierLandmarks(visualHeightAt, compact);
     const farRanges = new FarRanges(visualHeightAt, compact);
     const roamingPets = new RoamingPets(visualHeightAt, compact);
@@ -2289,6 +2307,9 @@ function WorldSession({ onOpeningChange, onProgress }: WorldPageProps) {
     const motes = new CosmicDustMotes(initialLook, reduceMotion);
 
     const adventurer = new PlayerAdventurer(reduceMotion, snap.travellerId);
+    // Include the hidden armour and both transparent wave passes in the
+    // same air treatment and HDR program warm-up as the moving rig.
+    adventurer.prepareFusion();
     const modelCompanion = new ModelCompanion();
     const foundation = new FoundationCompanion(false);
     const astrolabe = new TrainingAstrolabe(false);

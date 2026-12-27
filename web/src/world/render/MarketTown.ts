@@ -258,11 +258,16 @@ function linden(c:Craft,x:number,z:number,id:number){
 export class MarketTown {
   readonly group=new THREE.Group();
   private readonly paint=marketPaint();
-  private readonly rotor:THREE.Mesh;
-  private readonly waterwheel:THREE.Mesh;
-  private readonly clock:MarketClock;
+  private rotor!:THREE.Mesh;
+  private waterwheel!:THREE.Mesh;
+  private clock!:MarketClock;
   private readonly inlays:THREE.Mesh[]=[];
-  constructor(private readonly compact:boolean){
+  readonly assembly: Generator<void, void>;
+  constructor(private readonly compact:boolean, staged=false){
+    this.assembly=this.assemble(compact);
+    if(!staged) while(!this.assembly.next().done) { /* synchronous entry */ }
+  }
+  private *assemble(compact:boolean) {
     this.group.name='铃帆集';
     this.group.position.set(MARKET.x,MARKET.y,MARKET.z);
     const batch=(name:string,build:(c:Craft)=>void,casts=true)=>{
@@ -276,25 +281,33 @@ export class MarketTown {
       return mesh;
     };
     batch('石板街',c=>c.box('#dcc7ab',0,-.15,0,MARKET.halfX*2,.3,MARKET.halfZ*2,ROAD),false);
+    yield;
     batch('帆门',gate);
+    yield;
     batch('钟楼',tower);
     this.clock=new MarketClock(batch);
+    yield;
     batch('茶亭',pavilion);
     batch('泉池',fountain);
+    yield;
     batch('磨坊',mill);
     this.rotor=batch('风帆',blades);
     this.rotor.userData.dynamicMatrix=true;
     this.rotor.position.set(-32,10.13,28.68);
     this.rotor.rotation.z=.47;
+    yield;
     for(const a of sides)for(const b of sides){
       batch('沿街铺屋',c=>{
         for(const shop of SHOPS)if(shop.x*a>0 && shop.z*b>0)house(c,shop);
       });
+      yield;
       batch('市摊',c=>{
         for(const cart of STALLS)if(cart.x*a>0 && cart.z*b>0)stall(c,cart);
       });
+      yield;
     }
     batch('帆旗',c=>FESTOONS.forEach((x,i)=>festoon(c,x,i)));
+    yield;
     batch('树池',c=>LINDENS.forEach(([x,z],i)=>linden(c,x,z,i)));
 
     // Keep the silhouettes, door openings and pathways at every distance.
@@ -312,26 +325,43 @@ export class MarketTown {
         if(source===near)this.inlays.push(part);
       }
     };
+    yield;
     batch('老街招幌',c=>rooftopTrade(c,true)).userData.quarter='老街招幌';
+    yield;
     batch('街坊招幌',c=>rooftopTrade(c,false)).userData.quarter='街坊招幌';
+    yield;
     batch('西市驿道',streets,false).userData.quarter='驿道';
+    yield;
     block('风铃东口',entrance);
-    for(const [i,title] of ['梅花里','金橘巷','迎春街','鱼灯市'].entries())
+    yield;
+    for(const [i,title] of ['梅花里','金橘巷','迎春街','鱼灯市'].entries()) {
       block(title,art=>springQuarter(art,i));
+      yield;
+    }
     block('风铃驿站',inn);
+    yield;
     block('棚车马厩',stable);
+    yield;
     block('远帆商会',guild);
+    yield;
     block('琉芽温室',greenhouse);
+    yield;
     block('溪桥染坊',canal);
+    yield;
     block('蜜梨榨坊',press);
+    yield;
     block('夕贝乐台',bandstand);
+    yield;
     this.waterwheel=batch('染溪水车',paddleWheel);
     this.waterwheel.position.set(WHEEL.x,5.083,WHEEL.z);
     this.waterwheel.userData.dynamicMatrix=true;
     this.waterwheel.userData.quarter='溪桥染坊';
+    yield;
     block('西市花木',art=>greenery(art,true));
+    yield;
     block('街庭花木',art=>greenery(art,false));
     for(const s of sides)for(const side of sides){
+      yield;
       const blockName=(s<0?'西':'东')+(side===1?'南':'北')+'里';
       block(blockName,art=>{
         for(const b of TOWN_HOUSES)if((b.x+51)*s>0 && b.z*side>0)townhouse(art,b);
@@ -350,6 +380,7 @@ export class MarketTown {
     this.rotor.rotation.z=(this.rotor.rotation.z+dt*.31)%(halfTurn*2);
   }
   dispose(){
+    this.assembly.return();
     for(const part of this.group.children)if(part instanceof THREE.Mesh)part.geometry.dispose();
     this.inlays.length=0;
     this.paint.dispose();

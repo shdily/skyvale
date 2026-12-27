@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { meadowSurface } from './meadowSurface';
 
 // Contiguous blocks in the spatially sorted seed array. The last block can
 // be shorter. Neither the seeds nor the order of surviving plants change.
@@ -54,8 +55,9 @@ export class GrowthMask {
   private readonly sums: Uint32Array;
   private readonly stride: number;
   private readonly scale: number;
-  private primed = false;
-  constructor(private readonly map: THREE.Vector4, private readonly size: number) {
+  revision = 0;
+  constructor(private readonly map: THREE.Vector4, private readonly size: number,
+              readonly heightRange?: ReturnType<typeof meadowSurface>['heightRange']) {
     this.stride=size+1;
     this.scale=size/map.w;
     this.sums=new Uint32Array(this.stride*this.stride);
@@ -69,10 +71,10 @@ export class GrowthMask {
         prefix[base+s+x]=row+prefix[base+x];
       }
     }
-    this.primed=true;
+    this.revision++;
   }
   empty(x:number,z:number,w:number,d:number) {
-    if(!this.primed)return false;
+    if(!this.revision)return false;
     const k=this.scale,n=this.size,s=this.stride;
     x=(x-this.map.x)*k-.5;z=(z-this.map.y)*k-.5;
     const l=Math.max(0,Math.floor(x-w*k-.002));
@@ -113,13 +115,39 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
   const sides = Array.from({length: 6}, () => new THREE.Vector3());
   const vp = new THREE.Matrix4(), last = new THREE.Matrix4();
   const eye = new THREE.Vector3();
+  const heightRange = mask?.heightRange;
+  const frustum = new THREE.Frustum(), box = new THREE.Box3(), heights = new THREE.Vector2();
+  // Seeds move only by whole tiles. Reuse the actual ground range across
+  // camera turns, movements and reflected passes until the copy changes.
+  const cache = heightRange ? new Float64Array(bounds.length).fill(NaN) : null;
+  let revision = mask?.revision;
   // Bounds include the full random stagger in meadowPlacement. The
   // per-root shader remains authoritative in every nonempty block.
   const far=fade?fade[1]+Math.abs(fade[2])*.5+.01:Infinity;
   const near=fade?Math.max(0,fade[3]-3.51):0;
   let instances = count;
   let planes = 0;
-  function visibleAt(x: number, z: number, w: number, d: number) {
+  function inGrass(i: number, x: number, z: number, w: number, d: number) {
+    if (!cache || !heightRange) return !mask?.empty(x, z, w, d);
+    if (cache[i] !== x || cache[i+1] !== z) {
+      cache[i] = x;
+      cache[i+1] = z;
+      if (mask!.empty(x, z, w, d)) {
+        cache[i+2] = Infinity;
+        return false;
+      }
+      heightRange(x, z, w, d, heights);
+      // Include buried roots, the flower head diagonal and the tallest
+      // possible blade (.54 * 1.55 * 1.35), with a rounding margin.
+      cache[i+2] = heights.x - .2;
+      cache[i+3] = heights.y + 1.2;
+    }
+    if (cache[i+2] === Infinity) return false;
+    box.min.set(x-w-reach, cache[i+2], z-d-reach);
+    box.max.set(x+w+reach, cache[i+3], z+d+reach);
+    return frustum.intersectsBox(box);
+  }
+  function visibleAt(i: number, x: number, z: number, w: number, d: number) {
     const dx = Math.abs(x - eye.x), dz = Math.abs(z - eye.z);
     const lx = Math.max(0, dx - w), lz = Math.max(0, dz - d);
     if (lx*lx + lz*lz > far*far || (dx+w)**2 + (dz+d)**2 < near*near) return false;
@@ -127,13 +155,17 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
       const edge = sides[p];
       if (edge.x*x + edge.y*z + edge.z + Math.abs(edge.x)*(w+reach) + Math.abs(edge.y)*(d+reach) < 0) return false;
     }
-    return !mask?.empty(x, z, w, d);
+    return inGrass(i, x, z, w, d);
   }
   function update(camera: THREE.Camera) {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (vp.equals(last)) return instances;
+    if (revision !== mask?.revision) {
+      revision = mask?.revision;
+      cache?.fill(NaN);
+    } else if (vp.equals(last)) return instances;
     last.copy(vp);
     planes = horizontalClip(vp, sides);
+    if (cache) frustum.setFromProjectionMatrix(vp);
     eye.setFromMatrixPosition(camera.matrixWorld);
     let submitted = 0;
     let changed=false;
@@ -145,14 +177,14 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
       // A seam can split a block into two or four pieces. Each piece is
       // contained by a translated copy of the bounds. Reject a block only
       // if every possible copy is wholly outside the image or growth mask.
-      if (!visibleAt(x, z, w, d)) {
+      if (!visibleAt(i, x, z, w, d)) {
         const wrapX = Math.abs(x-eye.x) + w >= tile*.5;
         const wrapZ = Math.abs(z-eye.z) + d >= tile*.5;
         if (!wrapX && !wrapZ) continue;
         const otherX = x + (x < eye.x ? tile : -tile);
         const otherZ = z + (z < eye.z ? tile : -tile);
-        if (!(wrapX && visibleAt(otherX, z, w, d)) && !(wrapZ && visibleAt(x, otherZ, w, d))
-          && !(wrapX && wrapZ && visibleAt(otherX, otherZ, w, d))) continue;
+        if (!(wrapX && visibleAt(i, otherX, z, w, d)) && !(wrapZ && visibleAt(i, x, otherZ, w, d))
+          && !(wrapX && wrapZ && visibleAt(i, otherX, otherZ, w, d))) continue;
       }
       if(offsets[submitted]!==b*BLOCK) changed=true;
       offsets[submitted++] = b*BLOCK;

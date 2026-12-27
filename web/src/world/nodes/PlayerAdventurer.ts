@@ -140,9 +140,13 @@ export class PlayerAdventurer {
 
   get fusion() { return this.form; }
 
+  prepareFusion() {
+    this.suit ??= new FusionSuit(this.rig);
+  }
+
   setFusion(form?: FusionForm) {
     if (this.form === form) return;
-    if (form) this.suit ??= new FusionSuit(this.rig);
+    if (form) this.prepareFusion();
     this.form = form;
     this.suit?.set(form);
     this.companion.visible = !form;
@@ -300,8 +304,7 @@ export class PlayerAdventurer {
     const next = travellerById(id);
     const built = createTraveller(next);
     const form = this.form;
-    this.suit?.dispose();
-    this.suit = undefined;
+    this.suit?.rebind(built.rig);
     this.form = undefined;
     this.avatar.removeFromParent();
     this.avatar.traverse(object => {
