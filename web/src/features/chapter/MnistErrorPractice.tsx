@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '@/app/router';
-import { recordChapterMastered } from '@/app/gameState';
+import { recordChapterMastered } from '@/app/studyProgress';
 import { Button } from '@/ui/components';
 import { TopBar } from '@/ui/TopBar';
 import { filterDigits, imageToRgba, loadMnistLite, type MnistSplit } from '@/train/mnist';

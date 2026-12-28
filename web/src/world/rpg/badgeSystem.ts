@@ -1,9 +1,9 @@
 /**
- * 晴岚物语 · 徽章系统（纯函数）。
+ * 苍岚之境 · 徽章系统（纯函数）。
  *
  * 徽章数据直接来源于 gymLeaders.json 的 badgeEffect 字段（经 gymChallenge 导出），
  * 本模块负责：收集记录查询、效果聚合（全局生效）、套装效果、徽章墙视图数据。
- * 战斗接入点：badgeDamageBonusByBattleElement 在发起道馆挑战时作为伤害加成注入。
+ * 战斗接入点：badgeDamageBonusByBattleElement 在发起星曜试炼庭时作为伤害加成注入。
  */
 
 import { battleElementOf, type BattleElement } from './gymRules';
@@ -33,7 +33,7 @@ export function badgeWallEntries(game: BadgeGameLike): BadgeView[] {
     return {
       badge,
       badgeName: gym?.badgeName ?? badge,
-      gymName: gym?.name ?? '未知道馆',
+      gymName: gym?.name ?? '未知试炼庭',
       element: gym?.element ?? '?',
       accent: gym?.building.accent ?? '#8fd8e8',
       effect: gym?.badgeEffect ?? { type: 'none', value: 0, desc: '暂无效果数据。' },
@@ -128,7 +128,7 @@ export function defenseBonus(summary: BadgeEffectsSummary, element: string): num
 }
 
 /**
- * 徽章伤害加成 → 战斗元素倍率表（道馆挑战引擎用）。
+ * 徽章伤害加成 → 战斗元素倍率表（星曜试炼庭引擎用）。
  * 主题元素经 battleElementOf 映射后按战斗元素合并（如火系 +5% 并入风系）。
  */
 export function badgeDamageBonusByBattleElement(

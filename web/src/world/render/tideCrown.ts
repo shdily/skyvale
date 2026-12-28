@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { cutStoneArch, makeFlutedColumnGeometry } from './painterly/cutStone';
 import { markJoinery } from './painterly/joinery';
 import { tideCrownFloor } from './tideMasonry';
+import { buildAlpineSpruceGeometry, createBarkMaterial } from './BotanicalFoliage';
+import { createCrownMaterial } from './painterly/crowns';
 
 type Paint = THREE.Material;
 interface Finishes { pale: Paint; dark: Paint; arch: Paint; bronze: Paint; amber: Paint }
@@ -162,30 +164,11 @@ export function* buildTideCrown(parent: THREE.Group, low: boolean, finishes: Fin
 export function* tideIslets(parent:THREE.Group, spires:number[][], rows:number[]) {
   const ledges: THREE.BufferGeometry[]=[];
   const slate=['#665872','#71657f','#70687b','#5f6875','#6b6373'];
-  // Serrated windward skirts, with trunks extending into their own ledge.
+  // Reuse the mountain forest's silhouette and spherical lighting at the coast.
+  const trees: THREE.Matrix4[]=[];
   function cypress(x:number,y:number,z:number,h:number,seed:number) {
-    const p:number[]=[];
-    const branch=(i:number,j:number): [number,number,number]=>{
-      const a=2*Math.PI*i/8+seed+.21*j;
-      const rise=(j+1.2)/6.8;
-      const w=(1-rise)*h*(.21+.045*Math.cos(3*a+j));
-      return [x+w*Math.sin(a)+rise*h*.06, y+h*(rise+.051*Math.sin(5*a+j)), z+w*Math.cos(a)];
-    };
-    for(let j=0;j<5;j++)for(let i=0;i<8;i++){
-      const a=branch(i,j),b=branch(i+1,j);
-      const peak=y+Math.min(1,(j+4.15)/6.8)*h;
-      p.push(...a,...b,x+.065*h,peak,z, ...b,...a,x,y+(j+.67)*h/6.8,z);
-    }
-    for(let i=0;i<4;i++){
-      const a=i*Math.PI/2,b=a+Math.PI/2;
-      const r=.021*h;
-      p.push(x+r*Math.sin(a),y-1.7,z+r*Math.cos(a),x+r*Math.sin(b),y-1.7,z+r*Math.cos(b),x,y+.61*h,z);
-    }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-    g.computeVertexNormals();
-    paintSolid(g,seed%2?'#415760':'#374256',{scale:.28,seed,bark:true});
-    ledges.push(g);
+    trees.push(new THREE.Matrix4().makeRotationY(seed)
+      .scale(new THREE.Vector3(.036*h,.065*h,.036*h)).setPosition(x,y,z));
   }
   function crag(x:number,z:number,r:number,top:number,seed:number) {
     const n=11;
@@ -261,6 +244,18 @@ export function* tideIslets(parent:THREE.Group, spires:number[][], rows:number[]
     const mesh=new THREE.Mesh(mergeGeometries(ledges),createPainterlySolid(painterlyAir()));
     mesh.name='tide-islets';
     parent.add(mesh);
+    if (trees.length) {
+      const spruce=buildAlpineSpruceGeometry(true);
+      const bark=new THREE.InstancedMesh(spruce.trunk,createBarkMaterial(),trees.length);
+      const crown=new THREE.InstancedMesh(spruce.foliage,createCrownMaterial(0xffffff,true),trees.length);
+      trees.forEach((m,i)=>{ bark.setMatrixAt(i,m); crown.setMatrixAt(i,m); });
+      bark.name='tide-cypress-trunks';
+      crown.name='tide-cypress-crowns';
+      crown.renderOrder=1;
+      crown.computeBoundingSphere();
+      crown.boundingSphere!.radius+=1;
+      parent.add(bark,crown);
+    }
   } finally {
     for(const g of ledges)g.dispose();
   }

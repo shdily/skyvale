@@ -1,7 +1,7 @@
 {
-  "name": "晴岚物语 · Skyvale",
-  "short_name": "晴岚物语",
-  "description": "与精灵伙伴踏上群岛之旅，挑战秘境，在遗迹里探索模型的学习过程。",
+  "name": "Skyvale · 苍岚之境｜御风群岛与灵契纪行",
+  "short_name": "苍岚之境",
+  "description": "与精灵结契，御风飞越群岛，探访双城，寻找散落在遗迹间的宝藏。",
   "start_url": "./#/world",
   "display": "fullscreen",
   "orientation": "landscape",

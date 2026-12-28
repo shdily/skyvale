@@ -22,7 +22,7 @@ export function WorldSaveControls() {
     lock.current = true;
     try {
       const source = await exportAppSave();
-      downloadWorldFile(new Blob([source], { type: 'application/json' }), 'echo-isles-save.json');
+      downloadWorldFile(new Blob([source], { type: 'application/json' }), 'skyvale-save.json');
       setStatus('存档已导出。');
     } catch {
       setStatus('导出失败，请重试。');

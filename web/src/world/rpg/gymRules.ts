@@ -1,13 +1,13 @@
 /**
- * 晴岚物语 · 道馆规则引擎（纯函数 · 可配置 · 可扩展）。
+ * 苍岚之境 · 试炼庭规则引擎（纯函数 · 可配置 · 可扩展）。
  *
- * 每座道馆对应一个 GymRule：组队限制（禁用/必含元素）、伤害/速度修正、
+ * 每座试炼庭对应一个 GymRule：组队限制（禁用/必含元素）、伤害/速度修正、
  * 回合开始/结束的场地事件钩子。规则只产出不可变的 GymRuleEffect 声明，
  * 由 gymChallenge 的战斗引擎统一结算，本模块不持有战斗状态、不读写存档。
  *
  * 元素约定：战斗内沿用 petBattle/trainerBattle 的 风/潮/岩 三元素三角；
- * 道馆主题元素（草/火/虫/地/冰/水…）通过 THEME_TO_BATTLE 映射到战斗元素，
- * 用于禁牌/必含校验与馆主队伍属性（馆主只派出本属性伙伴）。
+ * 试炼庭主题元素（草/火/虫/地/冰/水…）通过 THEME_TO_BATTLE 映射到战斗元素，
+ * 用于禁牌/必含校验与庭主队伍属性（庭主只派出本属性伙伴）。
  * 映射假设：火/虫/风 归入灵活的风系；草/水/冰 归入水的潮系；地/岩 归入岩系。
  */
 
@@ -23,7 +23,7 @@ export function elemFactor(a: BattleElement, b: BattleElement): number {
   return a === b ? 1 : BEATS[a] === b ? 1.45 : 0.78;
 }
 
-/** 道馆主题元素 → 战斗元素映射表（可扩展：新主题在此追加）。 */
+/** 试炼庭主题元素 → 战斗元素映射表（可扩展：新主题在此追加）。 */
 export const THEME_TO_BATTLE: Readonly<Record<string, BattleElement>> = {
   草: '潮', 火: '风', 虫: '风', 风: '风', 地: '岩', 岩: '岩', 冰: '潮', 水: '潮',
 };
@@ -87,7 +87,7 @@ export interface GymRuleFlags {
 }
 
 /**
- * 道馆规则定义。新增道馆规则只需实现一个 GymRule 并注册进 GYM_RULES。
+ * 试炼庭规则定义。新增试炼庭规则只需实现一个 GymRule 并注册进 GYM_RULES。
  * 所有钩子必须是纯函数：相同输入得到相同输出。
  */
 export interface GymRule {
@@ -105,9 +105,9 @@ export interface GymRule {
   readonly flags?: GymRuleFlags;
   /** 自定义组队校验：返回 null 通过，否则返回中文拒绝原因。 */
   validateTeam?(team: readonly RuleTeamMember[]): string | null;
-  /** 玩家对馆主伤害系数。 */
+  /** 玩家对庭主伤害系数。 */
   playerDamageScale?(ctx: GymRuleContext): number;
-  /** 馆主对玩家伤害系数。 */
+  /** 庭主对玩家伤害系数。 */
   leaderDamageScale?(ctx: GymRuleContext): number;
   /** 玩家宠物速度系数（场地降速等）。 */
   playerSpeedScale?(ctx: GymRuleContext): number;
@@ -117,19 +117,19 @@ export interface GymRule {
   onTurnEnd?(ctx: GymRuleContext): GymRuleEffect[];
 }
 
-/* ------------------------------------------------------------ 八大道馆规则 */
+/* ------------------------------------------------------------ 八座星曜试炼庭规则 */
 
-/** 灵叶道馆：新手试炼，禁用水系（潮）伙伴；馆主只派草系。 */
+/** 灵叶庭：新手试炼，禁用水系（潮）伙伴；庭主只派草系。 */
 const leafRule: GymRule = {
   id: 'leaf',
   label: '新手试炼',
-  desc: '馆主队伍按潮系对战。挑战者禁用潮系伙伴，战斗中不可主动换人。',
+  desc: '庭主队伍按潮系对战。挑战者禁用潮系伙伴，战斗中不可主动换人。',
   bannedElements: ['潮'],
   banNote: '禁用潮系伙伴',
   flags: { noSwitch: true },
 };
 
-/** 炽炉道馆：锻台灼热，每回合结束双方出战宠物受 5% 最大体力灼烧；禁止冰系（潮）伙伴。 */
+/** 炽炉庭：锻台灼热，每回合结束双方出战宠物受 5% 最大体力灼烧；禁止冰系（潮）伙伴。 */
 const emberRule: GymRule = {
   id: 'ember',
   label: '锻台灼热',
@@ -138,11 +138,11 @@ const emberRule: GymRule = {
   banNote: '禁止使用潮系伙伴',
   onTurnEnd: () => [
     { kind: 'damage', target: 'player-active', pct: 0.05, text: '锻台热浪翻涌，灼烧蔓延' },
-    { kind: 'damage', target: 'foe-active', pct: 0.05, text: '馆主的伙伴也被火星灼伤' },
+    { kind: 'damage', target: 'foe-active', pct: 0.05, text: '庭主的伙伴也被火星灼伤' },
   ],
 };
 
-/** 茧丝道馆：丝网陷阱。场地持续降速；第 5 回合起我方最慢宠物隔回合被丝缠住；需至少 1 只虫系（风）。 */
+/** 茧丝庭：丝网陷阱。场地持续降速；第 5 回合起我方最慢宠物隔回合被丝缠住；需至少 1 只虫系（风）。 */
 const silkRule: GymRule = {
   id: 'silk',
   label: '丝网陷阱',
@@ -155,7 +155,7 @@ const silkRule: GymRule = {
     : [],
 };
 
-/** 风廊道馆：乱流场地。每 3 回合随机横风把宠物吹向边缘悬崖；禁止携带持有道具。 */
+/** 风廊庭：乱流场地。每 3 回合随机横风把宠物吹向边缘悬崖；禁止携带持有道具。 */
 const galeRule: GymRule = {
   id: 'gale',
   label: '乱流场地',
@@ -166,7 +166,7 @@ const galeRule: GymRule = {
     : [],
 };
 
-/** 沙海道馆：流沙塌陷 + 沙暴。每 3 回合随机塌陷（一只伙伴速度减半）；沙暴干扰使用户伤害 -10%。 */
+/** 沙海庭：流沙塌陷 + 沙暴。每 3 回合随机塌陷（一只伙伴速度减半）；沙暴干扰使用户伤害 -10%。 */
 const sandRule: GymRule = {
   id: 'sand',
   label: '流沙场地',
@@ -180,16 +180,16 @@ const sandRule: GymRule = {
     : [],
 };
 
-/** 磐岩道馆：磐岩主场。馆主宠物防御 +50%（受到的伤害降至 2/3）；禁止一击必杀；不设时间上限。 */
+/** 磐岩庭：磐岩主场。庭主宠物防御 +50%（受到的伤害降至 2/3）；禁止一击必杀；不设时间上限。 */
 const stoneRule: GymRule = {
   id: 'stone',
   label: '磐岩主场',
-  desc: '馆主宠物防御 +50%（我方造成的伤害降至 2/3）；禁止一击必杀类技能；战斗不设时间上限。',
+  desc: '庭主宠物防御 +50%（我方造成的伤害降至 2/3）；禁止一击必杀类技能；战斗不设时间上限。',
   flags: { noTimeLimit: true, noOhko: true },
   playerDamageScale: () => 1 / 1.5,
 };
 
-/** 霜华道馆：深冻结冰。每 4 回合冰面冻结，随机一只伙伴无法行动；禁止火系（风）伙伴。 */
+/** 霜华试炼庭：深冻结冰。每 4 回合冰面冻结，随机一只伙伴无法行动；禁止火系（风）伙伴。 */
 const frostRule: GymRule = {
   id: 'frost',
   label: '深冻结冰',
@@ -201,16 +201,16 @@ const frostRule: GymRule = {
     : [],
 };
 
-/** 冻港道馆：终局试炼。无道具、无换人；馆主三只伙伴携带强化道具（馆主伤害 +15%）。 */
+/** 冻港庭：终局试炼。无道具、无换人；庭主三只伙伴携带强化道具（庭主伤害 +15%）。 */
 const tideRule: GymRule = {
   id: 'tide',
   label: '终局试炼',
-  desc: '禁止使用道具、禁止中途交换伙伴；馆主三只伙伴全部携带强化道具（馆主伤害 +15%）。',
+  desc: '禁止使用道具、禁止中途交换伙伴；庭主三只伙伴全部携带强化道具（庭主伤害 +15%）。',
   flags: { noItems: true, noSwitch: true },
   leaderDamageScale: () => 1.15,
 };
 
-/** 道馆 id → 规则。键与 gymLeaders.json 的 gyms[].id 一致。 */
+/** 试炼庭 id → 规则。键与 gymLeaders.json 的 gyms[].id 一致。 */
 export const GYM_RULES: Readonly<Record<string, GymRule>> = {
   'gym-leaf': leafRule,
   'gym-ember': emberRule,
@@ -222,14 +222,14 @@ export const GYM_RULES: Readonly<Record<string, GymRule>> = {
   'gym-tide': tideRule,
 };
 
-/** 未配置规则的道馆使用标准规则（无场地效果，保证新道馆可直接上线）。 */
+/** 未配置规则的试炼庭使用标准规则（无场地效果，保证新试炼庭可直接上线）。 */
 export const DEFAULT_GYM_RULE: GymRule = {
   id: 'standard',
   label: '标准规则',
   desc: '无特殊场地规则。',
 };
 
-/** 取道馆规则；未注册时回落标准规则。 */
+/** 取试炼庭规则；未注册时回落标准规则。 */
 export function ruleForGym(gymId: string): GymRule {
   return GYM_RULES[gymId] ?? DEFAULT_GYM_RULE;
 }

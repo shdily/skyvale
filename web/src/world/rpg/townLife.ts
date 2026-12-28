@@ -67,15 +67,15 @@ export function taskNeed(id:Commission,b:TownLife,record:VisitRecord):string | u
       if(b.sightings.length<2)return '到野外接近两种不同的精灵。绯霞塔与雾凇灯林都有低等级伙伴。';
       break;
     case 'outpost':
-      if(!b.seals.courier)return '请先在铃帆集的风铃驿站完成送信。';
+      if(!b.seals.courier)return '请先在归帆集的归帆驿站完成送信。';
       if(!b.ribbons)return '到溪桥染坊织一条彩缎，给王城的驿使。';
       break;
     case 'garden':
-      if(!record.catchCount)return '先在野外收服一只精灵，把图鉴带给花师。';
+      if(!record.catchCount)return '先在野外收服一只精灵，把收服记录带给花师。';
       if(!b.tarts)return '花苑里的伙伴也想尝尝烘焙巷的梨酥，需要 1 份。';
       break;
     case 'arena':
-      if(!record.wins)return '和训练师进行一场切磋并取胜，然后回来报到。';
+      if(!record.wins)return '在旅人切磋中获胜一次，再回来向教官报到。';
       break;
     case 'sanctum':{
       const remaining=ALL_SEALS.filter(key=>key!=='sanctum' && !b.seals[key]).length;

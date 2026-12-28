@@ -376,8 +376,29 @@ async function chartEvidence(name) {
   throw new Error(`The ${name} experiment did not meet the CanvasTexture visibility checks.`);
 }
 
+// petRounds owns the real touch controls, including the approach prompt.
+// Observe the live duet while the panel is mounted, before confirmation.
+async function partnerRounds() {
+  const [,turns]=await Promise.all([
+    page.waitForFunction(()=>{
+      const cue=document.querySelector('.duel .fusion-crest[data-partner-id][data-partner-action]');
+      const p=window.__worldPerf;
+      return !!cue && !!cue.querySelector('.partner-cue__hand') && !!cue.querySelector('.partner-cue__paw') &&
+        !!p.partnerId && cue.dataset.partnerId===p.partnerId &&
+        p.companionVisible===true && p.travellerVisible===true && !document.querySelector('.duel').innerText.includes('合体');
+    },null,{timeout:14000}),
+    petRounds(page,report),
+  ]);
+  return turns;
+}
+
+const fieldPair=ability=>page.waitForFunction(ability=>{
+  const p=window.__worldPerf;
+  return !!p.partnerId && p.partnerAbility===ability && p.companionVisible===true && p.travellerVisible===true;
+},ability,{timeout:4000});
+
 async function traverseHydra() {
-  const name = '赤焰三首兽';
+  const name = '炽冕三首兽';
   const id = 'boss-nan-hydra';
   const bossApproach = await walkToPrompt(name);
   report.currentStep = 'Choose pet moves against the hydra';
@@ -386,7 +407,7 @@ async function traverseHydra() {
   await target.waitFor();
   const attackStart = await position();
   const combatReadouts = [await target.innerText()];
-  const strikes = await petRounds(page,report);
+  const strikes = await partnerRounds();
   await field.waitFor();
   assert.ok(strikes > 0);
   await record('Step 5. Walked to the hydra and broke its guard', { bossApproach, attackStart, strikes, combatReadouts });
@@ -509,7 +530,7 @@ async function traverseEvaluation() {
   await page.locator('.world__log-switch button:last-child').tap();
   const camps = page.getByRole('navigation', { name: '营地快捷通行' });
   await camps.getByRole('button', { name: '银叶林海', exact: true }).tap();
-  const blocked = page.locator('.toast-stack').getByText(/先完成萤晶洞窟和铃风渡门条件/);
+  const blocked = page.locator('.toast-stack').getByText(/先完成萤晶洞窟和听风渡门条件/);
   await blocked.waitFor();
   const campFeedback = await blocked.innerText();
   const after = await position();
@@ -528,15 +549,15 @@ async function recruitSeedbell() {
   await toggleTravel(true);
   await page.getByRole('button', { name: /^旅图\s*\(/ }).tap();
   await page.locator('.world__log-switch button:last-child').tap();
-  await journal.getByRole('button', { name: /籽铃坡 · 芽铃兽/ }).tap();
+  await journal.getByRole('button', { name: /青芽坡 · 青芽灵/ }).tap();
   const fieldObjective = page.getByRole('region', { name: '野外探索目标' });
-  await fieldObjective.getByText(/籽铃坡/).waitFor();
+  await fieldObjective.getByText(/青芽坡/).waitFor();
   // Skirt the inlet between the evaluation ruin and the habitat on foot.
-  const habitatApproach = await walkToPrompt('籽铃坡', {
+  const habitatApproach = await walkToPrompt('青芽坡', {
     target: [-10, 32], waypoints: [[-40, 70], [-12, 34]],
   }, fieldObjective);
   report.currentStep = 'Respond to the seedbell melody and recruit the companion';
-  const habitat = page.getByRole('region', { name: '野外结伴 · 芽铃兽' });
+  const habitat = page.getByRole('region', { name: '野外结伴 · 青芽灵' });
   const confirm = habitat.getByRole('button', { name: '结伴同行' });
   const status = habitat.getByRole('status');
   await habitat.getByRole('button', { name: '中音籽铃' }).tap();
@@ -592,6 +613,7 @@ async function clearFirstCavern() {
     }, wallZ);
     await hud.getByText(new RegExp(`击碎晶壁.*${index}/2`)).waitFor();
     await ability.tap({ timeout: 22000 });
+    await fieldPair('assist');
     const nextCue = index === 0 ? /击碎晶壁.*1\/2/ : /踩亮中央绿环/;
     await hud.getByText(nextCue).waitFor();
     await record(`Crystal wall ${index + 1} blocked walking and was removed by touch assist`, { stopped });
@@ -606,7 +628,7 @@ async function clearFirstCavern() {
   report.currentStep = 'Beat the cavern elite and verify first-clear rewards';
   const before = (await savedGame()).game;
   assert.ok(!before.sanctuaries?.['dawn-cavern']?.cleared);
-  const strikes = await petRounds(page,report);
+  const strikes = await partnerRounds();
   assert.ok(strikes > 0);
   await page.waitForFunction(() => window.__worldPerf.sanctuaryCleared);
   const result = (await waitForSave(game => game.sanctuaries?.['dawn-cavern']?.cleared)).game;
@@ -708,7 +730,7 @@ async function defeatBoss(id) {
   await page.locator('.duel__rival').filter({hasText:enemy.name}).waitFor();
   const experiment = id === 'boss-entropy-overlord';
   const challenge = page.getByRole('region',{name:experiment ? '原位破防实验' : '原位破防挑战'});
-  await petRounds(page,report);
+  await partnerRounds();
   await challenge.waitFor();
   const before = (await savedGame()).game;
   if (experiment) {
@@ -806,6 +828,7 @@ async function traverseSecondGate() {
       return p.z >= limit-0.01 && p.z < limit+0.55 && p.speed < 0.12;
     },edge);
     await fly.tap({timeout:22000});
+    await fieldPair('flight');
     await page.waitForFunction(z => Math.abs(window.__worldPerf.z-z)<0.05,landing);
     if (edge>0) {
       await walkCavern('Set the convolution ring on foot',() =>
@@ -815,8 +838,8 @@ async function traverseSecondGate() {
     await record('Crossed the grotto ledge '+edge,{landing});
   }
   await walkCavern('Reach the grotto elite',() => window.__worldPerf.z < -38,null);
-  await page.locator('.world__target-head').filter({hasText:'铃潮飞鳐'}).waitFor();
-  await petRounds(page,report);
+  await page.locator('.world__target-head').filter({hasText:'鸣潮飞鳐'}).waitFor();
+  await partnerRounds();
   const result = (await waitForSave(game => game.sanctuaries?.['waterfall-grotto']?.cleared)).game;
   assert.equal(result.sanctuaries['waterfall-grotto'].clears,1);
   assert.ok(result.companions['foam-fin'] && result.relics['relic-foam-wings']);
@@ -885,8 +908,8 @@ async function opening() {
   report.bundle = await page.evaluate(() => performance.getEntriesByType('resource')
     .find(entry => /\/WorldPage-[^/]+\.js$/.test(entry.name))?.name);
   const spawn = await position();
-  assert.deepEqual([spawn.x, spawn.z], [-65, -18], 'A new adventure should start on 晴帆花坡.');
-  await expectStep(1, '初到铃风镇');
+  assert.deepEqual([spawn.x, spawn.z], [-65, -18], 'A new adventure should start on 朝岚花坡.');
+  await expectStep(1, '初到听风镇');
   const initialSave = (await savedGame())?.game ?? {};
   assert.deepEqual(initialSave.knowledge ?? {}, {});
   assert.deepEqual(initialSave.defeatedEnemies ?? {}, {});
@@ -942,10 +965,10 @@ async function opening() {
   await write();
   assert.ok(report.learningLoop.withinTenMinutes);
 
-  const battleApproach = await walkToPrompt('杂音团子');
+  const battleApproach = await walkToPrompt('蚀噪游灵');
   report.currentStep = 'Break the noise anomaly and complete the combat lesson';
   const breakPanel = page.getByRole('region', { name: '原位破防挑战' });
-  const target = page.locator('.duel__rival').filter({ hasText: '杂音团子' });
+  const target = page.locator('.duel__rival').filter({ hasText: '蚀噪游灵' });
   await target.waitFor();
   const beforeCombat = await target.innerText();
   if (process.env.ECHO_DUEL_VIEWS === '1') {
@@ -968,7 +991,7 @@ async function opening() {
       assert.ok(layout.opening > height*.28 && layout.overflow <= 1 && layout.clipped <= 1);
     }
   }
-  const strikes = await petRounds(page,report);
+  const strikes = await partnerRounds();
   await breakPanel.getByRole('button', { name: '优化器依据反向梯度更新参数 θ', exact: true }).tap();
   await breakPanel.getByRole('button', { name: /发动知识终结技.*净化异常体/ }).tap();
   await waitForSave(game => game.defeatedEnemies?.['mob-noise-slime'] && game.quizSolved?.['1.1']);
@@ -979,7 +1002,7 @@ async function opening() {
   report.currentStep = 'Upgrade the tide blade through the equipment workshop';
   await openMainRoute();
   await objective.getByRole('button', { name: '打开工坊' }).tap();
-  const forge = page.getByRole('dialog', { name: '旅人行装工坊' });
+  const forge = page.getByRole('dialog', { name: '行旅风物工坊' });
   await forge.locator('.rpg-forge__card').filter({ hasText: '唤灵风铃' }).getByRole('button', { name: /升级/ }).tap();
   await waitForSave(game => game.upgrades?.cannon === 1);
   await forge.getByRole('button', { name: '关闭行装工坊' }).tap();

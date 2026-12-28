@@ -49,7 +49,7 @@ try {
         const { x, z } = window.echoEncounterScene.getObjectByName(id).position;
         window.__worldPlacePlayer(x - 5.1, z, -Math.PI * 0.5, 0.14, 9);
       }, enemy);
-      const target = page.locator('.world__target-bar').filter({ hasText: '拟形狸' });
+      const target = page.locator('.world__target-bar').filter({ hasText: '镜影狸' });
       const cue = target.locator('.world__combat-cue');
       const shield = page.locator('.world__shield-hud em');
       await target.getByRole('button', { name: '迎战' }).tap({ timeout: 15000 });

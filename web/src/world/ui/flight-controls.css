@@ -1,0 +1,58 @@
+/* Keep the release-to-land action separate from both press-and-hold keys.
+ * Safe-area insets come from the existing bottom-right companion dock. */
+.world__dive { display: none; }
+
+:root .world.world--adventure:has(.world__context-note)
+:is(.adventure-controls, .world__companion-actions[data-hand], .world__interact-prompt) {
+  visibility: hidden;
+}
+
+:root .world.world--adventure[data-field-ui] .world__companion-actions[data-hand]:has(.world__dive) {
+  --altitude-key: clamp(56px, 9vw, 70px);
+  & :is(.world__dive, .world__climb) {
+    position: absolute;
+    bottom: 4px;
+    right: calc(100% + 6px);
+    box-sizing: border-box;
+    width: var(--altitude-key);
+    min-width: 0;
+    height: 48px;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: white;
+    background: var(--story-wave, #174257);
+    border: var(--story-rim, 1px solid #adfff2);
+    border-radius: 16px;
+    box-shadow: var(--story-shadow, var(--sky-shadow));
+    font: 800 11px/1.2 system-ui;
+    appearance: none;
+    pointer-events: auto;
+    touch-action: none;
+    & svg { width: 21px; height: 21px; pointer-events: none; }
+    & kbd { display: none; }
+    &:active { border-color: #ffdb86; box-shadow: inset 0 2px 4px #08293d80; }
+    &:focus-visible { outline: 2px solid #ffdb86; }
+  }
+  & .world__dive {
+    right: calc(100% + 14px + var(--altitude-key));
+    & svg { transform: rotate(180deg); }
+  }
+  & .world__stamina { width: calc(100% + 14px + 2 * var(--altitude-key)); }
+}
+
+:root .world.world--adventure :is(.adventure-controls, .world__companion-actions[data-hand]) button {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .world.world--adventure[data-field-ui] .adventure-controls .adventure-controls__stick,
+  :root .world.world--adventure[data-field-ui] .adventure-controls .adventure-controls__stick span {
+    transition: none;
+  }
+}

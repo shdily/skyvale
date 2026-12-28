@@ -50,7 +50,7 @@ if len(sys.argv) > 2:
                             f"第 {n:04d} 张　·　{frame['time']:.1f} 秒"))
 if run.get('duelViews'):
     battles.extend([
-        photo('journey/duel-1920.png', '小岚兽与杂音团子', '1920 × 1080'),
+        photo('journey/duel-1920.png', '苍岚灵狐与蚀噪游灵', '1920 × 1080'),
         photo('journey/duel-844.png', '横屏技能栏', '844 × 390'),
         photo('journey/duel-667.png', '窄横屏', '667 × 375'),
         photo('journey/duel-390.png', '竖屏', '390 × 844'),
@@ -64,7 +64,7 @@ for number, chapter in enumerate(chapters, 1):
     quest_photos.append(photo('journey/journey/' + image['file'], f"{number:02d}　{chapter['title']}",
                               f"沿途画面 {begin+1:04d} – {end:04d}　·　{chapter['desc']}"))
 quest_photos.append(photo('journey/ending.png', '主线完成', '返回探索并刷新，再核对进度与奖励'))
-parts.append(section('从铃风镇到长夜领主',
+parts.append(section('从听风镇到永夜司命',
     f'新档触屏实走，{len(frames)} 张沿途画面，{len(run["duels"])} 场对战。'
     '<a href="journey/journey/index.html">逐帧查看</a>　<a href="journey/main.json">操作与存档核对记录</a>', quest_photos))
 
@@ -101,7 +101,7 @@ if (root / 'comparison').is_dir():
 
 page = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>晴岚物语 · 实机回放</title><style>
+<title>苍岚之境 · 实机回放</title><style>
 *{box-sizing:border-box}body{margin:auto;max-width:1460px;padding:4vw;background:#0b1b25;color:#fdf3da;
 font:16px/1.7 system-ui,sans-serif}h1,h2{font-family:Georgia,'SimSun',serif;letter-spacing:.08em}
 h1{font-size:clamp(32px,5vw,66px);margin:0}h2{margin:0}section{border-top:1px solid #6e83825e;padding:28px 0}
@@ -115,7 +115,7 @@ dialog{background:#0b1b25;color:#fff;border:1px solid #6a9ba1;max-width:99vw;pad
 dialog::backdrop{background:#06151de8}dialog img{display:block;max-height:80vh;max-width:94vw;margin:auto}
 nav{display:flex;gap:10px;align-items:center;justify-content:center;margin:6px auto;flex-wrap:wrap}
 button{font:inherit;color:#ffe4ae;background:#173847;padding:8px 14px;border:1px solid #789b9b;border-radius:10px}
-</style><header>晴岚物语　/　触屏实测<h1>沿途画面与对战</h1>
+</style><header>苍岚之境　/　触屏实测<h1>沿途画面与对战</h1>
 <p>这些画面来自游戏运行时。沿途采样有时间间隔，不涵盖每个渲染帧。 <a href="routes.html">步行路线图</a></p></header>"""
 page += ''.join(parts)
 page += """<p>以上评分是施工方自己的判读，没有独立盲评。</p>

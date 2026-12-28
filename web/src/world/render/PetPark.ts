@@ -7,9 +7,9 @@ import { figurePaint } from './painterly/figure';
 import type { FrustumScheduler } from './FrustumScheduler';
 
 /**
- * 晴岚宠物公园场景（程序化几何，无外部模型）。
+ * 栖风牧原场景（程序化几何，无外部模型）。
  *
- * 选址：晨汐原野营地（-24, 37）西南约 18m 的高地，实测地形平坦
+ * 选址：听风原野营地（-24, 37）西南约 18m 的高地，实测地形平坦
  * （中心海拔 ≈4.2，14m 半径内高差 <0.8m），远离海岸悬崖。
  * 内容：草坪圆盘、小湖与石岸、三座宠物窝、食槽、玩具、围栏、
  * 入口拱门（未解锁时栅门关闭 + 琥珀色钥匙纹章）、灯柱、树木、花丛。
@@ -135,7 +135,7 @@ export class PetPark {
       add(berry, amber, troughX - 0.35 + i * 0.35, troughY + 0.52, troughZ + (i % 2 ? 0.1 : -0.08));
     }
     this.obstacles.push({ ...toWorld(troughX, troughZ), radius: 0.95 });
-    // -- 玩具：弹弹球（动态）、呼啦圈、小木棍 --------------------------------
+    // -- 玩具：回旋球（动态）、呼啦圈、小木棍 --------------------------------
     const ballGeo = new THREE.IcosahedronGeometry(0.32, 1);
     const ballMat = figurePaint('#e08a3c');
     this.materials.push(ballMat);

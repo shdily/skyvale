@@ -1,5 +1,5 @@
-import { fusionArt, FUSION_COST } from './fusionArts';
-import { evolutionAbility } from '../rpg/evolution';
+import { resonanceArt, RESONANCE_COST, partnerCast, partnerEntry } from './fusionArts';
+import { evolutionStageView } from '../rpg/evolution';
 import type { GameSnapshot } from '@/app/gameState';
 import type { WorldEnemyDef } from '@/world/rpg/rpgContent';
 import { battleParty } from '../rpg/battleParty';
@@ -70,9 +70,9 @@ export function elementalMovesForElement(element:Element): readonly MoveDef[] {
 export type BattleAction = {skill:string} | {swap:number};
 export interface PetFighter {
   /**
-   * 知识伙伴 = CompanionId；扩展宠物（rosterFighter 适配）= PetInstance.uid 的受控转型。
+   * 旅途伙伴 = CompanionId；野外精灵（rosterFighter 适配）= PetInstance.uid 的受控转型。
    * 不放宽为 `CompanionId | string` 的原因：PetBattlePanel/PartnerMark 等 UI 以
-   * CompanionId 消费本字段，放宽会波及禁改的 UI 文件；uid 永远查不到知识伙伴定义，
+   * CompanionId 消费本字段，放宽会波及禁改的 UI 文件；uid 永远查不到旅途伙伴定义，
    * 由 moveInfo/playTurn 的 `companionById(...)?.ability ?? role ?? 'assist'` 兜底。
    */
   id:CompanionId;
@@ -85,14 +85,17 @@ export interface PetFighter {
   afflictions:Affliction[];
   /** 暴击率（0–0.08，来自亲密度）；缺省 0 = 不暴击。旧存档无 petPark 时恒为 0。 */
   crit?:number;
-  /** 扩展宠物的定位（assist/flight/guard）；知识伙伴缺省，回落到 companionById().ability。 */
+  /** 野外精灵的定位（assist/flight/guard）；旅途伙伴缺省，回落到 companionById().ability。 */
   role?:'assist'|'flight'|'guard';
-  /** 扩展宠物的等级（经验/伤害公式用）；知识伙伴缺省。 */
+  /** 野外精灵的等级（经验/伤害公式用）；旅途伙伴缺省。 */
   level?:number;
 }
 export interface PetBattle {
   team:PetFighter[]; active:number; turn:number;
-  foe:{name:string; element:Element; hp:number; max:number; speed:number; power:number; boss:boolean; afflictions:Affliction[]};
+  foe:{name:string; element:Element; hp:number; max:number; speed:number; power:number; boss:boolean; afflictions:Affliction[];
+    /** Boss armor is a local encounter resource. No persistent progress is required to break it. */
+    ward?:number;
+  };
   result:'choose'|'replace'|'won'|'lost';
   bonus:boolean;
   /** A field barrier survives until the first actual foe hit. */
@@ -107,6 +110,8 @@ export interface BattleBeat {
   guarded?:boolean;
   cast?:string;
   status?:Status;
+  statusTick?:boolean;
+  brokeWard?:boolean;
   /** 本拍是否暴击（伤害 ×1.5）；缺省 false。 */
   crit?:boolean;
 }
@@ -174,13 +179,14 @@ export function fighterModifiers(game: GameSnapshot, id: CompanionId): {
 export function prepareFighter(game: GameSnapshot, id: CompanionId): PetFighter {
   const p=companionById(id)!;
   const rank=game.companions[p.id];
-  const role=evolutionAbility(p.id,game.evolutionStages?.[p.id] ?? 0,p.ability);
-  const stats=companionPower({...p,ability:role},rank,game.companionTraining[p.id]?.summary,Object.keys(game.knowledge ?? {}).length,game.evolutionStages?.[p.id]);
+  const form=evolutionStageView(p.id,game.evolutionStages?.[p.id] ?? 0);
+  const role=form.ability;
+  const stats=companionPower(p,rank,undefined,0,form.stage);
   // 亲密度 + 生活状态修正（旧存档缺省 → 全部 ×1、crit 0，逐字段零回归）。
   const mods=fighterModifiers(game,p.id);
   const max=Math.round(game.maxShield*.86+rank*12+(role==='guard'?stats.guardMs/150:0));
   const [element,signature]=species[p.id];
-  return {id:p.id,name:p.name,rank,element,signature,role,hp:max,max,
+  return {id:p.id,name:form.formName,rank,element,signature,role,hp:max,max,
     speed:Math.round((7+game.level+rank+(role==='flight'?5:0))*mods.speed),
     power:Math.round((stats.damage*.58+game.cannonDamage*.46+game.level)*mods.power),
     charge:0, uses:{pulse:Infinity,signature:4,shelter:3,resonance:2},
@@ -189,6 +195,10 @@ export function prepareFighter(game: GameSnapshot, id: CompanionId): PetFighter 
 
 export function beatsElement(element: PetFighter['element']) {
   return beats[element];
+}
+
+export function weakTo(element: Element): Element {
+  return beats[beats[element]];
 }
 
 export function beginBattle(game:GameSnapshot, enemy:WorldEnemyDef, bonus=false, approach?:CompanionAbility):PetBattle {
@@ -201,13 +211,13 @@ export function beginBattle(game:GameSnapshot, enemy:WorldEnemyDef, bonus=false,
   if (approach === 'assist') team[0].charge = 1;
   return {team,active:0,turn:1,result:'choose',bonus,openingWard:approach==='guard',
     foe:{name:enemy.name,element:foeElement,hp:enemy.maxHp,max:enemy.maxHp,
-      power:11+enemy.level*2,speed:8+enemy.level,boss:enemy.isBoss,afflictions:[]}};
+      power:11+enemy.level*2,speed:8+enemy.level,boss:enemy.isBoss,ward:enemy.isBoss?2:0,afflictions:[]}};
 }
 
 export function nextIntent(s:PetBattle) {
   const heavy = s.turn%3===0;
   const enraged=s.foe.boss && s.foe.hp<=s.foe.max*.5;
-  return {name:heavy?'崩潮重压':s.turn%2?'暗纹脉冲':'碎星回旋',
+  return {silences:heavy && s.foe.boss, name:heavy?'崩潮重压':s.turn%2?'暗纹脉冲':'碎星回旋',
     power:Math.round(s.foe.power*(heavy?1.85:1)*(enraged?1.15:1)),heavy,enraged};
 }
 
@@ -215,10 +225,10 @@ export function nextIntent(s:PetBattle) {
 export function moveInfo(p:PetFighter, skill:string) {
   if (skill==='pulse') return {name:'回音弹',note:'无属性 · 积攒 1 点',scale:1,kind:'attack' as const,priority:0};
   if (skill==='shelter') return {name:'守心',note:'减伤 80% · 回复 20%',scale:0,kind:'support' as const,priority:1};
-  if (skill==='fusion') return {...fusionArt(p.element), kind:'attack' as const};
+  if (skill==='fusion') return {...resonanceArt(p.element), kind:'attack' as const};
   if (skill==='resonance') return {name:'群岛共振',note:'消耗 2 点 · 强力一击',scale:2.35,kind:'attack' as const,priority:-1};
   if (skill==='signature') {
-    // 扩展宠物（uid）不在知识伙伴表里 → 回落 fighter.role，再兜底 assist（行为与旧版一致）。
+    // 野外精灵（uid）不在旅途伙伴表里 → 回落 fighter.role，再兜底 assist（行为与旧版一致）。
     const role=p.role ?? companionById(p.id)?.ability ?? 'assist';
     return {name:p.signature,
       note:role==='guard'?'减伤一半 · 积攒 1 点':role==='flight'?'抢先行动 · 积攒 1 点':'双重共鸣 · 积攒 2 点',
@@ -248,6 +258,37 @@ export function equipSlots(p:PetFighter, slotIds:readonly string[]): PetFighter 
   return {...p, slots, uses};
 }
 
+export function skillBlocked(p:PetFighter, skill:string):string | undefined {
+  const core = (skills as readonly string[]).includes(skill);
+  const move = !core && skill!=='fusion' ? moveById(skill) : undefined;
+  if (!core && skill!=='fusion' && (!move || !p.slots.includes(skill))) return '未装备';
+  if (skill!=='fusion' && !p.uses[skill]) return '次数用尽';
+  const sealedAttack = move ? move.kind==='attack' || move.kind==='swift'
+    : skill==='signature' || skill==='resonance' || skill==='fusion';
+  if (sealedAttack && sealed(p.afflictions)) return '沉默中';
+  const cost = skill==='fusion' ? RESONANCE_COST : skill==='resonance' ? 2 : 0;
+  if (p.charge<cost) return `还需 ${cost-p.charge} 点共鸣`;
+}
+
+/** A preview uses the same immutable beats as the live turn, including an
+ * interrupted cast, damage over time and a free mandatory replacement. */
+export function forecastPetAction(state:PetBattle, action:BattleAction) {
+  const beats=playTurn(state,action);
+  const next=beats.at(-1)?.state;
+  if(!next) return;
+  const first=beats.find(b=>!b.statusTick);
+  const fighter=next.team[next.active];
+  const label=!first ? '状态结算'
+    : first.source==='swap' ? (state.result==='replace'?'免费补位':'换入后')
+    : !beats.some(b=>b.skill) ? '未出招'
+    : first.source==='foe' ? '后手' : '先手';
+  return {
+    label, allyHp:fighter.hp, allyDelta:fighter.hp-state.team[next.active].hp,
+    foeDamage:state.foe.hp-next.foe.hp, charge:fighter.charge, result:next.result,
+    brokeWard:beats.some(b=>b.brokeWard), swapped:first?.source==='swap',
+  };
+}
+
 /** Resolve in speed order. Each beat is immutable so the display can replay it once. */
 export function playTurn(initial:PetBattle,action:BattleAction):BattleBeat[] {
   if(initial.result==='won' || initial.result==='lost') return [];
@@ -255,28 +296,32 @@ export function playTurn(initial:PetBattle,action:BattleAction):BattleBeat[] {
     if(!('swap' in action)) return [];
     const next=initial.team[action.swap];
     if(!next || next.hp<=0 || action.swap===initial.active) return [];
-    return [{state:{...initial,active:action.swap,result:'choose'},source:'swap',text:next.name+' · 合体完成',damage:0}];
+    return [{state:{...initial,active:action.swap,result:'choose'},source:'swap',text:partnerEntry(next.name,'replace'),damage:0}];
   }
+  if ('skill' in action) {
+    if (skillBlocked(initial.team[initial.active],action.skill)) return [];
+  } else if (!initial.team[action.swap]?.hp || action.swap===initial.active) return [];
   const beats:BattleBeat[]=[];
   let s=initial;
   const intent=nextIntent(s);
   const pet=()=>s.team[s.active];
   const update=(p:PetFighter)=>{s={...s,team:s.team.map((v,i)=>i===s.active?p:v)};};
   let guard=1;
-  let appliedStatus:Status|undefined;
 
   // 回合开始：双方状态 tick（灼烧/中毒扣血，回合数递减）。
   const activeEffects=pet().afflictions;
   const petTick=tick(activeEffects,pet().max);
-  if(petTick.damage>0){
-    const p=pet();
-    update({...p,hp:Math.max(0,p.hp-petTick.damage),afflictions:petTick.list});
-    beats.push({state:s,source:'pet',damage:petTick.damage,cast:'状态流失',text:`${p.name} 受状态影响 −${petTick.damage}`});
-  } else update({...pet(),afflictions:petTick.list});
+  const allyHp=Math.max(0,Math.min(pet().max,pet().hp+petTick.heal-petTick.damage));
+  const allyDelta=allyHp-pet().hp;
+  update({...pet(),hp:allyHp,afflictions:petTick.list});
+  if(allyDelta) beats.push({state:s,source:'pet',statusTick:true,damage:Math.max(0,-allyDelta),
+    cast:'状态结算',text:pet().name+(allyDelta>0?' 回复 +':' 受状态影响 −')+Math.abs(allyDelta)});
   const foeTick=tick(s.foe.afflictions,s.foe.max);
-  const drained=Math.min(s.foe.hp,foeTick.damage);
-  s={...s,foe:{...s.foe,hp:s.foe.hp-drained,afflictions:foeTick.list}};
-  if(drained) beats.push({state:s,source:'foe',damage:drained,cast:'状态流失',text:s.foe.name+' 受状态影响 −'+drained});
+  const foeHp=Math.max(0,Math.min(s.foe.max,s.foe.hp+foeTick.heal-foeTick.damage));
+  const foeDelta=foeHp-s.foe.hp;
+  s={...s,foe:{...s.foe,hp:foeHp,afflictions:foeTick.list}};
+  if(foeDelta) beats.push({state:s,source:'foe',statusTick:true,damage:Math.max(0,-foeDelta),
+    cast:'状态结算',text:s.foe.name+(foeDelta>0?' 回复 +':' 受状态影响 −')+Math.abs(foeDelta)});
   if(!s.foe.hp || !pet().hp) {
     const result=!s.foe.hp?'won':s.team.some(p=>p.hp)?'replace':'lost';
     beats[beats.length-1].state={...s,turn:s.turn+1,result};
@@ -291,34 +336,30 @@ export function playTurn(initial:PetBattle,action:BattleAction):BattleBeat[] {
     }
     if (s.openingWard) {
       s={...s,openingWard:false};
-      beats.push({state:s,source:'foe',guarded:true,cast:intent.name,text:'合体护盾抵消了'+intent.name,damage:0});
+      beats.push({state:s,source:'foe',guarded:true,cast:intent.name,text:'伙伴的护盾挡下了'+intent.name,damage:0});
       return;
     }
     // P1-5：敌方攻击伤害不再乘己方减速系数（麻痹/冰冻曾带来 30–50% 隐藏减伤，无设计依据，
     // 且与 worldBattle.foeStrike 口径不一致）。减速只影响出手顺序（见 petEffSpeed），不影响承伤。
     const damage=Math.min(p.hp,Math.max(1,Math.round(intent.power*factor(s.foe.element,p.element)*guard)));
-    update({...p,hp:p.hp-damage});
-    beats.push({state:s,source:'foe',guarded:guard<1,cast:intent.name,text:`${intent.name} · ${p.name} −${damage}`,damage});
+    // An exposed ally can be silenced for the following turn. A guard or
+    // field ward blocks the status. The current action has already been chosen.
+    const silence=intent.silences && guard===1 && damage<p.hp;
+    update({...p,hp:p.hp-damage,afflictions:silence?afflict(p.afflictions,'silence',1):p.afflictions});
+    beats.push({state:s,source:'foe',guarded:guard<1,cast:intent.name,
+      status:silence?'silence':undefined,text:`${intent.name} · ${p.name} −${damage}${silence?' · 沉默':''}`,damage});
   };
 
   if ('swap' in action) {
     const next=s.team[action.swap];
-    if(!next || !next.hp || action.swap===s.active) return [];
     s={...s,active:action.swap,result:'choose'};
-    beats.push({state:s,source:'swap',text:next.name+' · 合体完成',damage:0});
+    beats.push({state:s,source:'swap',text:partnerEntry(next.name,'call'),damage:0});
     counter();
   } else {
     const skill=action.skill;
     const p0=pet();
-    // 技能可用性：核心技查 uses；元素技查 uses 且需在启悟槽内。沉默禁攻击技。
-    const art = skill==='fusion' ? fusionArt(p0.element) : undefined;
-    const isCore = !!art || (skills as readonly string[]).includes(skill);
-    const move = isCore ? null : moveById(skill);
-    const inSlot = move ? p0.slots.includes(skill) : false;
-    const attackSealed = sealed(activeEffects) && (move ? move.kind==='attack' || move.kind==='swift' : skill==='signature' || skill==='resonance' || !!art);
-    if(s.result!=='choose' || (art ? p0.charge<FUSION_COST : !p0.uses[skill]) || !isCore && !inSlot || attackSealed
-      || (skill==='resonance' && p0.charge<2)) return [];
-
+    const art = skill==='fusion' ? resonanceArt(p0.element) : undefined;
+    const move = moveById(skill);
     // 麻痹/冰冻跳过判定（确定性）。
     const skip = skipChance(activeEffects);
     const confChance = confusionChance(activeEffects);
@@ -338,7 +379,7 @@ export function playTurn(initial:PetBattle,action:BattleAction):BattleBeat[] {
       const petEffSpeed = Math.round(p0.speed * speedFactor(activeEffects));
       const foeEffSpeed = Math.round(s.foe.speed * speedFactor(initial.foe.afflictions));
       let faster: boolean;
-      if(isCore){
+      if(!move){
         faster = info.priority>0 || skill==='shelter' || (skill==='signature' && role!=='assist') || petEffSpeed>=foeEffSpeed;
       } else {
         faster = info.priority>0 ? true : info.priority<0 ? false : petEffSpeed>=foeEffSpeed;
@@ -347,14 +388,21 @@ export function playTurn(initial:PetBattle,action:BattleAction):BattleBeat[] {
       if(!faster) counter();
       if(pet().hp>0) {
         const p=pet();
-        const move2 = isCore ? null : moveById(skill)!;
-        const gain = art ? -FUSION_COST : skill==='resonance'?-2:skill==='signature' && role==='assist'?2:1;
-        if (!art) guard = skill==='shelter' ? .2 : skill==='signature' && role==='guard' ? .5 : move2?.kind==='support' ? .5 : 1;
+        const gain = art ? -RESONANCE_COST : skill==='resonance'?-2:skill==='signature' && role==='assist'?2:1;
+        if (!art) guard = skill==='shelter' ? .2 : skill==='signature' && role==='guard' ? .5 : move?.kind==='support' ? .5 : 1;
         let heal=art ? Math.min(p.max-p.hp,Math.round(p.max*art.heal)) : 0;
         if(skill==='shelter') heal=Math.min(p.max-p.hp,Math.round(p.max*.2));
-        else if(move2 && move2.kind==='heal') heal=Math.min(p.max-p.hp,Math.round(p.max*.25));
-        const baseDamage=p.power*info.scale*(s.bonus?1.45:1)*
-          (skill==='pulse' || (move2 && move2.kind!=='attack') ?1:factor(p.element,s.foe.element));
+        else if(move && move.kind==='heal') heal=Math.min(p.max-p.hp,Math.round(p.max*.25));
+        // A neutral strike removes one layer. A weakness hit or a resonance
+        // art breaks both layers and applies the partner's elemental effect.
+        const elemental = skill!=='pulse' && info.scale>0;
+        const weakness = elemental && beatsElement(p.element)===s.foe.element;
+        const armor = s.foe.ward ?? 0;
+        const pierce = info.scale===0 ? 0 : (weakness || art) ? 2 : 1;
+        const ward = Math.max(0,armor-pierce);
+        const brokeWard = armor>0 && !ward;
+        const baseDamage=p.power*info.scale*(s.bonus?1.45:1)*(ward>0 ? .7 : 1)*
+          (elemental?factor(p.element,s.foe.element):1);
         // 暴击判定（确定性）：salt 用 `crit:${skill}`，与状态判定的 salt=skill 互不干扰，
         // 同回合同 HP 同技能结果恒定，推演预览与实际回合一致。
         // crit 缺省 / 为 0（旧存档）时永不暴击；非攻击技 baseDamage=0 也不判暴击。
@@ -363,22 +411,22 @@ export function playTurn(initial:PetBattle,action:BattleAction):BattleBeat[] {
         const damage=Math.min(s.foe.hp,Math.round(baseDamage*(crit?1.5:1)));
         // 元素技附加状态（确定性概率）。
         let foeAfflictions=s.foe.afflictions;
-        appliedStatus=undefined;
-        if(move2 && move2.statusChance && detRoll(s.turn,p.hp,skill)<move2.statusChance){
-          const st=elementStatus[move2.element as StatusElement];
-          foeAfflictions=afflict(foeAfflictions,st,2);
-          appliedStatus=st;
+        let appliedStatus:Status|undefined;
+        if (damage<s.foe.hp && ((brokeWard && weakness) || art ||
+          (move?.statusChance && detRoll(s.turn,p.hp,skill)<move.statusChance))) {
+          appliedStatus=elementStatus[p.element as StatusElement];
+          foeAfflictions=afflict(foeAfflictions,appliedStatus,2);
         }
         // 辅助技：风之域降敌速（以冰冻模拟减速），水镜/磐石壁以减伤体现。
-        if(move2 && move2.kind==='support' && move2.element==='风'){
+        if(move && move.kind==='support' && move.element==='风'){
           foeAfflictions=afflict(foeAfflictions,'freeze',1);
         }
-        update({...p,hp:p.hp+heal,charge:Math.min(3,p.charge+gain),
+        update({...p,hp:p.hp+heal,charge:Math.min(RESONANCE_COST,p.charge+gain),
           uses:art ? p.uses : {...p.uses,[skill]:p.uses[skill]-1}});
-        s={...s,foe:{...s.foe,hp:s.foe.hp-damage,afflictions:foeAfflictions}};
+        s={...s,foe:{...s.foe,hp:s.foe.hp-damage,ward,afflictions:foeAfflictions}};
         beats.push({state:s,source:'pet',skill,cast:info.name,damage,
-          status:appliedStatus, crit,
-          text:`${p.name} · ${info.name}${crit?' 会心一击':''} ${damage?'−'+damage:''}${heal?' 回复 '+heal:''}${appliedStatus?' · '+statusInfo[appliedStatus].name:''}`});
+          status:appliedStatus, crit, brokeWard,
+          text:`${partnerCast(p.name,skill,info.name)}${crit?' 会心一击':''} ${damage?'−'+damage:''}${heal?' 回复 '+heal:''}${brokeWard?' · 破盾':''}${appliedStatus?' · '+statusInfo[appliedStatus].name:''}`});
         if(faster && s.foe.hp>0) counter();
       }
     }

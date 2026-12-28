@@ -121,8 +121,8 @@ try {
         await page.setViewportSize(landscape);
         await page.locator('.turn-phone[open]').waitFor({ state: 'hidden' });
         await checkSize(landscape.height);
-        await page.evaluate(() => { location.hash = '/'; });
-        await page.waitForFunction(() => !document.querySelector('.world') &&
+        await page.evaluate(() => { location.hash = '#/start'; });
+        await page.waitForFunction(() => document.querySelector('.journey-start') && !document.querySelector('.world') &&
           !document.documentElement.style.getPropertyValue('--world-height') &&
           !document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
       }

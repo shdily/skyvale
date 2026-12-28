@@ -5,6 +5,10 @@ export { TOWN_BOUNDS, TOWN_COVERINGS } from './townPlan';
 /** All shop, awning, step and sign positions use metres east / south of the
  * market cross. The gate to the old world is the east end of the street. */
 export const MARKET = { x:-290, z:124, y:39.12, halfX:48, halfZ:37 } as const;
+// Four storeys put the lower edge of the dial above the pitch of the
+// northeastern row of houses as seen from the harbour meadow.
+export const BELL_LIFT = 24;
+export const BELL_TOP = BELL_LIFT+30.5;
 
 export type ShopStyle = 'gable' | 'hip' | 'dormer' | 'arcade' | 'tower' | 'twin';
 export interface Shop {
@@ -45,8 +49,8 @@ export const LINDENS = [[-43,-11],[-43,11],[-17,32],[-22,-32],[11,-32],[28,32],
 const citizen = (name:string, x:number, z:number, yaw:number, line:string) =>
   ({name, x:MARKET.x+x, z:MARKET.z+z, yaw, line});
 export const MARKET_PEOPLE = [
-  citizen('栀子 · 花铺',34,-9.6,0,'欢迎来铃帆集！钟楼下的花，都是从晚霞台地带来的。'),
-  citizen('青岚 · 调香师',25,-9.6,0,'白瓶里装着松针和橙花。下雨的时候，香味会更浓。'),
+  citizen('栀子 · 花铺',34,-9.6,0,'欢迎来归帆集！钟楼下的花，都是从晚霞台地带来的。'),
+  citizen('晴茉 · 调香师',25,-9.6,0,'白瓶里装着松针和橙花。下雨的时候，香味会更浓。'),
   citizen('阿梨 · 果商',16,-9.6,0,'黄的是日穗高原的梨，红的是山口的苹果。挑个最甜的吧！'),
   citizen('云绡 · 织工',7,-9.6,0,'看看头顶这些小帆旗，家家都绣了自己的花纹。'),
   citizen('春棠 · 园丁',-7,-9.6,0,'沿着钟楼前的路往南走，能看到喷泉和茶亭。'),
@@ -56,9 +60,9 @@ export const MARKET_PEOPLE = [
   citizen('杜衡 · 药师',-25,9.6,Math.PI,'走远路前先歇歇脚。西北边山路长，雪线以上记得添件衣裳。'),
   citizen('桃生 · 农夫',-16,9.6,Math.PI,'从农场到这儿要翻两道坡，趁着晨雾出发刚刚好。'),
   citizen('余陶 · 学徒',16,9.6,Math.PI,'师父的店在街那头，我做的第一批花瓶今天也摆上了！'),
-  citizen('酥酥 · 糕点师',25,9.6,Math.PI,'沿街闻到的肉桂香就是从这里飘出去的。'),
+  citizen('桂酥 · 糕点师',25,9.6,Math.PI,'沿街闻到的肉桂香就是从这里飘出去的。'),
   citizen('织秋 · 裁缝',34,9.6,Math.PI,'新到的布料都在这排花棚下，紫色那卷留给了王城的客人。'),
-  citizen('朝露 · 信使',39,-3.9,-1.15,'穿过东门沿着石路下山，就能回铃风原野。'),
+  citizen('朝露 · 信使',39,-3.9,-1.15,'穿过东门沿着石路下山，就能回听风原野。'),
   citizen('澄音 · 钟表匠',2.8,-14.5,-.47,'听，钟楼里的齿轮还在走。每到集日，我都上去校准一次。'),
   citizen('竹溪 · 茶娘',2,20.2,Math.PI,'茶亭四面通风，坐在这里就能看见整条集市。'),
   citizen('谷雨 · 旅人',-4.3,6.4,1.26,'我一路从东边的云冠王城来，这里总算能歇脚了。'),
@@ -73,9 +77,9 @@ export const TOWN_NEIGHBORS = [
   citizen('格里 · 行会长',-79,-23,0,'商会有新委托。厅后的邮艇一装满货，就会把包裹送去各地。'),
   citizen('青禾 · 果园主',-135,17,Math.PI,'轻轻托起一只蜜梨，梗自己脱落就熟了。南边棚里正榨第一缸梨汁。'),
   citizen('织汐 · 染织师',-79,21,Math.PI,'水车把渠水送进染缸。看桥边晾的布，这一抹蓝要染上七遍。'),
-  citizen('禾铃 · 驿站长',61,-12,0,'欢迎到铃帆集！沿彩旗穿过老街，就能找到商会。温室还要再往西走。'),
+  citizen('禾音 · 驿站长',61,-12,0,'欢迎到归帆集！沿彩旗穿过老街，就能找到商会。温室还要再往西走。'),
   citizen('松露 · 糕点师',12,-47,0,'面团在炉火旁醒一夜。清早揉进新收的梨丁，刚出炉的味道能飘过钟楼。'),
-  citizen('小满 · 花房学徒',-125,-14,-1.16,'温室有两扇门。走过叶巢，北门外的种子铺还在开着。'),
+  citizen('穗满 · 花房学徒',-125,-14,-1.16,'温室有两扇门。走过叶巢，北门外的种子铺还在开着。'),
   citizen('眠茶 · 守巢人',-138,-33,.68,'天冷时我会推开顶窗晒晒太阳。簇成一团的嫩叶，也能给精灵蛋保暖。'),
   citizen('杉舟 · 飞艇领航员',-87,-51,2.25,'吊篮已经系稳了。两根缆绳都得拉紧，才不怕山风转向。'),
   citizen('夏汀 · 验货员',-98,-5.3,.74,'商会记录的每一艘货船都有自己的旗色。你的家乡挂哪一面旗呢？'),
@@ -86,9 +90,9 @@ export const TOWN_NEIGHBORS = [
   citizen('弦冬 · 听众',5,46,-2.38,'钟楼报时前，乐师会先试几段音阶，路过的精灵都跟着摇摆。'),
   citizen('洛安 · 车夫',57,10,.82,'马厩里备着换洗的缰绳，赶路的车就停在对面的驿站。'),
   citizen('雪松 · 药草师',-24,-47,.64,'花房送来的薄荷不能暴晒。先挂在阴凉处，再和干花包进小布袋。'),
-  citizen('羽团 · 旅店掌柜',56,-25,1.23,'寄存的行李放在柜台边。听到东门的风铃，就知道邮车到了。'),
+  citizen('羽庭 · 旅店掌柜',56,-25,1.23,'寄存的行李放在柜台边。听到东门的风铃，就知道邮车到了。'),
   citizen('春栗 · 果篮小贩',-144,26,1.27,'果子要一层一层码好。送到烘焙巷最东边的那只篮子，是今天最甜的一批。'),
-  citizen('铃麦 · 抄谱师',27,49,-1.75,'每年秋天，集市的乐队都要为收获节写一首新曲。你也带伙伴来听吧。'),
+  citizen('麦音 · 抄谱师',27,49,-1.75,'每年秋天，集市的乐队都要为收获节写一首新曲。你也带伙伴来听吧。'),
 ];
 
 // Broad ground contacts and elevated solids are separate. Walking under an
@@ -148,10 +152,10 @@ for(const [x,z] of TEA_POSTS){
 }
 volume(3,22,14.6,14.6,11.95,5);
 volume(3,23.8,4.5,1.5,1.32);
-volume(0,-24,8.58,8.91,32);
+volume(0,-24,8.58,8.91,BELL_TOP);
 volume(0,-24,6.43,9.43,5.67,4.17);
-volume(0,-24,10.4,10.4,32,9.86);
-volume(0,-24,11.2,11.2,32,22.38);
+volume(0,-24,10.4,10.4,BELL_TOP,9.86);
+volume(0,-24,11.2,11.2,BELL_TOP,22.38+BELL_LIFT);
 volume(-32,32,6.5,6.5,17.1);
 volume(-32,28.68,12,1.68,17.5,4);
 volume(0,9.7,5.34,5.34,4.1);

@@ -3,11 +3,11 @@ import { Button } from '@/ui/components';
 import { beatsElement, moveInfo, skills } from '../combat/petBattle';
 import type { CompanionRosterProps } from './CompanionRoster';
 import { PartnerMark } from './PartnerMark';
-import { buildAlbum, collectionStats, evolutionPreview, stageView, ELEMENTS, type AlbumElement } from './albumUtils';
+import { buildAlbum, collectionStats, evolutionPreview, stageView, growthAction, ELEMENTS, type AlbumElement } from './albumUtils';
 import type { CompanionId } from '@/world/rpg/modelCompanions';
 import './partner-album.css';
 
-type AlbumProps = Pick<CompanionRosterProps,'owned'|'activeId'|'cores'|'onEquip'|'onTrain'>;
+type AlbumProps = Pick<CompanionRosterProps,'owned'|'activeId'|'cores'|'onEquip'|'onTrain'|'onGestures'>;
 
 function Panorama() {
   return <svg className="album-view" viewBox="0 0 240 260" aria-hidden="true">
@@ -17,7 +17,7 @@ function Panorama() {
   </svg>;
 }
 
-export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumProps) {
+export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip, onGestures}:AlbumProps) {
   const [chosen, choose] = useState(activeId);
   const [combat, showCombat] = useState(false);
   const [filter, setFilter] = useState<AlbumElement | 'all'>('all');
@@ -27,8 +27,9 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumPro
   const hint = useId();
 
   // 图鉴数据层：全部宠物（含未收服剪影）+ 收集度。owned 提供已收服集合。
-  const ownedIds = useMemo(()=>new Set(owned.map(p=>p.id)),[owned]);
-  const allEntries = useMemo(()=>buildAlbum(ownedIds),[ownedIds]);
+  const allEntries = useMemo(()=>buildAlbum(
+    new Set(owned.map(p=>p.id)), Object.fromEntries(owned.map(p=>[p.id,p.stage ?? 0])),
+  ),[owned]);
   const stats = useMemo(()=>collectionStats(allEntries),[allEntries]);
   const undiscovered = useMemo(()=>allEntries.filter(e=>!e.owned && (filter==='all' || e.element===filter)),[allEntries,filter]);
   const visibleOwned = useMemo(()=>owned.filter(p=>{
@@ -41,7 +42,8 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumPro
   const p = visibleOwned[index] ?? visibleOwned[0] ?? owned[0];
   const active = p.id===activeId;
   const fighter = p.fighter;
-  const short = Math.max(0,p.nextCost - cores);
+  const short = p.rank>=p.rankCap ? 0 : Math.max(0,p.nextCost - cores);
+  const action = growthAction(p.rank,p.rankCap,p.nextCost);
   const entry = allEntries.find(e=>e.id===p.id);
   const view = entry ? stageView(entry) : { name:p.name, accent:p.accent };
   const evoPreview = entry ? evolutionPreview(entry) : null;
@@ -102,7 +104,7 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumPro
         <span>查看左侧线索，寻找新的伙伴。</span>
         <button type="button" onClick={()=>setFilter('all')}>查看全部</button>
       </div>
-    ) : <article className="album-page" aria-label={p.name+'的档案'}>
+    ) : <article className="album-page" aria-label={view.name+'的档案'}>
       <div className="album-figure" key={p.id}
         onPointerDown={e=>{if(e.isPrimary){touch.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}}}
         onPointerCancel={()=>{touch.current=undefined;}}
@@ -120,7 +122,7 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumPro
       <div className="album-notes">
         <div className="album-title" role="status">
           <h3>{view.name}</h3>
-          <span aria-label={'等级 '+p.rank+' / '+p.rankCap}>{Array.from({length:p.rankCap},(_,i)=><i key={i} data-lit={i<p.rank}/>)}</span>
+          <span aria-label={'阶位 '+p.rank+' / '+p.rankCap}>{Array.from({length:p.rankCap},(_,i)=><i key={i} data-lit={i<p.rank}/>)}</span>
         </div>
         <div className="album-tabs" role="group" aria-label="伙伴资料">
           <button type="button" aria-pressed={!combat} onClick={()=>showCombat(false)}>同行</button>
@@ -136,8 +138,8 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumPro
           </> : <>
             <strong>{p.abilityLabel}</strong>
             <p>{p.role} · {p.description}</p>
-            {p.trainingLabel && <p>{p.trainingLabel}</p>}
-            {p.nextUnlock && <p className="album-upgrade">升阶 · {p.nextUnlock}</p>}
+            <p>亲密度 {p.bond ?? 0}/10</p>
+            {p.nextUnlock && p.rank<p.rankCap && <p className="album-upgrade">升阶 · {p.nextUnlock}</p>}
             {evoPreview && <p className="album-evolution">进化 · {evoPreview}</p>}
             {entry && <p className="album-source">来源 · {entry.source}</p>}
           </>}
@@ -145,11 +147,12 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip}:AlbumPro
       </div>
       <div className="album-actions">
         {short>0 && <small id={hint}>还差 {short} 碎片</small>}
-        <Button variant="ghost" size="sm" aria-disabled={active} onClick={()=>{if(!active)onEquip(p.id);}}
-          aria-label={p.name+(active?' · 同行中':' · 设为同行')}>{active?'同行中':'设为同行'}</Button>
-        <Button size="sm" variant="primary" aria-label={p.name+' · '+(p.rank>=p.rankCap?'复训':'训练')+' · '+p.nextCost+' 碎片'}
+        <Button variant="ghost" size="sm" data-open-gestures={active && onGestures ? true : undefined}
+          onClick={()=>active ? onGestures?.() : onEquip(p.id)}
+          aria-label={view.name + (active ? ' · 互动' : ' · 设为同行')}>{active ? '互动' : '设为同行'}</Button>
+        <Button size="sm" variant="primary" aria-label={view.name+' · '+action}
           aria-describedby={short>0?hint:undefined} onClick={()=>onTrain(p.id)}>
-          {p.rank>=p.rankCap?'复训':'星盘训练'} · {p.nextCost} 碎片
+          {action}
         </Button>
       </div>
     </article>}

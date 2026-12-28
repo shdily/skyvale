@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { MESH_COLUMNS, restoreMeshColumns } from './meshColumns';
 
 /** See scripts/art/meshpack.py. Each record holds XYZ snorm16, paint slot and
  * lightness. Smooth normals come from the sculpt's shared vertex topology. */
@@ -34,7 +35,9 @@ function decodeTopology(part: PackedMesh): DecodedMeshTopology {
   const cached = topologyCache.get(part);
   if (cached) return cached;
   const albedo = part.albedo ? decompress(part.albedo) : undefined;
-  const data = decompress(part.data);
+  const data = part.data.startsWith(MESH_COLUMNS)
+    ? restoreMeshColumns(decompress(part.data.slice(MESH_COLUMNS.length)), part.count)
+    : decompress(part.data);
   const coords = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const xyz = new Float32Array(part.count * 3);
   const weave = new Float32Array(part.count);

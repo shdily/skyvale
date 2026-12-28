@@ -31,7 +31,7 @@
     {
       "file": "01-bellwind-meadow-hud.png",
       "regionId": "sector-start",
-      "regionName": "Sector I · Bellwind Meadow (一区 · 铃风原野)",
+      "regionName": "Sector I · Windward Fields (一区 · 听风原野)",
       "desc": "Clear sunlit wildflower meadow with live redesigned Skyvale Field Almanac HUD, hero, companion, 1.1 Ring Pipeline monument & distant Floating Sky City",
       "hudVisible": true,
       "weather": "clear",
@@ -163,8 +163,8 @@
     {
       "file": "05-bellwind-harbor-sunset.png",
       "regionId": "bellwind-harbor",
-      "regionName": "Bellwind Harbor Citadel (晨汐海港)",
-      "desc": "Golden sunset over Bellwind Harbor Citadel, stone pier, hero & companion, Skyvale-crested sailing galleon, warm lanterns & K01 harbor bay",
+      "regionName": "Dawn Harbor Citadel (晨汐海港)",
+      "desc": "Golden sunset over Dawn Harbor Citadel, stone pier, hero & companion, Skyvale-crested sailing galleon, warm lanterns & K01 harbor bay",
       "hudVisible": false,
       "weather": "sunset",
       "sanctuary": null,

@@ -46,6 +46,57 @@ const roster=async()=>{
   await hit(page.getByRole('button',{name:/^伙伴\s*\(/}));
   await el(touch?'.album-roll button':'.companion-roster__card').first().waitFor();
 };
+const interact=async id=>{
+  const open=el('[data-open-gestures]:visible');
+  await open.waitFor();
+  assert.equal(await open.getAttribute('aria-label'),species[id].name+' · 互动');
+  assert.ok(await open.isEnabled());
+  await hit(open);
+  const tray=el('.partner-gestures');
+  await tray.waitFor();
+  assert.equal(await open.count(),0);
+  const actions=['pet','feed','highFive','cheer'];
+  assert.deepEqual((await tray.locator('[data-gesture]').evaluateAll(nodes=>nodes.map(n=>n.dataset.gesture))).sort(),
+    [...actions].sort());
+  report.gestures=[];
+  for(const action of actions) {
+    const control=tray.locator('[data-gesture="'+action+'"]');
+    await hit(control);
+    await page.waitForFunction(([id,action])=>{
+      const p=window.__worldPerf;
+      return p.partnerId===id && p.partnerAction===action;
+    },[id,action],{timeout:4000});
+    const state=await page.evaluate(()=>{
+      const p=window.__worldPerf;
+      return {action:p.partnerAction,partner:p.partnerId,traveller:p.travellerVisible,companion:p.companionVisible};
+    });
+    assert.deepEqual(state,{action,partner:id,traveller:true,companion:true});
+    report.gestures.push(state);
+    assert.ok(await tray.isVisible());
+    await page.waitForFunction(()=>window.__worldPerf.partnerAction===null,null,{timeout:6000});
+  }
+  if(touch)await hit(btn('结束互动'));
+  else await page.keyboard.press('Escape');
+  await tray.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>{
+    const p=window.__worldPerf;
+    return p.partnerId===null && p.partnerAbility===null && p.travellerVisible && p.companionVisible;
+  },null,{timeout:5000});
+};
+const verifyBattlePartner=async(id,action)=>{
+  const cue=el('.duel .fusion-crest[data-partner-id="'+id+'"][data-partner-action="'+action+'"]');
+  await cue.locator('.partner-cue__hand').waitFor();
+  await cue.locator('.partner-cue__paw').waitFor();
+  await page.waitForFunction(id=>{
+    const p=window.__worldPerf;
+    return p.partnerId===id && p.travellerVisible && p.companionVisible;
+  },id,{timeout:4000});
+  assert.deepEqual(await page.evaluate(()=>{
+    const p=window.__worldPerf;
+    return [p.travellerVisible,p.companionVisible,p.partnerId];
+  }),[true,true,id]);
+  assert.doesNotMatch(await el('.duel').innerText(),/合体/);
+};
 const team=()=>el('.party__slot').evaluateAll(list=>list.map(b=>b.dataset.pet));
 const place=async(i,id)=>{
   await hit(el('.party__slot').nth(i));
@@ -93,9 +144,8 @@ try{
       await selected.waitFor();
       assert.equal(await selected.getAttribute('aria-pressed'),'true');
     }
-    const travelling=btn('山岚翎 · 同行中');
-    await travelling.waitFor();
-    assert.equal(await travelling.getAttribute('aria-disabled'),'true');
+    await interact('kite');
+    await roster();
     await hit(btn('出战编队'));await shot('resumed');
     assert.deepEqual(await team(),chosen);
     if(flight){
@@ -107,8 +157,8 @@ try{
       await el('#travel-log').waitFor({state:'hidden'});
       await page.waitForTimeout(800);
       const sample=()=>page.evaluate(()=>{
-        const {x,z,y,gliding,landing,stamina}=window.__worldPerf;
-        return {time:performance.now(),x,y,z,gliding,landing,stamina};
+        const {x,z,y,gliding,landing,stamina,partnerId,partnerAbility,travellerVisible,companionVisible}=window.__worldPerf;
+        return {time:performance.now(),x,y,z,gliding,landing,stamina,partnerId,partnerAbility,travellerVisible,companionVisible};
       });
       const arrived=await sample();
       assert.ok(Math.hypot(arrived.x+53,arrived.z-225)<5);
@@ -136,6 +186,9 @@ try{
         await page.waitForTimeout(480);
       }
       assert.ok(report.flight.some(s=>s.stamina<.045));
+      const airborne=report.flight.filter(s=>s.gliding && !s.landing);
+      assert.ok(airborne.length>8 && airborne.every(s=>s.partnerId==='kite' && s.partnerAbility==='flight' &&
+        s.travellerVisible===true && s.companionVisible===true));
       assert.ok(!report.flight.at(-1).gliding);
       assert.ok(report.flight.at(-1).time-arrived.time>20000);
       await shot('landed');
@@ -157,7 +210,7 @@ try{
       await el('.world__crossing').waitFor({state:'hidden'});
       await page.waitForTimeout(700);
       await shot('battle');
-      assert.equal(await page.evaluate(()=>window.__worldPerf.fusionId),'shale');
+      await verifyBattlePartner('shale','cheer');
       await hit(btn('换宠'));await shot('choices');
       const labels=await el('.duel__team button b').allTextContents();
       assert.deepEqual(labels.map(s=>s.split(' · ')[0]),chosen.map(id=>species[id].name));
@@ -165,13 +218,15 @@ try{
       await el('.duel[data-turn="2"][aria-busy="false"]').waitFor();
       assert.ok((await el('.duel__head').innerText()).includes(species['astral-echo'].name));
       await shot('swapped');
-      assert.equal(await page.evaluate(()=>window.__worldPerf.fusionId),'astral-echo');
+      await verifyBattlePartner('astral-echo','cheer');
       if(mode==='fusion'){
         for(let turn=3;turn<=5;turn++){
           await hit(el('.duel__moves [data-skill="shelter"]'));
           await el('.duel[data-turn="'+turn+'"][aria-busy="false"]').waitFor();
+          await verifyBattlePartner('astral-echo','guard');
         }
         const ultimate=el('.duel__fusion');
+        assert.match(await ultimate.innerText(),/共鸣技/);
         assert.match(await ultimate.innerText(),/磐曜重击/);
         if(touch) {
           await hit(btn('推演'));
@@ -188,7 +243,11 @@ try{
       }
       await duel.waitFor({state:'hidden'});
       await page.waitForTimeout(650);
-      assert.equal(await page.evaluate(()=>window.__worldPerf.fusionId),null);
+      await page.waitForFunction(()=>window.__worldPerf.partnerId===null,null,{timeout:5000});
+      assert.deepEqual(await page.evaluate(()=>{
+        const p=window.__worldPerf;
+        return [p.partnerAbility,p.travellerVisible,p.companionVisible];
+      }),[null,true,true]);
       if(mode!=='fusion') {
         assert.ok(await page.evaluate(()=>window.__worldPerf.companionVisible));
         await roster();await hit(btn('出战编队'));

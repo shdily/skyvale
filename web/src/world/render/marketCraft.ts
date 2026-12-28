@@ -5,6 +5,7 @@ import { painterlyAir } from './painterly/air';
 export const trim = '#f7be5e', ink = '#3d2931', oak = '#88402d', cream = '#fff3d2';
 export const slate = '#3f5268', teal = '#167478', vermilion = '#c74244', lamp = '#ffd089';
 export const STONE=1, TILE=2, WOOD=3, LAMP=4, WATER=5, FLAG=6, ROAD=7, FABRIC=8;
+export const CANOPY=9, LEAF=10, SNOW_BOUGH=11;
 export type Point = [number,number,number];
 
 export function marketPaint(){
@@ -17,11 +18,22 @@ export function marketPaint(){
       #include <begin_vertex>
       vTownPaint=pigment;
       float kind=floor(.5+255.*pigment.w);
-      if(kind==6.) {
-        // Move just the tip, then shade the whole pennant as fabric.
-        vTownPaint.w=8./255.;
-        transformed.x+=.18*uWind.z*sin(2.1*uNow+position.x+position.z);
-        transformed.z+=.09*uWind.z*sin(2.3*uNow+.56*position.z);
+      if(kind==6. || kind==10.) {
+        // Only free tips carry FLAG. Anchored fabric and the crown's
+        // opaque volume remain fixed. Animate from the shared scene clock.
+        vec3 site=(modelMatrix*vec4(position,1.)).xyz;
+        float sway;
+        if(kind==6.) {
+          vTownPaint.w=8./255.;
+          float phase=dot(site.xz,vec2(.57,.34))+.51*site.y;
+          sway=.105+.049*sin(2.1*uNow+phase)+.018*sin(4.6*uNow+.78*phase);
+        } else {
+          sway=.012+.009*sin(2.3*uNow+.75*site.x+.42*site.z);
+        }
+        vec2 downwind=uWind.xy*(sway*uWind.z*uHighland);
+        // Transform a world-space offset back to local coordinates. The row
+        // product uses the transpose of the inverse-transpose normal matrix.
+        transformed+=(mat3(viewMatrix)*vec3(downwind.x,0.,downwind.y))*normalMatrix;
       }
       vWorld=(modelMatrix*vec4(transformed,1.)).xyz;
       vTownNormal=inverseTransformDirection(normalize(transformedNormal),viewMatrix);`,
@@ -81,6 +93,22 @@ export function marketPaint(){
       } else if(kind==5.) {
         float ripple=aNoise(4.8*q+uNow*vec2(-.33,.22));
         spec=vec3(.06,.33,.37)*(.4+.65*ripple)+vec3(.54,.86,.87)*smoothstep(.74,.91,ripple);
+      } else if(kind>=9.) {
+        // Keep the projected sphere normal, including on the two-sided
+        // silhouette blades. Snow rests on the upper half of a bough.
+        n=normalize(vTownNormal);
+        float top=smoothstep(-.67,.83,n.y+.33*(wash-.5));
+        float evergreen=step(max(c.r,c.b)*1.045,c.g);
+        vec3 teal=vec3(.012,.156,.178);
+        vec3 lime=vec3(.58,.801,.116);
+        vec3 lift=mix(c*vec3(.69,.76,.92),c*vec3(1.22,1.14,1.07),top);
+        c=mix(lift,mix(mix(teal,c,top),lime,.35*top*top),evergreen);
+        if(kind==10.)c*=vec3(1.21,1.13,1.);
+        float frost=max(uFrost,step(10.5,kind));
+        c=mix(c,vec3(.761,.904,.997),frost*smoothstep(.32,.66,top)*.93);
+        key=smoothstep(-.36,.74,dot(n,uSun))*sunReach();
+        float back=max(dot(normalize(p-cameraPosition),uSun),0.);
+        spec=c*(stormLight(p,n)+.29*back*back*back*cloudSun()*vec3(1.,.74,.23));
       } else if(kind>=6.) {
         c*=.90+.17*wash+.052*fine*cos(q.x*41.);
       } else c*=.91+.16*wash;
@@ -174,6 +202,12 @@ export class Craft {
     }
     if(g.index)for(const id of g.index.array)this.indices[this.cursor++]=base+id;
     else for(let i=0;i<position.count;i++)this.indices[this.cursor++]=base+i;
+  }
+  /** Bake a shared, smooth planting template into the existing urban batch.
+   * No extra material, vertex channel or draw call is required. */
+  plant(g:THREE.BufferGeometry,c:string,k:number,x:number,y:number,z:number,
+      w:number,h:number,d:number,ry=0,rotation?:THREE.Quaternion) {
+    this.shape(g,c,k,x,y,z,w,h,d,0,ry,0,rotation);
   }
   box(c:string,x:number,y:number,z:number,w:number,h:number,d:number,k=0,rz=0,ry=0,rx=0){
     this.shape(block,c,k,x,y,z,w,h,d,rz,ry,rx);

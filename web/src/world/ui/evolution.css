@@ -1,4 +1,4 @@
-/* 晴岚物语 · 进化工坊（EvolutionPanel）样式 */
+/* 苍岚之境 · 进化工坊（EvolutionPanel）样式 */
 
 .dialog:has(.evo-panel) {
   max-width: min(760px, 100%);
@@ -351,4 +351,42 @@
   .evo-stage__halo {
     animation: none;
   }
+}
+
+/* The outer light moves independently of the animal's silhouette. */
+.evo-stage__display {
+  width: clamp(90px, 23dvh, 156px);
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.evo-stage__display .evo-stage__halo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.evo-stage__spirit {
+  width: 83%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  transition: filter 320ms ease, transform 420ms ease;
+}
+.evo-stage__spirit svg { width: 100%; height: auto; }
+.evo-stage__spirit[data-shiny] svg { filter: hue-rotate(58deg) saturate(1.22); }
+.evo-stage__display[data-phase="glow"] .evo-stage__spirit {
+  filter: drop-shadow(0 0 6px var(--evo-accent));
+}
+.evo-stage__display[data-phase="burst"] .evo-stage__spirit {
+  filter: brightness(3) saturate(0) drop-shadow(0 0 8px var(--evo-accent));
+  transform: scale(.7);
+}
+.evo-stage__display[data-phase="reshape"] .evo-stage__spirit {
+  transform: scale(1.12);
+  filter: drop-shadow(0 0 10px var(--evo-accent));
+}
+@media (prefers-reduced-motion: reduce) {
+  .evo-stage__spirit { transition: none; }
 }

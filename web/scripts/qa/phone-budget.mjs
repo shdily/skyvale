@@ -163,11 +163,12 @@ try{
   }
   assert.ok(!report.errors.length);
   // The original DPR may already exceed the device's HDR memory limit.
-  // Count any subsequent adaptation separately from the initial allocation.
+  // The initial allocation must survive every drag and the throttled pass.
   const pixels=raw.memory<=2?1280*720:raw.memory<=4?1600*900:1920*1080;
   const dpr=Math.min(+ratio,Math.sqrt(pixels/(viewport.width*viewport.height)));
   assert.deepEqual(raw.sizes[0].slice(1),[Math.floor(viewport.width*dpr),Math.floor(viewport.height*dpr)]);
   for(const [,w,h] of raw.sizes) {
+    assert.deepEqual([w,h],raw.sizes[0].slice(1),'automatic downscaling under pressure');
     assert.ok(w*h<=pixels && w>=viewport.width*Math.min(1,dpr) && h>=viewport.height*Math.min(1,dpr));
     assert.ok(Math.abs(w-h*viewport.width/viewport.height)<3);
   }

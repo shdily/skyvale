@@ -3,7 +3,7 @@ import { companionById } from './modelCompanions';
 import { clampBond, writeSharedBond } from './bondSystem';
 
 /**
- * 晴岚物语 · 宠物任务系统（PetQuest）—— 宠物专属任务链 + 宠物日记。
+ * 苍岚之境 · 灵契委托系统（PetQuest）—— 宠物专属任务链 + 宠物日记。
  *
  * 任务链按顺序解锁：完成第 i 个任务才能接取第 i+1 个。
  * 进度由其他系统上报（reportQuestProgress）：触摸/礼物/特训/喂养/玩耍/对战。
@@ -65,9 +65,9 @@ export const QUEST_CHAINS: readonly QuestChain[] = [
     name: '训练新星',
     desc: '在特训中打磨能力，成为训练新星',
     quests: [
-      { id: 'train-1', chainId: 'training-star', index: 0, name: '初次特训', desc: '完成 2 次能力特训', metric: 'train', target: 2, reward: { cores: 25, bond: 3 } },
-      { id: 'train-2', chainId: 'training-star', index: 1, name: '勤学苦练', desc: '累计完成 8 次能力特训', metric: 'train', target: 8, reward: { cores: 45, bond: 5, foods: { 'honey-cake': 2 } } },
-      { id: 'train-3', chainId: 'training-star', index: 2, name: '意志试炼', desc: '累计完成 20 次能力特训', metric: 'train', target: 20, reward: { cores: 80, bond: 10 } },
+      { id: 'train-1', chainId: 'training-star', index: 0, name: '初次特训', desc: '完成 2 次灵能研习', metric: 'train', target: 2, reward: { cores: 25, bond: 3 } },
+      { id: 'train-2', chainId: 'training-star', index: 1, name: '勤学苦练', desc: '累计完成 8 次灵能研习', metric: 'train', target: 8, reward: { cores: 45, bond: 5, foods: { 'honey-cake': 2 } } },
+      { id: 'train-3', chainId: 'training-star', index: 2, name: '意志试炼', desc: '累计完成 20 次灵能研习', metric: 'train', target: 20, reward: { cores: 80, bond: 10 } },
     ],
   },
 ];

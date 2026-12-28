@@ -5,7 +5,7 @@ import { chapterById } from '@/features/atlas/atlasData';
 import { ENTROPY_EXPERIMENT, compareEntropyRuns, runEntropyProbe } from '@/world/learning/entropyExperiment';
 import { HYDRA_EXPERIMENT, testHydraStepSize, testHydraWarmup } from '@/world/learning/hydraExperiment';
 import type { ExperimentReadout, KnowledgeNode } from '@/world/learning/knowledge';
-import type { WorldEnemyDef, WorldNpcDef } from '@/world/rpg/rpgContent';
+import type { BreakQuiz, WorldEnemyDef, WorldNpcDef } from '@/world/rpg/rpgContent';
 import { CHAPTER_SIM_SPECS } from './chapterSimSpecs';
 import type { ExhibitState } from './StationExhibit';
 import { stageParameters } from './StationLessonControls';
@@ -89,7 +89,7 @@ export function MentorFieldLesson({
   );
 }
 
-type EnemyFieldControls = FieldControls & { enemy: WorldEnemyDef; onVictory: () => void };
+type EnemyFieldControls = FieldControls & { enemy: WorldEnemyDef & { breakPhases: BreakQuiz[] }; onVictory: () => void };
 
 export function EnemyFieldLesson(props: EnemyFieldControls) {
   if (props.enemy.id === ENTROPY_EXPERIMENT.enemy) return <EntropyFieldLesson {...props} />;

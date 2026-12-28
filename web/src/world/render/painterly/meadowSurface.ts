@@ -37,8 +37,13 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
   }
   const axes=new THREE.DataTexture(lookup,1024,stride*2/1024,THREE.RGBAFormat,THREE.FloatType);
   const cells=new THREE.DataTexture(corners,nx,nz,THREE.RGBAFormat,THREE.FloatType);
-  axes.needsUpdate=cells.needsUpdate=true;
+  // Share the final area-weighted terrain normals with the root vertices.
+  // No repacking, normal reconstruction from the growth atlas or CPU copy.
+  const normals = new THREE.DataTexture(plane.attributes.normal.array, nx+1, nz+1, THREE.RGBFormat, THREE.FloatType);
+  normals.internalFormat = 'RGB32F';
+  axes.needsUpdate=cells.needsUpdate=normals.needsUpdate=true;
   const transform=new THREE.Vector4(xs[0],zs[0],1/step,stride);
+  const bounds=new THREE.Vector4(xs[0],zs[0],xs[nx],zs[nz]);
   // Use the very same knots and edge clamping as meadowAxis. A triangle
   // interpolates its three vertex heights, so the extrema over all cells a
   // block touches bound every possible root, including narrow ridges.
@@ -61,8 +66,9 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
   }
   return {
     heightRange,
-    uniforms:{tAxes:{value:axes},tCells:{value:cells},uAxisMap:{value:transform}},
-    dispose(){axes.dispose(); cells.dispose();},
+    uniforms:{tAxes:{value:axes},tCells:{value:cells},uAxisMap:{value:transform},
+      tMeadowNormals:{value:normals},uMeadowBounds:{value:bounds}},
+    dispose(){axes.dispose(); cells.dispose(); normals.dispose();},
   };
 }
 
@@ -70,18 +76,57 @@ export const MEADOW_SURFACE = /* glsl */ `
   ${STREAM_BANK}
   uniform highp sampler2D tAxes, tCells;
   uniform vec4 uAxisMap;
-  vec2 meadowAxis(float p,int bin){
+  // Retain the cell for this vertex. A ribbon can seat both edges without
+  // a second axis lookup, even on the irregular knots at a gorge.
+  struct MeadowCell {
+    ivec2 index;
+    vec2 uv;
+    vec2 span;
+    vec4 heights;
+  };
+  MeadowCell meadowCell;
+  vec3 meadowAxis(float p,int bin){
     vec4 a=texelFetch(tAxes,ivec2(bin & 1023,bin >> 10),0);
     bool right=p>=a.z && a.w>a.z;
     vec2 edge=right?a.zw:a.yz;
-    return vec2(a.x+float(right),clamp((p-edge.x)/(edge.y-edge.x),0.,1.));
+    return vec3(a.x+float(right),clamp((p-edge.x)/(edge.y-edge.x),0.,1.),edge.y-edge.x);
   }
   float meadowHeight(vec2 p){
     ivec2 bin=ivec2(clamp((p-uAxisMap.xy)*uAxisMap.z,vec2(0.),vec2(uAxisMap.w-1.)));
-    vec2 x=meadowAxis(p.x,bin.x),z=meadowAxis(p.y,bin.y+int(uAxisMap.w));
+    vec3 x=meadowAxis(p.x,bin.x),z=meadowAxis(p.y,bin.y+int(uAxisMap.w));
     vec4 h=texelFetch(tCells,ivec2(x.x,z.x),0);
+    meadowCell=MeadowCell(ivec2(x.x,z.x),vec2(x.y,z.y),vec2(x.z,z.z),h);
     // Same SW–NE diagonal as PlaneGeometry and renderedGround().
     float u=x.y,v=z.y;
     return u+v<=1. ? h.x*(1.-u-v)+h.y*u+h.z*v : h.y*(1.-v)+h.z*(1.-u)+h.w*(u+v-1.);
+  }
+  uniform vec4 uMeadowBounds;
+  uniform highp sampler2D tMeadowNormals;
+
+  // Constrain just the base edge to one triangle. Sampling the two ends
+  // separately could bridge a crease, suspending its midpoint in the air.
+  // The three barycentric coordinates change at rates d.x, d.y, -d.x-d.y.
+  vec3 meadowBase(vec3 anchor, vec2 offset, float rise, out vec3 slope) {
+    slope=vec3(0.,1.,0.);
+    if (rise>0.) return anchor+vec3(offset.x,0.,offset.y);
+    vec2 uv=meadowCell.uv;
+    bool farHalf=uv.x+uv.y>1.;
+    vec2 d=offset/meadowCell.span;
+    vec3 room=vec3(farHalf ? 1.-uv : uv,abs(1.-uv.x-uv.y));
+    vec3 limit=.998*room/max(abs(vec3(d,d.x+d.y)),vec3(1e-8));
+    vec2 edge=anchor.xz+offset*min(1.,min(limit.x,min(limit.y,limit.z)));
+    // Use the displacement after world-space rounding, not a pre-rounded
+    // width. This matters on steep terrain at the far eastern edge.
+    vec2 delta=(edge-anchor.xz)/meadowCell.span;
+    vec4 h=meadowCell.heights;
+    vec2 partial=farHalf ? h.ww-h.zy : h.yz-h.xx;
+    float y=anchor.y+dot(delta,partial);
+    vec2 local=uv+delta;
+    vec2 weights=farHalf ? 1.-local.yx : local;
+    ivec2 k=meadowCell.index;
+    slope=texelFetch(tMeadowNormals,k+(farHalf?ivec2(1):ivec2(0)),0).xyz*(1.-weights.x-weights.y)
+        + texelFetch(tMeadowNormals,k+ivec2(1,0),0).xyz*weights.x
+        + texelFetch(tMeadowNormals,k+ivec2(0,1),0).xyz*weights.y;
+    return vec3(edge.x,y,edge.y);
   }
 `;

@@ -1,3 +1,4 @@
+import { BRAND } from '@/app/brand';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Icon, Tag } from '@/ui/components';
 import { type Skill } from '../combat/battleMechanics';
@@ -89,7 +90,7 @@ export function SkillTreeView({
       <div className="rpg-dialog stv">
         <header className="stv__head">
           <div>
-            <span className="rpg-kicker">晴岚物语 · 技能修行</span>
+            <span className="rpg-kicker">{BRAND.zh} · 技能修行</span>
             <h2>
               {species ? species.name : speciesId}
               <span className="rpg-power-label">技能树</span>
@@ -246,7 +247,7 @@ function NodeDetail({
 
       <div className="stv__detail-actions">
         {unlocked ? (
-          <span className="stv__unlocked-tip">✦ 已点亮，可在技能书中学习</span>
+          <span className="stv__unlocked-tip">✦ 已点亮，可在技能书中领悟</span>
         ) : (
           <Button
             variant={info.check.ok ? 'primary' : 'ghost'}

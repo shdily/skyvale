@@ -1,99 +1,77 @@
-import { DISCS, SPANS } from '../graph/windReach';
-import { EXPEDITION_PLACES, expeditionTrailX } from '../graph/expeditionLayout';
-import { RIVER_GORGES, gorgeCenterX, gorgePoolEnd } from '../graph/riverGorges';
-import { loadChartArt, paintChartArt } from './chartLandmarks';
+import { FrameStream } from '../../scene3d/manager/FrameStream';
+import { chartArtUrls, loadChartArt, paintChartArtSteps } from './chartLandmarks';
+import { paintPaths, writeBands, type ChartPixels } from './chartLayers';
 import { continentSurface } from '../render/painterly/ground';
 import { WATER_LEVEL } from '../render/waterSurface';
-
-import { paintRelief, W, H, u, v, type ReliefInput } from './chartPaint';
+import { paintRelief, W, H, type ReliefInput } from './chartPaint';
 export { chartX, chartY } from './chartPaint';
 
 let chart: Promise<HTMLCanvasElement> | undefined;
 let chartSource: ArrayBufferView | undefined;
+const ink = new FrameStream();
 
-// Clone the data, never transfer the texture buffer still used by WebGL.
+function paintInFrames(steps: Generator<void,void>) {
+  return new Promise<void>((resolve,reject) => {
+    ink.enqueue(()=>{
+      try {
+        if (!steps.next().done) return 'more';
+        resolve();
+      } catch (error) { reject(error); }
+      return 'done';
+    });
+  });
+}
+
+/** Keep the usable background independent of late optional WebP sheets.
+ * The worker owns the route and landmark brushwork. Returning CPU pixels
+ * avoids a synchronous GPU bitmap readback on the gameplay thread. */
+function workerChart(ctx:CanvasRenderingContext2D, input:ReliefInput) {
+  return new Promise<void>((resolve,reject) => {
+    const urls = chartArtUrls();
+    const worker = new Worker(new URL('./chartPaint.worker.ts',import.meta.url), {type:'module'});
+    let closed = false, visible = false;
+    let pending = Promise.resolve();
+    const stop = (error?:unknown) => {
+      if (closed) return;
+      closed = true;
+      worker.terminate();
+      if (!visible) reject(error ?? new Error('No relief pixels'));
+    };
+    worker.onmessage = ({data}:MessageEvent<ChartPixels>) => {
+      pending = pending.then(async () => {
+        if (closed) return;
+        if (data.pixels) {
+          await paintInFrames(writeBands(ctx,data.pixels));
+          visible = true;
+          resolve();
+        }
+        if (data.final) stop();
+      }).catch(stop);
+    };
+    worker.onerror = event => { event.preventDefault(); stop(event.message); };
+    worker.onmessageerror = stop;
+    // Clone the data, never transfer the live WebGL terrain buffer.
+    try { worker.postMessage({input,urls}); } catch (error) { stop(error); }
+  });
+}
+
 async function makeChart(input: ReliefInput) {
-  const art = loadChartArt();
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  // A detached GPU-backed canvas can be discarded under 3D memory pressure.
-  // Keep this single, static texture CPU-backed between map visits.
-  const ctx = canvas.getContext('2d', {willReadFrequently:true})!;
-  let worker: Worker | undefined;
+  const ctx = canvas.getContext('2d',{willReadFrequently:true})!;
   try {
-    const pixels = await new Promise<Uint8ClampedArray>((resolve, reject) => {
-      worker = new Worker(new URL('./chartPaint.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = e => resolve(e.data);
-      worker.onerror = e => { e.preventDefault(); reject(e.message); };
-      worker.onmessageerror = reject;
-      worker.postMessage(input);
-    });
-    // Check the transferred bytes directly. Querying even one pixel of
-    // the display canvas can block behind an entire queue of 3D frames.
-    if (!pixels[4 * ((H >> 1) * W + (W >> 1)) + 3]) throw new Error('Empty relief transfer');
-    ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' ||
+        typeof createImageBitmap === 'undefined') throw new Error('No worker canvas');
+    await workerChart(ctx,input);
   } catch {
-    // A blocked worker or an older WebView should still respond to the back
-    // button while the map is being shaded on the main thread.
-    let start = performance.now();
-    for (const _ of paintRelief(ctx, input)) {
-      if (performance.now() - start < 6) continue;
-      await new Promise(resolve => setTimeout(resolve, 0));
-      start = performance.now();
-    }
-  } finally {
-    worker?.terminate();
+    const art = loadChartArt();
+    ctx.save();
+    try { await paintInFrames(paintRelief(ctx,input)); }
+    finally { ctx.restore(); }
+    await paintInFrames(paintPaths(ctx));
+    void art.then(sheets=>paintInFrames(paintChartArtSteps(ctx,sheets)));
   }
-  ctx.lineJoin=ctx.lineCap='round';
-  const route=(coords:number[][],stroke:string,size:number)=>{
-    ctx.beginPath();
-    for (const [x,z] of coords) ctx.lineTo(u(x),v(z));
-    ctx.strokeStyle=stroke;ctx.lineWidth=size;ctx.stroke();
-  };
-  for (const g of RIVER_GORGES) {
-    const path=Array.from({length:50},(_,i)=>{
-      const z=g.drops[0].lip+(gorgePoolEnd(g,g.drops.length-1)-g.drops[0].lip)*i/49;
-      return [gorgeCenterX(g,z),z];
-    });
-    route(path,'#386e70a6',13);
-    route(path,'#4bbac6c9',10);
-    for(const d of g.drops) {
-      const px=u(gorgeCenterX(g,d.pool)),py=v(d.pool);
-      const pool=ctx.createRadialGradient(px,py,1,px,py,d.width*.9);
-      pool.addColorStop(0,'#fffde6');
-      pool.addColorStop(.34,'#adf0d9d9');
-      pool.addColorStop(1,'#55b7c300');
-      ctx.fillStyle=pool;
-      ctx.fillRect(px-d.width,py-d.width,d.width*2,d.width*2);
-    }
-  }
-  for (const place of EXPEDITION_PLACES) {
-    const path=Array.from({length:32},(_,i)=>{
-      const z=place.approachZ+(place.z-place.approachZ)*i/31;
-      return [expeditionTrailX(place,z),z];
-    });
-    route(path,'#7950319c',4.2);route(path,'#ffe7a9',2.4);
-  }
-  // Use the actual bridge endpoints, including the bent approach from the ridge.
-  ctx.save();
-  ctx.lineCap='round';
-  for (const s of SPANS) {
-    ctx.beginPath();ctx.moveTo(u(s.a.x),v(s.a.z));ctx.lineTo(u(s.b.x),v(s.b.z));
-    ctx.lineWidth=4;ctx.strokeStyle='#6858416b';ctx.stroke();
-    ctx.lineWidth=2;ctx.strokeStyle='#fff5ce';ctx.stroke();
-  }
-  for (const p of DISCS) {
-    const x=u(p.x),y=v(p.z);
-    ctx.fillStyle='#b48d51';
-    ctx.strokeStyle='#fff5cc';
-    ctx.lineWidth=1.6;
-    ctx.beginPath();ctx.arc(x,y,Math.min(5,p.r*.5),0,Math.PI*2);
-    ctx.fill();ctx.stroke();
-  }
-  ctx.restore();
-  // Never delay a usable chart for the optional illustration sheets.
-  void art.then(sheets=>paintChartArt(ctx,sheets));
   return canvas;
 }
 

@@ -12,10 +12,10 @@ import { ACHIEVEMENT_CATEGORY_LABELS, checkAchievements } from '../state/achieve
 import './econ-panels.css';
 
 /**
- * 晴岚物语 · 任务看板（经济线修复 P1-3/P1-4 的 UI 接线）。
+ * 苍岚之境 · 任务看板（经济线修复 P1-3/P1-4 的 UI 接线）。
  *
  * 各页消费既有任务存档，日记按写入顺序展示。
- * · 宠物任务链：questViews 渲染进度，claimable 状态提供「领取」按钮 →
+ * · 灵契委托链：questViews 渲染进度，claimable 状态提供「领取」按钮 →
  *   claimQuest 落盘（碎片/亲密度/食物）后 refreshGameState 触发快照刷新。
  * · 日常任务：dailyQuestOverview 只读展示（完成即自动发奖，引擎已接线）。
  * · 成就：checkAchievements 只读展示进度（解锁与发奖由 gameState 的
@@ -52,7 +52,7 @@ export function QuestBoardPanel({ game, onClose }: QuestBoardPanelProps) {
   const [section, setSection] = useState<'chains' | 'daily' | 'achievements' | 'diary'>('chains');
   const records = useMemo(() => getQuestState(), [game, version]);
 
-  // 宠物任务：按链分组渲染（保持 QUEST_CHAINS 顺序）。
+  // 灵契委托：按链分组渲染（保持 QUEST_CHAINS 顺序）。
   const chains = useMemo(() => {
     const views = questViews(records);
     return QUEST_CHAINS.map((chain) => ({
@@ -107,7 +107,7 @@ export function QuestBoardPanel({ game, onClose }: QuestBoardPanelProps) {
         ))}
       </nav>
       <div className="ec-pages">
-        {/* ------------------------------------------------ 宠物任务链 */}
+        {/* ------------------------------------------------ 灵契委托链 */}
         {section === 'chains' && chains.map(({ chain, quests }) => (
           <section key={chain.id} className="ec-section" aria-label={chain.name}>
             <header className="ec-section__head">

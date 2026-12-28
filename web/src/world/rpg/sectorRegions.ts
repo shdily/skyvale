@@ -1,5 +1,5 @@
 /**
- * 晴岚物语 · 野外遭遇区域与确定性种子（T02，纯函数）。
+ * 苍岚之境 · 野外遭遇区域与确定性种子（T02，纯函数）。
  *
  * 设计要点：
  * - 遭遇区域数据全部来自 wildEncounter.ts（ENCOUNTER_REGIONS / rollEncounter），

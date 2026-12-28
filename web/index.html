@@ -5,19 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="与精灵伙伴踏上群岛之旅，挑战秘境，在遗迹里探索模型的学习过程。"
+      content="随风探访七片群岛，与精灵结契，一起寻找长夜尽头的星光。"
     />
     <meta name="color-scheme" content="dark light" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="晴岚物语" />
+    <meta name="apple-mobile-web-app-title" content="苍岚之境" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <title>晴岚物语 · 精灵与群岛</title>
+    <title>Skyvale · 苍岚之境｜御风群岛与灵契纪行</title>
     <script>
       (function () {
         var game = /^#\/world(?:\?|$)/.test(location.hash);
+        if (!location.hash || location.hash === '#/') {
+          game = true;
+          try { game = JSON.parse(localStorage.getItem('mtlab.settings') || '{}').state?.gameMode !== 'study'; }
+          catch (_) {}
+        }
         document.documentElement.dataset.surface = game ? 'game' : 'web';
         // Keep the same shuffled order across the HTML shell and the React
         // handoff. Keep these illustrations small enough for mobile too.
@@ -89,7 +94,8 @@
   <body>
     <div id="root">
       <div id="boot-notice" role="status" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;font:16px/1.8 system-ui">
-        <strong style="font:600 clamp(26px,5vw,58px) serif;letter-spacing:.16em">晴岚物语</strong>
+        <strong data-brand="zh" style="font:600 clamp(26px,5vw,58px) serif;letter-spacing:.16em">苍岚之境</strong>
+        <span data-brand="subtitle" style="font:500 clamp(13px,2vw,19px) serif;letter-spacing:.14em">御风群岛与灵契纪行</span>
         <p>✦　正在读取旅途记录　·　0%</p>
         <a id="boot-retry" href="" hidden style="text-underline-offset:6px">加载时间较长，点此重试</a>
       </div>

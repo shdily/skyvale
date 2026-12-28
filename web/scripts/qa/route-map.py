@@ -34,7 +34,7 @@ assert len(data['routes']) == len(names)*2
 assert set(r['id'] for r in data['routes']) == set(names)
 
 html = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>晴岚物语 · 步行路线</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>苍岚之境 · 步行路线</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;padding:4vw;max-width:1420px;background:#0c1e29;color:#fff2c9;
 font:16px/1.65 system-ui,sans-serif}h1{font-family:Georgia,SimSun,serif;letter-spacing:.1em;margin:.2em 0}
@@ -44,7 +44,7 @@ select{color:#adf2e5}nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap
 svg{background:#112935;border-radius:18px;border:1px solid #244854}path,polyline{fill:none;stroke-linejoin:round;
 stroke-linecap:round}circle{cursor:pointer;stroke:#0d2231;stroke-width:1}circle:hover{stroke:white}
 a{color:#8de6ce}output{display:block;padding:1em 0;color:#c9e8ee}#dest{flex:1;min-width:min(265px,100%)}
-</style><body>晴岚物语　/　连通性检查<h1>步行路线</h1>
+</style><body>苍岚之境　/　连通性检查<h1>步行路线</h1>
 <p>选择地点或点击圆点。金线是控制器的实际轨迹，罗盘路线每秒采样一次并记录终点，青色圆点为场景锚点。
 虚线圆圈表示到达判定范围。测试分开验证路面和方向指引，剧情解锁、机关和奖励另见主线与秘境记录。</p>
 <nav><select id="source" aria-label="路线类别"><option value="routes">营地出发</option>
@@ -56,7 +56,7 @@ a{color:#8de6ce}output{display:block;padding:1em 0;color:#c9e8ee}#dest{flex:1;mi
 <path d="M40 0H0V40" stroke="#224350" stroke-width=".6"/></pattern></defs>
 <rect x="-201" y="-164" width="800" height="442" fill="url(#grid)"/>
 <g fill="#80aab4" font-size="13" text-anchor="middle">
-<text x="-30" y="-138">铃风原野</text><text x="214" y="-138">银叶林海</text><text x="440" y="-138">星落海岸</text></g>
+<text x="-30" y="-138">听风原野</text><text x="214" y="-138">银叶林海</text><text x="440" y="-138">星落海岸</text></g>
 <g id="lines"></g><g id="nodes"></g></svg>
 <output aria-live="polite"></output>
 <small>点位取自世界配置，背景网格间距为 40 个世界单位。相同渡门在两个营地各有一条路线。
@@ -78,7 +78,7 @@ function draw(){
 function fill(){
  const old=dest.selectedIndex
  list=report[source.value].filter(r=>r.compact===$('#compact').checked)
- dest.replaceChildren(...list.map(r=>new Option((r.origin?r.origin+' → ':r.from?report.names[r.from]+' → ':'')+report.names[r.id]+'　·　'+({'sector-start':'铃风原野','sector-arch':'银叶林海','sector-deep':'星落海岸'})[r.sectorId])))
+ dest.replaceChildren(...list.map(r=>new Option((r.origin?r.origin+' → ':r.from?report.names[r.from]+' → ':'')+report.names[r.id]+'　·　'+({'sector-start':'听风原野','sector-arch':'银叶林海','sector-deep':'星落海岸'})[r.sectorId])))
  dest.selectedIndex=Math.max(0,Math.min(old,list.length-1))
  draw()
 }

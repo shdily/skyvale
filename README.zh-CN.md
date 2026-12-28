@@ -1,46 +1,52 @@
 <div align="center">
 
-# Skyvale · 晴岚物语
+# Skyvale · 苍岚之境｜御风群岛与灵契纪行
 
-**和精灵飞越群岛，在冒险中训练第一个模型。**
+**与精灵结契，迎着海风飞越群岛。**
 
 [English](./README.md) · [开始试玩](#快速开始) · [群岛图鉴](#群岛图鉴) · [训练实验室](#训练实验室)
 
+[新旧命名对照总表](./docs/contracts/names.md)
+
 </div>
 
-![晴帆花坡的晚霞。旅人与蓝色精灵站在野花间，望向湖对岸的城堡、桅杆和落日。](./docs/showcase/journey/harbor-meadow.webp)
+![朝岚花坡的晚霞。旅人与蓝色精灵站在野花间，望向湖对岸的城堡、桅杆和落日。](./docs/showcase/journey/harbor-meadow.webp)
 
-*晴帆花坡 · 夕照。新旅程从这里开始。已有存档可以打开旅图，查找「晴帆花坡」并传送。*
+*朝岚花坡 · 夕照。新旅程从这里开始。已有存档可以打开旅图，查找「朝岚花坡」并传送。*
 
 ## 第一次出发
 
-Skyvale 是一款开源 3D 精灵冒险游戏。沿罗盘走约 62 米，就能在铃风镇见到导师苔灯。
+Skyvale 是一款开源 3D 精灵冒险游戏。默认进入冒险模式，从朝岚花坡出发，循着罗盘前往听风原野。
 
-第一道题来自一叠石桥照片。同一地点拍下的近似照片，能不能同时放进训练集和测试集？做完这次试炼，再给伙伴换一批训练素材，看看它的能力有什么变化。
+去归帆集接一封急件，骑着伙伴穿过街巷。到了云冠王城，登上飞羽台，试试能否一口气穿过八道金环。
 
-也可以先去探险。两座城镇有 62 位居民和 12 份委托，野外的 28 处地标藏着不同的精灵。靠近观察、交手、收服，再决定带谁一起出发。
+两座城镇有 62 位居民和 12 份委托。51 种野外精灵分布在 [68 个观察点](./docs/contracts/names.md#野外出没地)，有些只在特定时段或天气出现。
 
-| 铃帆集 · 循着彩旗逛到街尾 | 野外相遇 · 树下有只新朋友 |
+打开**旅行行囊 → 伙伴**，进入「伙伴名册」。在当前同行伙伴的卡片上点**互动**，可以选「抚摸」「递果子」「击掌」或「加油」。旅人和伙伴各自动作，彼此回应。
+
+想让伙伴伴飞，点「乘风飞行」。需要协防时点「展开护罩」，追击敌人时点「协力追击」。战斗时，每位伙伴分别积攒共鸣，换人后保留。攒满 3 点即可发动**共鸣技**。详见[同行与战斗指南](./docs/progress/fusion.md)。
+
+| 归帆集 · 循着彩旗逛到街尾 | 野外相遇 · 树下有只新朋友 |
 | :---: | :---: |
-| ![彩旗横跨铃帆集的街道，旅人与伙伴走在摊位之间](./docs/progress/spring/street.webp) | ![旅人与随行伙伴在花树下遇见一只蓝白色野生精灵](./docs/progress/spring/wild.webp) |
+| ![彩旗横跨归帆集的街道，旅人与伙伴走在摊位之间](./docs/progress/spring/street.webp) | ![旅人与随行伙伴在花树下遇见一只蓝白色野生精灵](./docs/progress/spring/wild.webp) |
 
 ## 群岛图鉴
 
-想看海，到赤帆泊找红帆。想看鲸，去云鲸峡听风。等到夜幕降临，和伙伴合体飞过云冠王城，极光就在塔尖上方。
+想看海，到赤帆泊找红帆。想看鲸，去云鲸峡听风。等到夜幕降临，和伙伴并肩飞过云冠王城，极光就在塔尖上方。
 
 | 赤帆泊 · 海风鼓起船帆 | 云鲸峡 · 抬头看雪峰之间 |
 | :---: | :---: |
 | ![两艘红帆船停在碧海与白云之间](./docs/showcase/journey/red-sails.webp) | ![云鲸掠过覆雪的峡谷与松林](./docs/showcase/journey/sky-whale.webp) |
-| **绯霞塔 · 走过灯笼长桥** | **镜面幻境 · 穿过垂樱与倒影** |
+| **绯霞塔 · 走过灯笼长桥** | **月镜水廊 · 穿过垂樱与倒影** |
 | ![夕阳下的绯霞塔、灯笼和粉色花树](./docs/showcase/journey/lanterns.webp) | ![星光下的拱廊与垂樱倒映在水中](./web/public/art/sanctuary-illusion-ocean.webp) |
 | **金穗望川台 · 贴着瀑布飞过山谷** | **云冠王城 · 在月下追逐极光** |
-| ![旅人展开蓝色羽翼飞过层叠的瀑布和青山](./docs/showcase/journey/canyon-flight.webp) | ![旅人飞过王城尖塔，夜空中升起蓝绿色极光](./docs/showcase/journey/aurora.webp) |
+| ![早期版本中飞越金穗望川台瀑布的景色](./docs/showcase/journey/canyon-flight.webp) | ![云冠王城的尖塔上方升起蓝绿色极光](./docs/showcase/journey/aurora.webp) |
 
-以上画面来自 Web 版。风景照隐藏了操作界面，拍摄位置和天气见[截图记录与六张原图](./docs/showcase/MANIFEST.md)。还可以看看[双城街景与委托](./docs/progress/threejs-handoff.md#本次实景)。
+以上画面来自 Web 版，风景照隐藏了操作界面。两张飞行图记录的是早期版本的角色动作。拍摄位置和天气见[截图记录与六张原图](./docs/showcase/MANIFEST.md)。还可以看看[双城街景与委托](./docs/progress/threejs-handoff.md#本次实景)。
 
 ## 训练实验室
 
-Web 版包含 **20 章主课和 1 个自由实验区**。可以从主线遇到的问题出发，也可以直接打开实验室。先预测会发生什么，改一个参数，再用画面和数据检查自己的判断。
+切换到可选的学习模式后，可以浏览 **20 章主课和 1 个自由实验区**。可以从感兴趣的主题出发，也可以直接打开实验室。先预测会发生什么，改一个参数，再用画面和数据检查自己的判断。
 
 | 双月分类 · 看决策边界如何弯曲 | 注意力 · 选一个词，看看它在关注谁 |
 | :---: | :---: |
@@ -70,7 +76,7 @@ npm run dev
 | 先逛群岛，渡门已开启，部分精灵仍有等级要求 | [自由试玩](http://127.0.0.1:5173/?playtest=1#/world) |
 | 直接做实验 | [双月分类](http://127.0.0.1:5173/#/lab?tab=moons) · [注意力](http://127.0.0.1:5173/#/lab?tab=attention) · [单步反传](http://127.0.0.1:5173/#/lab?tab=autograd) · [训练管线](http://127.0.0.1:5173/#/pipeline) |
 
-**电脑上**用 `W A S D` 移动，拖动鼠标转动视角，按 `E` 和伙伴一起飞行。
+**电脑上**用 `W A S D` 移动，拖动鼠标转动视角，按 `E` 使用当前同行伙伴的能力。带上能伴飞的伙伴后，按 `E` 起飞，按住空格爬升，再按 `E` 降落。
 
 **手机上**请横屏。左下方按在哪里，摇杆就固定在哪里。拖动控制方向，松手停下，下次按下可以换位置。右手滑动转动视角，双指捏合调整镜头距离。
 
@@ -111,7 +117,7 @@ GODOT_BIN=/path/to/godot python3 tools/verify_micrograd_parity.py
 - **烘焙 Godot 海港大气光柱数据**：`node tools/bake_harbor_optical_columns.mjs`
 - **烘焙 Godot 手绘无缝贴图与 UI 地形图**：`python3 tools/bake_painterly_textures.py`、`python3 tools/bake_godot_extras.py`
 - **从 Web MIT 源码确定性烘焙 Godot 植被 `.res` 网格**：`node tools/bake_godot_flora.mjs` 后执行 `godot --headless --path godot --script ../tools/bake_godot_flora.gd`
-- **重新生成 Godot「青岚野考仪」HUD 矢量图集**：`node tools/regenerate_field_art_svg.mjs`
+- **重新生成 Godot 野外 HUD 矢量图集**：`node tools/regenerate_field_art_svg.mjs`
 - **无头烘焙 Godot 石灰岩法线浮雕资源**：`godot --headless --path godot --script ../tools/bake_limestone_relief.gd`
 - **Blender 生成 Godot `.glb` 模型套组**：`blender --background --python tools/blender_pipeline.py`
 - **Web 可选 4K 波场脚本**：见 `web/assets/generated/*.py`

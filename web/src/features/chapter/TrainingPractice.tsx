@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { recordChapterMastered } from '@/app/gameState';
+import { recordChapterMastered } from '@/app/studyProgress';
 import { navigate } from '@/app/router';
 import { Button } from '@/ui/components';
 import { TopBar } from '@/ui/TopBar';

@@ -1,8 +1,9 @@
-import { handheldPixelBudget, handheldSurface, surfacePixelRatio, WorldFrameBudget, type WorldResolution } from './MobileRenderScale';
+import { handheldPixelBudget, handheldSurface, surfacePixelRatio, worldPixelRatio, type WorldResolution } from './MobileRenderScale';
 import * as THREE from 'three';
+import { streamFor, type FrameStream } from './FrameStream';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-type FrameHandler = (dt: number) => void;
+type FrameHandler = (dt: number, movementDt: number) => void;
 
 /**
  * Optional post-processing chain (bloom etc). Scenes that want it hand the
@@ -11,6 +12,7 @@ type FrameHandler = (dt: number) => void;
 export interface PostProcessor {
   render: () => void;
   preparePrograms?: () => void;
+  prepareProgramSteps?: () => Generator<void, void>;
   setSize?: (width: number, height: number) => void;
   releaseTargets?: () => void;
   dispose?: () => void;
@@ -39,6 +41,8 @@ const WARMUP_TIMEOUT_MS = 60_000;
  */
 export class Scene3DManager {
   readonly renderer: THREE.WebGLRenderer;
+  readonly stream: FrameStream;
+  private stopWarmup?: VoidFunction;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
@@ -54,16 +58,18 @@ export class Scene3DManager {
   private disposed = false;
   private paused = false;
   private orientationPaused = false;
+  private pageHidden = false;
   private displayLost = false;
   private restoring = false;
+  private presented = false;
   private contextGeneration = 0;
+  private densityQuery?: MediaQueryList;
   private readonly onDisplayInterrupted?: SceneManagerOptions['onDisplayInterrupted'];
   private resizePending = false;
   private resizeAfter = 0;
   private readonly handheld = handheldSurface();
-  private readonly budget?: WorldFrameBudget;
+  private resolution?: WorldResolution;
   private resolutionPending = false;
-  private activeMotion = false;
   private readonly idleRenderIntervalMs: number;
   private idleRendering = false;
   private lastRenderAt = -Infinity;
@@ -78,10 +84,9 @@ export class Scene3DManager {
   }).scheduling;
   private steeringUntil = 0;
   private renderPressure = 0;
-  private lastFrameCost = 0;
   private renderOverBudget = false;
   private readonly maxBufferPixels: number;
-  private readonly maxBufferEdge: number;
+  private maxBufferEdge: number;
   private warmup: Promise<void> | null = null;
   private warmedOnce = false;
 
@@ -90,7 +95,7 @@ export class Scene3DManager {
     this.onDisplayInterrupted = onDisplayInterrupted;
     this.frameHandler = onFrame ?? null;
     this.idleRenderIntervalMs = idleRenderIntervalMs;
-    if (adaptiveWorld && this.handheld) this.budget = new WorldFrameBudget();
+    if (adaptiveWorld && this.handheld) this.resolution = 'auto';
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -98,9 +103,9 @@ export class Scene3DManager {
       alpha: false,
       powerPreference: 'high-performance',
     });
+    this.stream = streamFor(this.renderer);
     this.maxBufferPixels = maxBufferPixels;
-    const gl = this.renderer.getContext();
-    this.maxBufferEdge = Math.min(this.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    this.maxBufferEdge = this.bufferEdge();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 0.94;
@@ -139,6 +144,9 @@ export class Scene3DManager {
     this.resize();
 
     document.addEventListener('visibilitychange', this.onVisibilityChange);
+    window.addEventListener('pagehide', this.onPageHide);
+    window.addEventListener('pageshow', this.onPageShow);
+    this.watchDensity();
     this.last = performance.now();
     if (!document.hidden) this.loop();
   }
@@ -146,19 +154,24 @@ export class Scene3DManager {
   private drawScene(): void {
     if (this.post) this.post.render();
     else this.renderer.render(this.scene, this.camera);
+    if (this.post || this.scene.children.length) this.presented = true;
   }
 
   /** Update the retained frame after a panel changes the visible character.
    * Never advance simulation, timers or input while a modal owns the screen. */
   refreshPausedFrame(): void {
-    if (!this.paused || this.disposed || this.displayLost || this.orientationPaused || document.hidden) return;
+    if (!this.paused || this.disposed || this.displayLost || this.orientationPaused || document.hidden || this.pageHidden) return;
+    if (this.restoring) return this.restoreFrame();
     this.drawScene();
   }
 
   capturePng(): Promise<Blob> {
     // Render photos at the original device budget. Restore the gameplay
     // size just before another draw, never clear the displayed frame here.
-    if (this.budget) {
+    if (this.disposed || this.displayLost || this.restoring || this.renderer.getContext().isContextLost()) {
+      return Promise.reject(new Error('请等画面恢复后再拍照。'));
+    }
+    if (this.resolution === 'smooth') {
       this.resize(true);
       this.resolutionPending = true;
     }
@@ -192,7 +205,6 @@ export class Scene3DManager {
    * Its own animation and the loader have independent frame callbacks. */
   setCovered(value: boolean): void {
     this.covered = value;
-    this.budget?.resetWindow();
     if(value)this.frameObserver?.(0,this.renderer.domElement,false);
     if (!value) {
       this.panelDismissed = true;
@@ -201,23 +213,17 @@ export class Scene3DManager {
   }
 
   setIdleRendering(idle: boolean, moving = !idle): void {
-    this.idleRendering = idle;
-    this.activeMotion = moving;
+    this.idleRendering = idle && !moving;
   }
 
-  get worldResolution() { return this.budget?.mode; }
+  get worldResolution() { return this.resolution; }
 
-  /** Only a moving handheld needs to trade reflection cadence for input time.
-   * Keep photos, transitions and explicit quality mode fully synchronous. */
-  get canReuseWaterFrame() {
-    if (!this.budget || !this.activeMotion || this.afterSubmit || this.resolutionPending ||
-        this.restoring || this.paused || this.covered) return false;
-    return this.budget.mode === 'smooth' || (this.budget.mode === 'auto' && this.renderOverBudget);
-  }
+  /** A visible mirror always uses the same pose as the current HDR pass. */
+  get canReuseWaterFrame() { return false; }
 
   setWorldResolution(mode: WorldResolution) {
-    if (!this.budget || this.budget.mode === mode) return;
-    this.budget.select(mode);
+    if (!this.resolution || this.resolution === mode) return;
+    this.resolution = mode;
     this.resolutionPending = true;
     this.prioritizeRendering(true);
   }
@@ -299,8 +305,27 @@ export class Scene3DManager {
 
   /** Don't start a heavy detached room while the visible scene is missing frames. */
   get deferRoomPreparation(): boolean {
-    return this.renderOverBudget || performance.now() < this.steeringUntil;
+    return this.displayLost || this.restoring || this.renderOverBudget || performance.now() < this.steeringUntil;
   }
+
+  private bufferEdge(): number {
+    const gl = this.renderer.getContext();
+    return Math.min(this.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  }
+
+  // ResizeObserver can't see a density-only change (zoom or external display).
+  // Re-arm at the new DPR, including a return from the back/forward cache.
+  private watchDensity(): void {
+    if (typeof matchMedia !== 'function') return;
+    this.densityQuery?.removeEventListener('change', this.onDensityChange);
+    this.densityQuery = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    this.densityQuery.addEventListener('change', this.onDensityChange);
+  }
+
+  private onDensityChange = (): void => {
+    this.watchDensity();
+    this.onSurfaceChange();
+  };
 
   private onSurfaceChange(): void {
     if (!this.handheld) return this.resize();
@@ -319,20 +344,20 @@ export class Scene3DManager {
     this.resizeAfter = 0;
     if (this.disposed) return;
     const { clientWidth: width, clientHeight: height } = this.container;
-    if (!width || !height || document.hidden || this.paused || this.orientationPaused || this.displayLost) {
+    if (!width || !height || document.hidden || this.pageHidden || (this.paused && !this.restoring) ||
+        this.orientationPaused || this.displayLost) {
       this.resizePending = true;
       return;
     }
     this.resizePending = false;
     this.resolutionPending = false;
-    this.budget?.resetWindow();
     this.lastRenderAt = -Infinity;
     const maxPixels = this.handheld
       ? Math.min(this.maxBufferPixels, handheldPixelBudget(
-        (navigator as Navigator & { deviceMemory?: number }).deviceMemory, this.contextGeneration > 0))
+        (navigator as Navigator & { deviceMemory?: number }).deviceMemory))
       : this.maxBufferPixels;
     const native = surfacePixelRatio(window.devicePixelRatio || 1, width, height, maxPixels, this.maxBufferEdge);
-    const pixelRatio = this.budget && !photo ? this.budget.ratio(native) : native;
+    const pixelRatio = photo ? native : worldPixelRatio(native, this.resolution);
     // The observer also fires after the initial layout. Reassigning canvas.width
     // or canvas.height clears the retained frame even if the value is identical.
     const size = this.renderer.getSize(new THREE.Vector2());
@@ -346,10 +371,14 @@ export class Scene3DManager {
 
   dispose(): void {
     this.disposed = true;
+    this.stream.dispose();
     this.frameObserver=undefined;
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    window.removeEventListener('pagehide', this.onPageHide);
+    window.removeEventListener('pageshow', this.onPageShow);
+    this.densityQuery?.removeEventListener('change', this.onDensityChange);
     this.post?.dispose?.();
     this.post = null;
     this.scene.environment = null;
@@ -436,6 +465,9 @@ export class Scene3DManager {
     event.preventDefault();
     if (this.displayLost || this.disposed) return;
     this.displayLost = true;
+    this.restoring = false;
+    this.stream.setContextLost(true);
+    this.stopWarmup?.();
     this.contextGeneration++;
     this.warmup = null;
     this.warmedOnce = false;
@@ -443,7 +475,10 @@ export class Scene3DManager {
     // is lost. A resize after recovery must never delete stale GL handles.
     this.post?.releaseTargets?.();
     this.scene.traverse(object => {
-      if (object instanceof THREE.Light) object.shadow?.map?.dispose();
+      if (!(object instanceof THREE.Light) || !object.shadow) return;
+      object.shadow.map?.dispose();
+      object.shadow.mapPass?.dispose();
+      object.shadow.needsUpdate = true;
     });
     this.frameObserver?.(0, this.renderer.domElement, false);
     this.syncFrameLoop();
@@ -454,12 +489,51 @@ export class Scene3DManager {
     if (!this.displayLost || this.disposed) return;
     this.displayLost = false;
     this.restoring = true;
+    this.maxBufferEdge = this.bufferEdge();
+    this.stream.setContextLost(false);
     // autoUpdate is deliberately off in the open world. Its shadow texture
     // has no contents after a context reset, even with an unchanged camera.
     this.renderer.shadowMap.needsUpdate = true;
     this.resizePending = true;
+    this.resizeAfter = 0;
     this.prioritizeRendering(true);
     this.onDisplayInterrupted?.('restoring');
+    this.syncFrameLoop();
+  };
+
+  /** Rebuild from the retained camera, actors and textures. No movement or
+   * timers advance while the restored GPU is still compiling. A paused map
+   * needs one replacement image but must not consume a queued portal arrival. */
+  private restoreFrame(): void {
+    if (this.paused && !this.presented) return;
+    if (this.resizePending || this.resolutionPending) {
+      if (performance.now() < this.resizeAfter) return;
+      this.resize();
+      if (this.resizePending) return;
+    }
+    if (!this.warmedOnce && this.scene.children.length) void this.warmupShaders();
+    if (this.stream.preparing || this.warmup) return;
+    this.drawScene();
+    if (this.displayLost || this.renderer.getContext().isContextLost()) return;
+    this.restoring = false;
+    this.last = this.lastRenderAt = performance.now();
+    this.onDisplayInterrupted?.('ready');
+    if (this.paused) this.syncFrameLoop();
+    else this.notifySubmitted(false);
+  }
+
+  private onPageHide = (): void => {
+    this.pageHidden = true;
+    this.frameObserver?.(0, this.renderer.domElement, false);
+    this.syncFrameLoop();
+  };
+
+  private onPageShow = (): void => {
+    if (!this.pageHidden) return;
+    this.pageHidden = false;
+    this.watchDensity();
+    this.resizePending = true;
+    this.resizeAfter = 0;
     this.syncFrameLoop();
   };
 
@@ -468,8 +542,9 @@ export class Scene3DManager {
   };
 
   private syncFrameLoop(): void {
-    this.budget?.resetWindow();
-    if (document.hidden || this.paused || this.orientationPaused || this.displayLost) {
+    // A paused initial load must never show partially assembled scenery.
+    const hold = this.paused && !(this.restoring && this.presented);
+    if (document.hidden || this.pageHidden || hold || this.orientationPaused || this.displayLost) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
     } else if (!this.disposed && this.raf === 0) {
@@ -482,7 +557,6 @@ export class Scene3DManager {
   }
 
   private recordRenderPressure(frameCost: number): void {
-    this.lastFrameCost = frameCost;
     if (frameCost >= LOW_CAPACITY_FRAME_BUDGET_MS) {
       this.renderPressure = Math.min(RENDER_PRESSURE_LIMIT, this.renderPressure + 1);
       if (this.renderPressure === RENDER_PRESSURE_LIMIT) this.renderOverBudget = true;
@@ -497,6 +571,7 @@ export class Scene3DManager {
     const now = performance.now();
     const rawDt = now - this.last;
     this.last = now;
+    if (this.restoring && (this.paused || !this.covered || this.afterSubmit)) return this.restoreFrame();
     if (this.covered && !this.afterSubmit) return;
     // Composite the newly revealed HUD over the retained frame before a
     // potentially expensive world update. A warp needs its new frame now.
@@ -515,8 +590,14 @@ export class Scene3DManager {
       this.last -= rawDt;
       return;
     }
+    // Let off-scene work finish before the first simulation tick can
+    // encounter a district on a restored checkpoint or a direct arrival.
+    if (this.stream.preparing && this.scene.children.length && !this.warmedOnce) {
+      void this.warmupShaders();
+    }
+    if (this.stream.preparing) return;
     const dt = Math.min(0.05, rawDt / 1000);
-    this.frameHandler?.(dt);
+    this.frameHandler?.(dt, Math.min(.1, rawDt / 1000));
     // OrbitControls.update() clamps the camera to its target sphere even when
     // disabled — the world shell drives its own cruise camera, so skip it there.
     if (this.controls.enabled) this.controls.update();
@@ -547,78 +628,85 @@ export class Scene3DManager {
     }
     this.yieldedForInput = false;
     this.prioritizeNextFrame = false;
-    if (this.budget) {
-      if (!this.activeMotion || resting || this.resizePending || this.covered || this.afterSubmit || this.restoring) {
-        this.budget.resetWindow();
-      } else if (this.budget.advance(now - this.lastRenderAt, this.lastFrameCost)) {
-        this.resolutionPending = true;
-      }
-    }
     // Switching between two modals can resume and pause within one event.
     // Reallocate only when a draw will immediately replace the old image.
     if ((this.resizePending || this.resolutionPending) && now >= this.resizeAfter) this.resize();
     this.lastRenderAt = now;
     this.drawScene();
-    if ((this.afterSubmit || this.restoring) && this.renderer.getContext().isContextLost()) return;
-    if (this.restoring) {
-      this.restoring = false;
-      this.onDisplayInterrupted?.('ready');
-    }
+    if (this.afterSubmit && this.renderer.getContext().isContextLost()) return;
+    this.notifySubmitted(resting);
+    if (this.idleRenderIntervalMs > 0) this.recordRenderPressure(performance.now() - now);
+  };
+
+  private notifySubmitted(resting: boolean): void {
     if(!this.covered)this.frameObserver?.(performance.now(),this.renderer.domElement,resting && this.idleRenderIntervalMs>0);
     const submitted = this.afterSubmit;
     this.afterSubmit = undefined;
     submitted?.();
-    if (this.idleRenderIntervalMs > 0) this.recordRenderPressure(performance.now() - now);
-  };
+  }
 
-  /**
-   * Issue every shader compile in the scene at once and let the driver link them
-   * in parallel, instead of blocking on each program inside the first draw.
-   * Measured on the harbor scene: serial linking cost 143 s of getProgramInfoLog
-   * wait for 147 programs, with a single program taking up to 49 s.
-   *
-   * `renderer.compileAsync` is not used: it polls `materialProperties.currentProgram`
-   * and stops polling for good if any entry is missing, which leaves drawing
-   * suspended forever. This polls `info.programs` directly and is time bounded.
-   */
+  /** Wait on the live r170 program handles. A shared material can change
+   * currentProgram during linking, and a context reset invalidates all of
+   * them. Never query uniforms while any batch is still linking on ANGLE. */
   warmupShaders(): Promise<void> {
-    if (this.displayLost) return Promise.resolve();
-    const generation=this.contextGeneration;
-    this.warmedOnce = true;
+    if (this.displayLost || this.disposed) return Promise.resolve();
     if (this.warmup) return this.warmup;
-    if (!this.renderer.extensions.has('KHR_parallel_shader_compile')) return Promise.resolve();
-    try {
-      this.prepareScenePrograms();
-    } catch {
-      // A material that cannot be prepared must not stall the first frame.
-    }
+    const generation = this.contextGeneration;
+    this.warmedOnce = true;
+    this.stream.begin();
+    const parallel = this.renderer.extensions.has('KHR_parallel_shader_compile');
+    const pages = parallel ? this.post?.prepareProgramSteps?.() : undefined;
     const deadline = performance.now() + WARMUP_TIMEOUT_MS;
-    // On ANGLE, getUniforms on a linked program can still wait on the
-    // driver's other queued jobs. Keep the loading screen responsive by
-    // polling the entire batch before asking Three for locations and logs.
+    let submitted = !parallel;
+    let linked = false, ready = true, index = 0;
     this.warmup = new Promise<void>((resolve) => {
-      const poll = () => {
-        if (this.disposed || generation!==this.contextGeneration) { resolve(); return; }
-        let ready = false;
-        try {
-          const programs = (this.renderer.info.programs ?? []) as unknown as Array<{
-            isReady(): boolean; getUniforms(): unknown;
-          }>;
-          ready = true;
-          for (const program of programs) if (!program.isReady()) ready = false;
-          if (ready) for (const program of programs) program.getUniforms();
-        } catch {
-          ready = true;
-        }
-        if (ready || performance.now() > deadline) {
-          this.warmup = null;
+      const finish = (cancelled = false) => {
+        this.stopWarmup = undefined;
+        this.warmup = null;
+        if (!cancelled) {
           (window as unknown as { __worldShaderWarmupDone?: boolean }).__worldShaderWarmupDone = true;
-          resolve();
-          return;
         }
-        setTimeout(poll, 16);
+        resolve();
+        return 'done' as const;
       };
-      setTimeout(poll, 0);
+      this.stopWarmup = this.stream.enqueue(() => {
+        if (this.disposed || generation !== this.contextGeneration) return finish(true);
+        if (!submitted) {
+          try {
+            if (pages) {
+              if (!pages.next().done) return 'more';
+            } else this.prepareScenePrograms();
+          } catch {
+            // An unsupported material must not hold the loading screen.
+          }
+          submitted = true;
+        }
+        if (this.stream.preparing) return 'wait';
+        if (!parallel || performance.now() >= deadline) return finish();
+        const programs = (this.renderer.info.programs ?? []) as unknown as Array<{
+          isReady(): boolean; getUniforms(): unknown;
+        }>;
+        try {
+          if (!linked) {
+            // Scan in small groups without multiplying the driver polling
+            // frequency when one link takes several frames.
+            const end = Math.min(index + 8, programs.length);
+            while (index < end) if (!programs[index++].isReady()) ready = false;
+            if (index < programs.length) return 'more';
+            index = 0;
+            if (!ready) { ready = true; return 'wait'; }
+            linked = true;
+            return 'more';
+          }
+          if (index < programs.length) programs[index++].getUniforms();
+          return index < programs.length ? 'more' : finish();
+        } catch {
+          return finish();
+        }
+      }, false, () => {
+        pages?.return();
+        finish(true);
+      });
     });
     return this.warmup;
   }

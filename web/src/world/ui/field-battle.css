@@ -212,3 +212,9 @@
   position:absolute; right:0; bottom:calc(100% + 6px);
   width:100%; padding:4px; color:var(--ability);
 }
+
+:root .world.world--adventure[data-field-ui] .story-duel .duel__team button {
+  min-width: 0;
+  & [data-risk=down] { color: #ffc29b; }
+  & :is(b,small) { overflow:hidden; max-width:100%; text-overflow:ellipsis; }
+}

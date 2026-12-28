@@ -32,7 +32,7 @@ float creekDepth(vec2 p, float coarse) {
   float local = texture2D(uCreekDepth,box*.5+.5).r * 5.1 - 1.;
   return mix(local,coarse,smoothstep(.81,1.,edge));
 }
-vec3 creekWash(vec3 color, vec2 p, float depth, vec2 wave, float fres, vec3 sky) {
+vec3 creekWash(vec3 color, vec2 p, float depth, vec2 wave, float fres, vec3 sky, inout vec4 reflection) {
   vec2 span = abs(p - vec2(${BRIDGE_X}.0, ${BRIDGE_Z}.0));
   float reach = 1.0 - smoothstep(0.72, 1.0, max(span.x / ${spanX}.0, span.y / ${spanZ}.0));
   if (reach <= 0.0) return color;
@@ -53,14 +53,16 @@ vec3 creekWash(vec3 color, vec2 p, float depth, vec2 wave, float fres, vec3 sky)
   float shallows = 1.0 - smoothstep(0.1, 2.5, depth + wave.y * 1.5);
   vec3 bed = mix(vec3(0.016,0.076,0.112),vec3(0.058,0.26,0.205),shallows);
   bed *= (uSkyHorizon * 0.72 + uSunColor * 0.38) * (1.0 - 0.48 * shelter);
-  vec3 reflected = sky;
+  vec4 ink = vec4(sky,0.);
   if (uCreekVisibility > 0.0) {
     float riffle = noise2(p * vec2(3.2, 10.0) + vec2(0.54, -0.31) * uTime) - 0.5;
     vec2 normal = wave * vec2(0.49, 0.84) + riffle * vec2(0.036,0.095)
       + mat2(0.8, 0.6, -0.6, 0.8) * delta * (crest - hollow) * 0.42;
-    reflected = mix(sky, harborInk(p, normal, sky), uCreekVisibility);
+    ink = harborInk(p, normal, sky);
   }
-  vec3 water = mix(bed, reflected, (0.34 + fres * 0.52) * (1.0 - 0.52 * shallows));
+  float sheen = (0.34 + fres * 0.52) * (1.0 - 0.52 * shallows);
+  vec3 water = mix(bed, mix(sky,ink.rgb,uCreekVisibility), sheen);
+  reflection = mix(reflection,vec4(ink.rgb,1.) * (ink.a*uCreekVisibility*sheen*(1.-.46*hollow)),reach);
   water *= 1.0 - 0.46 * hollow;
   water += vec3(0.24, 0.38, 0.43) * crest * (0.72 + 0.43 * delta.y / max(radius,0.001));
   return mix(color, water, reach);

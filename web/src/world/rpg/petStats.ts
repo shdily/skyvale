@@ -233,7 +233,14 @@ export function expProgress(exp: number): { level: number; intoNext: number; nex
 }
 
 export function battleExpGain(defeatedDex: number, defeatedLevel: number): number {
-  return 18 + Math.round(defeatedDex * 1.5) + Math.max(1, defeatedLevel) * 4;
+  // Only the defeated creature sets the payout. Revisiting a low-level meadow
+  // cannot scale rewards with a high-level lead. Keep saved XP thresholds intact.
+  const level = Number.isFinite(defeatedLevel) ? Math.max(1, Math.min(LEVEL_CAP, Math.floor(defeatedLevel))) : 1;
+  const step = Math.min(level, LEVEL_CAP - 1);
+  const needed = expToLevel(step + 1) - expToLevel(step);
+  const wins = 4 + 6 * Math.pow((level - 1) / (LEVEL_CAP - 1), 1.5);
+  const dex = Number.isFinite(defeatedDex) ? Math.min(EXPANDED_SPECIES.length, Math.max(1, defeatedDex)) : 1;
+  return Math.round(needed / wins * (1 + .06 * dex / EXPANDED_SPECIES.length));
 }
 
 /* ---------------- Species Moves ---------------- */

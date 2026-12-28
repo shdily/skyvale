@@ -7,12 +7,12 @@ const bundle = await build({
   stdin: {resolveDir:process.cwd(),contents:[
     "export * as battle from './src/world/combat/petBattle'",
     "export * as roster from './src/world/rpg/modelCompanions'",
-    "export * as training from './src/world/learning/companionTraining'",
+    "export * as evolution from './src/world/rpg/evolution'",
   ].join(';')},
   platform:'node',bundle:true,format:'esm',write:false,
   define:{'import.meta.env.DEV':'false','import.meta.env.MODE':'"production"'},
 });
-const {battle,roster,training}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const {battle,roster,evolution}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 async function checkBattles() {
   const {beginBattle,playTurn,skills,nextIntent}=battle;
   const load=async file=>JSON.parse(await readFile('src/world/rpg/'+file+'.json','utf8'));
@@ -20,7 +20,7 @@ async function checkBattles() {
   const wild=await load('adversaries');
   const elites=(await load('sanctuaryContent')).map(s=>s.eliteEnemy);
   const game=(id,level=1)=>({level,activeCompanion:id,companions:{[id]:1,foundation:1},
-    maxShield:100+10*(level-1),cannonDamage:20+2*(level-1),companionTraining:{}});
+    maxShield:100+10*(level-1),cannonDamage:20+2*(level-1)});
   const report={combinations:0,checks:[],runs:[]};
   for (const p of all) for(const enemy of wild.concat(elites)){
     const s=beginBattle(game(p),enemy,elites.includes(enemy));
@@ -49,7 +49,11 @@ async function checkBattles() {
   const fainted=ko[0].state;
   assert.equal(fainted.result,'replace');
   assert.deepEqual(playTurn(fainted,{skill:'shelter'}),[]);
-  const next=playTurn(fainted,{swap:1}).at(-1).state;
+  const replacement=playTurn(fainted,{swap:1});
+  assert.equal(replacement.length,1);
+  assert.equal(replacement[0].source,'swap');
+  assert.equal(replacement[0].text,fainted.team[1].name+'接替出战');
+  const next=replacement.at(-1).state;
   assert.equal(next.turn,fainted.turn);
   assert.equal(next.active,1);
   assert.deepEqual(playTurn(next,{swap:0}),[]);
@@ -65,6 +69,7 @@ async function checkBattles() {
   assert.deepEqual(playTurn(win[0].state,{skill:'pulse'}),[]);
   const swap=playTurn(duo,{swap:1});
   assert.deepEqual(swap.map(b=>b.source),['swap','foe']);
+  assert.equal(swap[0].text,duo.team[1].name+'应声上场');
   assert.equal(swap.at(-1).state.turn,2);
   fast.team[0].uses.signature=0;
   assert.deepEqual(playTurn(fast,{skill:'signature'}),[]);
@@ -114,32 +119,90 @@ async function checkBattles() {
   assert.equal(full.team[0].charge,2);
   report.checks.push('six member party','lead priority','element cycle','third turn heavy hit',
     'boss threshold','resonance consumption','mechanism bonus');
-  // Compare identical ranks and opponents. Training is the only variable.
+  // Stat calculation and turn resolution must ignore all archived results.
+  // Include both exaggerated legacy scales and an otherwise empty save.
   const {companionById,companionPower}=roster;
-  const {simulateCompanionTraining,initialTrainingInput}=training;
-  report.training=all.map(id=>{
+  report.growth=all.map(id=>{
     const pet=companionById(id);
-    const trials=['unchecked','verified'].map(datasetId=>{
-      const result=simulateCompanionTraining({...initialTrainingInput(),datasetId},{data:true},pet.shape);
+    const forms=evolution.getEvolutionChain(id);
+    const snapshots=forms.map(form=>{
+      const rank=form.condition?.minRank ?? 1;
       const settings=game(id,3);
-      settings.companionTraining[id]={input:result.input,summary:result.summary};
-      const ability=companionPower(pet,1,result.summary);
+      settings.companions[id]=rank;
+      settings.evolutionStages={[id]:form.stage};
+      const legacy={...settings,knowledge:{data:true,training:true},companionTraining:{
+        [id]:{summary:{quality:'overfit',assistScale:99,guardScale:99,cooldownScale:0,generalization:999}},
+      }};
       const match=beginBattle(settings,elites[0]);
+      const old=beginBattle(legacy,elites[0]);
+      assert.deepEqual(old,match,id);
       const fighter=match.team[0];
+      const ability=companionPower(pet,rank,undefined,0,form.stage);
       assert.equal(fighter.id,id);
+      assert.equal(fighter.name,form.formName);
+      assert.equal(fighter.role,form.ability);
       assert.equal(fighter.power,Math.round(ability.damage*.58+settings.cannonDamage*.46+settings.level));
-      const action=playTurn(match,{skill:'pulse'}).find(beat=>beat.source==='pet');
+      const attack=playTurn(match,{skill:'pulse'});
+      assert.deepEqual(playTurn(old,{skill:'pulse'}),attack);
+      const action=attack.find(beat=>beat.source==='pet');
       assert.ok(action && action.damage>0);
-      return {datasetId,quality:result.summary.quality,damage:action.damage,hp:fighter.max,
-        flight:ability.flightDistance,cooldown:ability.cooldownMs};
+      return {stage:form.stage,damage:action.damage,hp:fighter.max,flight:ability.flightDistance,cooldown:ability.cooldownMs};
     });
-    const [conflict,checked]=trials;
-    assert.ok(checked.damage>conflict.damage && checked.cooldown<conflict.cooldown,id);
-    if(pet.ability==='guard')assert.ok(checked.hp>conflict.hp,id);
-    if(pet.ability==='flight')assert.ok(checked.flight>conflict.flight,id);
-    return {id,ability:pet.ability,trials};
+    for (const improved of snapshots.slice(1)) {
+      assert.ok(improved.damage>=snapshots[0].damage && improved.cooldown<snapshots[0].cooldown,id);
+      if(pet.ability==='guard')assert.ok(improved.hp>snapshots[0].hp,id);
+      if(pet.ability==='flight')assert.ok(improved.flight>snapshots[0].flight,id);
+    }
+    return {id,forms:snapshots};
   });
-  report.checks.push('trained companion stats and turn damage');
+  report.checks.push('legacy immunity','evolved names, abilities and strength');
+  const bosses=wild.filter(enemy=>enemy.isBoss);
+  assert.equal(bosses.length,3);
+  const leads={风:'foundation',潮:'echo',岩:'moss'};
+  const effects={风:'paralysis',潮:'freeze',岩:'burn'};
+  for (const boss of bosses) {
+    const neutral=beginBattle(game('foundation',boss.level),boss);
+    const weakness=battle.weakTo(neutral.foe.element);
+    const start=beginBattle(game(leads[weakness],boss.level),boss);
+    const before=structuredClone(start);
+    assert.equal(start.foe.ward,2);
+    const first=playTurn(start,{skill:'pulse'}).at(-1).state;
+    assert.equal(first.foe.ward,1);
+    assert.equal(playTurn(first,{skill:'pulse'}).at(-1).state.foe.ward,0);
+    const action={skill:'signature'};
+    const forecast=battle.forecastPetAction(start,action);
+    const beats=playTurn(start,action);
+    const hit=beats.find(b=>b.source==='pet');
+    const result=beats.at(-1).state;
+    assert.equal(result.foe.ward,0);
+    assert.equal(hit.status,effects[weakness]);
+    assert.ok(hit.brokeWard && forecast.brokeWard);
+    assert.equal(forecast.foeDamage,start.foe.hp-result.foe.hp);
+    assert.equal(forecast.allyHp,result.team[0].hp);
+    assert.equal(forecast.charge,result.team[0].charge);
+    assert.deepEqual(start,before);
+    const heavy={...start,turn:3};
+    const silence=playTurn(heavy,{skill:'pulse'}).at(-1).state;
+    assert.equal(battle.skillBlocked(silence.team[0],'signature'),'沉默中');
+    assert.deepEqual(playTurn(silence,{skill:'signature'}),[]);
+    const recovered=playTurn(silence,{skill:'shelter'}).at(-1).state;
+    assert.equal(battle.skillBlocked(recovered.team[0],'signature'),undefined);
+    const guarded=playTurn(heavy,{skill:'shelter'}).at(-1).state;
+    assert.equal(guarded.foe.ward,2);
+    assert.deepEqual(guarded.team[0].afflictions,[]);
+    neutral.team[0].charge=3;
+    const results=playTurn(neutral,{skill:'fusion'});
+    const casts=results.filter(beat=>beat.skill==='fusion');
+    assert.equal(casts.length,1);
+    assert.equal(casts[0].source,'pet');
+    assert.ok(casts[0].text.startsWith(neutral.team[0].name+' · 共鸣技 · '+casts[0].cast));
+    const art=results.at(-1).state;
+    assert.equal(neutral.team[0].charge,3);
+    assert.deepEqual(art.team[0].uses,neutral.team[0].uses);
+    assert.equal(art.team[0].charge,0);
+    assert.equal(art.foe.ward,0);
+  }
+  report.checks.push('three boss wards','elemental break','silence and guard','live forecasts','resonance art pierce');
   for (const enemy of wild.concat(elites)) {
     const g=game('foundation',enemy.level);
     g.companions={foundation:2,seedbell:1,shale:1};
@@ -157,6 +220,8 @@ async function checkBattles() {
   }
   if(process.argv[2])await writeFile(process.argv[2],JSON.stringify(report,null,2));
   console.log(report.combinations,report.checks,report.runs.filter(v=>v.result!=='won'));
+  console.log('Forms', report.growth.reduce((n,g)=>n+g.forms.length,0), 'encounters', report.runs.length,
+    'boss rounds', report.runs.filter(run=>bosses.some(b=>b.id===run.enemy)).map(run=>run.rounds));
   assert.ok(report.runs.every(v=>v.result==='won'));
 }
 

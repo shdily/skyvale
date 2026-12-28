@@ -4,21 +4,26 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { transformWithEsbuild } from 'vite';
+import { build } from 'esbuild';
 
 const [sourceDir, reportFile] = process.argv.slice(2);
 assert.ok(sourceDir && reportFile, 'Specify the v2.2.1 src directory and an output JSON path');
-const tone = await readFile('src/world/render/painterly/tone.ts', 'utf8');
+// Resolve the same transitive render modules as the application. Keep THREE shared
+// with the licensed reference so instanceof and WebGL caches are comparable.
+const compile = async name => {
+  const result = await build({ entryPoints: ['src/world/render/' + name + '.ts'],
+    format:'esm', platform:'browser', bundle:true, external:['three'], write:false });
+  return result.outputFiles[0].text;
+};
 const modules = new Map([
-  ['/tone.js', (await transformWithEsbuild(tone, 'tone.ts')).code],
+  ['/tone.js', await compile('painterly/tone')],
   ['/page.js', await readFile(join(sourceDir, 'page.js'), 'utf8')],
   ['/air.js', await readFile(join(sourceDir, 'air.js'), 'utf8')],
   ['/sigil.js', await readFile(join(sourceDir, 'sigil.js'), 'utf8')],
   ['/three.module.js', await readFile('node_modules/three/build/three.module.js', 'utf8')],
 ]);
-for (const name of ['look', 'painterly/air', 'painterly/fieldMotion', 'painterly/palette', 'painterly/quay']) {
-  const file = `src/world/render/${name}.ts`;
-  modules.set('/' + name, (await transformWithEsbuild(await readFile(file, 'utf8'), file)).code);
+for (const name of ['look', 'painterly/air']) {
+  modules.set('/' + name, await compile(name));
 }
 if (modules.get('/three.module.js').includes('./three.core.js')) {
   modules.set('/three.core.js', await readFile('node_modules/three/build/three.core.js', 'utf8'));

@@ -1,4 +1,4 @@
-// Operate the chart, stick or keyboard, and the actual sample dials. No pose injection.
+// Operate the chart, stick or keyboard, and the three wind seals. No pose injection.
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -31,7 +31,6 @@ async function shot(name,delay=375){
   const state=await read();
   report.steps.push({name,...state});
   console.log(name,state.x,state.z,state.signals,state.prompt);
-  await page.screenshot({path:join(out,name+'.png'),scale:'device'});
   await writeFile(join(out,'progress.json'),JSON.stringify(report,null,2));
   return state;
 }
@@ -88,14 +87,14 @@ try{
     const east=mode==='desktop';
     await move('z',-218);await shot('bridge');
     await move('z',-243);await shot('plaza');
-    const sample=async(right,expected)=>{
+    const gather=async(right,expected)=>{
       await move('x',right?240.7:155.3);
       const name=right?'east':'west';
       await shot(name);
-      await act('采集风速',expected);
-      const after=await shot(name+'-sample');
+      await act(right?'收拢夜风':'收拢晨风',expected);
+      const after=await shot(name+'-wind');
       if(expected!==3){
-        await act('采集风速',expected);
+        await act('聆听风声',expected);
         await page.waitForTimeout(3200);
         await page.reload({waitUntil:'commit'});
         await ready();
@@ -104,14 +103,19 @@ try{
         assert.equal(resumed.signals,String(expected));
       }
     };
-    await sample(east,east?2:1);
-    await sample(!east,3);
+    await gather(east,east?2:1);
+    await gather(!east,3);
     await move('x',198);await shot('confluence');
     await move('z',-267);await shot('north-gate');
     await move('z',-281.75);await shot('dials');
-    await move('x',193.8);await act('选择 4',3);
-    await shot('retry');
-    await move('x',198);await act('选择 5',7);
+    await act('唤醒归航星',3);
+    await move('x',east?202.2:193.8);await act('引风入印',east?19:11);
+    await shot('first-seal');
+    await move('x',198);await act('唤醒归航星',east?19:11);
+    await move('x',east?193.8:202.2);await act('引风入印',27);
+    await shot('paired-seals');
+    await move('x',198);await act('唤醒归航星',7);
+    await act('回望星路',7);
     await shot('solved');
     await move('z',-201);await shot('outbound');
     await warp('vista-mirror-falls');

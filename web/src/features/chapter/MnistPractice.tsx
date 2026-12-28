@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '@/app/router';
-import { recordChapterMastered, useGameState } from '@/app/gameState';
+import { recordChapterMastered, useGameState } from '@/app/studyProgress';
 import { TopBar } from '@/ui/TopBar';
 import { Button } from '@/ui/components';
 import { TrialChart } from '@/world/learning/KnowledgeTrialControls';

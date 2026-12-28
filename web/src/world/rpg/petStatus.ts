@@ -2,7 +2,7 @@ import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { companionById } from './modelCompanions';
 
 /**
- * 晴岚物语 · 宠物状态系统（PetStatus）—— 四维生活状态 + 时间衰减。
+ * 苍岚之境 · 宠物状态系统（PetStatus）—— 四维生活状态 + 时间衰减。
  *
  * 四项状态（均为 0..100，越高越好）：
  * - hunger 饱食度：随时间下降，喂食恢复（公园喂养也会顺带补给）。

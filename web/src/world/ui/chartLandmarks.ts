@@ -7,13 +7,19 @@ import { ADVENTURE_CAMPS } from '../render/adventureLocations';
 import { u, v } from './chartPaint';
 
 type Point = { x:number; z:number };
-type Plate = HTMLImageElement | undefined;
+type Plate = HTMLImageElement | ImageBitmap | undefined;
+export type ChartArt = [Plate,Plate,Plate];
+export type ChartUrls = [string,string,string];
+export const chartArtUrls = (): ChartUrls => {
+  const url = (name:string) => new URL(import.meta.env.BASE_URL+'art/atlas/'+name+'.webp',document.baseURI).href;
+  return [url('ports'),url('ranges'),url('capitals')];
+};
 
-async function plate(name:string):Promise<Plate> {
+async function plate(url:string):Promise<Plate> {
   try {
     const image = new Image();
     image.decoding = 'async';
-    image.src = import.meta.env.BASE_URL+'art/atlas/'+name+'.webp';
+    image.src = url;
     await image.decode();
     return image;
   } catch {
@@ -22,14 +28,16 @@ async function plate(name:string):Promise<Plate> {
   }
 }
 
-export const loadChartArt = () => Promise.all([plate('ports'),plate('ranges'),plate('capitals')]);
+export function loadChartArt(): Promise<ChartArt> {
+  const [ports,ranges,capitals] = chartArtUrls();
+  return Promise.all([plate(ports),plate(ranges),plate(capitals)]);
+}
 
 // The transparent sheets are drawn once, at map resolution. A landmark
 // grows north from its base. Its picture is decorative, never a hit target.
-export function paintChartArt(ctx:CanvasRenderingContext2D,[ports,ranges,capitals]:[Plate,Plate,Plate]) {
-  ctx.save();
-  ctx.imageSmoothingEnabled=true;
-  ctx.imageSmoothingQuality='high';
+type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export function* paintChartArtSteps(ctx:Pen,[ports,ranges,capitals]:ChartArt) {
+  const strokes: VoidFunction[]=[];
   function stamp(art:Plate,idx:number,base:Point,size:number,foot=.86) {
     if(!art)return;
     const stride=art.width/3;
@@ -37,7 +45,7 @@ export function paintChartArt(ctx:CanvasRenderingContext2D,[ports,ranges,capital
     const sy=idx<3?0:split, sh=idx<3?split:art.height-split;
     const h=size*sh/stride;
     const trim=art===capitals && idx===4 ? 7 : 0;
-    ctx.drawImage(art,idx%3*stride+trim,sy,stride-trim,sh,u(base.x)-size/2,v(base.z)-h*foot,size,h);
+    strokes.push(()=>ctx.drawImage(art,idx%3*stride+trim,sy,stride-trim,sh,u(base.x)-size/2,v(base.z)-h*foot,size,h));
   }
 
   // Small distant stands frame the valleys without covering street plans.
@@ -82,5 +90,14 @@ export function paintChartArt(ctx:CanvasRenderingContext2D,[ports,ranges,capital
     const camp=ADVENTURE_CAMPS[region.id];
     stamp(ports,region.stage-1,camp,region.stage===1?125:115);
   }
-  ctx.restore();
+  ctx.save();
+  try {
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
+    for (const stroke of strokes) { stroke(); yield; }
+  } finally { ctx.restore(); }
+}
+
+export function paintChartArt(ctx:Pen,sheets:ChartArt) {
+  for (const _ of paintChartArtSteps(ctx,sheets)) { /* CPU worker */ }
 }

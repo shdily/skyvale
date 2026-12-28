@@ -35,8 +35,13 @@ const statusColors: Record<Status,[number,number]> = {
   regen:     [0x4ded9b, 0xd9ffe9],
   charm:     [0xff8ad4, 0xffe6f5],
 };
-const statusInks = Object.fromEntries(Object.entries(statusColors).map(([key, [aura, chip]]) =>
-  [key, [new THREE.Color(aura), new THREE.Color(chip).multiplyScalar(1.3)]])) as Record<Status,THREE.Color[]>;
+// Both strip() and chip() address shades 0, 1 and 2. A two-colour source
+// still needs a separate highlight for the leading edge of the impact.
+function statusPalette([aura, chip]: [number, number]): [THREE.Color, THREE.Color, THREE.Color] {
+  return [new THREE.Color(aura), new THREE.Color(chip), new THREE.Color(chip).multiplyScalar(1.3)];
+}
+const statusInks = Object.fromEntries(Object.entries(statusColors).map(([key, colors]) =>
+  [key, statusPalette(colors)])) as Record<Status, ReturnType<typeof statusPalette>>;
 /** Pre-computed motion hints DuelView derives once per beat (zero per-frame allocation). */
 export interface TrailHint {
   heal: boolean;

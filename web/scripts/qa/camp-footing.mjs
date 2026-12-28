@@ -13,6 +13,9 @@ try {
   const {AdventureCommons}=await load('render/AdventureCommons');
   const {ADVENTURE_CAMPS}=await load('render/adventureLocations');
   const {PlayerAdventurer}=await load('nodes/PlayerAdventurer');
+  const {prepareTraveller}=await load('nodes/art/travellerMesh');
+  const {travellerById}=await load('rpg/travellers');
+  await prepareTraveller(travellerById(undefined).id);
   const {GroundTravelController}=await load('render/GroundTravelController');
   const {MacroContinentTerrain}=await load('render/macroTerrain');
   const {renderedGround}=await load('render/renderedGround');

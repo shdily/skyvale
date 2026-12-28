@@ -3,7 +3,7 @@
    —— 配色一律走 tokens.css 变量（--world-glass / --line-strong / --text /
       --text-2 / --surface-2 / --accent-strong / --cyber），不硬编码主题色。
    —— 训练师个人强调色来自 trainerContent.json 的 accent 字段（数据而非主题），
-      经内联 --trn-accent 注入，与道馆卡片 --gym-accent 同一先例。
+      经内联 --trn-accent 注入，与试炼庭卡片 --gym-accent 同一先例。
    ========================================================================== */
 
 .trn {

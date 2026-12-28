@@ -40,16 +40,39 @@ try{
           });
           return {keys,count,materials};
         };
+        let paged;
         r.compile=function(batch,camera,target){
-          const complete=scan(target??batch), compact=scan(batch);
+          const compact=scan(batch), complete=target ? scan(target) : compact;
           const t=performance.now();
           const result=compile.apply(r,arguments);
           const ms=performance.now()-t;
-          records.push({hdr:!!r.getRenderTarget()?.depthTexture,all:complete.count,visits:compact.count,
+          const hdr=!!r.getRenderTarget()?.depthTexture;
+          const row={hdr,all:complete.count,visits:compact.count,
             variants:compact.keys.size,materials:complete.materials.size,returned:result.size,ms,
             missing:[...complete.keys].filter(k=>!compact.keys.has(k)),
             extra:[...compact.keys].filter(k=>!complete.keys.has(k)),
-            skipped:[...complete.materials].filter(m=>!result.has(m)).map(m=>m.uuid)});
+            skipped:[...complete.materials].filter(m=>!result.has(m)).map(m=>m.uuid)};
+          records.push(row);
+          // r170's third argument supplies light state. The empty object
+          // primes PCF on the real scene, then its HDR meshes arrive in
+          // pages. Retain the entire expected set until each key and
+          // returned material appears under the same camera and environment.
+          if(target?.isScene && batch.type==='Object3D' && !batch.children.length &&
+              !compact.count && complete.count){
+            row.lightSetup=true;
+            row.targetVariants=complete.keys.size;
+            row.pages=0;
+            paged={row,camera,fog:target.fog,environment:target.environment};
+          }else if(paged && hdr && !target && camera===paged.camera &&
+              batch.isScene && !batch.children.length && compact.count &&
+              batch.fog===paged.fog && batch.environment===paged.environment){
+            const source=paged.row;
+            const returned=new Set([...result].map(m=>m.uuid));
+            source.pages++;
+            source.missing=source.missing.filter(k=>!compact.keys.has(k));
+            source.skipped=source.skipped.filter(id=>!returned.has(id));
+            if(!source.missing.length&&!source.skipped.length)paged=undefined;
+          }
           return result;
         };
       });
@@ -63,7 +86,12 @@ try{
     console.log({touch,hdr:hdr.length,all:sum('all'),visits:sum('visits'),variants:sum('variants'),ms:sum('ms')});
     assert(hdr.length>=2&&sum('all')>sum('visits'));
     for(const r of rows){
-      assert.equal(r.materials,r.returned);
+      if(r.lightSetup){
+        assert.equal(r.visits,0);
+        assert.equal(r.returned,0);
+        assert(r.pages>0,'No HDR pages followed the outdoor light setup');
+        console.log({touch,pages:r.pages,materials:r.materials,variants:r.targetVariants});
+      }else assert.equal(r.materials,r.returned);
       assert.deepEqual([...r.missing,...r.extra,...r.skipped],[]);
     }
     await page.close();

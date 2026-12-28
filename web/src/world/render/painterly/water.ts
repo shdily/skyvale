@@ -9,11 +9,20 @@ const skyFill = painterlyPalette().sky;
 
 export const PAINTED_WATER = /* glsl */ `
 ${washNoise}
+#ifdef PAINTED_HARBOR
+varying vec4 vOcean;
+uniform vec2 uSeaTravel;
+#endif
 vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
-                vec3 skyLow, vec3 skyHigh, vec3 sun, vec3 lightColor) {
+                vec3 skyLow, vec3 skyHigh, vec3 sun, vec3 lightColor
+                #ifdef PAINTED_HARBOR
+                , out vec4 reflection
+                #endif
+                ) {
   vec2 xz = point.xz;
   vec3 V = normalize(cameraPosition - point);
   #ifdef PAINTED_HARBOR
+    reflection = vec4(0.);
     // Advect in river coordinates. The flow bends with riverCenterZ as
     // the eastern watercourses descend into the bay to the west.
     float bend = 44.*sin(xz.x*.011+.5) + 22.*cos(xz.x*.0055);
@@ -29,7 +38,7 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     float grain = noise2(riffle+vec2(2.12*r1,1.72*r2));
     float filtered = 1.-smoothstep(.38,1.65,max(fwidth(riffle.x),fwidth(riffle.y)));
     float cap = (grain-.5)*filtered;
-    vec3 N = normalize(vec3((r1-.5)*.19+.08*cap, 1., (r2-.5)*.24+.11*cap));
+    vec3 N = normalize(vec3((r1-.5)*.19+.08*cap-vOcean.y, 1., (r2-.5)*.24+.11*cap-vOcean.z));
     vec3 bed = waterAbsorption(deep,shallow*vec3(1.16,1.47,1.32),depth,max(.37,V.y));
   #else
     vec2 f = xz * vec2(0.55, 1.6) + vec2(time * 0.35, 0.0);
@@ -67,9 +76,13 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
   #ifdef PAINTED_HARBOR
     float bay = smoothstep(62.0, 76.0, -xz.x) * uHarborVisibility;
     if (bay > 0.0) {
-      vec3 mirror = harborInk(xz, N.xz, refl);
-      vec3 ink = mix(bedLit, mirror, .20 + fres*.76);
+      // The reflection window reserves .017 UV on each side of a bay cell.
+      // Even a shear face displaces the sample by at most .22*.074 = .01628.
+      vec4 mirror = harborInk(xz, clamp(N.xz,vec2(-.22),vec2(.22)), refl);
+      float sheen = .20 + fres*.76;
+      vec3 ink = mix(bedLit, mirror.rgb, sheen);
       col = mix(col, ink, bay);
+      reflection = vec4(mirror.rgb,1.) * (mirror.a*sheen*bay);
     }
     // The mountain basin has a sheltered surface. Stretch its reflected
     // towers across short crests, with clear shallows at the walking shore.
@@ -96,11 +109,14 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
             crest += falloff*ring;
           }
         }
-        vec3 glass = harborInk(xz,drift,refl);
+        vec4 glass = harborInk(xz,drift,refl);
         float sheen = mix(.23,.86,fres)*smoothstep(.015,.84,depth);
         vec3 jade = mix(vec3(.045,.35,.32),bedLit,smoothstep(.18,3.6,depth));
-        vec3 wash = mix(jade,glass*vec3(.88,.98,1.04),sheen);
-        wash = mix(wash, vec3(.74,1.06,1.17), min(.67,crest*(.13+.56*r2))*smoothstep(.0,.14,depth));
+        vec3 tint = glass.rgb*vec3(.88,.98,1.04);
+        vec3 wash = mix(jade,tint,sheen);
+        float froth = min(.67,crest*(.13+.56*r2))*smoothstep(.0,.14,depth);
+        wash = mix(wash, vec3(.74,1.06,1.17), froth);
+        reflection = mix(reflection,vec4(tint,1.)*(glass.a*sheen*(1.-froth)),lake);
         col = mix(col,wash,lake);
       }
     }
@@ -120,11 +136,36 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     float front = depth + (r1-.5)*.24 + (r2-.5)*.18 + .14*cap;
     float fringe = 1.-smoothstep(.095,.29,front);
     float edge = (1.-smoothstep(.013,.113,abs(front-.37)))*smoothstep(.38,.75,grain);
-    col = mix(col,vec3(.68,.9,.87)*(.3+.68*skyLow),fringe*.71+edge*.41);
+    float tideline = min(1.,fringe*.71+edge*.41);
+    col = mix(col,vec3(.68,.9,.87)*(.3+.68*skyLow),tideline);
+    reflection *= 1.-tideline;
     #ifdef REVIEW_WASH
       col += lightColor * 0.05 * smoothstep(0.78,0.92,waterWash(xz*vec2(2.3,7.0)+time*0.18));
     #endif
-    col = creekWash(col, xz, depth, N.xz, fres, refl);
+    col = creekWash(col, xz, depth, N.xz, fres, refl, reflection);
+    float white = 0.;
+    if (vOcean.w > .001) {
+      // Broken white water follows the steep face and washes back across
+      // shallow shelves. The tide line still comes from the unperturbed bed.
+      vec2 wake = xz - uSeaTravel*.82;
+      float lace = noise2(wake*.65 + vec2(r2, r1)*1.38);
+      float cells = noise2(wake*2.5 + vec2(lace,-lace)*2.3);
+      float spume = .63*lace + .37*mix(.5,cells,filtered);
+      float breaking = smoothstep(.46,1.46,vOcean.x + .74*dot(vOcean.yz,uWind.xy) + .64*(spume-.5));
+      float wash = 1.-smoothstep(.15,2.1,depth - .68*vOcean.x + .74*(spume-.5));
+      float foam = max(breaking, wash);
+      white = vOcean.w * foam * (.29+.71*smoothstep(.24,.67,spume+.18*foam));
+      vec3 crestColor = mix(vec3(.32,.61,.72),vec3(.81,1.06,1.13),spume);
+      col += vec3(.008,.14,.16)*smoothstep(.1,1.14,vOcean.x)*(1.-fres);
+      col = mix(col,crestColor,white);
+      reflection *= 1.-white;
+    }
+    if (uStormArc.w > .001) {
+      vec3 flash = stormLight(point,N);
+      vec3 toBolt = normalize(uStormArc.xyz-point);
+      float column = pow(max(0.,dot(ray,toBolt)),16.);
+      col += flash*(.19 + white*.75 + 1.65*column);
+    }
   #else
     col += vec3(1.0) * smoothstep(0.6, 0.74, r1 * 0.6 + r2 * 0.4) * 0.07;
     col += lightColor * smoothstep(0.93, 0.97, waterWash(xz * vec2(3.0, 9.0) + vec2(time * 1.1, time * 0.3))) * pow(max(dot(ray, sun), 0.0), 6.0) * 5.0;

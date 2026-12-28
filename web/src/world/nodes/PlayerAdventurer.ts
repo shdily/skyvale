@@ -1,9 +1,15 @@
-import { FusionSuit, type FusionForm } from './FusionSuit';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attachLeafDrake } from './art/leafDrake';
 import { dressTraveller, type AdventurerRig } from './art/travellerMesh';
 import { travellerById, type TravellerId, type Traveller } from '../rpg/travellers';
+import { activeAppearance, type TravellerAppearance } from '../rpg/travellerAppearance';
+import { getHdModel } from './assetRegistry';
+import type { HdHandle } from './hdActors';
+import { HdTraveller, PartnerPose } from './hdTraveller';
+import type { PartnerAction } from './partnerActions';
+import { TravelCloth } from './travelCloth';
+import { FlightWake } from './flightWake';
 import type { GroundTelemetry } from '../render/GroundTravelController';
 import { getGroundContactAoTexture } from '@/world/render/pbrMaterials';
 import { figurePaint, figureOutdoors } from '../render/painterly/figure';
@@ -66,15 +72,23 @@ function makeDrapedPanel(
   return geo;
 }
 
-function createTraveller(look: Traveller) {
+function createTraveller(look: Traveller, appearance: TravellerAppearance) {
   const root = new THREE.Group();
   root.name = 'adventurer_asset';
   root.userData.traveller = look.id;
+  root.userData.appearance = appearance.entityId;
+  const model = getHdModel(appearance.entityId);
+  if (model && (model.kind !== 'traveller' || model.rig !== 'humanoid')) throw new Error('Invalid HD traveller');
+  if (!model && appearance.entityId !== look.id) throw new Error('Unregistered traveller appearance');
   const painted = figurePaint('#ffffff', 'story', { vertexColors: true, side: THREE.DoubleSide });
+  if (model) {
+    const hero = new HdTraveller(root, model);
+    return { root, hero, rig: undefined, painted, materials: [painted], drake: undefined };
+  }
   const rig = dressTraveller(root, look.id, painted);
   if (look.id === 'alder' || look.id === 'reef' || look.id === 'dusk') {
     const drake = look.id === 'alder' ? attachLeafDrake(rig.chest) : undefined;
-    return { root, rig, painted, materials: [painted], drake };
+    return { root, hero: undefined, rig, painted, materials: [painted], drake };
   }
   // The embroidered, swaying panels use a separate UV and pleat shader.
   const brocadeCapeMat = figurePaint(look.cape, 'voyager', { side: THREE.DoubleSide });
@@ -95,7 +109,7 @@ function createTraveller(look: Traveller) {
   }
 
   root.traverse(child => { if (child instanceof THREE.Mesh) child.castShadow = true; });
-  return { root, rig, painted, materials: [painted, brocadeCapeMat, ridingCoatMat] };
+  return { root, hero: undefined, rig, painted, materials: [painted, brocadeCapeMat, ridingCoatMat] };
 }
 
 function batchRigidParts(joint: THREE.Object3D, material: THREE.MeshLambertMaterial) {
@@ -133,25 +147,47 @@ function batchRigidParts(joint: THREE.Object3D, material: THREE.MeshLambertMater
 /** Sculpted AAA High-Fantasy Adventurer Rig. Root coordinates sit cleanly on the ground. */
 export class PlayerAdventurer {
   readonly group = new THREE.Group();
+  private readonly cloth = new TravelCloth();
+  private wake?: FlightWake;
+  private leafTail?: THREE.Object3D;
   private avatar: THREE.Group;
-  private rig: AdventurerRig;
-  private suit?: FusionSuit;
-  private form?: FusionForm;
+  private pending?: ReturnType<typeof createTraveller>;
+  private classic?: AdventurerRig;
+  private hero?: HdTraveller;
+  private appearance: TravellerAppearance;
+  private readonly partner = new PartnerPose();
+  private readonly lastGround = new THREE.Vector3();
+  private lastEpoch?: number;
+  private readonly gaze = new THREE.Vector3();
+  private readonly focus = new THREE.Vector3();
+  private looking = false;
 
-  get fusion() { return this.form; }
-
-  prepareFusion() {
-    this.suit ??= new FusionSuit(this.rig);
+  get hd(): HdHandle | undefined { return this.pending?.hero?.handle ?? this.hero?.handle; }
+  get ready() { return !this.pending && (this.hero?.ready ?? true); }
+  private get rig(): AdventurerRig {
+    if (!this.classic) throw new Error('A packed traveller has no classic rig');
+    return this.classic;
+  }
+  /** One call per action, synchronised with the companion's own controller.
+   * The lift is measured in world metres above the moving actor's origin. */
+  interactWithPartner(action: PartnerAction, actor: THREE.Object3D, liftM?: number) {
+    this.greeting = 0;
+    this.hero?.cancelGesture();
+    if (action === 'assist') this.triggerFire();
+    else {
+      this.attackElapsed = STEP_ATTACK_TIME;
+      this.swingArc.visible = false;
+    }
+    this.partner.start(action,actor,liftM);
   }
 
-  setFusion(form?: FusionForm) {
-    if (this.form === form) return;
-    if (form) this.prepareFusion();
-    this.form = form;
-    this.suit?.set(form);
-    this.companion.visible = !form;
-    const drake = this.rig.chest.getObjectByName('leafBody');
-    if (drake) drake.visible = !form;
+  cancelPartnerAction() {
+    if (this.partner.active && this.partner.action === 'assist') {
+      this.hero?.cancelGesture();
+      this.attackElapsed = STEP_ATTACK_TIME;
+      this.swingArc.visible = false;
+    }
+    this.partner.clear();
   }
   private ownMaterials: THREE.Material[];
   private traveller: Traveller;
@@ -209,14 +245,17 @@ export class PlayerAdventurer {
   private attackElapsed = STEP_ATTACK_TIME;
   private flash = 0;
 
-  constructor(reduceMotion: boolean, id?: TravellerId) {
+  constructor(reduceMotion: boolean, id?: TravellerId, appearance = activeAppearance(id)) {
     this.reduceMotion = reduceMotion;
     this.group.name = 'player-adventurer';
     this.traveller = travellerById(id);
-    const sculpted = createTraveller(this.traveller);
+    this.appearance = appearance;
+    const sculpted = createTraveller(this.traveller, appearance);
     this.avatar = sculpted.root;
+    this.leafTail = this.avatar.getObjectByName('leafTail');
     this.drake = sculpted.drake;
-    this.rig = sculpted.rig;
+    this.classic = sculpted.rig;
+    this.hero = sculpted.hero;
     this.ownMaterials = sculpted.materials;
     this.group.add(this.avatar);
 
@@ -225,6 +264,7 @@ export class PlayerAdventurer {
     // Contact occlusion lies on the terrain. Planar reflection cameras sample
     // layer 0, where imitating the contact plane would produce depth speckles.
     this.footShadow.layers.set(1);
+    this.footShadow.visible = !this.hero;
     this.group.add(this.footShadow);
 
     this.protection.position.y = 1.19;
@@ -300,12 +340,40 @@ export class PlayerAdventurer {
 
   /** Swap only the local rig. Pets, camera follow, contacts and combat keep their root. */
   setTraveller(id: TravellerId) {
-    if (id === this.traveller.id) return false;
+    const appearance = activeAppearance(id);
+    if (this.pending?.root.userData.appearance === appearance.entityId) return false;
+    this.cancelPending();
+    if (id === this.traveller.id && appearance.entityId === this.appearance.entityId) return false;
     const next = travellerById(id);
-    const built = createTraveller(next);
-    const form = this.form;
-    this.suit?.rebind(built.rig);
-    this.form = undefined;
+    const built = createTraveller(next, appearance);
+    if (built.hero) {
+      // Keep the current rig and foot IK live until the new actor has a
+      // posed frame in this renderer. Picker previews use a separate pool.
+      this.pending = built;
+      built.root.visible = false;
+      this.group.add(built.root);
+      void built.hero.handle.ready.then(() => {
+        if (this.pending !== built) return;
+        this.pending = undefined;
+        this.commitTraveller(next,appearance,built);
+      }, () => {
+        if (this.pending === built) this.cancelPending();
+      });
+    } else this.commitTraveller(next,appearance,built);
+    return true;
+  }
+
+  private cancelPending() {
+    const pending = this.pending;
+    if (!pending) return;
+    this.pending = undefined;
+    pending.hero?.release();
+    pending.root.removeFromParent();
+    for (const material of pending.materials) material.dispose();
+  }
+
+  private commitTraveller(next: Traveller, appearance: TravellerAppearance, built: ReturnType<typeof createTraveller>) {
+    this.hero?.release();
     this.avatar.removeFromParent();
     this.avatar.traverse(object => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
@@ -316,27 +384,45 @@ export class PlayerAdventurer {
     });
     for (const mat of this.ownMaterials) mat.dispose();
     this.avatar = built.root;
+    this.leafTail = this.avatar.getObjectByName('leafTail');
+    this.cloth.reset();
+    this.wake?.clear();
     this.drake = built.drake;
-    this.rig = built.rig;
+    this.classic = built.rig;
+    this.hero = built.hero;
+    this.footShadow.visible = !this.hero;
     this.ownMaterials = built.materials;
     this.traveller = next;
-    this.setFusion(form);
-    if (!this.reduceMotion) this.greet();
-    this.group.add(this.avatar);
-    return true;
+    this.appearance = appearance;
+    this.attackElapsed = STEP_ATTACK_TIME;
+    this.swingArc.visible = false;
+    if (this.looking) this.hero?.lookAt(this.gaze);
+    if (!this.reduceMotion && !this.partner.active) this.greet();
+    this.avatar.visible = true;
+    if (!this.avatar.parent) this.group.add(this.avatar);
   }
 
   getWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {
+    if (this.hero) return this.hero.handle.root.localToWorld(out.set(0, this.appearance.height! * .61, 0));
     return this.group.localToWorld(out.set(0, TARGET_HEIGHT, 0));
   }
 
+  eyePosition(out: THREE.Vector3) {
+    return this.hero ? this.hero.eyePosition(out) : this.rig.eyes.getWorldPosition(out);
+  }
+
   getMuzzleWorldPositions(): [THREE.Vector3, THREE.Vector3] {
-    const tip = this.rig.attack_tip;
+    const tip = this.hero?.tip ?? this.rig.attack_tip;
     return [tip.localToWorld(new THREE.Vector3()), tip.localToWorld(new THREE.Vector3(0.14, 0, -0.12))];
   }
 
   setVisible(visible: boolean): void {
     this.group.visible = visible;
+    if (!visible) {
+      this.wake?.clear();
+      this.partner.clear();
+      this.lastEpoch = undefined;
+    }
   }
 
   setOutdoor(outdoor: boolean): void {
@@ -345,6 +431,10 @@ export class PlayerAdventurer {
 
   setReduceMotion(value: boolean): void {
     this.reduceMotion = value;
+    if (value) {
+      this.wake?.clear();
+      this.cloth.reset();
+    }
   }
 
   applyTheme(theme: ResolvedTheme): void {
@@ -360,6 +450,8 @@ export class PlayerAdventurer {
   }
 
   triggerFire(): void {
+    this.partner.clear();
+    this.hero?.play('attack');
     this.greeting = 0;
     this.attackElapsed = 0;
     this.swingHead = 0;
@@ -375,7 +467,22 @@ export class PlayerAdventurer {
   private greeting = 0;
 
   greet() {
+    if (this.hero) { this.hero.play('greet'); return; }
     this.greeting = 1.57;
+  }
+
+  interact() { if (this.hero) this.hero.play('interact'); else this.greet(); }
+  pet() { if (this.hero) this.hero.play('pet'); else this.greet(); }
+  triggerHit() {
+    this.partner.clear();
+    this.attackElapsed = STEP_ATTACK_TIME;
+    this.swingArc.visible = false;
+    this.hero?.play('hit');
+  }
+  lookAt(target?: THREE.Vector3) {
+    this.looking = !!target;
+    if (target) this.gaze.copy(target);
+    this.hero?.lookAt(target);
   }
 
   // Lift the elbow clear of the cheeks and wave from the wrist. Leave the
@@ -404,10 +511,45 @@ export class PlayerAdventurer {
     this.group.position.copy(groundPosition);
     this.group.rotation.y = playerYaw;
     if (!this.group.visible) return;
+    const step = Number.isFinite(dt) ? THREE.MathUtils.clamp(dt, 0, .12) : 0;
+    this.cloth.step(step, groundPosition, playerYaw, telemetry, this.reduceMotion || arena);
+    this.partner.step(step,this.group,this.reduceMotion);
+    if (this.hero) {
+      let speed = telemetry.speed;
+      // A render frame may straddle several fixed physics steps, or none.
+      // Consume the actual horizontal displacement of the displayed root.
+      // Portrait and duel rigs have no walker and supply their own pace.
+      if (telemetry.walked !== undefined && step > 0 && !carried && !riding && !arena) {
+        const epoch = telemetry.travelEpoch ?? 0;
+        if (this.lastEpoch === epoch) {
+          const dx = groundPosition.x-this.lastGround.x, dz = groundPosition.z-this.lastGround.z;
+          const pace = Math.hypot(dx,dz)/step;
+          if (pace < 30) speed = pace;
+        }
+        this.lastEpoch = epoch;
+        this.lastGround.copy(groundPosition);
+      } else if (carried || riding || arena) this.lastEpoch = undefined;
+      this.hero.update(step,telemetry,carried,riding,immersion,this.reduceMotion,arena,this.cloth,speed,this.partner);
+      if (!this.hero.ready) return;
+      this.elapsed += step;
+      this.updateWake(step,telemetry,carried && !arena);
+      if (!this.reduceMotion) {
+        this.companion.position.y = 1.94 + .036 * Math.sin(this.elapsed * 2.1);
+        this.companion.rotation.y = this.elapsed * .72;
+      }
+      this.attackElapsed = Math.min(STEP_ATTACK_TIME, this.attackElapsed + step);
+      const phase = this.attackElapsed / STEP_ATTACK_TIME;
+      this.swingArc.visible = false;
+      if (!this.reduceMotion && phase > .21 && phase < .67) {
+        this.traceSwing(Math.sin((phase - .21) / .46 * Math.PI) * .4);
+      }
+      this.updateGuard(step, guarded);
+      return;
+    }
     this.footShadow.visible = !arena && !carried && immersion <= 0;
     this.rig.hips.rotation.x = 0;
+    this.rig.hips.rotation.z = 0;
 
-    const step = Math.min(dt, 0.05);
     const motion = this.reduceMotion ? 0.55 : 1;
     const dodge = riding || carried ? 0 : Math.sin((telemetry.dodgeProgress ?? 0) * Math.PI) * motion;
     const moving = telemetry.speed > .08 && !carried && !riding && !telemetry.dodgeProgress;
@@ -421,7 +563,6 @@ export class PlayerAdventurer {
     if (carried) this.jumpPose = !telemetry.flying;
     this.airborne = ease(this.airborne, carried ? 1 : 0, carried ? 13 : 20);
     this.elapsed += step;
-    this.suit?.update(step,carried && telemetry.flying,this.reduceMotion);
     this.drake?.(this.reduceMotion ? 0 : this.elapsed);
     this.gait = Math.min(1, this.pace / 3.25);
     // During support the ankle moves backwards at the root's forward speed.
@@ -593,13 +734,22 @@ export class PlayerAdventurer {
         upper_arm_l.rotation.z -= this.airborne * .50 * motion;
         upper_arm_r.rotation.z += this.airborne * .50 * motion;
       } else {
-        blend(chest, .18 + sway);
-        blend(this.rig.upper_leg_l, -.38);
-        blend(this.rig.upper_leg_r, -.26);
-        blend(this.rig.shin_l, .45);
-        blend(this.rig.shin_r, .35);
-        blend(upper_arm_l, -.78);
-        blend(upper_arm_r, -.82);
+        const pose = telemetry.flightPose;
+        const gliding = pose && pose.phase !== 'ground' ? pose : undefined;
+        const pitch = gliding?.pitch ?? .84;
+        const span = .76 + .28*(gliding?.climb ?? 0) - .45*(gliding?.dive ?? 0);
+        this.rig.hips.rotation.x = pitch*this.airborne;
+        this.rig.hips.rotation.z = (gliding?.bank ?? 0)*this.airborne*motion;
+        blend(chest, -.092 + sway);
+        blend(head, -.52*pitch);
+        blend(this.rig.upper_leg_l, -.12);
+        blend(this.rig.upper_leg_r, -.09);
+        blend(this.rig.shin_l, .26);
+        blend(this.rig.shin_r, .18);
+        blend(upper_arm_l, gliding ? .02 : -.78);
+        blend(upper_arm_r, gliding ? -.04 : -.82);
+        upper_arm_l.rotation.z -= span*this.airborne;
+        upper_arm_r.rotation.z += span*this.airborne;
       }
       blend(this.rig.ankle_l, .14);
       blend(this.rig.ankle_r, .16);
@@ -608,10 +758,48 @@ export class PlayerAdventurer {
       blend(this.rig.scarf, 0.52 + 2*sway);
     }
     if (immersion > .54) this.poseSwimming(immersion, step, motion);
+    if (this.looking || this.partner.weight) {
+      const p = this.group.worldToLocal(this.focus.copy(this.partner.weight ? this.partner.focus : this.gaze));
+      head.rotation.y = THREE.MathUtils.clamp(Math.atan2(p.x,p.z)-chest.rotation.y,-.66,.66);
+      head.rotation.x = THREE.MathUtils.clamp(-Math.atan2(p.y-1.68,Math.hypot(p.x,p.z)),-.32,.32);
+    }
+    if (this.partner.weight) {
+      chest.updateWorldMatrix(true,true);
+      this.partner.apply(chest,head,upper_arm_l,upper_arm_r,this.rig.hand_l,this.rig.hand_r);
+    }
     if (this.traveller.id === 'alder') this.poseBow();
+    const cloth = this.cloth;
+    this.rig.scarf.rotation.x += cloth.mantle.value;
+    this.rig.scarf.rotation.z += cloth.side.value;
+    this.rig.coat_l.rotation.x += cloth.hem.value;
+    this.rig.coat_r.rotation.x += cloth.hem.value;
+    this.rig.ponytail.rotation.x += cloth.braid.value;
+    this.rig.ponytail.rotation.y -= cloth.side.value*.5;
+    if (this.leafTail) this.leafTail.rotation.y += cloth.tail.value;
+    this.updateWake(step, telemetry, carried && !arena);
+    this.updateGuard(step, guarded);
+  }
+
+  private updateWake(dt: number, telemetry: GroundTelemetry, carried: boolean) {
+    const pose = telemetry.flightPose;
+    if (this.reduceMotion || !carried || !telemetry.flying || !pose || pose.phase === 'ground') {
+      this.wake?.clear();
+      return;
+    }
+    const a = this.hero?.handle.socket('socket_sole_r') ?? this.classic?.ankle_l;
+    const b = this.hero?.handle.socket('socket_sole_l') ?? this.classic?.ankle_r;
+    if (!a || !b) { this.wake?.clear(); return; }
+    if (!this.wake) {
+      this.wake = new FlightWake();
+      this.group.add(this.wake.mesh);
+    }
+    this.wake.update(dt,this.group,telemetry,a,b,false);
+  }
+
+  private updateGuard(step: number, guarded: boolean) {
     this.flash = Math.max(0, this.flash - step * 2.9);
     this.protection.visible = guarded || this.flash > 0.015;
-    if (guarded) this.protectionMaterial.color.set(this.form?.accent ?? '#a5e2bd');
+    if (guarded && !this.flash) this.protectionMaterial.color.set('#a5e2bd');
     this.protectionMaterial.opacity = Math.max(guarded ? 0.12 : 0, this.flash * (this.reduceMotion ? 0.16 : 0.32));
   }
 
@@ -649,6 +837,7 @@ export class PlayerAdventurer {
   }
 
   alignRider(saddleHeight: number): void {
+    if (this.hero) { this.hero.alignRider(saddleHeight); return; }
     // Offset from hip joint to the underside of the seated thigh.
     this.rig.hips.position.y = saddleHeight + HIP_OFFSET_Y + .085;
     this.rig.ankle_l.rotation.x = -.13;
@@ -731,8 +920,8 @@ export class PlayerAdventurer {
 
   private traceSwing(opacity: number): void {
     const frame = this.swingFrames[this.swingHead];
-    this.group.worldToLocal(this.rig.attack_tip.getWorldPosition(frame.tip));
-    this.group.worldToLocal(this.rig.trail_sabre.getWorldPosition(frame.grip));
+    this.group.worldToLocal((this.hero?.tip ?? this.rig.attack_tip).getWorldPosition(frame.tip));
+    this.group.worldToLocal((this.hero?.grip ?? this.rig.trail_sabre).getWorldPosition(frame.grip));
     this.swingHead = (this.swingHead + 1) % SWING_SAMPLES;
     this.swingCount = Math.min(SWING_SAMPLES, this.swingCount + 1);
     if (this.swingCount < 2) return;
@@ -759,7 +948,11 @@ export class PlayerAdventurer {
   }
 
   dispose(): void {
-    this.suit?.dispose();
+    this.cancelPending();
+    this.wake?.dispose();
+    this.partner.clear();
+    // Remove pooled meshes before walking locally owned geometry.
+    this.hero?.release();
     const geometries = new Set<THREE.BufferGeometry>();
     this.group.traverse((object) => {
       if (object instanceof THREE.Mesh) geometries.add(object.geometry);

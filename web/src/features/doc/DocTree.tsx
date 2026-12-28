@@ -4,7 +4,7 @@ import { Icon } from '@/ui/components';
 import { cx } from '@/shared/utils';
 import { ATLAS_STAGES } from '@/features/atlas/atlasData';
 import type { AtlasChapter, AtlasConcept } from '@/shared/atlas';
-import { useGameState } from '@/app/gameState';
+import { useGameState } from '@/app/studyProgress';
 
 /**
  * 阅读器左栏课程树：

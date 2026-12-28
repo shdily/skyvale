@@ -11,8 +11,7 @@ import { timeline } from '@/app/TimelineController';
 import { useTimeline } from '@/app/useTimeline';
 import { linkage } from '@/app/LinkageBus';
 import { navigate } from '@/app/router';
-import { markChapterCompleted, nextChapterOf, setLastChapter } from '@/app/progress';
-import { recordChapterMastered } from '@/app/gameState';
+import { nextChapterOf, recordChapterMastered, setLastChapter } from '@/app/studyProgress';
 import { chapterById } from '@/features/atlas/atlasData';
 import { ForgettingTrialLink } from '@/features/atlas/ForgettingTrialLink';
 import { isMnistPractice, MnistPractice } from './MnistPractice';
@@ -123,8 +122,8 @@ export function ChapterPage({ id }: { id: string }) {
             <h1>{ch ? `${ch.id} ${ch.title}` : `第 ${id} 章`}</h1>
             <p>
               {station
-                ? `本章已在「晴岚群岛」拥有专属立体模型「${station.stationName}」及现场试炼，也可直接进入深度图鉴学习完整原理并点亮遗迹。`
-                : '本章完整知识图鉴与随堂检验已开放，你可以前往图鉴或 晴岚群岛继续探索。'}
+                ? `本章已在「御风群岛」拥有专属立体模型「${station.stationName}」及现场试炼，也可直接进入深度图鉴学习完整原理并点亮遗迹。`
+                : '本章完整知识图鉴与随堂检验已开放，你可以前往图鉴或 御风群岛继续探索。'}
             </p>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
               {station && (
@@ -388,10 +387,10 @@ function Chapter13() {
               type="button"
               className="topbar-next"
               onClick={() => navigate('/world?node=island-1-3')}
-              title="返回 晴岚群岛查看「峡谷跃迁试炼场」"
+              title="返回 御风群岛查看「峡谷跃迁试炼场」"
             >
               <Icon name="compass" size={13} />
-              晴岚群岛
+              御风群岛
             </button>
             {nextChapter && (
               <button
@@ -609,7 +608,6 @@ function Chapter13() {
         onClose={() => setSelfCheckOpen(false)}
         onComplete={() => {
           setSelfCheckDone(true);
-          markChapterCompleted('1.3');
           recordChapterMastered('1.3', 180);
         }}
       />

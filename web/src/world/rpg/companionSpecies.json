@@ -12,25 +12,23 @@
       "assist": 7600,
       "guard": 7600
     },
-    "cooldownReductionPerRank": 1100,
-    "trainedFlightBonus": 4,
-    "minimumTrainedAccuracy": 0.38
+    "cooldownReductionPerRank": 1100
   },
   "evolution": {
     "foundation": [
       {
         "from": null,
         "to": "foundation-stride",
-        "condition": { "minRank": 2, "knowledgeThemes": ["training"], "item": null },
-        "formName": "渐步·岚兽",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "逐风·苍岚灵狐",
         "formAccent": "#7fe8cf",
         "abilityBoost": { "flightDistance": 6 }
       },
       {
         "from": "foundation-stride",
         "to": "foundation-transfer",
-        "condition": { "minRank": 3, "knowledgeThemes": ["finetuning"], "item": null },
-        "formName": "迁移·岚兽",
+        "condition": { "minRank": 3, "minBond": 3, "item": null },
+        "formName": "凌霄·苍岚灵狐",
         "formAccent": "#b7a5f7",
         "abilityBoost": { "flightDistance": 10, "damage": 4 }
       }
@@ -39,16 +37,16 @@
       {
         "from": null,
         "to": "echo-discern",
-        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
-        "formName": "辨微·循声团",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "闻潮·溯音灵",
         "formAccent": "#f7b26d",
         "abilityBoost": { "damage": 6 }
       },
       {
         "from": "echo-discern",
         "to": "echo-twinmirror",
-        "condition": { "minRank": 3, "knowledgeThemes": ["alignment"], "item": null },
-        "formName": "双镜·循声",
+        "condition": { "minRank": 3, "minBond": 3, "item": null },
+        "formName": "双镜·溯音灵",
         "formAccent": "#fb83b9",
         "abilityBoost": { "damage": 10 }
       }
@@ -57,16 +55,16 @@
       {
         "from": null,
         "to": "moss-ward",
-        "condition": { "minRank": 2, "knowledgeThemes": ["regularization"], "item": null },
-        "formName": "守势·苔甲",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "守林·苔纹甲",
         "formAccent": "#9dacf9",
         "abilityBoost": { "guardMs": 700 }
       },
       {
         "from": "moss-ward",
         "to": "moss-stargaze",
-        "condition": { "minRank": 3, "knowledgeThemes": ["architecture"], "item": null },
-        "formName": "观星·苔盾",
+        "condition": { "minRank": 3, "minBond": 3, "item": null },
+        "formName": "观星·苔纹甲",
         "formAccent": "#f7e597",
         "abilityBoost": { "guardMs": 1200, "damage": 4 }
       }
@@ -75,16 +73,16 @@
       {
         "from": null,
         "to": "seedbell-core",
-        "condition": { "minRank": 2, "knowledgeThemes": ["data"], "item": null },
-        "formName": "籽核·芽铃",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "含苞·青芽灵",
         "formAccent": "#f2cd88",
         "abilityBoost": { "damage": 6 }
       },
       {
         "from": "seedbell-core",
         "to": "seedbell-skycalyx",
-        "condition": { "minRank": 3, "knowledgeThemes": ["architecture"], "item": null },
-        "formName": "穹铃·天芽",
+        "condition": { "minRank": 3, "minBond": 3, "item": null },
+        "formName": "天绽·青芽灵",
         "formAccent": "#a5d8ff",
         "ability": "flight",
         "abilityBoost": { "flightDistance": 6, "damage": 4 }
@@ -94,7 +92,7 @@
       {
         "from": null,
         "to": "kite-gale",
-        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
         "formName": "凌风·山岚翎",
         "formAccent": "#cfe8ff",
         "abilityBoost": { "flightDistance": 8 }
@@ -104,8 +102,8 @@
       {
         "from": null,
         "to": "mirror-true",
-        "condition": { "minRank": 2, "knowledgeThemes": ["alignment"], "item": null },
-        "formName": "映真·银叶铃",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "映真·银叶灵",
         "formAccent": "#d3e8a1",
         "abilityBoost": { "damage": 8 }
       }
@@ -114,7 +112,7 @@
       {
         "from": null,
         "to": "tide-clear",
-        "condition": { "minRank": 2, "knowledgeThemes": ["regularization"], "item": null },
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
         "formName": "澄潮·暮潮鳞",
         "formAccent": "#dcc7fa",
         "abilityBoost": { "guardMs": 900 }
@@ -124,8 +122,8 @@
       {
         "from": null,
         "to": "shale-vein",
-        "condition": { "minRank": 2, "knowledgeThemes": ["data"], "item": null },
-        "formName": "岩纹·砾潮龟",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "岩纹·磐汐龟",
         "formAccent": "#9fd6c5",
         "abilityBoost": { "guardMs": 600 }
       }
@@ -134,8 +132,8 @@
       {
         "from": null,
         "to": "swift-fleet",
-        "condition": { "minRank": 2, "knowledgeThemes": ["training"], "item": null },
-        "formName": "迅步·折羽雀",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "破空·掠风雀",
         "formAccent": "#e6c9ec",
         "abilityBoost": { "flightDistance": 7 }
       }
@@ -144,8 +142,8 @@
       {
         "from": null,
         "to": "cavern-spark-chime",
-        "condition": { "minRank": 2, "knowledgeThemes": ["data"], "item": null },
-        "formName": "晶鸣·晶响灵",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "鸣玉·晶响灵",
         "formAccent": "#7df0e8",
         "abilityBoost": { "damage": 8 }
       }
@@ -154,8 +152,8 @@
       {
         "from": null,
         "to": "foam-fin-beam",
-        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
-        "formName": "瀑光·瀑影鳐",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "流光·瀑影鳐",
         "formAccent": "#67e8f9",
         "abilityBoost": { "flightDistance": 8 }
       }
@@ -164,7 +162,7 @@
       {
         "from": null,
         "to": "prism-moth-facet",
-        "condition": { "minRank": 2, "knowledgeThemes": ["evaluation"], "item": null },
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
         "formName": "折光·镜纱蛾",
         "formAccent": "#d8b4fe",
         "abilityBoost": { "guardMs": 800 }
@@ -174,8 +172,8 @@
       {
         "from": null,
         "to": "astral-echo-radiance",
-        "condition": { "minRank": 2, "knowledgeThemes": ["architecture"], "item": null },
-        "formName": "星辉·星穹残响",
+        "condition": { "minRank": 2, "minBond": 1, "item": null },
+        "formName": "曜日·星穹残响",
         "formAccent": "#fcd34d",
         "abilityBoost": { "damage": 10 }
       }
@@ -184,12 +182,12 @@
   "species": {
     "foundation": {
       "source": "foundation",
-      "name": "小岚兽",
-      "role": "模型基座",
+      "name": "苍岚灵狐",
+      "role": "御风向导",
       "accent": "#65cfe1",
       "shape": "foundation",
       "ability": "flight",
-      "description": "预训练基座。可骑行、载飞，学会新主题就会点亮对应纹路。",
+      "description": "来自朝岚花坡的灵狐。能载你奔过原野，乘风飞越群岛。",
       "tuning": 0,
       "power": {
         "flightDistance": 24
@@ -197,7 +195,7 @@
     },
     "echo": {
       "source": "mob-noise-slime",
-      "name": "循声团",
+      "name": "溯音灵",
       "role": "战斗",
       "accent": "#ef9865",
       "shape": "wisp",
@@ -207,7 +205,7 @@
     },
     "moss": {
       "source": "mob-overfit-mimic",
-      "name": "苔甲",
+      "name": "苔纹甲",
       "role": "守护",
       "accent": "#8dc6a1",
       "shape": "shell",
@@ -227,7 +225,7 @@
     },
     "mirror": {
       "source": "boss-blind-titan",
-      "name": "银叶铃",
+      "name": "银叶灵",
       "role": "战斗",
       "accent": "#adce83",
       "shape": "wisp",
@@ -253,17 +251,17 @@
     },
     "seedbell": {
       "source": "seed-hollow",
-      "name": "芽铃兽",
+      "name": "青芽灵",
       "role": "协击",
       "accent": "#e5b660",
       "shape": "sprout",
       "ability": "assist",
-      "description": "籽铃能震开碎岩，也能追击异象。",
+      "description": "挥动新叶震开碎岩，也能追击异象。",
       "tuning": 60
     },
     "shale": {
       "source": "shale-creek",
-      "name": "砾潮龟",
+      "name": "磐汐龟",
       "role": "守护",
       "accent": "#74bba8",
       "shape": "shell",
@@ -273,7 +271,7 @@
     },
     "swift": {
       "source": "wind-perch",
-      "name": "折羽雀",
+      "name": "掠风雀",
       "role": "飞行",
       "accent": "#d4aed6",
       "shape": "bird",

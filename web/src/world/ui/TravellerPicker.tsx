@@ -3,7 +3,12 @@ import * as THREE from 'three';
 import { lightPortrait, dressPortrait } from '../render/painterly/studioLight';
 import { Dialog } from '@/ui/components';
 import { PlayerAdventurer } from '../nodes/PlayerAdventurer';
-import { TRAVELLERS, travellerById, type TravellerId } from '../rpg/travellers';
+import { configureHdRenderer } from '../nodes/hdActors';
+import { streamFor } from '@/scene3d/manager/FrameStream';
+import { activeAppearance, appearancesFor, prepareAppearance, selectAppearance,
+  type TravellerAppearance } from '../rpg/travellerAppearance';
+import type { TravellerId } from '../rpg/travellers';
+import { VoyageIcon } from './VoyageIcon';
 import './traveller-picker.css';
 
 type Props = {
@@ -17,17 +22,20 @@ type Pose = 'idle' | 'run' | 'strike' | 'wave';
 const poses = { idle: '待机', run: '奔跑', wave: '招手', strike: '出招' } as const;
 
 const stories = {
-  alder: '他在林间长大。肩上的小叶龙一竖起耳朵，他就知道风要变了。',
+  alder: '他在林间长大。肩上的翠叶龙一竖起耳朵，他就知道风要变了。',
   rowan: '给每一座浮岛送信，也把沿途听到的风声藏进铃铛。',
   reef: '熟悉海雾里的每一盏灯，最喜欢和伙伴一起追浪。',
   clover: '能认出林间最小的脚印，口袋里总有新鲜的浆果。',
   dusk: '在星图的空白处，画下还没有名字的岛屿。',
 };
 
-type Preview = { id: TravellerId; yaw: number; pose: Pose; action: boolean; dirty: boolean };
+const emblems = { rowan: 'letter', reef: 'sail', clover: 'camp', dusk: 'moon', alder: 'companion' } as const;
+const guestEmblems = ['flight', 'badge', 'clear', 'snow', 'sunset', 'sprint'] as const;
+type Preview = { choice?: TravellerAppearance; revision: number; yaw: number; pose: Pose; action: boolean; dirty: boolean };
 
 function mountStudio(canvas: HTMLCanvasElement,
-    state: Preview, reduceMotion: boolean, onReady: () => void, onFailure: () => void) {
+    state: Preview, reduceMotion: boolean, onReady: (id: string) => void,
+    onFailure: () => void, onAssetError: () => void) {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -40,23 +48,42 @@ function mountStudio(canvas: HTMLCanvasElement,
   const stage = new THREE.Scene();
   const clearLighting = lightPortrait(renderer, stage);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 16);
+  const unregister = configureHdRenderer(renderer, stage, camera);
   const origin = new THREE.Vector3();
   const still = { speed: 0, boosting: false, strafe: 0, yawRate: 0, flying: false, climb: 0 };
   const run = { ...still, speed: 7.5, boosting: true };
-  const models = new Map<TravellerId, PlayerAdventurer>();
+  // An external pack may add many travellers. Keep only the selected actor
+  // and let the HD pool own its bounded, per-context asset cache.
+  let current: PlayerAdventurer | undefined;
+  let currentId: string | undefined;
+  let closed = false;
   const galleryMaterials = new Map<THREE.Material, THREE.MeshLambertMaterial>();
-  const actorFor = (id: TravellerId) => {
-    const existing = models.get(id);
-    if (existing) return existing;
-    const actor = new PlayerAdventurer(reduceMotion, id);
+  const clearActor = () => {
+    current?.dispose();
+    current = undefined;
+    currentId = undefined;
+    galleryMaterials.forEach(paint => paint.dispose());
+    galleryMaterials.clear();
+  };
+  const actorFor = (choice: TravellerAppearance) => {
+    if (current && currentId === choice.entityId) return current;
+    clearActor();
+    const actor = new PlayerAdventurer(reduceMotion, choice.id, choice);
+    current = actor;
+    currentId = choice.entityId;
+    stage.add(actor.group);
     dressPortrait(actor.group, galleryMaterials);
     actor.updateGround(0, origin, -.09, still);
-    stage.add(actor.group);
-    models.set(id, actor);
     actor.group.visible = false;
+    void actor.hd?.ready.catch(() => {
+      if (closed || current !== actor || state.choice !== choice) return;
+      state.choice = undefined;
+      clearActor();
+      onAssetError();
+    });
     return actor;
   };
-  let framed = state.id;
+  let framed = state.choice;
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
@@ -64,9 +91,11 @@ function mountStudio(canvas: HTMLCanvasElement,
     if (canvas.width !== Math.floor(w * density) || canvas.height !== Math.floor(h * density)) {
       renderer.setSize(w * density, h * density, false);
     }
-    framed = state.id;
-    camera.top = Math.max(framed === 'dusk' ? 1.247 : ['reef','alder'].includes(framed) ? 1.145 : 1.369, .931 * h / w);
-    camera.position.set(0, .88 * camera.top, 5);
+    framed = state.choice;
+    const classic = framed?.id === 'dusk' ? 1.247 : framed?.id === 'reef' || framed?.id === 'alder' ? 1.145 : 1.369;
+    const height = framed?.height;
+    camera.top = height ? Math.max(height * .6, height * .42 * h / w) : Math.max(classic, .931 * h / w);
+    camera.position.set(0, height ? height * .51 : .88 * camera.top, 5);
     camera.bottom = -camera.top;
     camera.right = camera.top * w / h;
     camera.left = -camera.right;
@@ -78,28 +107,33 @@ function mountStudio(canvas: HTMLCanvasElement,
   resize();
   let last = 0;
   let frame = 0;
-  let firstFrame = true;
+  let rendered = -1;
+  let warming: PlayerAdventurer | undefined;
   let deadline = 0;
   const draw = (time: number) => {
     frame = requestAnimationFrame(draw);
-    if (firstFrame && !deadline) {
-      // Separate context creation from mesh decoding and shader linking.
-      actorFor(state.id);
+    if (!state.choice) return;
+    if (framed !== state.choice) resize();
+    const actor = actorFor(state.choice);
+    if (!actor.ready) return;
+    if (warming !== actor) {
+      warming = actor;
       if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+        actor.group.visible = true;
         renderer.compile(stage, camera);
+        actor.group.visible = false;
         deadline = performance.now() + 2500;
         return;
       }
     }
     // Like the world renderer, poll here so closing the panel also stops
     // polling without touching programs on a disposed WebGL context.
-    if (firstFrame && time < deadline && renderer.info.programs?.some(program =>
+    if (time < deadline && renderer.info.programs?.some(program =>
         (program as { isReady?: () => boolean }).isReady?.() === false)) return;
+    deadline = 0;
     if (reduceMotion && !state.dirty && state.pose === 'idle') return;
     const dt = Math.min(.05, (time - last) / 1000);
     last = time;
-    if (framed !== state.id) resize();
-    const actor = actorFor(state.id);
     actor.group.visible = true;
     if (state.action) {
       if (state.pose === 'wave') actor.greet();
@@ -110,17 +144,19 @@ function mountStudio(canvas: HTMLCanvasElement,
     renderer.render(stage, camera);
     actor.group.visible = false;
     state.dirty = false;
-    if (firstFrame) {
-      firstFrame = false;
-      onReady();
+    if (rendered !== state.revision) {
+      rendered = state.revision;
+      onReady(state.choice.entityId);
     }
   };
   frame = requestAnimationFrame(draw);
   return () => {
+    closed = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
-    models.forEach(actor => actor.dispose());
-    galleryMaterials.forEach(paint => paint.dispose());
+    clearActor();
+    unregister();
+    streamFor(renderer).dispose();
     clearLighting();
     renderer.dispose();
     // A layout effect may immediately be mounted again on the same canvas.
@@ -129,24 +165,55 @@ function mountStudio(canvas: HTMLCanvasElement,
 }
 
 export function TravellerPicker({ active, reduceMotion, onChoose, onClose }: Props) {
-  const [choice, select] = useState(active);
+  const entries = appearancesFor(active);
+  const equipped = activeAppearance(active);
+  const [choice, select] = useState(equipped);
   const [pose, setPose] = useState<Pose>('idle');
-  const [status, setStatus] = useState<'loading'|'ready'|'failed'>('loading');
+  const [prepared, setPrepared] = useState<string>();
+  const [rendered, setRendered] = useState<string>();
+  const [noStudio, setNoStudio] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   const view = useRef<HTMLCanvasElement>(null);
-  const preview = useRef({ id: active, yaw: .23, pose: 'idle' as Pose, action: false, dirty: true });
-  const model = travellerById(choice);
+  const grid = useRef<HTMLDivElement>(null);
+  const preview = useRef<Preview>({ revision: 0, yaw: .23, pose: 'idle', action: false, dirty: true });
+  const ready = choice.entityId === prepared && (noStudio || choice.entityId === rendered);
+  const same = choice.entityId === equipped.entityId;
+
+  useLayoutEffect(() => {
+    // A slower download must never replace a newer selection or mutate a
+    // studio that has already been dismissed.
+    let live = true;
+    preview.current.choice = undefined;
+    setPrepared(undefined);
+    setRendered(undefined);
+    setLoadFailed(false);
+    if (entries.length > 5) {
+      grid.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    prepareAppearance(choice).then(() => {
+      if (!live) return;
+      preview.current.choice = choice;
+      preview.current.revision++;
+      preview.current.dirty = true;
+      setPrepared(choice.entityId);
+    }, () => { if (live) setLoadFailed(true); });
+    return () => { live = false; };
+  }, [choice, attempt, entries]);
 
   useLayoutEffect(() => {
     const canvas = view.current;
     if (!canvas) return;
+    setNoStudio(false);
+    setRendered(undefined);
     // Show the controls before creating a second GL context or decoding
     // any meshes. A quick dismissal cancels the work entirely.
     let timer = 0;
     let dispose: (() => void) | undefined;
     const frame = requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
-        dispose = mountStudio(canvas, preview.current, reduceMotion,
-          () => setStatus('ready'), () => setStatus('failed'));
+        dispose = mountStudio(canvas, preview.current, reduceMotion, setRendered,
+          () => setNoStudio(true), () => setLoadFailed(true));
       }, 0);
     });
     return () => {
@@ -164,13 +231,15 @@ export function TravellerPicker({ active, reduceMotion, onChoose, onClose }: Pro
     <div className="traveller-picker" data-still={reduceMotion || undefined}>
       <section className="traveller-picker__stage" aria-label="角色预览">
         <Lagoon/>
-        <canvas ref={view} aria-label={model.name + '的角色预览'} onPointerDown={e => {
+        <canvas ref={view} style={{ visibility: ready && !noStudio ? 'visible' : 'hidden' }}
+          aria-label={choice.name + '的角色预览'} onPointerDown={e => {
           e.currentTarget.setPointerCapture(e.pointerId);
         }} onPointerMove={e => {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) turn(e.movementX * .017);
         }}/>
-        {status === 'loading' && <p role="status">正在准备角色预览…</p>}
-        {status === 'failed' && <p>当前设备暂时无法显示预览，仍可选择角色。</p>}
+        {loadFailed ? <p role="alert">角色资源未能载入，请重试。</p>
+          : !ready ? <p role="status">正在准备角色预览…</p>
+          : noStudio && <p>当前设备暂时无法显示预览，仍可选择角色。</p>}
         <button type="button" onClick={() => turn(-Math.PI / 4)} aria-label="向左旋转"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
         <button type="button" onClick={() => turn(Math.PI / 4)} aria-label="向右旋转"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button>
         <div className="traveller-picker__poses" role="group" aria-label="预览动作">
@@ -188,28 +257,43 @@ export function TravellerPicker({ active, reduceMotion, onChoose, onClose }: Pro
               <path d="m16 0 4 12 12 4-12 4-4 12-4-12-12-4 12-4Z" fill="currentColor"/>
               <path d="M16 10 19 16 16 22 13 16Z" fill="white"/>
             </svg>
-            {model.role}
+            {choice.role}
           </div>
-          <strong>{model.name}</strong>
-          <p>{stories[choice]}</p>
+          <strong>{choice.name}</strong>
+          <p>{choice.entityId === choice.id ? stories[choice.id] : '循着星潮越过云海，在下一座岛屿留下旅途的故事。'}</p>
         </header>
-        <div className="traveller-picker__grid" role="group" aria-label="可用角色">
-          {TRAVELLERS.map(entry => <button key={entry.id} type="button" style={{ '--pigment': entry.cape } as CSSProperties}
+        <div ref={grid} className="traveller-picker__grid" role="group" aria-label="可用角色"
+          style={entries.length > 5 ? { gridTemplateColumns: 'none', gridAutoFlow: 'column',
+            gridAutoColumns: 'minmax(44px, 19%)', overflowX: 'auto', overscrollBehaviorX: 'contain',
+            padding: '14px 5px 8px', scrollbarWidth: 'thin', scrollSnapType: 'x proximity' } : undefined}>
+          {entries.map((entry, index) => <button key={entry.entityId} type="button"
+            style={{ '--pigment': entry.cape, scrollSnapAlign: 'start' } as CSSProperties}
             onClick={() => {
-              select(entry.id);
-              Object.assign(preview.current, { id: entry.id, dirty: true, action: pose === 'wave' || pose === 'strike' });
-            }} aria-pressed={entry.id === choice} aria-current={entry.id === active ? 'true' : undefined}
-              aria-label={entry.id === active ? entry.name + '，当前角色' : entry.name}>
-            <img src={import.meta.env.BASE_URL + 'art/travellers/' + entry.id + '.webp'}
-              width="224" height="224" decoding="async" alt="" draggable={false}/>
+              select(entry);
+              Object.assign(preview.current, { dirty: true, action: pose === 'wave' || pose === 'strike' });
+            }} aria-pressed={entry.entityId === choice.entityId}
+              aria-current={entry.entityId === equipped.entityId ? 'true' : undefined}
+              aria-label={entry.entityId === equipped.entityId ? entry.name + '，当前角色' : entry.name}>
+            {entry.height ? <span aria-hidden="true" style={{ width: '100%', aspectRatio: '1',
+              display: 'grid', placeItems: 'center', borderRadius: 7,
+              background: 'radial-gradient(circle at 35% 15%,#fff5cd85,transparent 72%),var(--pigment)',
+              outline: entry.entityId === choice.entityId ? '2px solid var(--champagne)' : undefined }}>
+              <VoyageIcon name={entry.id === entry.entityId ? emblems[entry.id] : guestEmblems[index % guestEmblems.length]}/>
+            </span> : <img src={import.meta.env.BASE_URL + 'art/travellers/' + entry.id + '.webp'}
+              width="224" height="224" decoding="async" alt="" draggable={false}/>}
             <b>{entry.name}</b>
-            {entry.id === active && <svg className="traveller-picker__check" aria-hidden="true" viewBox="0 0 16 16">
+            {entry.entityId === equipped.entityId && <svg className="traveller-picker__check" aria-hidden="true" viewBox="0 0 16 16">
               <path d="m4 8 2.5 2.5L12 5"/>
             </svg>}
           </button>)}
         </div>
-        <button type="button" className="traveller-picker__go" onClick={() => choice === active ? onClose() : onChoose(choice)}>
-          {choice === active ? '继续旅程' : '选择' + model.name}
+        <button type="button" className="traveller-picker__go" disabled={!same && !ready && !loadFailed}
+          onClick={() => {
+            if (same) onClose();
+            else if (loadFailed) retry(n => n + 1);
+            else if (ready) { selectAppearance(choice); onChoose(choice.id); }
+          }}>
+          {same ? '继续旅程' : loadFailed ? '重新载入' : ready ? '选择' + choice.name : '载入中…'}
           <svg aria-hidden="true" viewBox="0 0 26 20"><path d="M2 10h22m-7-6 7 6-7 6"/></svg>
         </button>
         <small>切换角色会保留队伍、装备和任务进度</small>

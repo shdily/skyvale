@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { enterGameMode } from '@/app/ModeChoice';
 import { useSettings } from '@/app/settings';
 import { DEFAULT_KEYS, formatWorldKey, rebindWorldKey, updateWorldPreferences, useWorldPreferences, type WorldKey } from './worldPreferenceStore';
 
@@ -35,6 +36,13 @@ export function WorldPreferences() {
             <output>{Math.round(settings.volumes[id] * 100)}%</output>
           </label>
         ))}
+        <label>游玩模式
+          <select aria-label="游玩模式" value="adventure"
+            onChange={event => { if (event.target.value === 'study') enterGameMode('study'); }}>
+            <option value="adventure">纯游玩冒险</option>
+            <option value="study">智识学习</option>
+          </select>
+        </label>
         <label>镜头灵敏度
           <input type="range" min="0.5" max="2" step="0.1" value={settings.sensitivity}
             onChange={event => updateWorldPreferences({ sensitivity: event.target.valueAsNumber })} />

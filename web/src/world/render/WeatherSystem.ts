@@ -8,11 +8,13 @@ import { shelterShader } from './strongholdSites';
 import { SUMMIT } from './heroSites';
 import { ADVENTURE_CAMPS } from './adventureLocations';
 import { sampleContinentHeight } from './macroTerrain';
+import { setWorldWind, worldUniforms } from './painterly/worldUniforms';
+import { WATER_LEVEL } from './waterLevel';
 import type { WeatherPreset, WorldLook } from './look';
 
 /**
- * Multi-Weather & Atmospheric Worldview System for Echo Isles:
- * - Volumetric golden sunbeams (clear / sunset)
+ * Multi-Weather & Atmospheric Worldview System for Skyvale:
+ * - Precipitation, local mist and directional storm illumination
  * - GPU-wrapped angled rain streaks + translucent 3D atmospheric rainbow arch (rain / storm)
  * - Dual-layer blizzard snowstorm (wind-swept flurries + soft near bokeh flakes) (snow)
  * - Forked 3D electric-violet lightning bolts + sky flash illumination (storm)
@@ -27,10 +29,8 @@ export class WeatherSystem {
   private reduceMotion: boolean;
   private readonly lowCapacity: boolean;
   private readonly softwareRendering: boolean;
-
-  // Volumetric Sunbeams (clear + sunset)
-  private readonly sunShaftGroup = new THREE.Group();
-  private readonly sunShaftMat: THREE.ShaderMaterial;
+  private readonly field = worldUniforms();
+  private readonly travel = new THREE.Vector2();
 
   // GPU-wrapped Angled Rain Streaks (rain + storm)
   private readonly rainMesh: THREE.InstancedMesh;
@@ -55,6 +55,8 @@ export class WeatherSystem {
   private lightningActiveIdx = -1;
   private lightningAge = 99;
   private currentFlash = 0;
+  /** One event per strike, independent of the flash envelope and reduced motion. */
+  strikeSerial = 0;
 
   // Warm Camp / Trail / Portal Lantern Halos (glow richly in sunset/rain/snow/storm)
   private readonly lanternSprites: { sprite: THREE.Sprite; baseScale: number; phase: number; isCyan: boolean }[] = [];
@@ -66,12 +68,11 @@ export class WeatherSystem {
 
   // Smooth weather intensity blends [0..1]
   private moonlight=0;
-  private beltWeight=1;
+  private readonly layers = new THREE.Vector4();
   private rainBlend = 0;
   private rainbowBlend = 0;
   private snowBlend = 0;
   private stormBlend = 0;
-  private sunShaftBlend = 1;
   private lanternBoost = 0.22;
 
   constructor(initialLook: WorldLook, reduceMotion: boolean, lowCapacity: boolean, softwareRendering: boolean) {
@@ -84,69 +85,10 @@ export class WeatherSystem {
     const rand = makeSeededRandom(88421);
     const glowTex = getGlowOrbTexture();
 
-    /* ---- 1. Volumetric Golden Sunbeams (God-Rays) ---- */
-    this.sunShaftMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uColor: { value: initialLook.sunColor.clone() },
-        uOpacity: { value: 0.075 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        varying vec3 vNormalV;
-        varying vec3 vViewV;
-        void main() {
-          vUv = uv;
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vNormalV = normalize(normalMatrix * normal);
-          vViewV = normalize(-mv.xyz);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        precision highp float;
-        uniform float uTime;
-        uniform vec3 uColor;
-        uniform float uOpacity;
-        varying vec2 vUv;
-        varying vec3 vNormalV;
-        varying vec3 vViewV;
-        void main() {
-          float vFade = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
-          float edge = pow(max(abs(dot(normalize(vNormalV), normalize(vViewV))), 0.001), 2.8);
-          float shimmer = 0.85 + 0.15 * sin(vUv.x * 12.0 + uTime * 0.35);
-          float a = vFade * edge * shimmer * uOpacity;
-          gl_FragColor = vec4(uColor * 1.10, a);
-        }
-      `,
-    });
-    const shaftSpecs: [number, number, number, number][] = [
-      [-108, -145, 28, 135],
-      [62, -165, 32, 145],
-      [252, -150, 30, 140],
-      [458, -135, 34, 150],
-    ];
-    const shaftLimit = softwareRendering ? 0 : lowCapacity ? 2 : shaftSpecs.length;
-    const shaftGeo = new THREE.CylinderGeometry(0.55, 1.0, 1.0, 18, 1, true);
-    for (let i = 0; i < shaftLimit; i++) {
-      const [sx, sz, rad, height] = shaftSpecs[i];
-      const sy = sampleContinentHeight(sx, sz);
-      const m = new THREE.Mesh(shaftGeo, this.sunShaftMat);
-      m.position.set(sx, sy + height * 0.44, sz);
-      m.scale.set(rad, height, rad);
-      m.rotation.set(0.24, 0, -0.34);
-      m.frustumCulled = true;
-      this.sunShaftGroup.add(m);
-    }
-    this.group.add(this.sunShaftGroup);
-
     /* ---- 2. GPU-Wrapped Layered Atmospheric Rain Curtains (REF 02 misty atmospheric forest drizzle — delicate fine silver streaks, ZERO bright laser bars!) ---- */
     const shelter = shelterShader(sampleContinentHeight(SUMMIT.x,SUMMIT.z)) + '\n' + lodgeShelterShader() + '\n' + settlementShelterShader();
-    const rainCount = softwareRendering ? 90 : lowCapacity ? 95 : 6720;
+    // One instanced draw. The same volume density applies to handheld views.
+    const rainCount = softwareRendering ? 90 : 6720;
     const rainGeo = new THREE.PlaneGeometry(0.017, 1.28);
     const rainOffsets = new Float32Array(rainCount * 3);
     const rainSpeeds = new Float32Array(rainCount);
@@ -166,7 +108,10 @@ export class WeatherSystem {
         uTime: { value: 0 },
         uCamPos: { value: new THREE.Vector3() },
         uOpacity: { value: 0 },
-        uWindX: { value: -4.2 },
+        uWind: this.field.uWind,
+        uHighland: this.field.uHighland,
+        uTravel: { value: this.travel },
+        uStormArc: this.field.uStormArc,
         uColor: { value: new THREE.Color('#9ab6d2') },
       },
       vertexShader: /* glsl */ `
@@ -175,7 +120,9 @@ export class WeatherSystem {
         attribute float aSpeed;
         uniform float uTime;
         uniform vec3 uCamPos;
-        uniform float uWindX;
+        uniform vec4 uWind;
+        uniform float uHighland;
+        uniform vec2 uTravel;
         varying vec2 vUv;
         varying float vDistFade;
         varying float vLantern;
@@ -184,16 +131,17 @@ export class WeatherSystem {
           vec3 box = vec3(76.0, 34.0, 76.0);
           vec3 p = aOffset;
           p.y -= uTime * aSpeed;
-          p.x += uTime * uWindX;
+          p.xz += uTravel;
           vec3 rel = mod(p - uCamPos + box * 0.5, box) - box * 0.5;
           vec3 worldCenter = uCamPos + rel;
           if (underMasonry(worldCenter) || underLodge(worldCenter) || underSettlement(worldCenter)) { gl_Position = vec4(2.,2.,2.,1.); return; }
           vec3 toCam = normalize(vec3(uCamPos.x - worldCenter.x, 0.0, uCamPos.z - worldCenter.z) + vec3(0.0001));
           vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
-          vec3 streakDir = normalize(vec3(-uWindX * 0.085, 1.0, 0.02));
+          vec2 speed = uWind.xy * (uWind.z * uHighland * 9.4);
+          vec3 streakDir = normalize(vec3(-speed.x, aSpeed, -speed.y));
           vec3 worldPos = worldCenter + right * position.x + streakDir * position.y;
           float d = length(rel.xz);
-          vDistFade = smoothstep(2.8, 7.0, d) * (1.0 - smoothstep(25.0, 38.0, d));
+          vDistFade = uHighland * smoothstep(2.8, 7.0, d) * (1.0 - smoothstep(25.0, 38.0, d));
           vec3 lamp = worldCenter - vec3(169.5, 5.0, 78.0);
           vLantern = 1.0 - smoothstep(1.6, 13.5, length(lamp));
           gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
@@ -203,19 +151,23 @@ export class WeatherSystem {
         precision highp float;
         uniform float uOpacity;
         uniform vec3 uColor;
+        uniform vec4 uStormArc;
         varying vec2 vUv;
         varying float vDistFade;
         varying float vLantern;
         void main() {
           float tip = smoothstep(0.0, 0.24, vUv.y) * (1.0 - smoothstep(0.72, 1.0, vUv.y));
-          float core = exp(-pow((vUv.x - 0.5) * 4.4, 2.0));
+          float offset = (vUv.x - 0.5) * 4.4;
+          float core = exp(-offset * offset);
           float a = tip * core * vDistFade * uOpacity * (0.64 + vLantern * 0.36);
           if (a < 0.008) discard;
-          gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.71, 0.40), vLantern * 0.74), a);
+          vec3 flash = vec3(.38,.52,.81) * uStormArc.w;
+          gl_FragColor = vec4(mix(uColor + flash, vec3(1.0, 0.71, 0.40), vLantern * 0.74), a);
         }
       `,
     });
     this.rainMesh = new THREE.InstancedMesh(rainGeo, this.rainMat, rainCount);
+    this.rainMesh.renderOrder = 5;
     this.rainMesh.frustumCulled = false;
     this.rainMesh.visible = false;
     this.group.add(this.rainMesh);
@@ -289,6 +241,9 @@ export class WeatherSystem {
           uOpacity: { value: 0 },
           uBox: { value: new THREE.Vector3(boxX, boxY, boxX) },
           uStreak: { value: streakRatio },
+          uTravel: { value: this.travel },
+          uWind: this.field.uWind,
+          uHighland: this.field.uHighland,
         },
         vertexShader: /* glsl */ `
           attribute vec3 aOffset;
@@ -298,6 +253,9 @@ export class WeatherSystem {
           uniform vec3 uCamPos;
           uniform vec3 uBox;
           uniform float uStreak;
+          uniform vec2 uTravel;
+          uniform vec4 uWind;
+          uniform float uHighland;
           varying vec2 vUv;
           varying float vAlpha;
           void main() {
@@ -308,20 +266,20 @@ export class WeatherSystem {
             float sz = aMeta.z;
             // Sweeping diagonal blizzard wind + billowing gust eddies (REF 01!)
             p.y -= uTime * spd;
-            p.x -= uTime * (spd * 0.72) + sin(uTime * 1.35 + ph) * 2.6;
-            p.z += uTime * (spd * 0.24) + cos(uTime * 1.12 + ph * 1.3) * 2.1;
+            p.xz += uTravel * (.045 * spd);
+            p.xz += vec2(-sin(uTime * 1.35 + ph) * 2.6, cos(uTime * 1.12 + ph * 1.3) * 2.1);
             vec3 rel = mod(p - uCamPos + uBox * 0.5, uBox) - uBox * 0.5;
             vec3 worldCenter = uCamPos + rel;
             if (underMasonry(worldCenter) || underLodge(worldCenter) || underSettlement(worldCenter)) { gl_Position = vec4(2.,2.,2.,1.); return; }
             vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
             vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
             // Delicate wind-sheared natural snow crystals (ZERO oversized blurry white bokeh beachballs!)
-            float sideDrift = 0.59 + 0.19 * sin(ph);
+            float sideDrift = -dot(camRight.xz, uWind.xy) * uWind.z * (.43 + .13 * sin(ph));
             vec3 worldPos = worldCenter
               + camRight * (position.x * sz * 0.72 + position.y * sz * sideDrift * uStreak)
               + camUp * (position.y * sz * (0.86 + 0.56 * uStreak));
             float dist = length(rel);
-            vAlpha = smoothstep(2.6, 5.8, dist) * (1.0 - smoothstep(uBox.x * 0.28, uBox.x * 0.48, dist));
+            vAlpha = uHighland * smoothstep(2.6, 5.8, dist) * (1.0 - smoothstep(uBox.x * 0.28, uBox.x * 0.48, dist));
             gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
           }
         `,
@@ -404,7 +362,7 @@ export class WeatherSystem {
       `,
     });
 
-    const buildRibbonStrip = (points: THREE.Vector3[], widthStart: number, widthEnd: number, crossAngle: number): THREE.BufferGeometry => {
+    const buildRibbonStrip = (points: THREE.Vector3[], widthStart: number, widthEnd: number, crossAngle: number, trunk = false): THREE.BufferGeometry => {
       const positions: number[] = [];
       const uvs: number[] = [];
       const indices: number[] = [];
@@ -418,7 +376,9 @@ export class WeatherSystem {
           p.x - sideAxis.x * w, p.y, p.z - sideAxis.z * w,
           p.x + sideAxis.x * w, p.y, p.z + sideAxis.z * w,
         );
-        uvs.push(0, t, 1, t);
+        // Only the tips of the branches fade. The main channel reaches the sea.
+        const v = trunk ? t * .82 : t;
+        uvs.push(0, v, 1, v);
         if (i < n - 1) {
           const b = i * 2;
           indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -433,15 +393,18 @@ export class WeatherSystem {
 
     for (let b = 0; b < boltSites.length; b++) {
       const [bx, bz] = boltSites[b];
-      const by = sampleContinentHeight(bx, bz);
+      const by = Math.max(WATER_LEVEL, sampleContinentHeight(bx, bz));
       const boltGroup = new THREE.Group();
+      boltGroup.name = 'storm-discharge';
+      // Show the channel behind the translucent spray and water.
+      boltGroup.renderOrder = -1;
       const coreMat = makePlasmaMat('#ffffff', 2.85);
       const haloMat = makePlasmaMat('#8a7eff', 3.40);
 
       const coreParts: THREE.BufferGeometry[] = [];
       const haloParts: THREE.BufferGeometry[] = [];
 
-      // 120-segment recursive Brownian-bridge fractal plasma spine (organic lightning micro-jags — ZERO 6-segment neon zig-zag tubes!)
+      // Recursive Brownian bridge. The attachment points are shared by both strips.
       const topY = by + 158;
       const buildFractalArc = (start: THREE.Vector3, end: THREE.Vector3, depth: number, spread: number): THREE.Vector3[] => {
         let chain: THREE.Vector3[] = [start.clone(), end.clone()];
@@ -462,18 +425,18 @@ export class WeatherSystem {
         }
         return chain;
       };
-      const boltDepth = (softwareRendering || lowCapacity) ? 4 : 8;
-      const forkCount = (softwareRendering || lowCapacity) ? 4 : 16;
+      const boltDepth = softwareRendering ? 4 : 8;
+      const forkCount = softwareRendering ? 4 : 16;
       const mainStart = new THREE.Vector3(bx + 11, topY, bz - 4);
       const mainEnd = new THREE.Vector3(bx - 3, by - 4, bz + 2);
       const pts = buildFractalArc(mainStart, mainEnd, boltDepth, 16.5);
-      for (const ang of (softwareRendering || lowCapacity) ? [0.0, Math.PI * 0.5] : [0.0, Math.PI * 0.33, Math.PI * 0.66]) {
+      const forkPlanes = softwareRendering ? [0.0, Math.PI * 0.5] : [0.0, Math.PI * 0.33, Math.PI * 0.66];
+      for (const ang of forkPlanes) {
         // Hairline razor-sharp fractal plasma core + tight electric-violet atmospheric halo (REF 19 — ZERO 50px neon tube!)
-        coreParts.push(buildRibbonStrip(pts, 0.115, 0.028, ang));
-        haloParts.push(buildRibbonStrip(pts, 1.75, 0.52, ang));
+        coreParts.push(buildRibbonStrip(pts, 0.115, 0.042, ang, true));
+        haloParts.push(buildRibbonStrip(pts, 1.75, 0.52, ang, true));
       }
       // 16 primary branching electric forks + hairline secondary sub-tendrils with 3-plane cross-sections so ZERO branch ever detaches or thins edge-on!
-      const forkPlanes = (softwareRendering || lowCapacity) ? [0.0, Math.PI * 0.5] : [0.0, Math.PI * 0.33, Math.PI * 0.66];
       for (let fi = 1; fi <= forkCount; fi++) {
         const idx = Math.floor((fi / (forkCount + 1)) * (pts.length - 4)) + 2;
         const side = fi % 2 === 0 ? -1 : 1;
@@ -484,12 +447,12 @@ export class WeatherSystem {
           -forkLen,
           (rand() - 0.5) * 10,
         ));
-        const fPts = buildFractalArc(root, forkEnd, (softwareRendering || lowCapacity) ? 2 : 4, 5.2);
+        const fPts = buildFractalArc(root, forkEnd, softwareRendering ? 2 : 4, 5.2);
         for (const ang of forkPlanes) {
           coreParts.push(buildRibbonStrip(fPts, 0.055, 0.012, ang));
           haloParts.push(buildRibbonStrip(fPts, 0.58, 0.12, ang));
         }
-        if (!softwareRendering && !lowCapacity) {
+        if (!softwareRendering) {
           const subRoot = fPts[Math.floor(fPts.length * 0.45)];
           const subEnd = subRoot.clone().add(new THREE.Vector3(
             side * (4 + rand() * 9) + (rand() - 0.5) * 6,
@@ -514,6 +477,22 @@ export class WeatherSystem {
       boltGroup.visible = false;
       this.lightningGroup.add(boltGroup);
       this.lightningBolts.push({ group: boltGroup, coreMat, haloMat, origin: mainStart, channel: pts[Math.floor((pts.length-1)*.75)], x: bx, z: bz });
+    }
+    // Only one channel is luminous at a time. These three offshore positions
+    // can reuse the existing meshes, materials and buffers at no extra draw cost.
+    const oceanSites = [[-252,-4],[-299,-52],[-173,22]] as const;
+    for (const [i,[x,z]] of oceanSites.entries()) {
+      const source = this.lightningBolts[i];
+      const group = source.group.clone();
+      group.name = 'offshore-discharge';
+      group.position.set(x-source.x, WATER_LEVEL + 158 - source.origin.y, z-source.z);
+      group.updateMatrix();
+      this.lightningGroup.add(group);
+      this.lightningBolts.push({
+        ...source, group, x, z,
+        origin: source.origin.clone().applyMatrix4(group.matrix),
+        channel: source.channel.clone().applyMatrix4(group.matrix),
+      });
     }
     // Dynamic real electric-violet lightning back-rim light illuminating Tide Citadel towers & storm crags during strikes (REF 19!)
     if (!softwareRendering && !lowCapacity) {
@@ -645,33 +624,38 @@ export class WeatherSystem {
     }
     this.group.add(this.mistGroup);
 
-    this.setWeather(initialLook.weather, true);
+    this.applyLook(initialLook, true);
+    this.writeWind(0);
   }
 
   setWeather(weather: WeatherPreset, immediate = false): void {
-    this.weather = weather;
-    if (weather === 'storm' && immediate) {
-      // Ignite the closest dramatic lightning bolt immediately at peak flash (REF 19!)
-      this.lightningActiveIdx = 2;
-      this.lightningAge = 0.055;
-      this.lightningTimer = 4.2;
+    this.layers.set(+(weather === 'sunset'), +(weather === 'rain'), +(weather === 'snow'), +(weather === 'storm'));
+    this.setLayerTargets(weather, immediate);
+  }
+
+  private setLayerTargets(weather: WeatherPreset, immediate: boolean): void {
+    if (weather === 'storm' && (immediate || this.weather !== 'storm')) {
+      // Select the channel only once we know the active camera's location.
+      this.lightningActiveIdx = -1;
+      this.lightningAge = 99;
+      this.lightningTimer = 0;
     }
+    this.weather = weather;
     if (immediate) {
-      this.rainBlend = weather === 'rain' || weather === 'storm' ? 1 : 0;
+      // At a checkpoint on a district boundary, restore the actual cloud
+      // weights before the next frame can schedule a full-strength strike.
+      this.rainBlend = Math.min(1, this.layers.y + this.layers.w);
       this.rainbowBlend = 0;
-      this.snowBlend = weather === 'snow' ? 1 : 0;
-      this.stormBlend = weather === 'storm' ? 1 : 0;
-      this.sunShaftBlend = weather === 'clear' ? 0.82 : weather === 'sunset' ? 1.0 : 0;
-      this.lanternBoost = weather === 'clear' ? 0.16 : weather === 'sunset' ? 0.62 : 0.84;
+      this.snowBlend = this.layers.z;
+      this.stormBlend = this.layers.w;
+      this.lanternBoost = Math.max(.89 * this.moonlight, .16 + .46 * this.layers.x + .7 * (this.rainBlend + this.snowBlend));
     }
   }
 
-  applyLook(look: WorldLook): void {
-    this.weather = look.weather;
-    this.moonlight=look.moonlight;
-    const w=look.cloudLayers;
-    this.beltWeight=look.weather==='clear'?1:Math.min(1,w.x+w.y+w.z+w.w);
-    (this.sunShaftMat.uniforms.uColor.value as THREE.Color).copy(look.sunColor);
+  applyLook(look: WorldLook, immediate = false): void {
+    this.moonlight = look.moonlight;
+    this.layers.copy(look.cloudLayers);
+    this.setLayerTargets(look.weather, immediate);
     const mistCol = this.mistMat.uniforms.uColor.value as THREE.Color;
     if (look.weather === 'storm') {
       mistCol.set('#8288ab');
@@ -690,40 +674,61 @@ export class WeatherSystem {
     this.reduceMotion = value;
   }
 
+  // Integrating travel prevents old raindrops from jumping when a gust turns.
+  // The mean wind carries on in reduced motion, with the gusts damped.
+  private writeWind(step: number): void {
+    const t = this.clock, storm = this.stormBlend;
+    const motion = this.reduceMotion ? .16 : 1;
+    const gust = .5 + motion * (.31 * Math.sin(.71*t) + .19 * Math.sin(1.89*t + .54));
+    const angle = .52 + .14 * storm - .05 * this.snowBlend + .025 * motion * Math.sin(.21*t);
+    const strength = .47 + .40 * this.rainBlend + .55 * this.snowBlend + .75 * storm + (.12 + .24 * storm) * gust;
+    setWorldWind(Math.cos(angle), Math.sin(angle), strength, gust);
+    const wind = this.field.uWind.value;
+    const d = wind.z * this.field.uHighland.value * 9.4 * step;
+    this.travel.x += wind.x * d;
+    this.travel.y += wind.y * d;
+  }
+
+  private chooseStrike(eye: THREE.Vector3): number {
+    // The headland, pier and offshore rocks frame different sides of the bay.
+    const atSea = eye.x < -64 && eye.z > -135 && eye.z < 85;
+    let best = 0, bestScore = Infinity;
+    for (let i = 0; i < this.lightningBolts.length; ++i) {
+      const b = this.lightningBolts[i];
+      const distance = Math.hypot(b.x - eye.x, b.z - eye.z);
+      const ocean = b.group.name === 'offshore-discharge';
+      const score = distance + (distance < 45 ? 240 : 0) + (atSea && !ocean ? 220 : 0)
+        + (i === this.lightningActiveIdx ? 90 : 0);
+      if (score < bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+  }
+
   /** Updates GPU weather layers & returns instantaneous lightning flash intensity [0..1]. */
   update(dt: number, cameraPos: THREE.Vector3): number {
     const step = this.reduceMotion ? dt * 0.15 : dt;
     this.clock += step;
 
-    const rate = Math.min(1, dt * 2.4);
-    const targetRain = this.weather === 'rain' || this.weather === 'storm' ? this.beltWeight : 0;
+    const rate = 1 - Math.exp(-dt * 2.4);
+    const targetRain = Math.min(1, this.layers.y + this.layers.w);
     const targetRainbow = 0;
-    const targetSnow = this.weather === 'snow' ? this.beltWeight : 0;
-    const targetStorm = this.weather === 'storm' ? this.beltWeight : 0;
-    const targetShafts = (1-this.moonlight)*(1-targetRain-targetSnow)*(this.weather==='sunset'?1:.78);
-    const targetLantern = Math.max(.89*this.moonlight, .16+this.beltWeight*(this.weather==='clear'?0:this.weather==='sunset'?.46:.7));
+    const targetSnow = this.layers.z;
+    const targetStorm = this.layers.w;
+    const targetLantern = Math.max(.89*this.moonlight, .16+.46*this.layers.x+.7*(targetRain+targetSnow));
 
     this.rainBlend += (targetRain - this.rainBlend) * rate;
     this.rainbowBlend += (targetRainbow - this.rainbowBlend) * rate;
     this.snowBlend += (targetSnow - this.snowBlend) * rate;
     this.stormBlend += (targetStorm - this.stormBlend) * rate;
-    this.sunShaftBlend += (targetShafts - this.sunShaftBlend) * rate;
     this.lanternBoost += (targetLantern - this.lanternBoost) * rate;
-
-    // 1. Volumetric sunbeams (ultra-soft distant atmospheric glow behind alpine ridges)
-    this.sunShaftGroup.visible = !this.softwareRendering && this.sunShaftBlend > 0.02;
-    if (this.sunShaftGroup.visible) {
-      this.sunShaftMat.uniforms.uTime.value = this.clock;
-      this.sunShaftMat.uniforms.uOpacity.value = (this.lowCapacity ? 0.038 : 0.062) * this.sunShaftBlend;
-    }
+    this.writeWind(step);
 
     // 2. Delicate misty atmospheric silver rain threads (REF 02 moody drizzle + REF 19 storm rain!)
     this.rainMesh.visible = this.rainBlend > 0.02;
     if (this.rainMesh.visible) {
       this.rainMat.uniforms.uTime.value = this.clock;
       (this.rainMat.uniforms.uCamPos.value as THREE.Vector3).copy(cameraPos);
-      this.rainMat.uniforms.uOpacity.value = (this.weather === 'storm' ? 0.34 : 0.48) * this.rainBlend;
-      this.rainMat.uniforms.uWindX.value = this.weather === 'storm' ? -7.2 : -3.8;
+      this.rainMat.uniforms.uOpacity.value = (.48 + .12 * this.stormBlend) * this.rainBlend;
     }
 
     // 3. Atmospheric 3D rainbow arch
@@ -749,29 +754,23 @@ export class WeatherSystem {
 
     // 5. Electric-violet 3D lightning bolts & thunder sky flash
     this.currentFlash = 0;
-    if (this.stormBlend > 0.25) {
+    // Rain may still be fading after leaving a storm. Stop scheduling
+    // electricity immediately, even while the clouds are catching up.
+    if (this.weather === 'storm' && this.stormBlend > 0.25 && this.field.uHighland.value > 0) {
       this.lightningTimer -= dt;
       this.lightningAge += dt;
       if (this.lightningTimer <= 0) {
         this.lightningTimer = 3.2 + (Math.sin(this.clock * 11.7) * 0.5 + 0.5) * 3.1;
-        this.lightningAge = 0;
-        // Pick bolt nearest the player's current sector so it frames dramatically in view
-        let best = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < this.lightningBolts.length; i++) {
-          const b = this.lightningBolts[i];
-          const d = Math.hypot(b.x - cameraPos.x, b.z - cameraPos.z);
-          if (d < bestDist && d > 45) {
-            bestDist = d;
-            best = i;
-          }
-        }
-        this.lightningActiveIdx = best;
+        this.lightningAge = this.lightningActiveIdx < 0 ? .055 : 0;
+        this.lightningActiveIdx = this.chooseStrike(cameraPos);
+        this.strikeSerial++;
       }
       // Crisp sustained double-pulse lightning strike envelope (~0.70s) so REF 19 bolts blaze across the sky!
       const pulseA = Math.exp(-Math.pow((this.lightningAge - 0.08) / 0.14, 2));
       const pulseB = Math.exp(-Math.pow((this.lightningAge - 0.34) / 0.16, 2)) * 0.90;
-      const intensity = Math.min(1.0, (pulseA + pulseB) * this.stormBlend);
+      const intensity = this.reduceMotion
+        ? .12 * Math.exp(-Math.pow((this.lightningAge - .55) / .38, 2)) * this.stormBlend
+        : Math.min(1.0, (pulseA + pulseB) * this.stormBlend);
       this.currentFlash = intensity;
       const strike = this.lightningBolts[this.lightningActiveIdx];
       if (strike) {
@@ -829,6 +828,9 @@ export class WeatherSystem {
   }
 
   dispose(): void {
+    for (const bolt of this.lightningBolts) {
+      if (bolt.group.name === 'offshore-discharge') bolt.group.removeFromParent();
+    }
     disposeSubtree(this.group);
     this.group.clear();
     this.group.removeFromParent();

@@ -47,7 +47,8 @@
   :is(.world__nav-bar, .world__hud-actions > .btn, .world__hud-actions > .voyage-mail) { display: none; }
 }
 .world--adventure[data-panels="folded"]:has(.world__travel-toggle) {
-  :is(.world__quest-box,.world__radar-dock,.world__sector-card,.world__mission,.world__pins,.world__spark-comms) {
+  &:not([data-field-ui]) .world__mission,
+  :is(.world__quest-box,.world__radar-dock,.world__sector-card,.world__pins,.world__spark-comms) {
     display: none;
   }
   .world__pilot-deck .world__phase span:not(:first-child),

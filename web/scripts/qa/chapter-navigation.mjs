@@ -44,7 +44,7 @@ try {
   report.before = { position: await where(), ...(await steering()) };
   assert.ok(Number.isFinite(report.before.angle));
   assert.match(report.before.distance, /^\d+ m$/);
-  await page.getByText('正在绘制晴岚物语…').waitFor({state:'hidden',timeout:60000});
+  await page.getByText('正在绘制苍岚之境…').waitFor({state:'hidden',timeout:60000});
   await page.evaluate(()=>{
     window.walkTrace=[];
     const start=performance.now();

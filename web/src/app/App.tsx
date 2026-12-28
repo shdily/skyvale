@@ -8,39 +8,37 @@ import { applyTheme, applyUiEffects, useSettings } from '@/app/settings';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import { toast } from '@/app/toast';
 import { Toaster } from '@/ui/components';
-const HomePage = lazy(() => import('@/features/home/HomePage').then(m => ({ default: m.HomePage })));
-const NotFoundPage = lazy(() => import('@/features/home/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
-const ChapterPage = lazy(() => import('@/features/chapter/ChapterPage').then(m => ({ default: m.ChapterPage })));
-const AtlasPage = lazy(() => import('@/features/atlas/AtlasPage').then(m => ({ default: m.AtlasPage })));
-const StartPage = lazy(() => import('@/features/atlas/StartPage').then(m => ({ default: m.StartPage })));
+import { BRAND } from './brand';
+import { ModeChoice } from './ModeChoice';
+import { initAssetRegistry } from '@/world/nodes/assetRegistry';
 
-const TrainLabPage = lazy(() =>
-  import('@/features/lab/TrainLabPage').then((module) => ({ default: module.TrainLabPage })),
-);
-const PipelinePage = lazy(() =>
-  import('@/features/pipeline/PipelinePage').then((module) => ({ default: module.PipelinePage })),
-);
-const FirstRunPage = lazy(() =>
-  import('@/features/first/FirstRunPage').then((module) => ({ default: module.FirstRunPage })),
-);
-const CodePage = lazy(() =>
-  import('@/features/code/CodePage').then((module) => ({ default: module.CodePage })),
-);
-const WorldPage = lazy(() => {
-  // Fetch in parallel with the route. Bound the wait after import so the
-  // procedural fallback stays available even if the request never settles.
+const StudyRoutes = lazy(() => import('./StudyRoutes'));
+async function openWorld() {
   primeTerrainAtlas(terrainAtlasUrl);
-  return import('@/world/WorldPage').then(async module => {
-    await settleTerrainAtlas();
-    return { default: module.WorldPage };
-  });
-});
-
+  const [module] = await Promise.all([import('@/world/WorldPage'), initAssetRegistry()]);
+  // Run on each entry. Importing a save in the other mode can change the
+  // current traveller after the WorldPage module is cached.
+  await Promise.all([settleTerrainAtlas(), module.prepareWorld()]);
+  return module.WorldPage;
+}
 
 // Keep one animated crossing on screen during module fetch, construction
 // and the first HDR resolve. A fallback inside Suspense would remount and
 // restart the animation at the most expensive point of the transition.
 function WorldRoute() {
+  const [WorldPage, setWorldPage] = useState<typeof import('@/world/WorldPage').WorldPage>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    openWorld().then(page => {
+      if (active) setWorldPage(() => page);
+    }, error => {
+      if (!active) return;
+      console.error('Skyvale world preparation failed', error);
+      setFailed(true);
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(enterLandscapePlay, []);
   // Prevent accidental mobile edge-swipe back gestures from unmounting and
   // forcing a full 3D world reload while using the left/right touch controls.
@@ -53,7 +51,7 @@ function WorldRoute() {
     }
     let lastBackAt = -Infinity;
     const onPopState = (event: PopStateEvent) => {
-      if (!/^#\/world(?:\?|$)/.test(window.location.hash)) return;
+      if (!/^(?:#\/world(?:\?.*)?|#\/?)?$/.test(window.location.hash)) return;
       if (event.state?.skyvaleWorldGuard === 1) return;
       const now = performance.now();
       if (now - lastBackAt < 2500) {
@@ -76,28 +74,31 @@ function WorldRoute() {
     const finish = window.setTimeout(() => setVisible(false), 320);
     return () => clearTimeout(finish);
   }, [opening]);
+  if (failed) return <main className="journey-start" role="alert">
+    <header><span>{BRAND.en}</span><h1>旅程暂时中断</h1>
+      <p>无法加载或验证冒险资源。请检查网络后重新进入。</p></header>
+    <nav><button type="button" className="journey-mode" onClick={() => location.reload()}>重新进入</button>
+      <a className="journey-mode" href="#/start">返回启程页</a></nav>
+  </main>;
   return <>
     <Suspense fallback={null}>
-      <WorldPage onOpeningChange={setOpening} onProgress={setProgress} />
+      {WorldPage && <WorldPage onOpeningChange={setOpening} onProgress={setProgress}
+        onAssetFailure={(error, id) => {
+          console.error('Skyvale asset failed', id, error);
+          setFailed(true);
+        }} />}
     </Suspense>
-    {visible && <ScenePassage opening destination="晴岚物语" progress={opening ? Math.max(progress, terrain) : 100} revealed={!opening} />}
+    {visible && <ScenePassage opening destination={BRAND.zh} progress={opening ? Math.max(progress, terrain) : 100} revealed={!opening} />}
   </>;
 }
 
-const loadingMessages: Record<string, string> = {
-  lab: '正在装载训练引擎（TensorFlow.js）…',
-  pipeline: '正在装载管线编辑器…',
-  first: '正在训练迷你模型…',
-  code: '正在装载源码拆解阅读器…',
-};
-
 export function App() {
   const route = useRoute();
-  const surface = route.name === 'world' ? 'game' : 'web';
+  const gameMode = useSettings(s => s.gameMode);
+  const playing = route.name === 'world' || (route.name === 'home' && gameMode === 'adventure');
+  const surface = playing ? 'game' : 'web';
   const themePref = useSettings((state) => state.theme) ?? (surface === 'game' ? 'dark' : 'light');
   const uiEffects = useSettings((state) => state.uiEffects);
-  const toggleMode = useSettings((state) => state.toggleMode);
-  const mode = useSettings((state) => state.mode);
   const reducedMotion = useReducedMotion();
 
   useLayoutEffect(() => {
@@ -131,43 +132,11 @@ export function App() {
     document.documentElement.dataset.motion = reducedMotion ? 'reduced' : 'full';
   }, [reducedMotion]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.shiftKey || event.code !== 'KeyM') return;
-      const target = event.target as HTMLElement;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      event.preventDefault();
-      toggleMode();
-      toast(mode === 'simple' ? '精英模式：参数、公式与统计已展开。' : '简易模式：只留最关键的滑块与比喻。');
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, toggleMode]);
-
   return (
     <>
-      <Suspense fallback={<PagePassage message={loadingMessages[route.name] ?? '正在翻开旅行手册…'} />}>
-      {route.name === 'chapter' ? (
-        <ChapterPage id={route.id} />
-      ) : route.name === 'start' ? (
-        <StartPage />
-      ) : route.name === 'lab' ? (
-        <TrainLabPage />
-      ) : route.name === 'pipeline' ? (
-        <PipelinePage />
-      ) : route.name === 'first' ? (
-        <FirstRunPage />
-      ) : route.name === 'atlas' ? (
-        <AtlasPage />
-      ) : route.name === 'code' ? (
-        <CodePage />
-      ) : route.name === 'world' ? (
-        <WorldRoute />
-      ) : route.name === 'not-found' ? (
-        <NotFoundPage path={route.path} />
-      ) : (
-        <HomePage />
-      )}
+      <Suspense fallback={<PagePassage message="正在翻开旅行手册…" />}>
+        {playing ? <WorldRoute /> : route.name === 'start' && !route.guide
+          ? <ModeChoice /> : <StudyRoutes route={route} />}
       </Suspense>
       <Toaster />
     </>

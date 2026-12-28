@@ -56,5 +56,11 @@ export function bridgeBanks(x: number, z: number, bed: number): number {
   const ground = west ? apron + 1.09 * bend : apron + 0.50 * smoothstep(x, 180, 185);
   const rough = smoothstep(distance, 2.7, 5.2) * (0.15 + 0.33 * Math.sin(x * 1.2 + z * 0.69));
   const rise = west ? 0 : (x - 182) * 0.66 * smoothstep(x, 182, 188);
-  return lerp(bed, ground + rough + rise, cover);
+  const bank = lerp(bed, ground + rough + rise, cover);
+  if (!west || bank >= ground) return bank;
+  // Keep a level approach west of the stone cap. The coarse terrain
+  // triangles span beyond both shoulders of the path into the stream.
+  const westCap = BRIDGE_X - HALF_SPAN - ABUTMENT;
+  const approach = Math.max(Math.abs(x - (westCap - 2.5)) * 2, Math.abs(z - BRIDGE_Z));
+  return lerp(ground, bank, smoothstep(approach, 5.5, 8));
 }

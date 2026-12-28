@@ -1,6 +1,8 @@
 // Small Magic v2.2.1 noise.js, shape.js and meadow/world.js:boulder (MIT, Copyright (c) 2026 Patch).
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { polarSurface } from './foliageForms';
+import { painterlyAir } from './air';
+import { shadowed } from './paint';
 
 // Smooth noise and a seeded dice, shared by every scene's ground.
 const perm = new Uint8Array(512);
@@ -91,17 +93,71 @@ export function createShoreSlab(radius: number, seed: number) {
   return { rock, shades, tint: ['#978576','#ac9275','#958c88','#81787a'][Math.floor(rand()*4)] };
 }
 
+/** Water-rounded erratic. A superellipsoid preserves broad shoulders and
+ * softens the turn into the side wall. The closed rings share every normal. */
 export function createBoulder(radius: number, seed: number) {
   const rand = rng(seed);
-  const raw = new THREE.IcosahedronGeometry(1, 2);
-  raw.deleteAttribute('uv');
-  raw.deleteAttribute('normal');
-  const rock = mergeVertices(raw, 1e-4);
-  raw.dispose();
+  const positions:number[] = [], indices:number[] = [];
+  const sx = radius * (.86 + .29*rand());
+  const sy = radius * (.64 + .213*rand());
+  const sz = radius * (.831 + .264*rand());
+  const signed = (x:number, exponent:number) => Math.sign(x)*Math.abs(x)**exponent;
+  const exponent = .77 + .152*rand();
+  const tilt = .23*(rand()-.5);
+  polarSurface(18,12,(x,y,z,a)=>{
+    const r = 1+(1-y*y)*(.042*Math.cos(3*a+seed)+.035*Math.sin(4*a+.4*y+seed));
+    positions.push(sx*(signed(x,exponent)*r+tilt*y),
+      sy*(signed(y,.769)+tilt*z+.052*x),sz*signed(z,exponent)*r);
+  },indices);
+  const rock = new THREE.BufferGeometry();
+  rock.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  rock.setIndex(indices);
   rock.computeVertexNormals();
-  rock.scale(radius * (0.9 + 0.4 * rand()), radius * (0.6 + 0.25 * rand()), radius * (0.8 + 0.35 * rand()));
-  knead(rock, radius * 0.16, 1.1 / radius, seed, 5, radius * 0.8);
+  knead(rock,radius*.085,1.19/radius,seed,4,radius*.63);
   rock.userData.boulderRadius = radius;
   rock.userData.boulderTint = tones[Math.floor(rand() * tones.length)];
   return rock;
+}
+
+/** Uses the same position/normal/tint/kind layout as the shoreline slabs.
+ * The D1 stone batch can keep all regional pieces in one opaque draw. */
+export function createMossStoneMaterial() {
+  const varyings = 'varying vec3 vRockWorld,vRockNormal,vRockTint; flat varying vec4 vRockKind;';
+  return shadowed(painterlyAir(),{
+    key:'mossed-river-stone',
+    vertexPars:varyings+'attribute vec3 tint; attribute vec4 kind;',
+    vertex:`#include <begin_vertex>
+      vec4 stone = vec4(transformed,1.);
+      #ifdef USE_BATCHING
+        stone = batchingMatrix * stone;
+      #endif
+      #ifdef USE_INSTANCING
+        stone = instanceMatrix * stone;
+      #endif
+      vRockWorld = (modelMatrix*stone).xyz;
+      vRockNormal = inverseTransformDirection(normalize(transformedNormal),viewMatrix);
+      vRockTint = tint;
+      vRockKind = kind;`,
+    fragmentPars:varyings,
+    fragment:`
+      vec3 p = vRockWorld;
+      vec3 normalStone = normalize(vRockNormal);
+      vec2 h = p.xz + p.y*vec2(.38,.51);
+      float mossBed = aNoise(.94*h+.013*vRockKind.z);
+      float tuft = aNoise(4.15*h+.19*vRockKind.z);
+      float upper = normalStone.y + .66*(mossBed-.5) + .216*(tuft-.5);
+      float coat = smoothstep(.54,.71,upper + .59*(vRockKind.w-.32));
+      vec3 moss = mix(vec3(.057,.191,.075),vec3(.31,.53,.124),.56*mossBed+.44*tuft);
+      float grain = .92+.16*aNoise(vec2(p.x+.19*p.z,p.y*3.31)*vRockKind.y);
+      vec3 pigment = mix(vRockTint*grain,moss,.87*coat);
+      float seam = smoothstep(.46,.61,upper)*(1.-smoothstep(.61,.73,upper));
+      pigment += vec3(.037,.041,.006)*seam;
+      pigment = mix(pigment,vec3(.79,.9,.97),.94*uFrost*smoothstep(.17,.78,upper));
+      float reach = smoothstep(-.18,.78,dot(normalStone,uSun))*sunReach();
+      vec3 col = lit(pigment,reach,.61+.32*normalStone.y);
+      col += pigment*(lampsOnFace(p,normalStone)+stormLight(p,normalStone));
+      float rim = 1.-max(0.,dot(normalize(cameraPosition-p),normalStone));
+      col += cloudSky()*vec3(.078,.119,.13)*rim*rim*(1.-.56*coat);
+      gl_FragColor = vec4(air(col,p),1.);`,
+  });
 }

@@ -1,3 +1,6 @@
+import { BRAND } from '@/app/brand';
+import { useReducedMotion } from '@/app/useReducedMotion';
+import { SpeciesPortrait } from './SpeciesPortrait';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, Dialog } from '@/ui/components';
 import type { PetInstance } from '../rpg/petBreeding';
@@ -18,6 +21,7 @@ import {
   idleFlow,
   offerEvolution,
   EVOLUTION_ANIMATION_STEPS,
+  EVOLUTION_ANIMATION_TOTAL_MS,
   type EvolutionFlowState,
 } from '../rpg/evolutionFlow';
 import { getRuleById } from '../rpg/evolutionData';
@@ -25,7 +29,7 @@ import { expandedSpeciesById } from '../rpg/petStats';
 import './evolution.css';
 
 /**
- * 晴岚物语 · 进化面板。
+ * 苍岚之境 · 进化面板。
  *
  * 职责：进化提示 → 分支预览 → 玩家确认/取消 → 进化动画 → 结果反馈。
  * 所有规则判定与状态转移均来自 rpg 层纯函数；本组件只负责呈现，
@@ -37,7 +41,7 @@ export interface EvolutionPanelProps {
   pets: readonly PetInstance[];
   /** 物品库存（道具/交易进化条件读取）。 */
   inventory?: Readonly<Record<string, number>>;
-  /** 亲密度查询（0–100）；未提供时按 0 处理。 */
+  /** 亲密度查询（0–100）；缺省时取当前个体的亲密度。 */
   affectionOf?: (petUid: string) => number;
   /** 当前地点 id（地点进化条件用）。 */
   locationId?: string;
@@ -75,6 +79,9 @@ export function EvolutionPanel({
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
   const pendingRef = useRef<{ pet: PetInstance; ruleId: string } | null>(null);
   const settledRef = useRef(false);
+  const emittedStep = useRef(-1);
+  const [animationTime, setAnimationTime] = useState(0);
+  const reduced = useReducedMotion();
 
   const evaluations = useMemo(
     () => pets.map((pet) => evaluatePetEvolution(pet, contextFor(pet, {
@@ -91,30 +98,24 @@ export function EvolutionPanel({
     return uid ? pets.find((pet) => pet.uid === uid) ?? null : null;
   }, [pets, flow]);
 
-  /* ---- 动画驱动：animating 阶段定时推进状态机 ---- */
+  // Tick the progress bar even when the stage itself has not changed.
   useEffect(() => {
-    if (flow.phase !== 'animating') return undefined;
+    if (flow.phase !== 'animating') return;
     const timer = window.setInterval(() => {
       const now = Date.now();
-      setFlow((prev) => {
-        if (prev.phase !== 'animating') return prev;
-        const next = advanceAnimation(prev, now);
-        if (next.phase === 'animating' && next.stepIndex !== prev.stepIndex) {
-          const pending = pendingRef.current;
-          if (pending) {
-            emitAnimationStep(
-              next,
-              pending.pet.speciesId,
-              getRuleById(pending.ruleId)?.to ?? '',
-              now,
-            );
-          }
-        }
-        return next;
-      });
+      setAnimationTime(now);
+      setFlow(prev => advanceAnimation(prev, now));
     }, 100);
     return () => window.clearInterval(timer);
   }, [flow.phase]);
+
+  // Emit the first stage too. Keep effects outside React's replayable state updater.
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending || flow.phase !== 'animating' || emittedStep.current === flow.stepIndex) return;
+    emittedStep.current = flow.stepIndex;
+    emitAnimationStep(flow, pending.pet.speciesId, getRuleById(pending.ruleId)?.to ?? '');
+  }, [flow]);
 
   /* ---- 动画完成：交给调用方执行真实进化 ---- */
   useEffect(() => {
@@ -134,7 +135,11 @@ export function EvolutionPanel({
     pendingRef.current = { pet, ruleId: selectedRuleId };
     settledRef.current = false;
     setResult(null);
-    setFlow(beginAnimation(flow));
+    emittedStep.current = -1;
+    const now = Date.now();
+    setAnimationTime(now);
+    const started = beginAnimation(flow, now);
+    setFlow(reduced ? advanceAnimation(started, now + EVOLUTION_ANIMATION_TOTAL_MS) : started);
   };
 
   const handleOffer = (pet: PetInstance, branch: BranchEvaluation) => {
@@ -159,7 +164,7 @@ export function EvolutionPanel({
     }
   };
 
-  const progress = animationProgress(flow);
+  const progress = animationProgress(flow, animationTime);
   const busy = flow.phase === 'animating';
   const activeRule = selectedRuleId ? getRuleById(selectedRuleId) : undefined;
   const activeEvaluation = evaluations.find((item) => item.petUid === petUidOf(flow));
@@ -169,7 +174,7 @@ export function EvolutionPanel({
     <Dialog
       open
       onClose={onClose}
-      eyebrow="晴岚物语 · 伙伴养成"
+      eyebrow={`${BRAND.zh} · 伙伴养成`}
       title="进化工坊"
       wide
       dismissible={!busy}
@@ -188,11 +193,16 @@ export function EvolutionPanel({
 
         {busy && progress ? (
           <div className="evo-stage" aria-live="polite">
-            <div
-              className="evo-stage__halo"
-              style={{ '--evo-accent': flowPet ? speciesAccent(flowPet) : '#ffd479' } as CSSProperties}
-              aria-hidden="true"
-            />
+            <div className="evo-stage__display" data-phase={progress.phase} aria-hidden="true"
+              style={{ '--evo-accent': activeBranch?.toAccent ?? (flowPet ? speciesAccent(flowPet) : '#ffd479') } as CSSProperties}>
+              <div className="evo-stage__halo" />
+              {flowPet && activeRule && (
+                <span className="evo-stage__spirit" data-shiny={flowPet.shiny || undefined}>
+                  <SpeciesPortrait speciesId={progress.phase === 'reshape' || progress.phase === 'reveal'
+                    ? activeRule.to : flowPet.speciesId} />
+                </span>
+              )}
+            </div>
             <p className="evo-stage__label">{progress.label}</p>
             <div
               className="evo-stage__bar"

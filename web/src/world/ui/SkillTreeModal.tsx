@@ -1,3 +1,4 @@
+import { BRAND } from '@/app/brand';
 import { useLayoutEffect, useRef } from 'react';
 import { Button, Icon, Tag } from '@/ui/components';
 import {
@@ -18,35 +19,35 @@ export interface SkillTreeModalProps {
 const MODULES: {
   key: UpgradeKey;
   name: string;
-  mlTag: string;
+  effect: string;
   desc: string;
   statOf: (lvl: number) => string;
 }[] = [
   {
     key: 'cannon',
     name: '唤灵风铃',
-    mlTag: '精灵共鸣',
+    effect: '精灵共鸣',
     desc: '提高精灵的技能威力，所有出战伙伴共享加成。',
     statOf: (lv) => `风铃基础灵力 ${20 + lv * 9}`,
   },
   {
     key: 'thruster',
     name: '轻行靴',
-    mlTag: '动量步法',
+    effect: '踏风疾行',
     desc: '提升步行和奔跑速度，沿山径走得更快。',
     statOf: (lv) => `移速倍率 ${(1 + lv * 0.14).toFixed(2)}×`,
   },
   {
     key: 'shield',
     name: '石纹护符',
-    mlTag: '抗过拟合装甲',
+    effect: '岩纹护势',
     desc: '提高护势上限，出战精灵也会获得额外体力。',
     statOf: (lv) => `护盾上限 +${lv * 30}`,
   },
   {
     key: 'radar',
     name: '引响徽章',
-    mlTag: '注意力索引',
+    effect: '远距感知',
     desc: '扩大感知范围，可以从更远处派出精灵。',
     statOf: (lv) => `感知距离 ${105 + lv * 22}m`,
   },
@@ -98,11 +99,11 @@ export function SkillTreeModal({ onUpgraded, onClose }: SkillTreeModalProps) {
   };
 
   return (
-    <div className="rpg-backdrop" role="dialog" aria-modal="true" aria-label="旅人行装工坊">
+    <div className="rpg-backdrop" role="dialog" aria-modal="true" aria-label="行装工坊">
       <div className="rpg-dialog rpg-forge" ref={panel} tabIndex={-1}>
         <header className="rpg-forge__head">
           <div>
-            <span className="rpg-kicker">晴岚物语 · 旅人行装</span>
+            <span className="rpg-kicker">{BRAND.zh} · 行旅风物</span>
             <h2>
               行装工坊 <span className="rpg-power-label">战力</span> <span className="rpg-cp">{game.combatPower} CP</span>
             </h2>
@@ -134,7 +135,7 @@ export function SkillTreeModal({ onUpgraded, onClose }: SkillTreeModalProps) {
                     </span>
                     <div>
                       <strong>{mod.name}</strong>
-                      <Tag tone="quiet">{mod.mlTag}</Tag>
+                      <Tag tone="quiet">{mod.effect}</Tag>
                     </div>
                     <span className="rpg-forge__lv">
                       LV.{lv}/{MAX_UPGRADE_LEVEL}

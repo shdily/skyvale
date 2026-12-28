@@ -2,20 +2,21 @@
 //
 // 移植自 Small Magic v2.2.1 的 src/grass.js（MIT，Copyright (c) 2026 Patch）。
 // 移植范围：草叶几何、围着相机重复铺设的瓦片、边缘不规则淡出、叶片永远不正对相机、远处变宽、逆光透光、
-// 草根深色到草尖亮色的过渡。没有移植：燃烧、霜冻状态机、人物踩踏、阵风冲击、法术。
+// 草根到草尖的过渡。踩踏、低飞和气象都来自本项目共享的世界场。
 //
-// 与原版的差别：地面高度与「这里长不长草」来自一张在本项目地形上烘焙的贴图（原版是 256 米见方的地面信息图），
-// 叶尖与地面用同一个 meadow() 取色。
+// 生长范围来自地表图，根部坐标和法线取自实际三角网格。地面、草叶与花茎共用同一套光照。
 
 import * as THREE from 'three';
 import { clearPaths, growMeadow, type FieldSource } from './meadowField';
 import { WATER_LEVEL } from '../waterSurface';
 import { meadowMargins, MEADOW_GRID, MARGIN_ROWS } from '../terrainAtlas';
-import { ALPINE_SNOW, MEADOW, type PainterlyAir } from './air';
+import { ALPINE_SNOW, type PainterlyAir } from './air';
 import { shadowed } from './paint';
 import { GrowthMask, meadowBlocks, ROOT_LOOKUP, ROOT_PARS } from './meadowBlocks';
-import { groupRoots, LEAN, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
+import { groupRoots, LEAN, MEADOW_WIND, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
 import { MEADOW_SURFACE, meadowSurface } from './meadowSurface';
+import { PLANT_LIGHT, PLANT_VARYINGS } from './meadowTurf';
+import { worldUniforms } from './worldUniforms';
 import { createFlowers, flowerSeeds } from './flowers';
 import { createButterflies } from './butterflies';
 import { createMeadowDetails } from './meadowDetails';
@@ -46,48 +47,25 @@ const BLADE = /* glsl */ `
   gGrow *= mix(.76,1.,tuft) * (1.-frost*(.23+.34*seed.z));
   float gH = height * gGrow;
   ${LEAN}
-  // Roots are buried 5 cm. Thin the blade as it reaches that height so
-  // sloping stone cannot expose dark, full-width fragments of the ribbon.
+  // Roll the width smoothly to zero at the original growth cutoff.
   float gWd = uSize.x * (0.7 + 0.6 * seed.z) * (1.0 + gDist * uSize.z) * smoothstep(.05,.18,gH);
   float gT = position.y;
   // 叶片宽度方向转成大致朝向相机：永远不会被看成一条线
   vec2 gToEye = normalize(cameraPosition.xz - gW + 1e-4), gSq = vec2(-gToEye.y, gToEye.x);
   vec2 gAcross = normalize(mix(gOwn * sign(dot(gOwn, gSq) + 1e-4), gSq, 0.6));
-  vec3 transformed = vec3(gW.x, gGround.r - 0.05, gW.y);
-  transformed.xz += gLean * gT * gT * gH + gAcross * position.x * gWd * pow(1.0 - gT, 0.7);
+  vec2 offset = gAcross * position.x * gWd * pow(1.0 - gT, 0.7);
+  vec3 transformed = meadowBase(vec3(gW.x,gGround.r,gW.y),offset,gT,vMeadowNormal);
+  transformedNormal = normalMatrix * normalize(vMeadowNormal);
+  transformed.xz += gLean * gT * gT * gH;
   transformed.y += gH * gT * (1.0 - 0.3 * gLL * gLL * gT);
-  vec3 gRoot, gTip; meadow(gW, gRoot, gTip);
-  // Bright strokes follow each blade's own bend, independently of the
-  // camera-facing ribbon. The small warm edge travels with the gust.
-  float rim = smoothstep(.28,.88,dot(gFace,uSun.xz)+.26*gGust);
-  gTip *= .64+.38*seed.w+.23*rim;
-  gTip += vec3(.071,.038,.009)*rim;
-  gTip = mix(gTip,uG3*vec3(1.1,.83,.63),step(.956,seed.z)*.58);
-  vT = gT; vTip = gTip; vRoot = gRoot; vWorld = transformed;
+  // Individual yellow tips gather on moving crests and catch the backlight.
+  float rim = smoothstep(.22,.86,dot(gFace,uSun.xz)+.22*gGust);
+  float gold = smoothstep(.80,1.,seed.z+.14*gGust+.06*rim);
+  vAccent = vec2(.84+.21*seed.w+.09*rim, min(1.,.84*gold+.17*rim));
+  vT = gT; vWorld = transformed;
 `;
 const BLADE_FRAGMENT = /* glsl */ `
-  float gSh = sunReach();
-  vec3 gAlb = mix(vRoot, vTip, smoothstep(.13, .97, vT));
-  vec3 gV = normalize(cameraPosition - vWorld);
-  // 背着太阳看草，草尖被阳光透过
-  float gBack = pow(max(dot(-gV, uSun), 0.0), 2.0);
-  // Share the terrain's altitude and patch phase so the grass does not
-  // draw a saturated green border over distant snow after a weather change.
-  float drift = 0.;
-  if (uFrost > .001 || (vWorld.z < -84. && vWorld.y > 26.)) drift = aNoise(vWorld.xz*.085);
-  float altitude = alpineSnow(vWorld,drift);
-  float dust = max(uFrost,altitude);
-  gAlb *= mix(vec3(1.),vec3(.55,.69,.82),dust);
-  gAlb = mix(gAlb,vec3(.096,.152,.137)*(.72+.55*vT),altitude*.75);
-  vec3 gC = lit(gAlb, gSh * (0.5 + 0.5 * vT), 0.3 + 0.7 * vT);
-  gC += gAlb * cloudSun() * vec3(.71,.44,.14) * gBack * gSh * vT*vT;
-  if (dust > .001) {
-    float catchment = smoothstep(.25,.83,drift);
-    float tips = smoothstep(.5-.34*catchment,.96-.2*catchment,vT);
-    vec3 ice = mix(vec3(.48,.68,.84),vec3(.86,.94,1.),gSh);
-    gC = mix(gC,lit(ice,gSh*(.5+.5*vT),.5+.5*vT),dust*max(tips,.36*altitude)*(.63+.32*catchment));
-  }
-  gl_FragColor = vec4(air(gC, vWorld), 1.0);`;
+  gl_FragColor = vec4(air(litPlant(vAccent),vWorld),1.);`;
 
 function seeds(count: number, seed: number): Float32Array {
   let s = seed >>> 0;
@@ -206,9 +184,10 @@ function createLayer(
   const material = shadowed(air, {
     key: 'painterly-grass',
     side: THREE.DoubleSide,
-    vertexPars: ALPINE_SNOW + MEADOW + MEADOW_SURFACE + ROOT_PARS + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
+    vertexPars: ALPINE_SNOW + MEADOW_SURFACE + MEADOW_WIND + ROOT_PARS + PLANT_VARYINGS
+      + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying vec2 vAccent;',
     vertex: ROOT_LOOKUP + VISIBLE_ROOT + BLADE,
-    fragmentPars: ALPINE_SNOW + 'varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld;',
+    fragmentPars: PLANT_LIGHT + 'varying vec2 vAccent;',
     fragment: BLADE_FRAGMENT,
   });
   const base = material.onBeforeCompile;
@@ -247,7 +226,8 @@ export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heig
   const surface = meadowSurface(terrain.geometry);
   const growthMask = new GrowthMask(map,N,surface.heightRange);
   texture.userData.growthMask = growthMask;
-  texture.userData.surfaceUniforms = surface.uniforms;
+  const {uGroundOrigin,uGroundMotion,uWetnessAmount} = worldUniforms();
+  texture.userData.surfaceUniforms = {...surface.uniforms,uGroundOrigin,uGroundMotion,uWetnessAmount};
   texture.addEventListener('dispose', surface.dispose);
   const single = Array.isArray(terrainMaterial) ? terrainMaterial[0] : terrainMaterial;
   if (single) {

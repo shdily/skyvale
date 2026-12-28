@@ -1,93 +1,60 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-
-
-import { createPainterlySolid, paintSolid, shadowed } from './painterly/paint';
+import { shadowed } from './painterly/paint';
 import { painterlyAir } from './painterly/air';
 import { broadleafCrown, spruceCrown } from './painterly/crowns';
+import { Branches, barkMaterial, spruceAxis } from './painterly/branches';
+import { buildFloweringBush, floweringBushMaterial } from './painterly/floweringBush';
 
-export function buildAlpineSpruceGeometry(compact = false, distant = false): {
-  trunk: THREE.BufferGeometry;
-  foliage: THREE.BufferGeometry;
-} {
-  const isCompact = compact;
-  const height = 15.2;
-  const trunkParts: THREE.BufferGeometry[] = [];
-  // Plunge root skirt 2.8m BELOW y=0 so ZERO tree trunk can EVER float on steep shorelines, AND taper organic gnarled trunk slimly to 0.012m tip (ZERO fat straight rectangular bars!)
-  const trunkTotalH = height + 2.6;
-  const mainTrunk = new THREE.CylinderGeometry(0.012, 0.42, trunkTotalH, isCompact ? 5 : 10, 8);
-  mainTrunk.translate(0, trunkTotalH * 0.5 - 2.8, 0);
-  const tp = mainTrunk.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < tp.count; i++) {
-    const x = tp.getX(i);
-    const y = tp.getY(i);
-    const z = tp.getZ(i);
-    const t = THREE.MathUtils.clamp((y + 2.8) / trunkTotalH, 0, 1);
-    const flare = t < 0.22 ? 1.0 + (0.22 - t) * 2.4 : 1.0;
-    const gnarled = Math.sin(t * Math.PI * 2.4) * 0.22 + Math.cos(t * Math.PI * 5.0) * 0.07;
-    const gnarlZ = Math.cos(t * Math.PI * 1.9) * 0.16;
-    tp.setXYZ(i, x * flare + gnarled, y, z * flare + gnarlZ);
+const V = (x:number,y:number,z:number) => new THREE.Vector3(x,y,z);
+
+export function buildAlpineSpruceGeometry(compact = false, distant = false) {
+  const tree = new Branches(new THREE.Color('#995c3e'));
+  tree.limb([-2.8, -.26, .58, 2.8, 5.6, 8.41, 11.76, 15.08].map(spruceAxis),
+    .394, .028, compact ? 11 : 17, compact ? 9 : 12, .44);
+  tree.roots(spruceAxis(.76), .78, 5, compact);
+  // The lower armature is visible below the first three evergreen fans.
+  for (let i=0; i<7; i++) {
+    const y = 3 + 12*Math.floor(i/3)/13, root = spruceAxis(y);
+    const a = i*2.39996;
+    const fork = (r:number,h:number) => root.clone().add(V(r*Math.cos(a),h,r*Math.sin(a)));
+    tree.limb([root, fork(.52,-.29), fork(1.34,-.84), fork(2.21,-.97)],
+      .116, .033, compact ? 3 : 4, compact ? 5 : 6);
   }
-  mainTrunk.computeVertexNormals();
-  paintSolid(mainTrunk, '#6a4030', { bark: true, scale: 12, moss: 0.2, seed: 7.31 });
-  trunkParts.push(mainTrunk);
-
-  const trunk = mergeGeometries(trunkParts, false);
-  for (const g of trunkParts) g.dispose();
-  if (!trunk) throw new Error('Failed to build spruce trunk');
-  return { trunk, foliage: spruceCrown(isCompact, distant) };
+  return { trunk:tree.build(), foliage:spruceCrown(compact,distant) };
 }
 
-/**
- * Build a gnarled ancient Broadleaf Oak / Blossom Tree geometry pair
- * (forked curved trunk + airy multi-tiered billowing leafy sprays with interior crown AO — REF 05 / REF 20 / REF 21!).
- */
-export function buildBroadleafTreeGeometry(compact = false): {
-  trunk: THREE.BufferGeometry;
-  foliage: THREE.BufferGeometry;
-} {
-  const isCompact = compact;
-  const trunkParts: THREE.BufferGeometry[] = [];
-  const main = new THREE.CylinderGeometry(0.32, 0.74, 5.2, isCompact ? 6 : 8, 3);
-  main.translate(0, 2.4, 0);
-  const mp = main.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < mp.count; i++) {
-    const y = mp.getY(i);
-    mp.setX(i, mp.getX(i) + Math.sin(y * 0.45) * 0.34);
+export function buildBroadleafTreeGeometry(compact = false) {
+  const tree = new Branches(new THREE.Color('#ac6b42'));
+  const top = V(0,6.7,0);
+  const main = tree.limb([V(.03,-.73,-.12),V(-.096,.38,.03),V(.12,1.44,.139),
+    V(.354,2.63,-.11),V(.148,3.74,-.22),V(-.217,4.8,.24),V(.142,5.94,.17),top],
+    .679, .113, compact ? 12 : 18, compact ? 10 : 15, .34);
+  tree.roots(main.getPoint(.234),1.03,7,compact);
+  const tips = [top];
+  for (let i=0; i<5; i++) {
+    const a = i/5*Math.PI*2+.35;
+    const span = 3.5 + (i%2)*.9;
+    const out = V(-Math.cos(a),0,Math.sin(a)), side = V(out.z,0,-out.x);
+    const tip = V(.18,3.8 + span*.70 + (i%2)*.45,0).addScaledVector(out,span*Math.sin(.76));
+    const foot = main.getPoint(.42 + .043*i);
+    const bend = foot.clone().lerp(tip,.36).addScaledVector(side,.27*Math.cos(a));
+    bend.y -= .42;
+    const knuckle = foot.clone().lerp(tip,.74).addScaledVector(side,-.26);
+    knuckle.y -= .28;
+    const branch = tree.limb([foot,bend,knuckle,tip],.328-.014*i,.066,
+      compact ? 5 : 8,compact ? 7 : 9);
+    for (const sign of [-1,1]) {
+      const start = branch.getPoint(sign>0 ? .49 : .68);
+      const end = tip.clone().addScaledVector(side,sign*1.07);
+      end.y += sign>0 ? .33 : -.246;
+      const fork = start.clone().lerp(end,.53).addScaledVector(out,.28);
+      tree.limb([start,fork,end],.135,.032,compact ? 3 : 5,compact ? 5 : 7);
+    }
+    tips.push(tip);
   }
-  main.computeVertexNormals();
-  paintSolid(main, '#8f5a3c', { bark: true, scale: isCompact ? 5 : 13, moss: isCompact ? 0 : 0.35, seed: 7.31 });
-  trunkParts.push(main);
-
-  // 5 sweeping gnarled primary limbs with sub-forks so woody structure peeks organically through foliage (ZERO broccoli clay balls!)
-  const limbTips: THREE.Vector3[] = [new THREE.Vector3(0, 6.7, 0)];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.35;
-    const len = 3.5 + (i % 2) * 0.9;
-    const limb = new THREE.CylinderGeometry(0.13, 0.30, len, 5);
-    limb.translate(0, len * 0.5, 0);
-    limb.rotateZ(0.76);
-    limb.rotateY(a);
-    limb.translate(0.18, 3.8 + (i % 2) * 0.45, 0);
-    paintSolid(limb, '#8f5a3c', { bark: true, scale: 16, seed: ((i + 2) * 7.31) % 50 });
-    trunkParts.push(limb);
-    limbTips.push(new THREE.Vector3(
-      0.18 - Math.cos(a) * len * Math.sin(0.76),
-      3.8 + len * 0.70 + (i % 2) * 0.45,
-      Math.sin(a) * len * Math.sin(0.76),
-    ));
-  }
-
-  const trunk = mergeGeometries(trunkParts, false);
-  for (const g of trunkParts) g.dispose();
-  if (!trunk) throw new Error('Failed to build broadleaf trunk');
-  return { trunk, foliage: broadleafCrown(limbTips, isCompact) };
+  return { trunk: tree.build(), foliage:broadleafCrown(tips,compact) };
 }
 
-/**
- * Build a lush, dense multi-card forest understory shrub / fern / wildflower bush geometry
- * (1 single GPU-instanced draw call per sector — eliminates sparse bare forest floors!).
- */
 /** A folded blade and its stalk share vertices across each face. Per-vertex values
  * distinguish the lit leaf fold, the deeper edge, and the pale midrib. */
 class LeafSpray {
@@ -131,33 +98,8 @@ class LeafSpray {
   }
 }
 
-export function buildUnderstoryBushGeometry(compact = false): THREE.BufferGeometry {
-  const spray = new LeafSpray();
-  const count = compact ? 3 : 6;
-  for (let j=0;j<count;j++) {
-    const yaw=j*2*Math.PI/count+0.35;
-    const forward=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
-    const across=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
-    const point=(t:number)=>forward.clone().multiplyScalar(0.08+t*1.10)
-      .setY(0.04+t*(1.72+0.20*(j%2))-0.62*t*t);
-    let base=point(0);
-    for (let row=1;row<=10;row++) {
-      const t=row/10, end=point(t);
-      spray.stalk(base,end,across,0.012*(1-0.72*t));
-      for (const side of [-1,1]) {
-        const root=point(t-0.07+(side+1)*0.012);
-        const reach=0.05+0.38*Math.sin(Math.PI*t**0.78);
-        const tip=root.clone().addScaledVector(across,side*reach).addScaledVector(forward,0.09+0.12*t);
-        tip.y+=0.13*(1-t)-0.07*t+0.035*Math.sin(j*4+row*1.64);
-        // Pitch each leaflet along its rachis so a side view still reads the fold.
-        const wing=forward.clone().multiplyScalar(0.032+0.07*reach);
-        wing.y=wing.length()*(1.24-0.92*t);
-        spray.blade(root,tip,wing,false,0.62+0.38*t);
-      }
-      base=end;
-    }
-  }
-  return spray.build();
+export function buildUnderstoryBushGeometry(compact = false) {
+  return buildFloweringBush(compact);
 }
 
 export function buildIvySprayGeometry(compact: boolean): THREE.BufferGeometry {
@@ -183,6 +125,7 @@ export function buildIvySprayGeometry(compact: boolean): THREE.BufferGeometry {
 }
 
 export function createBotanicalFoliageMaterial(opts: { kind: 'fern' | 'ivy'; weatherReactive: boolean }) {
+  if (opts.kind === 'fern') return floweringBushMaterial(opts.weatherReactive);
   const varyings='varying vec3 vLeafWorld, vLeafNormal;';
   const mat=shadowed(painterlyAir(),{
     key:'botanical-leaf-'+opts.kind+'-'+opts.weatherReactive, side:THREE.DoubleSide, vertexPars:varyings,
@@ -206,10 +149,10 @@ export function createBotanicalFoliageMaterial(opts: { kind: 'fern' | 'ivy'; wea
       gl_FragColor=vec4(air(col,vLeafWorld),1.0);`,
   });
   mat.vertexColors=true;
-  mat.color.set(opts.kind==='ivy'?'#538647':'#ffffff');
+  mat.color.set('#538647');
   return mat;
 }
 
 export function createBarkMaterial(): THREE.MeshLambertMaterial {
-  return createPainterlySolid(painterlyAir());
+  return barkMaterial();
 }

@@ -25,7 +25,7 @@ export class FrustumScheduler {
   private readonly projScreenMatrix = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
   private readonly camPos = new THREE.Vector3();
-  private readonly midAccum = new Map<string, number>();
+  private readonly entities = new Map<string,ActivityQueryResult & { pending: number }>();
 
   /** Live telemetry counters (updated each frame for debugging / HUD verification). */
   visibleActiveCount = 0;
@@ -53,7 +53,8 @@ export class FrustumScheduler {
   }
 
   /**
-   * Evaluate visibility and stepped animation dt for a named dynamic entity.
+   * Evaluate a named entity. The result belongs to that id and is valid
+   * until its next evaluation. Do not retain it as a history sample.
    * Mid-ground visible entities accumulate dt and update at ~20 Hz to preserve motion speed
    * while slashing CPU matrix/shader overhead.
    */
@@ -75,49 +76,44 @@ export class FrustumScheduler {
     const dy = y - this.camPos.y;
     const dz = z - this.camPos.z;
     const dSq = dx * dx + dy * dy + dz * dz;
-    const maxVisSq = options.maxVisibleDist * options.maxVisibleDist;
-
-    if (!options.forceVisible && dSq > maxVisSq) {
-      this.dormantCulledCount += 1;
-      return { visible: false, inFrustum: false, animateDt: 0 };
+    let q = this.entities.get(id);
+    if (!q) {
+      q = {visible:false,inFrustum:false,animateDt:0,pending:0};
+      this.entities.set(id,q);
     }
-
-    this.sphere.center.set(x, y, z);
-    // Add generous 18m shadow-margin before full subtree visibility culling so edge shadows never pop!
-    this.sphere.radius = radius + 18;
-    const inRenderFrustum = this.frustum.intersectsSphere(this.sphere);
-    if (!inRenderFrustum) {
-      this.dormantCulledCount += 1;
-      return { visible: Boolean(options.forceVisible), inFrustum: false, animateDt: 0 };
+    q.animateDt = 0;
+    q.inFrustum = false;
+    q.visible = !!options.forceVisible || dSq <= options.maxVisibleDist * options.maxVisibleDist;
+    if (q.visible) {
+      // One plane walk covers both the animated sphere and its extra 18m
+      // shadow margin, including a possible failure at a different plane.
+      q.inFrustum = true;
+      const planes = this.frustum.planes;
+      for (let i = 0; i < 6; i++) {
+        const p = planes[i], n = p.normal;
+        const edge = x*n.x + y*n.y + z*n.z + p.constant + radius;
+        if (edge >= 0) continue;
+        q.inFrustum = false;
+        if (edge < -18) {
+          q.visible = !!options.forceVisible;
+          break;
+        }
+      }
     }
-
-    this.sphere.radius = radius;
-    const inFrustum = this.frustum.intersectsSphere(this.sphere);
-    if (!inFrustum) {
-      this.dormantCulledCount += 1;
-      return { visible: true, inFrustum: false, animateDt: 0 };
+    if (!q.inFrustum || (!options.forceVisible && dSq > options.maxActiveDist * options.maxActiveDist)) {
+      q.pending = 0;
+      this.dormantCulledCount++;
+      return q;
     }
-
-    const maxActSq = options.maxActiveDist * options.maxActiveDist;
-    if (!options.forceVisible && dSq > maxActSq) {
-      this.dormantCulledCount += 1;
-      return { visible: true, inFrustum: true, animateDt: 0 };
+    q.pending += dt;
+    const near = options.nearFullRateDist ?? 125;
+    // Preserve the elapsed time on every sub-step. At 60 Hz an accumulator
+    // written only at the threshold would leave all midrange actors frozen.
+    if (dSq <= near*near || q.pending >= .05) {
+      q.animateDt = Math.min(q.pending,.12);
+      q.pending = 0;
+      this.visibleActiveCount++;
     }
-
-    const nearDist = options.nearFullRateDist ?? 125;
-    if (dSq <= nearDist * nearDist) {
-      this.visibleActiveCount += 1;
-      this.midAccum.delete(id);
-      return { visible: true, inFrustum: true, animateDt: dt };
-    }
-
-    // Mid-ground visible entity: step smoothly at 20 Hz using accumulated dt
-    const nextAccum = (this.midAccum.get(id) ?? 0) + dt;
-    if (nextAccum < 0.05) {
-      return { visible: true, inFrustum: true, animateDt: 0 };
-    }
-    this.midAccum.set(id, 0);
-    this.visibleActiveCount += 1;
-    return { visible: true, inFrustum: true, animateDt: Math.min(nextAccum, 0.12) };
+    return q;
   }
 }

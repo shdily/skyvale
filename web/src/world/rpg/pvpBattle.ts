@@ -1,8 +1,12 @@
 import type { GameSnapshot } from '@/app/gameState';
-import { companionById, type CompanionId } from '@/world/rpg/modelCompanions';
-import { skills, species, fighterModifiers, type PetFighter } from '@/world/combat/petBattle';
+import type { CompanionId } from '@/world/rpg/modelCompanions';
+import { skills, type PetFighter } from '@/world/combat/petBattle';
 import { battleParty } from './battleParty';
-import { challengeMove, challengeMoveReady, resolveChallengeMove, type ChallengeSkill } from './challengeMoves';
+import { partnerEntry } from '../combat/fusionArts';
+import {
+  challengeActionReady, challengeFighter, challengeMove, challengeMoveReady,
+  challengePreview, resolveChallengeMove, type ChallengeAction, type ChallengeSkill,
+} from './challengeMoves';
 
 /**
  * PVP 对战系统（异步：对手由 AI 模拟，无需实时联网）。
@@ -31,7 +35,7 @@ function detRoll(turn: number, seed: number, salt: string): number {
 /**
  * 由游戏快照构造一名 PVP 战斗单位（与训练师战的玩家队伍构建一致）。
  *
- * 亲密度 + 生活状态修正统一走 `petBattle.fighterModifiers`（与野外/道馆同口径）；
+ * 亲密度 + 生活状态修正统一走 `petBattle.fighterModifiers`（与野外/试炼庭同口径）；
  * 旧存档无 petPark / petStatus 时倍率全为 1、crit 0，数值与接入前逐字段相同。
  * 对外签名不变。
  *
@@ -39,20 +43,7 @@ function detRoll(turn: number, seed: number, salt: string): number {
  * **不触发** `triggerBondEvent`、**不清零** `winStreak` —— 防刷分且语义不符。
  */
 export function makeFighter(game: GameSnapshot, id: CompanionId): PetFighter | null {
-  const pet = companionById(id);
-  if (!pet || !game.companions[id]) return null;
-  const rank = game.companions[id];
-  const [element, signature] = species[pet.id];
-  const max = 100 + rank * 20;
-  const mods = fighterModifiers(game, pet.id);
-  return {
-    id: pet.id, name: pet.name, rank, element: element as PetFighter['element'], signature,
-    hp: max, max,
-    power: Math.round((20 + rank * 8 + game.cannonDamage * 0.3) * mods.power),
-    speed: Math.round((7 + game.level + rank) * mods.speed), charge: 0,
-    uses: { pulse: Infinity, signature: 4, shelter: 3, resonance: 2 },
-    slots: [], afflictions: [], crit: mods.crit,
-  };
+  return challengeFighter(game, id);
 }
 
 /**
@@ -146,6 +137,7 @@ export interface PvpBeat {
   /** The action's turn, independent of the next playable state's turn. */
   turn: number;
   side: 'player' | 'rival';
+  skill?: ChallengeSkill;
   /** 行动宠物 id（用于统计与 MVP 判定）。 */
   actor: string;
   text: string;
@@ -169,6 +161,26 @@ export function beginPvpBattle(
   };
 }
 
+/** Fill the opposing side from unselected partners first. A small collection
+ * can mirror eligible picks instead of silently creating an uneven 3-v-1. */
+export function beginPreparedPvp(
+  game: GameSnapshot, prep: PvpPrep, playerName: string, rivalName: string, seed: number,
+): PvpBattleState | null {
+  if (!validatePrep(prep, game).ok) return null;
+  const player: PetFighter[] = [];
+  for (const id of prep.selected) {
+    const pet = challengeFighter(game, id);
+    if (!pet) return null;
+    player.push(pet);
+  }
+  const rival = buildPvpTeam(game, [...prep.banned, ...prep.selected]) ?? [];
+  for (const pet of buildPvpTeam(game, prep.banned) ?? []) {
+    if (rival.length >= MAX_PVP_TEAM) break;
+    if (!rival.some(other => other.id === pet.id)) rival.push(pet);
+  }
+  return beginPvpBattle(playerName, rivalName, player, rival, seed);
+}
+
 /** 对手 AI 决策：确定性（turn, seed, 宠物 id）→ 技能选择。 */
 export function aiDecide(self: PetFighter, foe: PetFighter, turn: number, seed: number): PvpSkill {
   if (challengeMoveReady(self, 'fusion')) return 'fusion';
@@ -183,8 +195,8 @@ export function aiDecide(self: PetFighter, foe: PetFighter, turn: number, seed: 
  * 结算一个 PVP 回合：玩家选技能，对手 AI 应招。
  * 返回不可变 beat 序列；速度相同玩家先手。双方同回合同时倒下判平局。
  */
-export function playPvpTurn(initial: PvpBattleState, playerSkill: PvpSkill): PvpBeat[] {
-  if (initial.result !== 'choose' || !challengeMoveReady(initial.player.team[initial.player.active], playerSkill)) return [];
+export function playPvpTurn(initial: PvpBattleState, action: ChallengeAction): PvpBeat[] {
+  if (initial.result !== 'choose' || !challengeActionReady(initial.player.team, initial.player.active, action)) return [];
   const beats: PvpBeat[] = [];
   let s = initial;
 
@@ -197,7 +209,15 @@ export function playPvpTurn(initial: PvpBattleState, playerSkill: PvpSkill): Pvp
     s = { ...s, rival: { ...s.rival, team: s.rival.team.map((v, i) => (i === s.rival.active ? p : v)) } };
   };
 
-  const playerMove = challengeMove(pPet(), playerSkill);
+  if (typeof action !== 'string') {
+    s = { ...s, player: { ...s.player, active: action.swap } };
+    beats.push({
+      state: s, turn: s.turn, side: 'player', actor: pPet().id, damage: 0,
+      text: partnerEntry(pPet().name, 'call') + ' · 本回合不出招',
+    });
+  }
+  const incoming = s.player.active;
+  const playerMove = typeof action === 'string' ? challengeMove(pPet(), action) : null;
   const rivalMove = challengeMove(rPet(), aiDecide(rPet(), pPet(), s.turn, s.seed));
   const act = (side: 'player' | 'rival'): void => {
     const player = side === 'player';
@@ -205,19 +225,20 @@ export function playPvpTurn(initial: PvpBattleState, playerSkill: PvpSkill): Pvp
     const target = player ? rPet() : pPet();
     if (self.hp <= 0 || target.hp <= 0) return;
     const move = player ? playerMove : rivalMove;
-    const guard = player ? rivalMove.guard : playerMove.guard;
+    if (!move) return;
+    const guard = player ? rivalMove.guard : (playerMove?.guard ?? 1);
     const { fighter, damage, text } = resolveChallengeMove(self, move, target, guard);
     const applySelf = player ? setPlayerPet : setRivalPet;
     const applyTarget = player ? setRivalPet : setPlayerPet;
     applySelf(fighter);
     if (damage) applyTarget({ ...target, hp: target.hp - damage });
-    beats.push({ state: s, turn: s.turn, side, actor: self.id, text, damage });
+    beats.push({ state: s, turn: s.turn, side, actor: self.id, skill: move.skill, text, damage });
   };
 
-  // 风系合体技抢先，同优先级比速度，同速由玩家先手。
-  const playerFirst = playerMove.priority === rivalMove.priority
+  // 风系共鸣技抢先，同优先级比速度，同速由玩家先手。
+  const playerFirst = !!playerMove && (playerMove.priority === rivalMove.priority
     ? pPet().speed >= rPet().speed
-    : playerMove.priority > rivalMove.priority;
+    : playerMove.priority > rivalMove.priority);
   act(playerFirst ? 'player' : 'rival');
   act(playerFirst ? 'rival' : 'player');
 
@@ -241,14 +262,25 @@ export function playPvpTurn(initial: PvpBattleState, playerSkill: PvpSkill): Pvp
   s = { ...s, turn: s.turn + 1, result };
   const last = beats[beats.length - 1];
   if (last) {
-    if (initial.player.active !== s.player.active) last.text += ` · 你改与${pPet().name}合体`;
-    if (initial.rival.active !== s.rival.active) last.text += ` · 对方改与${rPet().name}合体`;
+    if (incoming !== s.player.active) last.text += ' · ' + partnerEntry(pPet().name, 'replace');
+    if (initial.rival.active !== s.rival.active) last.text += ' · ' + partnerEntry(rPet().name, 'rival');
     last.state = s;
   }
   return beats;
 }
 
 /* --------------------------------------------------------------- 结算 */
+
+export function forecastPvpAction(state: PvpBattleState, action: ChallengeAction) {
+  const beats = playPvpTurn(state, action);
+  const next = beats.at(-1)?.state;
+  if (!next) return;
+  const frame = (s: PvpBattleState) => ({
+    team: s.player.team, playerActive: s.player.active,
+    foes: s.rival.team, active: s.rival.active, result: s.result,
+  });
+  return challengePreview(frame(state), action, frame(next), beats.map(beat => beat.text));
+}
 
 export interface PvpSettlement {
   winner: 'player' | 'rival' | 'draw';

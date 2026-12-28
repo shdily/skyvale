@@ -4,8 +4,11 @@ import { disposeSubtree } from '@/scene3d/shared/studioKit';
 import { sampleContinentHeight, WATER_LEVEL } from '@/world/render/macroTerrain';
 import { figurePaint } from '@/world/render/painterly/figure';
 import { relicPaint } from '@/world/render/painterly/relic';
-import { guardianFor } from './SanctuaryGuardians';
-import { buildBossRig, type BossRig } from './BossRig';
+import { GUARDIAN_HEIGHT, guardianFor } from './SanctuaryGuardians';
+import { acquireHd } from './hdActors';
+import { getHdModel } from './assetRegistry';
+import { HdEnemyRig } from './HdEnemyRig';
+import { buildBossRig, EnemyAttackPose, type BossRig } from './BossRig';
 import { meadowSprite } from './PetPlumage';
 import type { WorldEnemyDef } from '@/world/rpg/rpgContent';
 
@@ -13,6 +16,11 @@ export type EnemyState = 'patrol' | 'combat' | 'broken' | 'defeated';
 
 const WINDUP = 1.4;
 const RECOVERY = 1.25;
+const PURIFY_TIME = .96;
+const HIT_TIME = .28;
+const WARD_BREAK_TIME = .66;
+const IMPACT_LEAD = .09;
+const worldFloor = (x: number, z: number) => Math.max(WATER_LEVEL, sampleContinentHeight(x, z));
 
 const HIT_RIM = new THREE.Color('#fff1ca');
 
@@ -29,12 +37,20 @@ export class EnemyUnit {
   private bodyRoot = new THREE.Group();
   private animParts: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number }[] = [];
   private readonly bossRig?: BossRig;
-  private readonly coreMat: THREE.MeshLambertMaterial;
-  get isGuardian() { return !!this.guardianPose; }
+  private readonly coreMat?: THREE.MeshLambertMaterial;
+  readonly isGuardian: boolean;
+  private readonly hd?: HdEnemyRig;
+  private readonly attackPose = new EnemyAttackPose();
+  private purification = 0;
+  private stagger = 0;
+  private collapse = 0;
+  private hitTime = 0;
+  private focused = false;
+  private disposed = false;
   private readonly guardianPose?: (time: number, impact: number) => void;
   private fins: THREE.Mesh[] = [];
-  private readonly flashMaterial: THREE.MeshLambertMaterial;
-  private readonly restingEmission: number;
+  private readonly flashMaterial?: THREE.MeshLambertMaterial;
+  private readonly restingEmission: number = 0;
   private breakRing: THREE.Mesh;
 
   private clock = 0;
@@ -90,22 +106,30 @@ export class EnemyUnit {
     this.group.position.set(def.patrolCenter[0], baseGround + hoverH, def.patrolCenter[2]);
     this.group.add(this.bodyRoot);
     const guardian = guardianFor(def.id);
-    this.coreMat = guardian ? relicPaint('crystal', def.accent, def.accent, .43)
-      : def.isBoss ? relicPaint('crystal', new THREE.Color(def.accent).lerp(new THREE.Color('#ffedbf'),0.32), def.accent, 0.78)
-      : def.archetype === 'mimic'
-      ? relicPaint('crystal', '#a8f4ff', def.accent, 1.35)
-      : relicPaint('crystal', '#ffffff', def.accent, 2.8);
-    this.flashMaterial = def.isBoss
-        ? figurePaint('#ffffff', 'story', { vertexColors: true, emissive: def.accent, emissiveIntensity: .012 })
-      : guardian || def.archetype === 'slime'
-      ? figurePaint('#ffffff', guardian ? 'guardian' : 'plain', { vertexColors: true, emissive: def.accent, emissiveIntensity: .032 })
-      : this.coreMat;
-    this.restingEmission = this.flashMaterial.emissiveIntensity;
-    if (def.isBoss) this.bossRig = buildBossRig(def.archetype, this.bodyRoot, this.flashMaterial, this.coreMat);
-    else if (guardian) this.guardianPose = guardian(this.group, this.bodyRoot, this.flashMaterial, this.coreMat);
-    else this.buildSilhouette();
+    this.isGuardian = Boolean(guardian);
+    const hd = acquireHd(def.id, this.bodyRoot);
+    if (hd) {
+      const floor = guardian ? () => this.group.position.y - GUARDIAN_HEIGHT : worldFloor;
+      const maxHeight = def.isBoss ? 11.6 : guardian ? GUARDIAN_HEIGHT * 2 : 4.6;
+      this.hd = new HdEnemyRig(getHdModel(def.id)!, this.bodyRoot, this.group, floor, hd, maxHeight, def.accent);
+    } else {
+      this.coreMat = guardian ? relicPaint('crystal', def.accent, def.accent, .43)
+        : def.isBoss ? relicPaint('crystal', new THREE.Color(def.accent).lerp(new THREE.Color('#ffedbf'),0.32), def.accent, 0.78)
+        : def.archetype === 'mimic'
+        ? relicPaint('crystal', '#a8f4ff', def.accent, 1.35)
+        : relicPaint('crystal', '#ffffff', def.accent, 2.8);
+      this.flashMaterial = def.isBoss
+          ? figurePaint('#ffffff', 'story', { vertexColors: true, emissive: def.accent, emissiveIntensity: .012 })
+        : guardian || def.archetype === 'slime'
+        ? figurePaint('#ffffff', guardian ? 'guardian' : 'plain', { vertexColors: true, emissive: def.accent, emissiveIntensity: .032 })
+        : this.coreMat;
+      this.restingEmission = this.flashMaterial.emissiveIntensity;
+      if (def.isBoss) this.bossRig = buildBossRig(def.archetype, this.bodyRoot, this.flashMaterial, this.coreMat);
+      else if (guardian) this.guardianPose = guardian(this.group, this.bodyRoot, this.flashMaterial, this.coreMat);
+      else this.buildSilhouette(this.coreMat, this.flashMaterial);
+    }
 
-    // Golden Stagger / Shield-Broken Ring (visible only when shield HP hits 0 -> ready for Knowledge Finisher!)
+    // Keep the attack and stagger markers independent of the selected asset tier.
     const ringR = def.isBoss ? 11.2 : 4.6;
     this.breakRing = new THREE.Mesh(
       new THREE.TorusGeometry(ringR, def.isBoss ? 0.32 : 0.18, 10, 36),
@@ -126,11 +150,11 @@ export class EnemyUnit {
     this.updateAnchor();
   }
 
-  private buildSilhouette(): void {
+  private buildSilhouette(core: THREE.MeshLambertMaterial, paint: THREE.MeshLambertMaterial): void {
     const kind = this.def.archetype;
 
     if (kind === 'slime') {
-      this.fins = meadowSprite(this.def.id, this.bodyRoot, this.flashMaterial);
+      this.fins = meadowSprite(this.def.id, this.bodyRoot, paint);
     } else if (kind === 'wraith') {
       // Pleats widen towards the hem. The mantle shader follows the lathe's UVs.
       const robeMat = figurePaint('#1e2848', 'mantle', { side: THREE.DoubleSide });
@@ -156,7 +180,7 @@ export class EnemyUnit {
       const shoulderMantle = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.085, 14, 48), silverMat);
       shoulderMantle.rotation.x = Math.PI * 0.5;
       shoulderMantle.position.y = 1.12;
-      const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), this.coreMat);
+      const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), core);
       heart.scale.set(0.78, 1.52, 0.78);
       heart.position.set(0, 0.45, 0.71);
       const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.052, 16, 64), silverMat);
@@ -171,7 +195,7 @@ export class EnemyUnit {
       // A crystal suspended between two independently rotating rings.
       const stoneMat = relicPaint('enamel', '#3c4854');
       const bronzeMat = relicPaint('bronze', '#c49d5e');
-      const coreCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.88, 0), this.coreMat);
+      const coreCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.88, 0), core);
       coreCrystal.scale.set(0.86, 1.38, 0.86);
       const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.10, 14, 48), bronzeMat);
       innerRing.rotation.x = Math.PI * 0.35;
@@ -199,7 +223,7 @@ export class EnemyUnit {
       const bronzeMat = relicPaint('bronze', '#d4a65a');
       const coreMonolith = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), obsidianMat);
       coreMonolith.scale.set(0.72, 1.85, 0.72);
-      const heartGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), this.coreMat);
+      const heartGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), core);
       heartGem.scale.set(0.85, 1.35, 0.85);
       heartGem.position.z = 0.72;
       const innerAstrolabe = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.095, 16, 64), bronzeMat);
@@ -219,7 +243,7 @@ export class EnemyUnit {
   }
 
   private updateAnchor(): void {
-    const h = this.def.isBoss ? 12.2 : 5.4;
+    const h = this.hd ? this.hd.top + (this.def.isBoss ? 1.9 : .85) : this.def.isBoss ? 12.2 : 5.4;
     this.labelAnchor.set(this.group.position.x, this.group.position.y + h, this.group.position.z);
   }
 
@@ -279,6 +303,7 @@ export class EnemyUnit {
   }
 
   resetAttack(): void {
+    this.attackPose.duel();
     this.attackTime = 0;
     this.recoveryTime = 0;
     this.fireCooldown = 0.65;
@@ -293,20 +318,37 @@ export class EnemyUnit {
   }
 
   startChallenge(): void {
-    if (this.state !== 'defeated') return;
+    if (this.state !== 'defeated' || this.disposed) return;
+    this.purification = this.hitTime = this.hitFlash = this.stagger = this.collapse = 0;
+    this.bodyRoot.position.y = 0;
+    this.hd?.resume();
     this.hp = this.maxHp;
     this.state = 'combat';
     this.group.visible = true;
   }
 
+  /** DuelView owns the beat clock, including freezes and reduced-motion timing. */
+  poseDuel(progress?: number, impactAt?: number): void {
+    this.attackPose.duel(progress, impactAt);
+  }
+
+  private impact(): void {
+    this.hitFlash = this.flashMaterial ? .12 : 0;
+    this.hitTime = this.hd ? HIT_TIME : 0;
+  }
+
   /** Round combat already resolved armour and element modifiers. */
-  showDuelHealth(hp: number): void {
-    if (hp < this.hp) this.hitFlash = 0.12;
+  showDuelHealth(hp: number, brokeWard = false): void {
+    if (hp < this.hp) this.impact();
+    if (brokeWard) {
+      this.stagger = WARD_BREAK_TIME;
+      this.breakRing.visible = !this.focused;
+    }
     this.hp = hp;
     if (!hp) {
       this.state = 'broken';
       this.resetAttack();
-      this.breakRing.visible = true;
+      this.breakRing.visible = !this.focused;
     }
   }
 
@@ -315,27 +357,46 @@ export class EnemyUnit {
     const multiplier = this.attackPhase === 'recovery' ? (this.enraged ? fight.boss.recoveryWeakpoint : 1.65)
       : this.def.isBoss ? fight.boss.armoredMultiplier : this.def.archetype === 'sentinel' ? 0.86 : 1;
     this.hp = Math.max(0, this.hp - Math.round(amount * multiplier));
-    this.hitFlash = 0.12;
+    this.impact();
     this.state = 'combat';
     if (this.hp <= 0) {
       this.state = 'broken';
       this.resetAttack();
-      this.breakRing.visible = true;
+      this.breakRing.visible = !this.focused;
       return true;
     }
     return false;
   }
 
-  /** Shatter enemy after player succeeds at the Knowledge Break Finisher. */
+  /** Resolve combat now, then let the already visible rig finish its exit.
+   * A defeated unit restored from a save never appears, even for one frame. */
   shatter(): void {
+    if (this.state === 'defeated' || this.disposed) return;
+    const animate = this.hd && !this.reduceMotion && this.group.visible && this.state !== 'patrol';
     this.resetAttack();
     this.state = 'defeated';
     this.breakRing.visible = false;
-    this.group.visible = false;
+    this.purification = animate ? PURIFY_TIME : 0;
+    if (animate) this.updatePurification(0);
+    else {
+      this.group.visible = false;
+      this.hd?.release();
+    }
   }
 
-  /** If player misses a Knowledge Break quiz, enemy recovers 35% shield and resumes combat! */
+  updatePurification(dt: number): void {
+    if (this.state !== 'defeated' || this.disposed || !this.purification) return;
+    const step = THREE.MathUtils.clamp(dt, 0, .1);
+    this.purification = this.reduceMotion ? 0 : Math.max(0, this.purification - step);
+    if (!this.reduceMotion) this.hd?.purify(step, 1 - this.purification / PURIFY_TIME);
+    if (this.purification === 0) {
+      this.group.visible = false;
+      this.hd?.release();
+    }
+  }
+
   recoverFromBreak(): void {
+    this.stagger = this.hitTime = this.collapse = 0;
     this.resetAttack();
     this.hp = Math.round(this.maxHp * 0.35);
     this.state = 'combat';
@@ -356,19 +417,32 @@ export class EnemyUnit {
   }
 
   setLessonFocused(focused: boolean): void {
-    this.breakRing.visible = !focused && this.state === 'broken';
+    this.focused = focused;
+    this.breakRing.visible = !focused && (this.state === 'broken' || this.stagger > 0);
     if (this.bossRig?.dial) this.bossRig.dial.visible = !focused;
   }
 
   update(dt: number, playerPos: THREE.Vector3, engaged = false, poseOnly = false): number {
-    const step = Math.min(dt, 0.05);
-
-    if (this.state === 'defeated') return 0;
+    const step = THREE.MathUtils.clamp(dt, 0, .05);
+    if (this.disposed) return 0;
+    if (this.state === 'defeated') {
+      this.updatePurification(dt);
+      return 0;
+    }
+    const previousX = this.group.position.x, previousZ = this.group.position.z;
+    this.hitTime = Math.max(0, this.hitTime - step);
+    this.stagger = Math.max(0, this.stagger - step);
+    const staggered = this.state === 'broken' || this.stagger > 0;
+    this.breakRing.visible = !this.focused && staggered;
+    if (this.breakRing.visible) {
+      if (!this.reduceMotion) this.breakRing.rotation.z += step * 3.4;
+      this.breakRing.scale.setScalar(this.reduceMotion ? 1 : 1 + Math.sin(this.clock * 9) * .08);
+    }
 
     if (!this.reduceMotion) this.clock += step;
 
     // Hit flash recovery
-    if (this.hitFlash > 0) {
+    if (this.hitFlash > 0 && this.flashMaterial) {
       this.hitFlash = Math.max(0, this.hitFlash - step);
       const pulse = (this.hitFlash / .12) ** 2;
       // Retain the painted armor values during impact. The burst marks contact.
@@ -384,13 +458,14 @@ export class EnemyUnit {
       this.bodyRoot.position.y = Math.sin(this.clock * 3.25) * .13;
     }
 
+    const pose = this.attackPose;
+    if (this.hd || this.bossRig) {
+      pose.sample(this.attackTime, this.windupLength, this.recoveryTime,
+        this.enraged ? RECOVERY * .78 : RECOVERY, Boolean(this.hd), step);
+    }
     if (this.bossRig) {
-      const elapsed = Math.max(0, (this.enraged ? RECOVERY * .78 : RECOVERY) - this.recoveryTime);
-      const charge = this.reduceMotion ? 0 : this.attackTime > 0
-        ? 1 - this.attackTime / this.windupLength : Math.max(0, 1 - elapsed / .15);
-      const strike = this.reduceMotion || elapsed >= .38 ? 0 : Math.sin(Math.PI * elapsed / .38);
       this.bossRig.pose(this.reduceMotion ? 0 : this.clock, this.reduceMotion ? 0 : this.hitFlash / .12,
-        charge, strike, this.state === 'broken');
+        this.reduceMotion ? 0 : pose.charge, this.reduceMotion ? 0 : pose.strike, staggered);
     }
 
     if (this.guardianPose) {
@@ -408,19 +483,16 @@ export class EnemyUnit {
       }
     }
 
-    // Broken / Vulnerable state: hovers trembling with spinning golden break halo
     if (this.state === 'broken') {
-      this.breakRing.rotation.z += step * 3.4;
-      const pulse = 1 + Math.sin(this.clock * 9) * 0.08;
-      this.breakRing.scale.setScalar(pulse);
-      this.bodyRoot.position.y = Math.sin(this.clock * 14) * 0.22;
+      if (this.hd) this.poseHd(step, 0, true, playerPos);
+      else this.bodyRoot.position.y = this.reduceMotion ? 0 : Math.sin(this.clock * 14) * .22;
       this.updateAnchor();
       return 0;
     }
 
     // Patrol & Combat movement
     const [cx, , cz] = this.def.patrolCenter;
-    if (this.def.isBoss) {
+    if (this.def.isBoss && (!this.hd || this.hd.airborne)) {
       // Leave a passage under patrolling bodies for players crossing the court.
       // Combat and targeting retain the original origin and reach.
       const range = Math.hypot(playerPos.x-this.group.position.x,playerPos.z-this.group.position.z);
@@ -438,7 +510,7 @@ export class EnemyUnit {
       const groundH = Math.max(WATER_LEVEL + 1.5, sampleContinentHeight(tx, tz));
       const hoverH = this.def.isBoss ? 5.8 : 2.3;
       const ty = groundH + hoverH;
-      this.group.position.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, step * 2.2));
+      this.group.position.lerp(this.tmpToPlayer.set(tx, ty, tz), Math.min(1, step * 2.2));
     }
 
     // Face player during combat or face flight path during patrol
@@ -446,10 +518,18 @@ export class EnemyUnit {
       const yaw = Math.atan2(this.tmpToPlayer.x, this.tmpToPlayer.z);
       const diff = yaw - this.bodyRoot.rotation.y;
       this.bodyRoot.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (poseOnly ? 1 : Math.min(1, step * 4));
+    } else if (this.hd && !engaged) {
+      const dx = this.group.position.x - previousX, dz = this.group.position.z - previousZ;
+      if (dx || dz) this.bodyRoot.rotation.y = Math.atan2(dx, dz);
     } else {
       this.bodyRoot.rotation.y = -this.patrolAngle;
     }
 
+    if (this.hd) {
+      const travel = Math.hypot(this.group.position.x - previousX, this.group.position.z - previousZ);
+      this.poseHd(step, step > 0 ? travel / step : 0, staggered,
+        poseOnly || !engaged ? playerPos : this.attackPoint);
+    }
     this.updateAnchor();
 
     if (!engaged || poseOnly) {
@@ -516,6 +596,16 @@ export class EnemyUnit {
     return 0;
   }
 
+  private poseHd(step: number, speed: number, staggered: boolean, target: THREE.Vector3): void {
+    // Let the strike register before the spine folds into the longer break pose.
+    const broken = staggered && this.hitTime <= HIT_TIME - IMPACT_LEAD;
+    const window = WARD_BREAK_TIME - IMPACT_LEAD;
+    this.collapse = broken ? Math.min(window, this.collapse + step) : 0;
+    const hitPhase = (HIT_TIME - this.hitTime) / (staggered ? IMPACT_LEAD : HIT_TIME);
+    this.hd!.pose(step, speed, this.hitTime / HIT_TIME, broken ? this.collapse / window : undefined,
+      this.attackPose, this.reduceMotion, hitPhase, target);
+  }
+
   private markAttackArea(): void {
     const vertices = this.attackArea.geometry.attributes.position;
     this.attackArea.position.set(this.attackPoint.x - this.group.position.x, -this.group.position.y,
@@ -531,7 +621,11 @@ export class EnemyUnit {
   }
 
   dispose(): void {
-    if (this.fins.length) this.coreMat.dispose();
+    if (this.disposed) return;
+    this.disposed = true;
+    // Detach pooled assets before the ordinary subtree disposer sees them.
+    this.hd?.release();
+    if (this.fins.length) this.coreMat?.dispose();
     disposeSubtree(this.group);
   }
 }

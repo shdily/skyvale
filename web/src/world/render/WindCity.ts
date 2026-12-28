@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { lowerClouds } from './WindSkyline';
 import {
-  PLATFORMS, SPANS, GALLERIES, WATCHES, INSTRUMENTS, PLATES, deckHeight,
+  PLATFORMS, SPANS, GALLERIES, WATCHES, INSTRUMENTS, PLATES, deckHeight, windSealLit,
   type Platform, type SkySpan, type WindStation,
 } from '../graph/windReach';
 import { MasonryBatch, createPieceMaterial } from './painterly/masonry';
@@ -256,22 +256,60 @@ function gallery(key:WindStation,columns:(typeof GALLERIES)[number]['columns'],a
   }
   if(key==='north'){
     for(const dial of PLATES){
-      const {x,z,value}=dial;
+      const {x,z}=dial;
       art.lathe(x,p.y+.055,z,[[1.53,-.16],[1.53,0],[.001,0]],blue,2,24);
       art.band(x,p.y+.043,z,1.54,.12,.041,brass);
-      const parts=value===4?[1,2,3,5]:value===5?[0,1,3,5,6]:[0,1,2,3,4,5,6];
-      for(const i of parts){
-        const bar=i%3===0;
-        const dx=bar?0:(i%3===1?-.417:.417);
-        const dz=bar?(i-3)*.274:(i<3?-.411:.411);
-        tiles.inlay(x+dx,p.y+.078,z+dz,bar ? .96 : .155,.032,bar ? .155 : .83,0,light);
-      }
     }
   }
   // The bearing is fixed to the paving. The moving glass above it is a separate draw.
   const t=INSTRUMENTS.find(i=>i.key===key)!;
   art.lathe(t.x,p.y,t.z,[[.95,0],[.95,.27],[.71,.38],[.61,.96],[.83,1.17],[.81,1.33],[.01,1.33]],blue,0,12);
   art.band(t.x,p.y+1.33,t.z,.87,.38,.12,brass,12);
+}
+
+type WindPlate = (typeof PLATES)[number];
+const sealGlass = {
+  sun: new THREE.Color('#ffbf46').multiplyScalar(2.35),
+  moon: new THREE.Color('#54f7e4').multiplyScalar(2.15),
+  star: new THREE.Color('#fff4bb').multiplyScalar(2.55),
+};
+const sleepingGlass = new THREE.Color('#a5c6dc');
+
+// Append all three emblems to the existing northern court. The last vertex
+// ranges can be relit independently without adding materials or draw calls.
+function sealInlay(art: CourtBuilder, { x, z, sigil }: WindPlate) {
+  const y = PLATFORMS.north.y + .077;
+  let count = 0;
+  const glass = (a: Knot, b: Knot, c: Knot, d: Knot) => {
+    art.quad(a, b, c, d, '#a5c6dc', 6);
+    count += 4;
+  };
+  const at = (a: number, r: number): Knot => [x + r * Math.sin(a), y, z + r * Math.cos(a)];
+  if (sigil === 'moon') {
+    // Two arcs taper together without collapsed faces at the tips.
+    const edge = (t: number, width: number): Knot =>
+      [x + .38 - width * Math.cos(t), y, z + 1.06 * Math.sin(t)];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24 - .5) * (pi - .04), b = ((i + 1) / 24 - .5) * (pi - .04);
+      glass(edge(a, 1.19), edge(b, 1.19), edge(b, .45), edge(a, .45));
+    }
+  } else if (sigil === 'sun') {
+    for (let i = 0; i < 24; i++) {
+      const a = i * pi / 12, b = (i + 1) * pi / 12;
+      glass(at(a, .49), at(b, .49), at(b, .009), at(a, .009));
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = i * pi / 5;
+      glass(at(a, .58), at(a - .17, .76), at(a, 1.12), at(a + .17, .76));
+    }
+  } else {
+    const center: Knot = [x, y, z];
+    for (let i = 0; i < 8; i++) {
+      const a = i * pi / 4;
+      glass(center, at(a - pi / 8, .34), at(a, i % 2 ? .76 : 1.21), at(a + pi / 8, .34));
+    }
+  }
+  return count;
 }
 
 function signal(color:string,mat:THREE.Material,name:string){
@@ -314,6 +352,7 @@ export class WindCity {
   private readonly blocks=createPieceMaterial();
   private readonly rotors:THREE.Mesh[]=[];
   private readonly crystals:THREE.Mesh[]=[];
+  private seals?: { tint: THREE.BufferAttribute; counts: number[]; start: number };
   private elapsed=0;
   private phase=0;
 
@@ -338,7 +377,12 @@ export class WindCity {
           tiles.box(vane.position.x,vane.position.y,p.z-8.28,.48,.48,3.35,0,brass);
         }
       }
+      const counts = key === 'north' ? PLATES.map(plate => sealInlay(art, plate)) : null;
       const mesh=art.mesh(this.stone,'cloud-'+key);
+      if (counts) {
+        const tint = mesh.geometry.getAttribute('tint') as THREE.BufferAttribute;
+        this.seals = { tint, counts, start: tint.count - counts.reduce((sum, n) => sum + n, 0) };
+      }
       this.group.add(mesh);
       tiles.build(this.group,this.blocks,true);
     }
@@ -350,7 +394,22 @@ export class WindCity {
     }
   }
 
-  setSignals(value:number){ this.phase=value; }
+  setSignals(value: number) {
+    if (value === this.phase) return;
+    this.phase = value;
+    if (!this.seals) return;
+    const { tint, counts, start } = this.seals;
+    let cursor = start;
+    for (let index = 0; index < PLATES.length; index++) {
+      const { sigil } = PLATES[index];
+      const color = windSealLit(value, sigil) ? sealGlass[sigil] : sleepingGlass;
+      const end = cursor + counts[index];
+      for (; cursor < end; cursor++) tint.setXYZ(cursor, color.r, color.g, color.b);
+    }
+    tint.clearUpdateRanges();
+    tint.addUpdateRange(3 * start, 3 * (cursor - start));
+    tint.needsUpdate = true;
+  }
 
   update(dt:number,reduceMotion:boolean){
     if(!this.group.visible)return;

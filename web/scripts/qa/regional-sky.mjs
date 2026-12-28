@@ -54,8 +54,8 @@ try {
       const menu=page.locator('#world-weather-actions .sky-clock');
       const buttons=menu.locator('button');
       await menu.waitFor({state:'visible'});
-      assert.deepEqual(await buttons.allTextContents(),['晴空','黑夜']);
-      const choice=buttons.nth(clock==='day'?0:1);
+      assert.deepEqual(await buttons.allTextContents(),['黎明','晴空','黄昏','黑夜']);
+      const choice=menu.locator('button[data-clock="'+clock+'"]');
       await choice.scrollIntoViewIfNeeded();
       await page.waitForTimeout(200);
       const geometry=await menu.evaluate(e=>[...e.querySelectorAll('button,.sky-clock__district')].map(n=>{
@@ -64,11 +64,13 @@ try {
       }));
       run.menus.push(geometry);
       const before=await snap('menu-to-'+clock);
-      assert.equal(geometry[2].label,before.district);
-      for(const item of geometry.slice(0,2)){
+      assert.equal(geometry[4].label,before.district);
+      for(const item of geometry.slice(0,4)){
         assert.ok(item.w>=43.9 && item.h>=43.9 && item.visible && item.x>=0 && item.y>=0 && item.x+item.w<=width+.5 && item.y+item.h<=height+.5,JSON.stringify(item));
       }
-      assert.ok(geometry[1].x+geometry[1].w<geometry[2].x+1 && geometry[2].x+geometry[2].w<=width+1,'climate badge alignment');
+      for (let n=1;n<geometry.length;n++) {
+        assert.ok(geometry[n-1].x+geometry[n-1].w<geometry[n].x+1 && geometry[n].x+geometry[n].w<=width+1,'clock or climate badge overlap');
+      }
       await press(choice);
       await page.waitForFunction(time=>window.__worldPerf.clock===time,clock);
       await settle();
@@ -99,6 +101,8 @@ try {
       await snap('field');
       const full=coverage==='full'&&['844x390t','1280x720','1920x1080'].includes(tag);
       if(full)await photos('day');
+      await toggle('dawn');
+      await toggle('dusk');
       await toggle('night');
       if(full)await photos('night');
       if(full){

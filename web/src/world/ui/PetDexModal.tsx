@@ -5,7 +5,7 @@ import {
   type DexState, type DexDetail, type MilestoneStatus,
 } from '@/world/rpg/petDex';
 import { ENCOUNTER_REGIONS, regionById } from '@/world/rpg/wildEncounter';
-import { RARITY_LABELS } from '@/world/rpg/petIV';
+import { IV_TOTAL_MAX, RARITY_LABELS } from '@/world/rpg/petIV';
 import {
   expandedSpeciesById, nextEvolution, STAT_KEYS, STAT_LABELS,
   type Element, type Rarity,
@@ -17,7 +17,7 @@ import './pet-album.css';
 import './pet-dex-modal.css';
 
 /**
- * 晴岚物语 · 宠物图鉴弹窗（PetDexModal）。
+ * 苍岚之境 · 灵契博物志弹窗（PetDexModal）。
  *
  * 纯展示组件：状态由 props 注入（DexState），领取奖励通过 onClaim 回调
  * 交给父组件（gameState 集成层）兑现，本组件不直接读写存档。
@@ -94,7 +94,7 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
       onClose={onClose}
       wide
       bodyScroll
-      title="晴岚伙伴图鉴"
+      title="灵契博物志"
       eyebrow={
         <span className="pet-dex__eyebrow">
           已捕获 <b>{progress.caught}</b> / {progress.total} · 已遇到 {progress.seen} · 完成度 {progress.percent}%
@@ -355,7 +355,7 @@ function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
           <div className="pet-album__meta">
             <span>遭遇 <b>{entry.sightings}</b> 次</span>
             <span>捕获 <b>{entry.captures}</b> 次</span>
-            <span>最佳个体总和 <b>{entry.bestIvTotal}</b>/186</span>
+            <span>最佳个体总和 <b>{entry.bestIvTotal}</b>/{IV_TOTAL_MAX}</span>
             <span>最高等级 <b>Lv.{entry.maxLevel || '—'}</b></span>
             <span>初次相遇 <b>{formatDate(entry.seenAt)}</b></span>
             {entry.caught && <span>首次捕获 <b>{formatDate(entry.caughtAt)}</b></span>}

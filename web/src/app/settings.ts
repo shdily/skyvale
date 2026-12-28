@@ -6,7 +6,11 @@ export type ThemePref = 'system' | 'light' | 'dark';
 export type MotionPref = 'system' | 'reduced';
 export type UiEffectsPref = 'auto' | 'solid';
 
+export type GameMode = 'adventure' | 'study';
+
 interface SettingsState {
+  gameMode: GameMode;
+  setGameMode: (gameMode: GameMode) => void;
   mode: Mode;
   theme?: ThemePref;
   motion: MotionPref;
@@ -24,6 +28,8 @@ const THEME_ORDER: ThemePref[] = ['system', 'dark', 'light'];
 export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
+      gameMode: 'adventure',
+      setGameMode: (gameMode) => set({ gameMode }),
       mode: 'simple',
       // An explicit preference applies to both surfaces. New visitors get
       // daylight on the site and the original night HUD inside the game.
@@ -43,7 +49,11 @@ export const useSettings = create<SettingsState>()(
     {
       name: 'mtlab.settings',
       version: 1,
-      partialize: (state) => ({ mode: state.mode, theme: state.theme, motion: state.motion, uiEffects: state.uiEffects }),
+      merge: (saved, defaults) => {
+        const data = saved as Partial<SettingsState> | undefined;
+        return { ...defaults, ...data, gameMode: data?.gameMode === 'study' ? 'study' : 'adventure' };
+      },
+      partialize: (state) => ({ gameMode: state.gameMode, mode: state.mode, theme: state.theme, motion: state.motion, uiEffects: state.uiEffects }),
     },
   ),
 );

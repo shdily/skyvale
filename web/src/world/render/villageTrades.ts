@@ -212,7 +212,7 @@ export function villageTrades(place:PlaceProp,ground:HeightAt,compact:boolean,ob
     return mesh.position;
   }
 
-  stall('sector-start','铃风花车',-4.61,-5.8,flowerCart);
+  stall('sector-start','听风花车',-4.61,-5.8,flowerCart);
   const p=stall('sector-start','风车花坛',4.38,-3.33,c=>{
     c.column('#a47458',0,.205,0,.683,.523,STONE);
     c.column(trim,0,.483,0,.728,.11);

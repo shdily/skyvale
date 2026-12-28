@@ -168,18 +168,34 @@ function observePlayHeight(root: HTMLElement) {
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(sync);
   };
+  // WebKit can freeze a pending RAF on pagehide. Do not keep that handle
+  // across a BFCache restore or the next rotation will use a stale height.
+  const suspend = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  };
+  const resume = () => {
+    suspend();
+    if (!document.hidden) schedule();
+  };
+  const stopFullscreen = subscribeWorldFullscreen(schedule);
   sync();
   viewport.addEventListener('resize', schedule);
   window.addEventListener('resize', schedule);
-  window.addEventListener('pageshow', schedule);
-  document.addEventListener('visibilitychange', schedule);
+  window.addEventListener('orientationchange', schedule);
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pageshow', resume);
+  document.addEventListener('visibilitychange', resume);
   document.addEventListener('focusout', schedule);
   return () => {
-    cancelAnimationFrame(frame);
+    suspend();
+    stopFullscreen();
     viewport.removeEventListener('resize', schedule);
     window.removeEventListener('resize', schedule);
-    window.removeEventListener('pageshow', schedule);
-    document.removeEventListener('visibilitychange', schedule);
+    window.removeEventListener('orientationchange', schedule);
+    window.removeEventListener('pagehide', suspend);
+    window.removeEventListener('pageshow', resume);
+    document.removeEventListener('visibilitychange', resume);
     document.removeEventListener('focusout', schedule);
     root.style.removeProperty('--world-height');
   };
@@ -196,7 +212,7 @@ export function enterLandscapePlay() {
   let armed = false;
 
   const request = async (event?: Event) => {
-    if (disposed || suppressAuto || isFull() || inFlight) return;
+    if (disposed || document.hidden || suppressAuto || isFull() || inFlight) return;
     if (event && !event.isTrusted) return;
     if (event?.target instanceof Element && event.target.closest('[data-fullscreen-trigger]')) return;
     if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent &&

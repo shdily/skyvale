@@ -8,7 +8,7 @@
 //   T23 技能养成线：槽位技能经 resolveSlotSkill 按 meta.skillLevels 取
 //   combatSkillOf 升级后版本（威力 +8%/级 · PP 每 2 级 +1 · 命中 +1/级 ·
 //   效果随等级成长）；未升级技能等级恒 1，返回原技能对象、行为与旧版一致。
-// · 路径 B（petSpecies 招式表）：物种常驻技 / 招牌技 / 野怪招式 →
+// · 路径 B（petSpecies 招式表）：物种常驻技 / 招牌技 / 野外异象招式 →
 //   威力倍率 × 旧三元素相克 factor（1 / 1.45 / 0.78），无 STAB（与 petBattle 手感一致）。
 // · 核心四技（pulse/signature/shelter/resonance）沿用 petBattle 语义口径；
 //   signature 优先解析为物种招牌技（路径 B 威力/附加状态），再叠加定位修正。
@@ -29,7 +29,7 @@ import {
   type Affliction, type Status,
 } from './statusEffects';
 import type { BattleBeat, PetFighter } from './petBattle';
-import { FUSION_COST, fusionArt } from './fusionArts';
+import { RESONANCE_COST, resonanceArt, partnerCast, partnerEntry } from './fusionArts';
 import { applyBattleVictory, type PetInstance } from '../rpg/petBreeding';
 import type { Rarity } from '../rpg/petIV';
 import {
@@ -87,7 +87,7 @@ export interface WildFoe {
   /** 可用招式（petSpecies 招式表 id），AI 按回合确定性择招。 */
   moves: readonly string[];
   afflictions: Affliction[];
-  /** 兼容 PetBattle.foe.boss：野怪恒 false（留作道馆/训练师战扩展位）。 */
+  /** 兼容 PetBattle.foe.boss：野外异象恒 false（留作试炼庭/训练师战扩展位）。 */
   boss: boolean;
 }
 
@@ -101,7 +101,7 @@ export interface WorldBattleState {
   expGained: number;
   /** 兼容 PetBattle.bonus：世界战无机关共鸣加成，恒 false。 */
   bonus: boolean;
-  /** 扩展宠物元数据（id → 六维/属性/已学技能）；缺省时按 power/max 合成（回落路径）。 */
+  /** 野外精灵元数据（id → 六维/属性/已学技能）；缺省时按 power/max 合成（回落路径）。 */
   roster?: Record<string, RosterCombatMeta>;
 }
 
@@ -118,20 +118,20 @@ export interface WorldBattleBeat extends Omit<BattleBeat, 'state'> {
 
 export type WorldBattleAction = { skill: string } | { swap: number } | { flee: true };
 
-/* ---------------- 开局与野怪生成 ---------------- */
+/* ---------------- 开局与野外异象生成 ---------------- */
 
 /** 开局：队伍至少 1 只；元数据表随 state 携带（UI 无需手工构造）。 */
 export function beginWorldBattle(team: readonly RosterFighter[], foe: WildFoe): WorldBattleState {
-  if (!team.length) throw new Error('[worldBattle] 队伍为空：至少需要一只扩展宠物');
+  if (!team.length) throw new Error('[worldBattle] 队伍为空：至少需要一只野外精灵');
   const roster: Record<string, RosterCombatMeta> = {};
   for (const f of team) roster[f.id] = f.meta;
   return { team: [...team], active: 0, turn: 1, foe, result: 'choose', expGained: 0, bonus: false, roster };
 }
 
 /**
- * 由遭遇生成野怪：六维 = calcStats（遭遇等级 + 遭遇个体值，无性格/努力），
+ * 由遭遇生成野外异象：六维 = calcStats（遭遇等级 + 遭遇个体值，无性格/努力），
  * hp/power/speed 与 prepareRosterFighter 同口径（toCombatProfile）。
- * 野怪无性格修正——遭遇数据不含性格，保持中性且确定。
+ * 野外异象无性格修正——遭遇数据不含性格，保持中性且确定。
  */
 export function spawnWildFoe(encounter: WildEncounter): WildFoe {
   const species = expandedSpeciesById(encounter.speciesId);
@@ -175,7 +175,7 @@ function resolveSlotSkill(skillId: string, meta: RosterCombatMeta | undefined): 
 }
 
 /**
- * 野怪 AI（确定性）：残血有回复技 → 半数概率回复；有伤害技按回合轮转；
+ * 野外异象 AI（确定性）：残血有回复技 → 半数概率回复；有伤害技按回合轮转；
  * 无伤害技物种（仅 heal/support）受伤时回复、健康时用辅助技干扰（避免满血空回复）。
  */
 function foePickMove(foe: WildFoe, turn: number): MoveDef {
@@ -197,7 +197,7 @@ function foePickMove(foe: WildFoe, turn: number): MoveDef {
 
 /* ---------------- BattleUnit 合成（computeDamage 用） ---------------- */
 
-/** 野怪 BattleUnit：防御由 power 合成（与玩家无元数据时的回落口径一致）。 */
+/** 野外异象 BattleUnit：防御由 power 合成（与玩家无元数据时的回落口径一致）。 */
 function foeBattleUnit(s: WorldBattleState): BattleUnit {
   const f = s.foe;
   const def = Math.max(1, Math.round(f.power * 1.15));
@@ -233,7 +233,7 @@ export function worldAdvantage(s: WorldBattleState, p: PetFighter): string {
   return f > 1 ? '克制' : f < 1 ? '受克' : '同系';
 }
 
-/** 本回合野怪意图（供 UI 预警；与 foeStrike 实际择招同函数，必然一致）。 */
+/** 本回合野外异象意图（供 UI 预警；与 foeStrike 实际择招同函数，必然一致）。 */
 export function foeIntent(s: WorldBattleState): { name: string; power: number } {
   const mv = foePickMove(s.foe, s.turn);
   return { name: mv.name, power: Math.round(s.foe.power * mv.power) };
@@ -243,7 +243,7 @@ export function foeIntent(s: WorldBattleState): { name: string; power: number } 
 function resolveWorldSkill(s: WorldBattleState, id: string) {
   const pet = s.team[s.active];
   if (s.result !== 'choose' || !pet.hp) return '暂不可用';
-  const art = id === 'fusion' ? fusionArt(pet.element) : undefined;
+  const art = id === 'fusion' ? resonanceArt(pet.element) : undefined;
   const isCore = !!art || CORE_SKILLS.includes(id);
   if (!art && !(pet.uses[id] > 0)) return '次数用尽';
   if (!isCore && !pet.slots.includes(id)) return '未装备';
@@ -255,7 +255,7 @@ function resolveWorldSkill(s: WorldBattleState, id: string) {
     : speciesMove ? speciesMove.kind === 'attack' || speciesMove.kind === 'swift'
     : !!art || id === 'signature' || id === 'resonance';
   if (sealed(pet.afflictions) && attackLike) return '沉默中，暂不能攻击';
-  const cost = art ? FUSION_COST : id === 'resonance' ? 2 : 0;
+  const cost = art ? RESONANCE_COST : id === 'resonance' ? 2 : 0;
   if (pet.charge < cost) return `还需 ${cost - pet.charge} 点共鸣`;
   return { art, isCore, meta, expanded, speciesMove, cost };
 }
@@ -275,7 +275,7 @@ function expForFoe(foe: WildFoe): number {
 /**
  * 世界战斗回合结算（不可变；返回按播放顺序排列的 beat 序列）。
  * 行动顺序：先制度 → 有效速度（含状态减速）→ 同速玩家优先。
- * 与 petBattle.playTurn 同构的宽容口径：麻痹跳过的回合野怪也不出招。
+ * 与 petBattle.playTurn 同构的宽容口径：麻痹跳过的回合野外异象也不出招。
  */
 export function playWorldTurn(initial: WorldBattleState, action: WorldBattleAction): WorldBattleBeat[] {
   if (initial.result === 'won' || initial.result === 'lost' || initial.result === 'fled') return [];
@@ -284,7 +284,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
     if (!('swap' in action)) return [];
     const next = initial.team[action.swap];
     if (!next || next.hp <= 0 || action.swap === initial.active) return [];
-    return [{ state: { ...initial, active: action.swap, result: 'choose' }, source: 'swap', text: '与' + next.name + '合体', damage: 0 }];
+    return [{ state: { ...initial, active: action.swap, result: 'choose' }, source: 'swap', text: partnerEntry(next.name, 'replace'), damage: 0 }];
   }
   const skill = 'skill' in action ? resolveWorldSkill(initial, action.skill) : undefined;
   if (typeof skill === 'string') return [];
@@ -314,7 +314,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
     beats.push({ state: s, source: 'foe', statusTick: true, damage, cast: '状态流失', text: s.foe.name + ' 受状态影响 −' + damage });
   }
 
-  // ---- 野怪行动（换宠/逃脱失败后的免费一击；reduce = 我方本回合减伤系数） ----
+  // ---- 野外异象行动（换宠/逃脱失败后的免费一击；reduce = 我方本回合减伤系数） ----
   const foeStrike = (reduce: number) => {
     const p = pet();
     if (p.hp <= 0 || s.foe.hp <= 0) return;
@@ -323,7 +323,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
       beats.push({ state: s, source: 'foe', damage: 0, cast: '无法行动', text: `${s.foe.name} 陷入异常，无法行动` });
       return;
     }
-    // P1-2：混乱自击——野怪陷入混乱时 33% 概率攻击自身（伤害减半），不再择招。
+    // P1-2：混乱自击——野外异象陷入混乱时 33% 概率攻击自身（伤害减半），不再择招。
     const foeConf = confusionChance(initial.foe.afflictions);
     if (foeConf > 0 && detRoll(s.turn, s.foe.hp, 'foe-confuse') < foeConf) {
       const selfDmg = Math.min(s.foe.hp, Math.max(1, Math.round(s.foe.power * .5)));
@@ -332,7 +332,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
       return;
     }
     const mv = foePickMove(s.foe, s.turn);
-    // P1-4：野怪 AI 按招式 kind 分支——heal 自回 / support 干扰 / attack·swift 伤害。
+    // P1-4：野外异象 AI 按招式 kind 分支——heal 自回 / support 干扰 / attack·swift 伤害。
     if (mv.kind === 'heal') {
       const amount = Math.min(s.foe.max - s.foe.hp, Math.round(s.foe.max * .25));
       s = { ...s, foe: { ...s.foe, hp: s.foe.hp + amount } };
@@ -382,8 +382,8 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
     const next = s.team[action.swap];
     if (!next || !next.hp || action.swap === s.active) return [];
     s = { ...s, active: action.swap, result: 'choose' };
-    beats.push({ state: s, source: 'swap', text: '与' + next.name + '合体', damage: 0 });
-    foeStrike(1); // 换宠占用本回合，野怪 free strike
+    beats.push({ state: s, source: 'swap', text: partnerEntry(next.name, 'call'), damage: 0 });
+    foeStrike(1); // 换宠占用本回合，野外异象 free strike
   } else if (skill) {
     const skillId = action.skill;
     const p0 = pet();
@@ -411,7 +411,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
       beats.push({ state: s, source: 'pet', damage: selfDmg, cast: '混乱', text: `${p0.name} 陷入混乱，攻击了自己 −${selfDmg}` });
       if (pet().hp > 0) foeStrike(1);
     } else {
-      // 岩甲在合体指令生效时即护体，即使野怪速度更快也能挡住先手。
+      // 岩系伙伴一收到共鸣指令便架起护甲，即使野外异象先手也能减伤。
       if (art) guard = 1 - art.guard;
       if (!faster) foeStrike(guard);
       if (pet().hp > 0 && s.foe.hp > 0) {
@@ -541,7 +541,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
           if (drainRatio > 0) heal += Math.round(damage * drainRatio);
           if (recoilRatio > 0) recoil = Math.max(1, Math.round(damage * recoilRatio));
         }
-        // 合体技只消耗本搭档的共鸣，不占用装备槽或每场招式次数。
+        // 共鸣技只消耗当前伙伴的共鸣，不占用装备槽或每场招式次数。
         const gain = cost ? -cost : skillId === 'signature' && role === 'assist' ? 2 : 1;
         const healApplied = Math.min(p.max - p.hp, Math.max(0, heal));
         // 反作用不击倒：使用者最低保留 1 HP。
@@ -550,7 +550,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
           ...p,
           hp: p.hp + healApplied - recoilApplied,
           afflictions: petAfflictions,
-          charge: Math.min(FUSION_COST, p.charge + gain),
+          charge: Math.min(RESONANCE_COST, p.charge + gain),
           uses: art ? p.uses : { ...p.uses, [skillId]: p.uses[skillId] - 1 },
         });
         s = { ...s, foe: { ...s.foe, hp: Math.max(0, s.foe.hp - damage), afflictions: foeAfflictions } };
@@ -558,7 +558,7 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
         beats.push({
           state: s, source: 'pet', skill: skillId, cast: castName, damage,
           status: applied, crit,
-          text: `${art ? '合体技' : p.name} · ${castName}${miss ? ' 未命中…'
+          text: `${partnerCast(p.name, skillId, castName)}${miss ? ' 未命中…'
             : `${crit ? ' 会心一击' : ''}${immune ? ' 没有效果…' : effLabel ? ' ' + effLabel : ''}`
               + `${hitCount > 1 ? ` 命中${hitCount}次` : ''}${damage ? ' −' + damage : ''}${healApplied ? ' 回复 ' + healApplied : ''}`
               + `${art?.guard ? ' · 减伤 ' + art.guard * 100 + '%' : ''}`

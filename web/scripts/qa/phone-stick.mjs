@@ -81,6 +81,23 @@ try {
   await anchored({x:rest.cx,y:rest.cy},false);
   await send('touchEnd');
   await page.waitForFunction(()=>window.__worldPerf.speed<.01);
+  // A toolbar, shade or app switch can hide the original pointer release.
+  // A late release must not activate sprint and the next touch must work.
+  const sprint=page.getByRole('button',{name:'奔跑',exact:true});
+  const box=await sprint.boundingBox();
+  assert.ok(box && box.width>=44 && box.height>=44);
+  const key={id:8,x:box.x+box.width/2,y:box.y+box.height/2};
+  for(const event of ['blur','orientationchange','pagehide']) {
+    await send('touchStart',key);
+    await page.evaluate(type=>window.dispatchEvent(new Event(type)),event);
+    await send('touchEnd');
+    if(event==='pagehide')await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+    assert.equal(await sprint.getAttribute('aria-pressed'),'false');
+    await sprint.tap();
+    assert.equal(await sprint.getAttribute('aria-pressed'),'true');
+    await sprint.tap();
+    assert.equal(await sprint.getAttribute('aria-pressed'),'false');
+  }
   assert.deepEqual(errors,[]);
   console.log('Touch anchor, drag, simultaneous pan, release, re-anchor, cancel and blur passed');
 } finally {

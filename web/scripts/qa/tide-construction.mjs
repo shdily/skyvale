@@ -1,5 +1,8 @@
 // Compare the procedural buffers to the last synchronous implementation.
 // No GPU, screenshots or persistent user data are used by this check.
+// --current checks full synchronous/incremental equivalence and every
+// unchanged structure against the published Web tree. --head-analysis
+// additionally writes the unfiltered historical meshes for art review.
 import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -7,13 +10,20 @@ import {createHash} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {relative} from 'node:path';
+import {publishedSource,published} from './regression/published-source.mjs';
+import {releasedParts,classifyTide,compareTide} from './regression/tide-integrity.mjs';
 
 const require=createRequire(import.meta.url);
 const THREE=require('three');
 const columns=Array.from({length:9},(_,row)=>Math.max(-20,46-row*8.4));
 const spires=[[-42,-56,52,4.4],[44,-52,58,4.8],[-34,-14,38,3.6],
   [36,-10,42,3.8],[-48,28,36,3.6],[46,24,40,3.8],[-25,-110,62,5.4],[30,-122,72,6.2]];
-const previous='1a0d49e';
+const details=process.argv.includes('--head-analysis');
+const current=details||process.argv.includes('--current');
+if(current)process.env.GOMAXPROCS='1';
+const [output]=process.argv.slice(2).filter(arg=>!['--current','--head-analysis'].includes(arg));
+const reference=current?publishedSource('tide'):null;
+const previous=current?published:'1a0d49e';
 async function factories(ref){
   const bundle=await build({
     stdin:{resolveDir:process.cwd(),contents:[
@@ -24,7 +34,7 @@ async function factories(ref){
       "export {buildLunarCherry} from './src/world/render/painterly/cherry'",
       "export {PortalPreparation} from './src/world/render/PortalPreparation'",
     ].join(';')},
-    plugins:ref?[{name:'original',setup(b){
+    plugins:ref===published?[reference.plugin]:ref?[{name:'original',setup(b){
       b.onLoad({filter:/[\\/](tideCrown|tideMasonry|grottoGarden|cherry|dawnHall)\.ts$/},({path})=>({
         contents:execFileSync('git',['show',ref+':'+relative(process.cwd(),path).split('\\').join('/')],{encoding:'utf8'}),loader:'ts',
       }));
@@ -37,6 +47,13 @@ async function factories(ref){
 }
 const before=await factories(previous),after=await factories();
 const report={previous,meshes:[],stops:[],passed:false};
+// Reinstantiate the current source independently to avoid sharing any cache
+// between the synchronous and incremental traversal of the construction plan.
+const immediate=current?await factories():null;
+if(current){
+  report.baseline=reference.evidence();
+  report.comparisons=[];
+}
 function fingerprint(parent) {
   return parent.children.map(mesh=>{
     const g=mesh.geometry,hash=createHash('sha256');
@@ -65,7 +82,7 @@ function floor(z){
   if(z>=-2&&z<=22)return Math.sin((22-z)/24*Math.PI)*1.15;
   return z< -34?Math.min(1,(-34-z)/4)*.75:0;
 }
-function create(lib,low,incremental){
+function create(lib,low,incremental,original=false){
   const {group,coats}=scene();
   const calls=[];
   function run(name,fn){
@@ -80,12 +97,20 @@ function create(lib,low,incremental){
         count++;
       }
       assert.ok(count>0,name);
+    } else if(current) {
+      let built;
+      function* drain() { built=yield* value; }
+      for(const _ of drain()) count++;
+      value=built;
+      assert.ok(count>0,name);
     }
     calls.push({name,count,elapsedMs:performance.now()-t0,peakMs});
     return value;
   }
   group.add(run('pavement',()=>lib.tidePavement(columns,low)));
-  run('islets',()=>lib.tideIslets(group,spires,columns));
+  const islands=()=>run('islets',()=>lib.tideIslets(group,spires,columns));
+  const pieces=original?releasedParts(THREE,islands):undefined;
+  if(!original)islands();
   run('static stone',()=>lib.batchTideStone(group,[coats.pale,coats.dark]));
   run('arcade',()=>lib.buildTideCrown(group,low,coats));
   run('garden',()=>lib.addGrottoGarden(group));
@@ -93,11 +118,19 @@ function create(lib,low,incremental){
   for(const geometry of [tree.trunk,tree.foliage])group.add(new THREE.Mesh(geometry,coats.pale));
   run('cavern',()=>lib.addDawnHall(group,floor,low,coats.dark,[]));
   const items=fingerprint(group);
-  return {items,calls};
+  return {items,calls,inventory:current?classifyTide(group,items,tree,pieces):undefined};
 }
 for(const low of [false,true]){
-  const a=create(before,low,false),b=create(after,low,true);
+  const a=create(current?immediate:before,low,false),b=create(after,low,true);
   assert.deepEqual(b.items,a.items);
+  if(current){
+    assert.deepEqual(b.inventory,a.inventory);
+    const phases=row=>row.calls.map(({name,count})=>({name,count}));
+    assert.deepEqual(phases(a),phases(b));
+    const head=create(before,low,false,true);
+    const comparison=compareTide(head.inventory,b.inventory);
+    report.comparisons.push({low,...comparison,...(details?{publishedMeshes:head.items}:{})});
+  }
   report.meshes.push({low,items:b.items,old:a.calls,now:b.calls});
 }
 // Advance the actual scheduler with a synthetic frame budget to cancel exactly
@@ -108,7 +141,9 @@ async function interrupt(name,at,make){
   let id=0,t=0,disposed=0,steps=0,cancelling=false,unwound=false;
   const originalDispose=THREE.BufferGeometry.prototype.dispose;
   const saved=globalThis.performance;
-  globalThis.performance={now:()=>t+=10};
+  // The shared stream checks its deadline before the first step. Advance
+  // by half a millisecond per read for exactly one production step per frame.
+  globalThis.performance={now:()=>t+=(current ? .5 : 10)};
   globalThis.requestAnimationFrame=fn=>{callbacks.set(++id,fn);return id};
   globalThis.cancelAnimationFrame=handle=>callbacks.delete(handle);
   THREE.BufferGeometry.prototype.dispose=function(){
@@ -119,6 +154,8 @@ async function interrupt(name,at,make){
     originalDispose.call(this);
   };
   try{
+    const marker=current&&name==='cherry'?new THREE.BufferGeometry():null;
+    marker?.dispose();
     const room={
       def:{id:'tide-echo-ruins'},
       *assemble(){
@@ -145,8 +182,18 @@ async function interrupt(name,at,make){
     cancelling=true;job.cancel();job.cancel();
     assert.equal(await pending,null);
     assert.equal(disposed,1);assert.ok(unwound);assert.equal(callbacks.size,0);
-    assert.ok(released.size>0,name+' should release temporary geometry');
-    report.stops.push({name,at,released:released.size,disposed});
+    let temporary;
+    if(marker){
+      // New cherry limbs accumulate numeric arrays until the last yield.
+      // Three numbers every geometry monotonically. In this isolated run
+      // the two sentinels measure real allocations, excluding both markers.
+      const end=new THREE.BufferGeometry();
+      temporary=end.id-marker.id-1;
+      end.dispose();
+      assert.equal(released.size,temporary,'Every temporary cherry geometry must be released');
+      assert.equal(temporary,0,'Spline assembly must defer allocation until completion');
+    }else assert.ok(released.size>0,name+' should release temporary geometry');
+    report.stops.push({name,at,released:released.size,disposed,temporary});
   }finally{
     THREE.BufferGeometry.prototype.dispose=originalDispose;
     globalThis.performance=saved;
@@ -159,6 +206,7 @@ await interrupt('static stone',2,(g,m)=>after.batchTideStone(g,[m.pale,m.dark]))
 const cuts=report.meshes[0].now.find(a=>a.name==='arcade').count;
 await interrupt('arcade',cuts-5,(g,m)=>after.buildTideCrown(g,false,m));
 await interrupt('garden',12,g=>after.addGrottoGarden(g));
+if(current)await interrupt('published-cherry',6,()=>before.buildLunarCherry(false));
 await interrupt('cherry',6,()=>after.buildLunarCherry(false));
 const cavern=report.meshes[0].now.find(a=>a.name==='cavern').count;
 await interrupt('cavern',cavern-4,(g,m)=>after.addDawnHall(g,floor,false,m.dark,[]));
@@ -259,6 +307,7 @@ async function exerciseQueue(mode){
 report.queues=[];
 for(const mode of ['serial','cancel','enter','ready','removed','timeout','door-enter','door-cancel','door-immediate'])report.queues.push(await exerciseQueue(mode));
 report.passed=true;
-if(process.argv[2])await writeFile(process.argv[2],JSON.stringify(report,null,2));
+if(output)await writeFile(output,JSON.stringify(report,null,2));
+if(current)console.log('published geometry',report.comparisons.map(({low,fixed,cypresses,maxPositionM,maxHeightM})=>({low,fixed,cypresses,maxPositionM,maxHeightM})));
 console.log('vertices',report.meshes.map(o=>o.items.reduce((n,i)=>n+i.vertices,0)),
  'released',report.stops.map(o=>o.released));

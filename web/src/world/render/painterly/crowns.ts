@@ -4,13 +4,14 @@
 import * as THREE from 'three';
 import { AIR, painterlyAir } from './air';
 import { shadowed } from './paint';
+import { spruceAxis } from './branches';
 
 export function createDabs(seed: number) {
   const positions: number[] = [], normals: number[] = [], corners: number[] = [];
   const variations: number[] = [];
   const brushes: number[] = [], sizes: number[] = [], pigments: number[] = [], indices: number[] = [];
   const cornersXY = [[-1,-1], [1,-1], [1,1], [-1,1]];
-  let padding = 0;
+  let padding = 0, movement = 0;
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -25,67 +26,118 @@ export function createDabs(seed: number) {
       normals.push(normal.x, normal.y, normal.z);
       corners.push(u, v);
       sizes.push(w, h);
-      variations.push(...(variation ?? [0, 0, 0, 0]));
+      for (let k=0; k<4; k++) variations.push(Math.round(32767 * (variation?.[k] ?? 0)));
       brushes.push(turn, Math.min(seed, 0.999), kind, sway);
-      pigments.push(colour.r, colour.g, colour.b, inner);
+      pigments.push(Math.round(65535*colour.r),Math.round(65535*colour.g),
+        Math.round(65535*colour.b),Math.round(65535*THREE.MathUtils.clamp(inner,0,1)));
     }
     indices.push(index, index+1, index+2, index, index+2, index+3);
     padding = Math.max(padding, Math.hypot(w,h));
+    movement = Math.max(movement, sway * Math.hypot(.66,.06));
   }
   function build() {
     const geometry = new THREE.BufferGeometry();
     for (const [name, values, size] of [
-      ['position',positions,3], ['normal',normals,3], ['dabCorner',corners,2],
-      ['dabVariation',variations,4], ['brush',brushes,4], ['dabSize',sizes,2], ['dabColour',pigments,4],
+      ['position',positions,3], ['normal',normals,3], ['brush',brushes,4], ['dabSize',sizes,2],
     ] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+    // Colours are linear unit values. Normalized integers retain the public
+    // setXYZ/getY API used by winter deposits and the golden landmark tree.
+    geometry.setAttribute('dabCorner',new THREE.Int8BufferAttribute(corners,2));
+    geometry.setAttribute('dabVariation',new THREE.Int16BufferAttribute(variations,4,true));
+    geometry.setAttribute('dabColour',new THREE.Uint16BufferAttribute(pigments,4,true));
     geometry.setIndex(indices);
     geometry.computeBoundingSphere();
-    geometry.boundingSphere!.radius += padding + 0.35;
+    geometry.boundingSphere!.radius += padding + movement + .012;
     return geometry;
   }
   return { add, build, random };
 }
 
 const TAU = Math.PI * 2;
-const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const C = (value: string) => new THREE.Color(value);
-const GREEN = { ramp: ['#143d49', '#196751', '#488f48', '#9cbd49', '#f0df77'].map(C), gold: C('#ffce5a') };
-const PINE = { ramp: ['#102b3b', '#123d43', '#215b50', '#508252', '#a1b05c'].map(C) };
-const FAR = { ramp: ['#163e45', '#22654f', '#518e4c', '#94b44b', '#e4d56b'].map(C), gold: C('#f9ca5f') };
-const tmp = new THREE.Color();
-const ramp = (pal: { ramp: THREE.Color[] }, t: number) => { t = Math.min(0.999, Math.max(0, t)) * 4; const i = Math.floor(t); return tmp.copy(pal.ramp[i]).lerp(pal.ramp[i + 1], t - i); };
+const GREEN = ['#186977','#26866f','#52ad5e','#9cd755','#e5ef85'].map(hex => new THREE.Color(hex));
+const PINE = ['#175465','#1d7368','#349162','#6cba56','#bbda61'].map(hex => new THREE.Color(hex));
 
+function ramp(out: THREE.Color, stops: THREE.Color[], tone: number) {
+  const f = THREE.MathUtils.clamp(tone, 0, .99999) * (stops.length - 1), k = Math.floor(f);
+  return out.copy(stops[k]).lerp(stops[k + 1], f - k);
+}
+
+/** Overlapping shoulders under a continuous mantle. The branch, lobe and
+ * whole-crown spheres contribute at different scales. Carry their blended
+ * outward normal and the local inverse radius into the projected brush. */
 export function broadleafCrown(tips: THREE.Vector3[], compact: boolean) {
-  const dabs = createDabs(4201), R = dabs.random, nrm = new THREE.Vector3();
-  const mid = tips[0], pal = compact ? FAR : GREEN;
-  const leaf = compact ? 0.42 : 0.2, dens = compact ? 34 : 150;
-  const squash = 0.8, sway = 0.6;
+  const dabs = createDabs(4201), random = dabs.random;
+  const mid = tips[0], colour = new THREE.Color();
+  const normal = new THREE.Vector3(), local = new THREE.Vector3(), radial = new THREE.Vector3();
+  const p = new THREE.Vector3(), up = V(0,1,0);
+  const leaf = compact ? .426 : .203;
+  const density = compact ? 34 : 150;
+  const lobes: { centre: THREE.Vector3; size: number; shoulder: THREE.Vector3; span: number; count: number }[] = [];
   for (const [i, tip] of tips.entries()) {
-    const r = i === 0 ? 2.7 : 2.1 + (i % 2) * 0.28;
-    const c = tip.clone();
-    c.y += i === 0 ? 1.55 : 0.15;
-    nrm.copy(c).sub(mid).normalize();
-    dabs.add(c.x, c.y - r * 0.08, c.z, { w: r * 0.86, h: r * 0.8 * squash, turn: R() * TAU, seed: R(), kind: 2, colour: ramp(pal, 0.12 + 0.1 * R()), normal: nrm, inner: 0.35, sway });
-    const n = Math.round(dens * r * r);
-    for (let i = 0; i < n * 1.3; i++) {
-      const edge = i >= n, u = R() * 2 - 1, a = R() * TAU, s = Math.sqrt(1 - u * u), k = edge ? 0.95 + 0.32 * R() : 0.4 + 0.6 * Math.cbrt(R());
-      const px = c.x + Math.cos(a) * s * r * k, py = c.y + u * r * squash * k, pz = c.z + Math.sin(a) * s * r * k;
-      // (which way out of the crown it faces: half from the bough it is on, half from the whole tree)
-      nrm.set(Math.cos(a) * s, u, Math.sin(a) * s).multiplyScalar(0.55).add(V(px - mid.x, py - mid.y, pz - mid.z).normalize().multiplyScalar(0.75)).normalize();
-      // (its own green: lighter the more it faces the sky and the sun, with a little chance in it)
-      const jitter = 0.2 * (R() - 0.5) + (edge ? 0.05 : 0);
-      const tone = 0.2 + 0.5 * (nrm.dot(SUN) * 0.5 + 0.5) + 0.22 * (nrm.y * 0.5 + 0.5) + jitter;
-      ramp(pal, tone);
-      // The reference advances its layout RNG for gold only on sunlit leaves.
-      const gold = tone > 0.7 && R() < 0.12;
-      const hue = (R() - 0.5) * 0.025, lightness = (R() - 0.5) * 0.04;
-      if (tone > 0.7 && gold) tmp.lerp(pal.gold, 0.5);
-      tmp.offsetHSL(hue, 0, lightness);
-      // Sign encodes the gold draw. Magnitude selects the near or distant ramp.
-      const variation = [(gold ? -1 : 1) * (compact ? 2 : 1), jitter, hue, lightness];
-      const w = leaf * (0.75 + 0.6 * R()) * (edge ? 0.8 : 1);
-      dabs.add(px, py, pz, { w, turn: R() * TAU, seed: R(), kind: 0, colour: tmp, normal: nrm, variation, inner: edge ? 1 : 0.45 + 0.55 * Math.min(1, k), sway });
+    const span = i === 0 ? 2.7 : 2.1 + (i % 2) * .28;
+    const shoulder = tip.clone().addScaledVector(up,i === 0 ? 1.55 : .15);
+    const count = Math.ceil(1.3 * Math.round(density * span * span));
+    const part = Math.floor(count * .128);
+    lobes.push({centre:shoulder, size:span*.83, shoulder, span, count:count - 5*part});
+    for (let j = 0; j < 5; j++) {
+      const a = i * GOLDEN + TAU * (j + random() * .22) / 5;
+      const reach = span * (.54 + .119 * random());
+      const lift = j % 2 ? .196 : -.17 + random()*.097;
+      const centre = shoulder.clone().add(V(reach * Math.cos(a), span * lift, reach * Math.sin(a)));
+      lobes.push({centre, size:span*(.46 + .116*random()), shoulder, span, count:part});
+    }
+  }
+  const low = Math.min(...lobes.map(b=>b.centre.y - b.size * .78));
+  const high = Math.max(...lobes.map(b=>b.centre.y + b.size * .78));
+  for (const [id, lobe] of lobes.entries()) {
+    const {centre, shoulder, span, size, count} = lobe;
+    const phase = random() * TAU;
+    const mass = centre === shoulder;
+    normal.subVectors(centre, mid).normalize();
+    if (normal.lengthSq()<.01) normal.copy(up);
+    const level = (centre.y - low)/(high - low);
+    // Soft closed underpainting keeps the canopy opaque from the ground,
+    // from the side and from above, including sparse winter lighting.
+    dabs.add(centre.x,centre.y,centre.z,{
+      w:size*1.015, h:size*.829, turn:(random()-.5)*.47, seed:random(), kind:2,
+      normal, colour:ramp(colour,GREEN,.06+.59*level), inner:mass?.62:.74, sway:.39,
+      variation:[0,0,.66,0],
+    });
+    // Estimate contact with neighbouring lobes once at build time. Inner
+    // leaves darken softly without multiplying a shadow per overlapping card.
+    const neighbours = lobes.filter(other=>other !== lobe &&
+      centre.distanceToSquared(other.centre) < (1.12*size + other.size)**2);
+    for (let j=0; j<count; j++) {
+      const u = (j+.5)/count*2-1, a = j*GOLDEN + phase + (random()-.5)*.27;
+      const circle = Math.sqrt(1-u*u);
+      local.set(circle*Math.cos(a),u,circle*Math.sin(a));
+      const k = .738 + .286 * Math.sqrt(random()) + .044*Math.cos(3*a+.81*id);
+      p.copy(centre).addScaledVector(local,size*k);
+      p.y = centre.y + .775*u*size*k;
+      radial.subVectors(p,shoulder).normalize();
+      normal.subVectors(p,mid).normalize().multiplyScalar(.28).addScaledVector(radial,.43)
+        .addScaledVector(local,.69).normalize();
+      let buried = 0;
+      for (let m=0; m<neighbours.length; m++) {
+        const n = neighbours[m], dy = p.y - n.centre.y;
+        const d2 = p.distanceToSquared(n.centre) + .59 * dy*dy;
+        buried = Math.max(buried,1 - d2/(n.size*n.size));
+      }
+      const t = (p.y-low)/(high-low);
+      const exposure = .70 + .30*THREE.MathUtils.smoothstep(k,.72,1.03);
+      const occlusion = exposure*(1-.34*buried);
+      const jitter = .073*(random()-.5) + .024*Math.sin(3*a+phase);
+      const tone = .047+.84*t+.143*normal.y+.05*(k-.8)+jitter-.095*buried;
+      ramp(colour,GREEN,tone);
+      const w = leaf*(.826+.433*random())*(mass?1:.92);
+      const tilt = .58*Math.sin(a) + (random()-.5)*2.53;
+      dabs.add(p.x,p.y,p.z,{
+        w,h:w*(.84+.24*random()), turn:tilt, seed:random(), kind:0,
+        colour, normal, inner:occlusion, sway:.43+.19*k,
+        variation:[0,0,Math.min(.36,w/(.7*size+.3*span)),0],
+      });
     }
   }
   return dabs.build();
@@ -120,33 +172,50 @@ function winterCanopy(geometry: THREE.BufferGeometry) {
   return geometry;
 }
 
+/** Every LOD samples the same bough axes, including their terminal sprays.
+ * The lower fan bends down while the upper fan lifts into the sunlight. */
 export function spruceCrown(compact: boolean, distant: boolean) {
-  const dabs = createDabs(961), R = dabs.random, nrm = new THREE.Vector3();
-  const far = compact || distant, h = 15, y0 = 0, x = 0, z = 0;
-  const tiers = Math.round(h * 0.95), from = 0.2;
-  for (let k = 0; k < tiers; k++) {
-    const t = k / (tiers - 1), y = y0 + h * (from + (1 - from) * t), reach = (1 - t) ** 0.85 * h * 0.3 + 0.5, arms = far ? 5 : 7 + Math.floor(R() * 2);
-    for (let j = 0; j < arms; j++) {
-      const a = (j / arms) * TAU + k * 0.9 + R() * 0.5, dx = Math.cos(a), dz = Math.sin(a), len = reach * (0.75 + 0.4 * R()), steps = Math.max(3, Math.round(len / (far ? 0.8 : 0.27)));
-      for (let s = 1; s <= steps; s++) {
-        const u = s / steps, out = len * u, droop = -len * 0.34 * Math.sin(u * 2.4) + len * 0.1 * u * u;
-        nrm.set(dx * 0.6, 0.75, dz * 0.6).normalize();
-        // Slope of the bough at u from the droop curve.
-        const grade = -.816*Math.cos(u*2.4)+.20*u;
+  const dabs = createDabs(961), random = dabs.random, colour = new THREE.Color();
+  const far = compact || distant;
+  const n = new THREE.Vector3(), shade = new THREE.Vector3();
+  for (let k=0; k<14; k++) {
+    const t = k/13, y = 3 + 12*t;
+    const foot = spruceAxis(y);
+    const reach = 4.5*(1-t)**.85 + .5;
+    for (let j=0; j<8; j++) {
+      const phase = j*5.413 + k*13.837;
+      const a = j*TAU/8 + k*GOLDEN + Math.sin(phase)*.19;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const len = reach*(.94+.147*Math.cos(phase*1.73));
+      const steps = Math.max(3,Math.round(len/(far?.84:.269)));
+      for(let s=1; s<=steps; s++) {
+        const u = s/steps, out = len*u;
+        const droop = len*(-.314*Math.sin(2.4*u)+.109*u*u);
+        const grade = -.7536*Math.cos(2.4*u) + .218*u;
         const slope = 1/Math.sqrt(1+grade*grade);
-        const needleTone = 0.25 + 0.55 * u + 0.25 * (R() - 0.5);
-        ramp(PINE, needleTone * (0.7 + 0.3 * (nrm.dot(SUN) * 0.5 + 0.5)));
-        const w = (far ? 1.0 : 0.44) * (1.05 - 0.4 * u) * (0.85 + 0.3 * R());
-        // Dark inner foliage follows the arm's slope under the lit needles.
-        if (s % 2 === 1 || far) {
-          const body = PINE.ramp[0].clone().lerp(PINE.ramp[1], 0.3 + 0.5 * u);
-          dabs.add(dx * out * .96, y + droop - .1, dz * out * .96, {
-            w: w * 1.15, h: w * .42, turn: (R() - .5) * .3, seed: R(), kind: 3,
-            colour: body, normal: nrm, variation: [0, grade, 0, slope],
-            inner: .4 + .5 * u, sway: .3 + .5 * u,
+        const wing = .108 * Math.sin(u*5 + phase);
+        const x = foot.x + dx*out - dz*wing;
+        const z = foot.z + dz*out + dx*wing;
+        const h = y + droop + .14*Math.sin(phase);
+        const size = (far ? .93 : .466)*(1.13-.48*u)*(.9+.2*random());
+        const sway = .27+.53*u;
+        const side = .25*Math.sin(phase+u*7.28);
+        const lift = .34 + .28*t + .31*Math.cos(phase+4.5*u);
+        n.set(dx*.77-dz*side,lift,dz*.77+dx*side).normalize();
+        shade.set(dx*.91-dz*side,-.58+.47*u+.12*t,dz*.91+dx*side).normalize();
+        if (s%2 === 1 || far) {
+          dabs.add(x-.057*dx,h-.115,z-.057*dz,{
+            w:size*1.24, h:size*.56, turn:(random()-.5)*.32, seed:random(), kind:3,
+            colour:ramp(colour,PINE,.017+.218*u+.161*t), normal:shade,
+            variation:[0,grade,0,slope], inner:.61+.34*u, sway,
           });
         }
-        dabs.add(x + dx * out + (R() - 0.5) * 0.15, y + droop + (R() - 0.5) * 0.1, z + dz * out + (R() - 0.5) * 0.15, { w, h: w * 1.05, turn: (R() - 0.5) * 0.7, seed: R(), kind: 1, colour: tmp, normal: nrm, variation: [3, needleTone, 0, slope], inner: 0.45 + 0.55 * u, sway: 0.3 + 0.5 * u });
+        const level = .117+.385*t+.347*u+.115*n.y+.074*(random()-.5);
+        dabs.add(x,h,z,{
+          w:size,h:size*1.12,turn:(random()-.5)*.82,seed:random(),kind:1,
+          colour:ramp(colour,PINE,level),normal:n,inner:.59+.41*u,sway,
+          variation:[0,grade,0,slope],
+        });
       }
     }
   }
@@ -163,18 +232,18 @@ const shape = /* glsl */ `
     twig = vec2(ca*dP.x-vDab.x*dP.y,ca*dP.y+vDab.x*dP.x);
   }
   if (dK < 0.5) {
-    // leaves: four to seven of them, each pointed at both ends and a little bent
-    for (int i = 0; i < 7; i++) {
-      float fi = float(i);
-      if (fi > 3.5 + dSeed * 3.5) break;
-      vec3 h = fract(sin(vec3(fi * 12.9898 + dSeed * 91.7, fi * 78.233 + dSeed * 47.3, fi * 37.719 + dSeed * 13.1)) * 43758.5453);
-      vec2 q = dP - (h.xy - 0.5) * 1.05;
-      float a = (h.z - 0.5) * 1.9, ca = cos(a), sa = sin(a);
-      q = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
-      float s = 0.3 + 0.16 * h.x, y = q.y / s;
-      float r = abs(y) < 1.0 ? abs(q.x + 0.1 * s * sin(y * 2.5 + h.y * 9.0)) / (s * 0.5 * pow(1.0 - y * y, 0.7) + 0.004) : 2.0;
-      if (r < dR) { dR = r; dTone = h.z * 2.0 - 1.0; }
-    }
+    // Five swept blades. Each uses a tapered quadratic contour, with a
+    // calligraphic midrib and no independent leaflets floating off the stem.
+    float s = dSeed - .5;
+    vec2 q = vec2(dP.x + s*.12, dP.y);
+    float tip = leafStroke(q - vec2(0., .42), .255, .52, s*.16);
+    float left = leafStroke(mat2(.56,-.828,.828,.56)*(q-vec2(-.33,.145+s*.14)),.235,.562,.09);
+    float right = leafStroke(mat2(.66,.751,-.751,.66)*(q-vec2(.331,.207-s*.16)),.222,.563,-.076);
+    vec2 heel = vec2(abs(q.x)-.285,q.y+.325+.105*s);
+    float tail = leafStroke(mat2(.716,-.698,.698,.716)*heel,.229,.552,-.082);
+    dR = min(min(tip,tail),min(left,right));
+    dTone = (dR == tip ? .29 : dR == tail ? -.38 : dR == left ? .12 : -.06) + .14*s;
+    dTone += .107 * (1.-smoothstep(.02,.135,dR));
   } else if (dK < 1.5) {
     // Solve each pair of side shoots in twig coordinates. Their shared
     // taper joins the stem. A broken silhouette survives even at low LOD.
@@ -222,49 +291,24 @@ const shape = /* glsl */ `
   } else {
     // a soft ragged mass
     float ang = atan(dP.y, dP.x);
-    dR = length(dP) * (1.0 + 0.14 * sin(ang * 3.0 + dSeed * 40.0) + 0.08 * sin(ang * 5.0 + dSeed * 91.0));
+    dR = length(dP) * (1.08 + .048*sin(ang*3. + dSeed*40.) + .026*sin(ang*7. + dSeed*91.));
+    dTone = .37 * dP.y - .15 * dR;
   }`;
 
 const varyings = /* glsl */ `
 varying vec2 vC;
 flat varying vec4 vDab;
-flat varying vec3 vCrown;
+varying vec3 vCrown;
 flat varying vec3 vCentre;
 flat varying vec4 vColour;
 `;
 
-const rgb = (color: THREE.Color) => `vec3(${color.toArray().join(',')})`;
-function rampGLSL(name: string, palette: THREE.Color[]) {
-  return `vec3 ${name}(float tone) {
-    float t = clamp(tone, 0.0, 0.999) * 4.0;
-    const vec3 stops[5] = vec3[5](${palette.map(rgb).join(',')});
-    int i = int(t);
-    return mix(stops[i], stops[i + 1], fract(t));
-  }`;
+const leafMask = /* glsl */ `
+float leafStroke(vec2 p, float width, float height, float bend) {
+  float t = p.y/height;
+  float shoulder = max(0.,1.-t*t);
+  return max(abs(t),abs(p.x+bend*shoulder)/(width*shoulder*(1.+.17*t)+.008));
 }
-
-const turnedPigment = /* glsl */ `
-  ${rampGLSL('greenRamp', GREEN.ramp)}
-  ${rampGLSL('farRamp', FAR.ramp)}
-  ${rampGLSL('pineRamp', PINE.ramp)}
-  vec3 crownPigment(vec3 n, vec4 variation, vec3 restColour) {
-    float rampId = abs(variation.x);
-    if (rampId < 0.5) return restColour;
-    float sun = 0.5 + 0.5 * dot(n, normalize(vec3(-0.5, 0.56, -0.66)));
-    if (rampId > 2.5) return pineRamp(variation.y * (0.7 + 0.3 * sun));
-    float tone = 0.2 + 0.5 * sun + 0.22 * (n.y * 0.5 + 0.5) + variation.y;
-    vec3 c = rampId > 1.5 ? farRamp(tone) : greenRamp(tone);
-    if (tone > 0.7 && variation.x < 0.0) c = mix(c, rampId > 1.5 ? ${rgb(FAR.gold)} : ${rgb(GREEN.gold)}, 0.5);
-    // THREE.Color.offsetHSL in linear working space.
-    float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
-    float delta = hi - lo, light = (hi + lo) * 0.5;
-    float sat = delta / max(1e-8, 1.0 - abs(2.0 * light - 1.0));
-    float hue = hi == c.r ? (c.g - c.b) : hi == c.g ? (c.b - c.r) + 2.0 * delta : (c.r - c.g) + 4.0 * delta;
-    hue = hue / max(6.0 * delta, 1e-8) + variation.z;
-    light = clamp(light + variation.w, 0.0, 1.0);
-    vec3 wheel = clamp(abs(fract(hue + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
-    return light + (wheel - 0.5) * (1.0 - abs(2.0 * light - 1.0)) * sat;
-  }
 `;
 
 const crownAttributes = varyings + `
@@ -273,7 +317,6 @@ const crownAttributes = varyings + `
       attribute vec2 dabSize;
       attribute vec4 dabColour;
       attribute vec4 dabVariation;
-      ${turnedPigment}
     `;
 const crownVertex = /* glsl */ `
       vec3 transformed = position;
@@ -296,20 +339,19 @@ const crownVertex = /* glsl */ `
         vDab.w = clamp(uFrost * deposit,0.,1.);
       }
       vColour = dabColour;
-      if (any(notEqual(treeRotation[0], vec3(1,0,0))) || any(notEqual(treeRotation[1], vec3(0,1,0))))
-        vColour.rgb = crownPigment(vCrown, dabVariation, dabColour.rgb);
       vec3 offset = vCentre;
       float dSeed = brush.y;
+      float force = uWind.z * uHighland;
       float dGust = aNoise(offset.xz * 0.05 - uWind.xy * uNow * 0.85);
-      vCentre.xz += uWind.xy * uWind.z * brush.w * (0.05 + 0.28 * dGust * dGust) * (0.6 + 0.4 * sin(uNow * 1.3 + offset.y * 0.7 + dSeed * 6.0));
-      vCentre.y += brush.w * 0.03 * sin(uNow * 2.1 + dSeed * 40.0) * uWind.z;
+      vCentre.xz += uWind.xy * force * brush.w * (0.05 + 0.28 * dGust * dGust) * (0.6 + 0.4 * sin(uNow * 1.3 + offset.y * 0.7 + dSeed * 6.0));
+      vCentre.y += brush.w * 0.03 * sin(uNow * 2.1 + dSeed * 40.0) * force;
 `;
 // The wind has already displaced the centre in world space. Use it for
 // shadow coordinates too, without inverting and reapplying every tree matrix.
 const crownWorld = 'vec4 worldPosition = vec4(vCentre, 1.0);';
 const crownProject = /* glsl */ `
       vec4 mvPosition = viewMatrix * vec4(vCentre, 1.0);
-      float a = brush.x + brush.w * 0.16 * sin(uNow * 1.7 + dSeed * 30.0) * uWind.z;
+      float a = brush.x + brush.w * 0.16 * sin(uNow * 1.7 + dSeed * 30.0) * force;
       vec2 up = (viewMatrix * vec4(treeRotation[1], 0.0)).xy;
       if (dot(up, up) > 1e-4) a += atan(-up.x, up.y);
       // Fan out along the projected arm. End-on sprays retain a short
@@ -320,8 +362,7 @@ const crownProject = /* glsl */ `
         if (brush.z < 1.5) a -= 1.97 * bearing;
         else if (brush.z > 2.5) a += 1.06 * dabVariation.y * bearing;
       }
-      float gone = smoothstep(dSeed - 0.04, dSeed + 0.04, 0.0);
-      vec2 o = dabCorner * dabSize * (1.0 - gone) * vec2(length(treeWorld[0].xyz), length(treeWorld[1].xyz));
+      vec2 o = dabCorner * dabSize * vec2(length(treeWorld[0].xyz), length(treeWorld[1].xyz));
       #ifdef CROWN_VIEW
         // A needle cluster must not grow into a screen-sized polygon when
         // the follow camera brushes a branch. Leave the shadow pass full size.
@@ -341,7 +382,16 @@ const crownProject = /* glsl */ `
       #endif
       vec2 across = vec2(cos(a), sin(a));
       vDab.x = across.y;
-      mvPosition.xy += across*o.x + vec2(-across.y,across.x)*o.y;
+      mat2 turn = mat2(across,vec2(-across.y,across.x));
+      mvPosition.xy += turn*o;
+      // Sphere normal transfer. Lift the viewing-plane tangent across each
+      // corner of the brush to the parent lobe. Project from the current
+      // pass so an oblique mirror and a free camera share the same sphere.
+      #ifdef CROWN_VIEW
+        float curve = dabVariation.w > .5 ? .206 : max(dabVariation.z, .113);
+        vec3 tangent = transpose(mat3(viewMatrix))*vec3(turn*dabCorner,0.);
+        vCrown += (tangent-vCrown*dot(vCrown,tangent)*.52)*curve;
+      #endif
       gl_Position = projectionMatrix * mvPosition;
     `;
 
@@ -354,7 +404,7 @@ export function createCrownDepthMaterial() {
       .replace('#include <begin_vertex>', crownVertex)
       .replace('#include <project_vertex>', crownProject);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {',
-      varyings + '\nvoid main() {' + shape + '\nif (dR > 1.0) discard;');
+      varyings + leafMask + '\nvoid main() {' + shape + '\nif (dR > 1.0) discard;');
   };
   material.customProgramCacheKey = () => 'painterly-crown-depth';
   return material;
@@ -369,15 +419,16 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
     vertex: crownVertex,
     project: crownProject,
     worldPosition: crownWorld,
-    fragmentPars: varyings + 'uniform float frostResponse;',
+    fragmentPars: varyings + leafMask + 'uniform float frostResponse;',
     fragment: shape + /* glsl */ `
       float aa = fwidth(dR) + 1e-4;
       if ((dK > .5 && dK < 1.5) || dK > 2.5) aa = min(aa,.63);
       float coverage = 1.0 - smoothstep(1.0-aa, 1.0+aa, dR);
       if (coverage < 0.04) discard;
+      vec3 leafNormal = normalize(vCrown);
       float inner = vColour.a;
-      float facing = smoothstep(-0.45, 0.7, dot(vCrown, uSun));
-      float sky = (0.3 + 0.7 * (vCrown.y * 0.5 + 0.5)) * inner;
+      float facing = smoothstep(-0.45, 0.7, dot(leafNormal, uSun));
+      float sky = (0.3 + 0.7 * (leafNormal.y * 0.5 + 0.5)) * inner;
       float sun = facing * mix(0.5, 1.0, sunReach()) * (0.35 + 0.65 * inner);
       #include <paint_coverage>
       vec3 pigment = vColour.rgb;
@@ -389,11 +440,15 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
       // on exposed leaves, fading the highlight before a dab becomes subpixel.
       float lip = smoothstep(.45,1.,dR)*(1.-smoothstep(.3,.95,aa));
       float spray = smoothstep(.13,.95,dTone+.36*dSeed)*inner*facing;
-      vec3 albedo = pigment * (.86+.28*dTone+.15*inner);
+      vec3 albedo = pigment * (.88+.176*dTone+.159*inner);
+      // An underside receives cool skylight between clumps. Use the authored
+      // silver and copper pigments unchanged on coloured larch instances.
+      float fresh = smoothstep(-.4,.91,leafNormal.y);
+      albedo *= mix(vec3(.84,1.,1.11),vec3(1.067,1.025,.92),fresh);
       albedo += vec3(.135,.069,.015)*lip*spray;
       // Upturned outer sprays catch snow. Keep the needle shadow below them.
       vec3 snowTint = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
-      float dust = smoothstep(-.24, .53, vCrown.y + .36 * (vDab.y - .5));
+      float dust = smoothstep(-.24, .53, leafNormal.y + .36 * (vDab.y - .5));
       float cap = (.12 + .84 * dust) * (.36 + .64 * inner);
       // The dark mass under a conifer bough shares the crown normal with its
       // needles. Use the twig axis to isolate the upward ledge of each spray.
@@ -416,7 +471,7 @@ export function createCrownMaterial(color: THREE.ColorRepresentation, weatherRea
       vec3 col = lit(albedo, sun, sky);
       float back = pow(max(dot(normalize(vCentre-cameraPosition),uSun),0.0), 3.0);
       col += albedo*uSunCol*vec3(1.12,.87,.32)*back*inner*inner*(.64+.76*lip)*(1.-cap*frostResponse);
-      col += albedo * lamps(vCentre);
+      col += albedo * (lamps(vCentre) + stormLight(vCentre,leafNormal));
       gl_FragColor = vec4(air(col, vCentre), coverage);
     `,
   });
@@ -451,14 +506,15 @@ export function createBlossomMaterial() {
       if (coverage < .04) discard;
       #include <paint_coverage>
       vec3 toMoon = normalize(vec3(-.14,.34,-.93));
-      float facing = dot(vCrown,toMoon);
+      vec3 petalNormal = normalize(vCrown);
+      float facing = dot(petalNormal,toMoon);
       float key = vColour.a + .11*facing + .09*vC.y + .14*(seed-.5);
       vec3 col = mix(vec3(.135,.063,.306),vec3(.65,.143,.491),smoothstep(.19,.51,key));
       col = mix(col,vec3(1.31,.521,.885),smoothstep(.42,.71,key));
       col = mix(col,vec3(1.7,.98,1.28),smoothstep(.72,1.,key));
       col *= mix(vec3(1.),vColour.rgb,.27);
       col += vec3(.28,.133,.055) * (1.-smoothstep(.04,.31,radius)) * (1.-step(.5,vDab.z));
-      col += .39*lamps(vCentre)*col;
+      col += (.39*lamps(vCentre)+stormLight(vCentre,petalNormal))*col;
       gl_FragColor = vec4(air(col,vCentre),coverage);
     `,
   });

@@ -1,6 +1,8 @@
 import { cream, ink, oak, trim, FABRIC, LAMP, STONE, WOOD, type Craft, type Point } from './marketCraft';
 import { brass, cherry, Facade, pi, sides, turn, type StreetArt } from './townDetail';
-import { BLOSSOM_PLOTS, SPRING_CARTS, SPRING_FRAMES } from './townPlan';
+import { BLOSSOM_PLOTS, EAST_POST, SPRING_CARTS, SPRING_FRAMES } from './townPlan';
+import { SHOPS } from './marketLayout';
+import { gardenBranch, gardenCrown } from './painterly/gardenTrees';
 
 const scarlet='#e82b27',orange='#ff8d27',vermilion='#ff4524',gold='#ffce57';
 const pink=['#ad3651','#e65473','#ff96a5','#ffe1bd'];
@@ -63,17 +65,17 @@ function miniatureGarden(art:StreetArt,plot:typeof BLOSSOM_PLOTS[number],seed:nu
   c.taper('#ad6340',x,.367,z,1.226*k,.69,STONE);
   c.column(ivy(seed),x,.688,z,1.21*k,.206);
   const fork:Point=[x+.33*k*Math.cos(seed),2.67,z];
-  c.beam('#74342b',[x,.71,z],fork,.471*k);
+  gardenBranch(c,'#85422c',[x,.71,z],fork,.471*k);
   const turn=seed*1.37;
   const level=2.75+k*2.71;
-  c.puff(leaf[0],x,level-.378*k,z,k*2.347,k*1.56,k*2.373);
+  gardenCrown(c,leaf[0],x,level-.378*k,z,k*2.347,k*1.56,k*2.373);
   for(let j=0;j<5;j++) {
     const a=turn+j*2.4,s=Math.sin(a),t=Math.cos(a),v=.23+.32*(j%3);
     const px=x+1.65*k*s,pz=z+1.62*k*t;
     const root:Point=[px,level+(v-.62)*k,pz];
-    if(j%2===0)n.beam('#74342b',fork,root,.24*k);
-    c.puff(leaf[1+j%2],...root,1.636*k,1.46*k,1.514*k);
-    if(!c.compact)n.puff(leaf[2+(j+1)%2],px-.18*k,root[1]+.843*k,pz+.09*k,1.212*k,1.051*k,1.414*k);
+    if(j%2===0)gardenBranch(c,'#85422c',fork,root,.24*k,.087*k);
+    gardenCrown(c,leaf[1+j%2],...root,1.636*k,1.46*k,1.514*k);
+    if(!c.compact)gardenCrown(n,leaf[2+(j+1)%2],px-.18*k,root[1]+.843*k,pz+.09*k,1.212*k,1.051*k,1.414*k);
     const u=x+2.93*k*s,w=z+2.841*k*t;
     if(variant===2){
       n.puff(orange,u,root[1]-.44*k,w,.328*k,.331*k,.33*k,LAMP);
@@ -83,11 +85,11 @@ function miniatureGarden(art:StreetArt,plot:typeof BLOSSOM_PLOTS[number],seed:nu
       if(!c.compact)flower(n,u-.3*s,root[1]-.684*k,w-.23*t,.237*k,'#ffdc7d',j+seed+2);
     }
     const baseX=x+.912*k*s,baseZ=z+.898*k*t;
-    n.puff(ivy(j+seed),baseX,.789,baseZ,.42*k,.39*k,.487*k);
+    gardenCrown(n,ivy(j+seed),baseX,.789,baseZ,.42*k,.39*k,.487*k);
     if(!c.compact || j%2===0)flower(n,baseX,.983,baseZ,.29*k,j%2?cream:'#ff7053',seed+j);
   }
-  c.puff(leaf[2],x,level+1.34*k,z,k*2.022,k*1.73,k*1.94);
-  n.puff(leaf[3],x-.721*k,level+2.12*k,z-.33*k,1.279*k,1.047*k,1.24*k);
+  gardenCrown(c,leaf[2],x,level+1.34*k,z,k*2.022,k*1.73,k*1.94);
+  gardenCrown(n,leaf[3],x-.721*k,level+2.12*k,z-.33*k,1.279*k,1.047*k,1.24*k);
   if(seed%3===1) {
     const a=turn+pi/4,s=Math.sin(a)*2.07*k,t=Math.cos(a)*2.07*k;
     n.beam(ink,[x+s,level+.14,z+t],[x+s,level-1.51*k,z+t],.066);
@@ -166,11 +168,87 @@ function giftCart(art:StreetArt,cart:typeof SPRING_CARTS[number]) {
 
 export function springQuarter(art:StreetArt,quadrant:number){
   const zone=(x:number,z:number)=>x<-107?0:x<-49?1:z<0?2:3;
+  if(quadrant===2)eastWelcome(art);
+  for(const shop of SHOPS)if(zone(shop.x,shop.z)===quadrant&&shop.style!=='tower') {
+    const front=shop.z-Math.sign(shop.z)*(shop.d*.5+.65);
+    const face=shop.z<0?1:-1;
+    if(shop.style==='hip'||shop.style==='arcade'||shop.style==='dormer') {
+      // The chimney swallows sit directly on the capped hip ridge.
+      const y=shop.h+(shop.style==='hip'?2.64:3.88)+.14;
+      swallows(art.near,shop.x+.134*shop.w,y,shop.z);
+    }
+    if(shop.h>8&&shop.style!=='dormer')
+      dryingRack(art.near,shop.x,shop.h-.43,front,face,shop.trim);
+  }
   for(const x of SPRING_FRAMES)if(zone(x,0)===quadrant)marketLanternGate(art,x);
   for(const [i,plot] of BLOSSOM_PLOTS.entries())if(zone(plot[0],plot[1])===quadrant)
     miniatureGarden(art,plot,i);
   for(const cart of SPRING_CARTS)if(zone(cart[0],cart[1])===quadrant)
     giftCart(art,cart);
+}
+
+/** Two swallows and a shallow nest. Centre y is the bearing surface. */
+export function swallows(c:Craft,x:number,y:number,z:number) {
+  c.taper(oak,x,y+.093,z,.463,.196,WOOD);
+  for(let j=0;j<8;j++){
+    const a=j*pi/4,b=a+1.05;
+    c.beam(j%2?brass:oak,[x+.411*Math.cos(a),y+.185,z+.411*Math.sin(a)],
+      [x+.406*Math.cos(b),y+.211,z+.406*Math.sin(b)],.054);
+  }
+  for(const s of sides){
+    const u=x+s*.179,v=y+.287+(s<0?.043:0);
+    c.puff(ink,u,v,z,.165,.164,.247);
+    c.puff(cream,u,v-.028,z+.093,.143,.118,.182);
+    c.puff('#253d61',u,v+.131,z+.116,.142,.121,.143);
+    c.puff(gold,u,v+.119,z+.258,.062,.036,.075);
+    for(const t of sides){
+      c.puff(ink,u+t*.088,v+.149,z+.221,.022,.022,.019);
+      c.panel('#233864',FABRIC,[u,v,z-.061],[u+t*.11,v+.029,z-.08],
+        [u+t*.15,v+.128,z-.493]);
+    }
+  }
+}
+
+/** Laundry is pegged under a supported eave. Only the loose triangle
+ * tips take the shared wind displacement of the pennant material. */
+export function dryingRack(c:Craft,x:number,y:number,z:number,face:number,dye:string) {
+  const h=(u:number)=>y-.23+.035*u*u;
+  for(const s of sides)c.beam(oak,[x+s*2.6,y+.22,z-face*.65],[x+s*2.6,y,z],.119);
+  for(let j=-3;j<=3;j++){
+    const u=j*.721,a=u-.36,b=u+.36;
+    c.beam(ink,[x+a,h(a),z],[x+b,h(b),z],.032);
+    const dyeHere=j%3===0?dye:j%2?cream:'#ec9963';
+    const low=h(u)-.61-(j%3===0?.43:.16);
+    c.panel(dyeHere,FABRIC,[x+a+.06,h(a),z],[x+b-.06,h(b),z],
+      [x+b-.09,low,z+face*.11],[x+a+.09,low,z+face*.11]);
+    c.pennant(dyeHere,[x+a+.09,low,z+face*.11],[x+b-.09,low,z+face*.11],
+      [x+u,low-.246,z+face*.124]);
+    c.box(brass,x+u-.18,h(u),z,.062,.151,.071,WOOD);
+  }
+}
+
+function eastWelcome(art:StreetArt) {
+  const {base:c,near:n}=art,x=EAST_POST;
+  for(const sign of sides){
+    const z=sign*7.8;
+    const f=new Facade(art,x,z,pi*.5);
+    f.paint(c,gold,0,3.69,.91,4.42,1.018,LAMP);
+    f.paint(c,cherry,0,3.69,.81,4.3,1.044,FABRIC);
+    silkKnot(f,0,4.88,.491,1.08);
+    for(let j=0;j<4;j++)f.diamond(n,gold,0,1.94+.54*j,.268,.341,1.089,LAMP);
+    // Paired silk lanterns above the route, suspended from both turrets.
+    c.beam(brass,[x+.73,9.26,z],[x+.73,9.26,z-sign*2.24],.154);
+    for(const j of [0,1]) {
+      const w=z-sign*(1.29+j*.84),r=j?.405:.548;
+      const h=j?7.53:8.27;
+      c.beam(ink,[x+.73,9.26,w],[x+.73,h+r,w],.061);
+      silkLight(c,x+.73,h,w,r);
+    }
+  }
+  // The central knot hangs from the existing flag rope.
+  c.beam(brass,[x,7.37,0],[x+.083,7.17,0],.048);
+  const front=new Facade(art,x,0,pi*.5);
+  silkKnot(front,0,6.91,.369,.087);
 }
 
 // Red posts and lanterns use the exact frame centres in townSolids.

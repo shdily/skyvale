@@ -1,11 +1,23 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
+import { capturePointer, releasePointer, watchPlayInput } from './playInput';
 
 const TAP_SLOP_PX = 8;
 
 export function useTouchAction(activate: (restoreFocus?: boolean) => void, disabled = false) {
-  const press = useRef<{ id: number; x: number; y: number } | null>(null);
+  const press = useRef<{ id: number; x: number; y: number; button: HTMLButtonElement } | null>(null);
   const lastPressWasTouch = useRef(false);
+
+  useEffect(() => {
+    const reset = () => {
+      const active = press.current;
+      press.current = null;
+      if (active) releasePointer(active.button, active.id);
+    };
+    if (disabled) return;
+    const stop = watchPlayInput(reset);
+    return () => { stop(); reset(); };
+  }, [disabled]);
 
   function withinTap(event: PointerEvent<HTMLButtonElement>, start: { x: number; y: number }) {
     return Math.hypot(event.clientX - start.x, event.clientY - start.y) <= TAP_SLOP_PX;
@@ -18,9 +30,12 @@ export function useTouchAction(activate: (restoreFocus?: boolean) => void, disab
   return {
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       lastPressWasTouch.current = event.pointerType === 'touch';
-      if (!lastPressWasTouch.current || event.button !== 0 || disabled || press.current) return;
+      if (!lastPressWasTouch.current || event.button !== 0 || disabled) return;
+      const active = press.current;
+      if (active && active.id !== event.pointerId && active.button.hasPointerCapture?.(active.id)) return;
       event.preventDefault();
-      press.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      capturePointer(event.currentTarget, event.pointerId);
+      press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, button: event.currentTarget };
     },
     onPointerMove(event: PointerEvent<HTMLButtonElement>) {
       const start = press.current;

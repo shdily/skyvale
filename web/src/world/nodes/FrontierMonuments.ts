@@ -1,633 +1,445 @@
-import * as THREE from 'three';
+import { LandmarkNode, type LandmarkOptions, type Carving, type SanctuaryPalette } from './LandmarkNodes';
 import {
-  createBrushedBronzeMaterial,
-  createCyberArmorMaterial,
-  createDarkGlassMaterial,
-  createWeatheredStoneMaterial,
-} from '@/world/render/pbrMaterials';
-import { createVolumetricBeamMaterial } from '@/scene3d/shared/studioKit';
-import {
-  AttentionArrayNode,
-  ChronoWaveNode,
-  CorridorNode,
-  CrystalTreeNode,
-  DomeNode,
-  FactoryNode,
-  LandmarkNode,
-  RadarYoloNode,
-  SCI_UP,
-  SplitFlatsNode,
-  type LandmarkOptions,
-} from './LandmarkNodes';
+  RuinCraft, STONE, ASH, TILE, LIGHT, LEAF, SILK, METAL, WATER, TAU, pearl, teal, honey,
+  gold, brass, dark, jade, point, type Point,
+} from './ruinCraft';
 
-/**
- * Stage 3 Frontier Deep-Space Sci-Fi Monuments (9 unique 3D architectures):
- * - 3.1 PrismAugNode     (镜像棱镜增殖舱)
- * - 3.2 HardCrucibleNode (暗物质靶场核心)
- * - 3.3 ChronoVaultNode  (时空锚点金库)
- * - 3.4 CryoFreezeNode   (冰封主干尖塔)
- * - 3.5 LoraConduitNode  (低秩旁路反应塔)
- * - 3.6 TwinFusionNode   (双子星语义对接站)
- * - 3.7 MemoryRingsNode  (同心环星海档案馆)
- * - 3.8 AbyssNode        (故障隔离深渊站)
- * - 3.9 CommandHubNode   (终极星际指挥中枢)
- */
+const pi=Math.PI, red='#bd4935', onyx='#343755', bark='#734733';
+const sides=[-1,1];
+const polar=(r:number,a:number,y:number,z:number):Point=>[r*Math.cos(a),y+r*Math.sin(a),z];
 
-/* ----------------------------------------------------- 3.1 PrismAugNode */
-
-export class PrismAugNode extends LandmarkNode {
-  private ringGroup = new THREE.Group();
-  private core!: THREE.Mesh;
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.2, 8, 0.55);
-
-    const coreMat = new THREE.MeshLambertMaterial({ color: '#9cf6ff', emissive: '#38e2f0', emissiveIntensity: 2.0 });
-    this.accentMaterials.push(coreMat);
-    this.core = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), coreMat);
-    this.core.position.y = y0 + 4.4;
-    this.group.add(this.core);
-
-    const prismColors = ['#38e2f0', '#5b8cff', '#34d399', '#f2a63b', '#a78bfa'];
-    this.ringGroup.position.y = y0 + 4.4;
-    for (let i = 0; i < 5; i += 1) {
-      const a = (i / 5) * Math.PI * 2;
-      const px = Math.cos(a) * 6.0;
-      const pz = Math.sin(a) * 6.0;
-      const prism = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 3.8, 2.2),
-        new THREE.MeshLambertMaterial({
-          color: prismColors[i],
-          emissive: prismColors[i],
-          emissiveIntensity: 0.85,
-          transparent: true,
-          opacity: 0.58,
-        }),
-      );
-      prism.position.set(px, 0, pz);
-      prism.lookAt(0, 0, 0);
-      // Augmented clone miniature hovering in front of each mirror prism
-      const clone = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.68, 0),
-        new THREE.MeshLambertMaterial({ color: prismColors[i], emissive: prismColors[i], emissiveIntensity: 1.5, wireframe: i % 2 === 1 }),
-      );
-      clone.position.set(px * 0.68, (i % 2 ? 0.5 : -0.4), pz * 0.68);
-      clone.rotation.set(i * 0.6, i * 1.1, i * 0.4);
-      this.ringGroup.add(prism, clone);
-    }
-    this.group.add(this.ringGroup);
-
-    this.buildBeacon(20, 0.82, y0 + 6.0);
-    this.setAnchorHeight(y0 + 10.6);
-    this.finalizePicking();
+function column(c:RuinCraft, palette:SanctuaryPalette, x:number,z:number,top:number,r=.68,flame=false) {
+  const height=top-2.62;
+  c.drum(palette.base,[x,1.92,z],r*1.68,.54);
+  c.drum(palette.edge,[x,2.27,z],r*1.41,.24);
+  c.drum(brass,[x,2.43,z],r*1.25,.087,METAL);
+  c.drum(palette.wall,[x,2.47+height/2,z],r,height,STONE,true);
+  for(let i=0;i<5;i++) {
+    const a=i*TAU/5;
+    c.rod(palette.edge,[x+.95*r*Math.sin(a),2.48,z+.95*r*Math.cos(a)],
+      [x+.63*r*Math.sin(a),top-.23,z+.63*r*Math.cos(a)],r*.158,STONE,true);
   }
+  c.drum(gold,[x,top-.24,z],r*.93,.14,METAL);
+  c.drum(palette.base,[x,top,z],r*1.3,.34);
+  if(flame) {
+    c.drum(gold,[x,top+.28,z],r*1.02,.18,METAL);
+    c.gem(palette.lamp,[x,top+r*1.2+.3,z],r*.65,r*1.3,r*.65);
+  }
+}
 
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.ringGroup.rotation.y += dt * 0.38;
-      this.core.rotation.y -= dt * 0.9;
-      this.core.rotation.x = Math.sin(this.clock * 1.3) * 0.35;
+function arch(c:RuinCraft,p:SanctuaryPalette,r:number,y:number,z:number,start=0,length=pi) {
+  c.band(p.wall,[0,y,z],r,.94,1.06,STONE,start,length);
+  c.band(brass,[0,y,z],r+.49,.12,1.13,METAL,start,length);
+  c.band(p.base,[0,y,z],r-.375,.37,1.15,STONE,start,length);
+  c.band(p.lamp,[0,y,z],r-.45,.068,1.19,LIGHT,start,length);
+  const n=Math.ceil(length*r/1.4);
+  for(let i=0;i<=n;i++) {
+    const a=start+i*length/n;
+    c.box(i%3?p.base:p.edge,polar(r,a,y,z),[1.09,i%3?.096:.4,1.22],STONE,a);
+    if(i%3===0)c.gem(p.lamp,polar(r,a,y,z+.63),.263,.145,.155,LIGHT,a);
+  }
+}
+
+function fountain(c:RuinCraft,p:SanctuaryPalette,x:number,z:number,r:number,y:number) {
+  c.drum(p.base,[x,1.71,z],r+.35,.12);
+  c.drum(p.wall,[x,(1.73+y)/2,z],r,y-1.73);
+  c.drum('#287682',[x,y+.02,z],r*.91,.05,WATER);
+  c.horizontal(p.edge,[x,y+.11,z],r-.12,.42,.27,STONE);
+  c.horizontal(gold,[x,y+.26,z],r-.12,.087,.052);
+  for(let i=0;i<3;i++)c.horizontal(teal,[x,y+.056,z],r*(.28+i*.18),.04,.018,LIGHT);
+}
+
+function wing(c:RuinCraft, side:number, root:Point, scale:number,tint:string) {
+  const [x,y,z]=root;
+  for(let i=0;i<6;i++) {
+    const t=i/5;
+    const a:Point=[x+side*.65*t*scale,y-.32*t*scale,z-.22*t];
+    const b:Point=[x+side*(4.1-1.58*t)*scale,y+(3.74-4.19*t)*scale,z-.84*t];
+    c.rod(i%2?tint:gold,a,b,(.37-t*.096)*scale,METAL,true);
+    c.rod(i%2?gold:tint,[a[0],a[1],a[2]+.29],[b[0],b[1],b[2]+.22],.062*scale);
+  }
+}
+
+/** Square-cut yards with bowed cloth. The spar curves in depth instead of
+ * presenting a straight triangle to every approach camera. */
+function sail(c:RuinCraft,x:number,z:number,y:number,h:number,w:number,tint:string) {
+  c.rod(bark,[x,y,z],[x,y+h+.6,z],.158,ASH,true);
+  c.gem(gold,[x,y+h+.64,z],.19,.38,.19,METAL);
+  const at=(v:number,u:number):Point=>[
+    x+u*w*(1-.67*v), y+h*(.12+.858*v)-.38*Math.abs(u),
+    z+Math.sin(v*pi)*(.16+.107*h)*(1-.33*Math.abs(u)),
+  ];
+  for(let j=0;j<9;j++) {
+    const v=j/9, next=(j+1)/9;
+    const a=at(v,0),b=at(next,0),mid=at((j+.5)/9,0);
+    const pitch=Math.atan2(b[2]-a[2],b[1]-a[1]);
+    c.box(j===0||j===7?gold:tint,mid,[w*2*(1-.67*v),Math.hypot(b[1]-a[1],b[2]-a[2])+.06,.087],SILK,0,0,pitch);
+  }
+  for(const b of [0,1])c.rod(brass,at(b,-1),at(b,1),.118);
+  for(const s of sides)c.rod(gold,[x,y+h+.46,z],at(0,s),.041);
+}
+
+function keeper(c:RuinCraft,p:SanctuaryPalette,x:number,z:number,h:number,r:number) {
+  c.drum(p.base,[x,2.08,z],r*1.24,.87);
+  c.drum(p.wall,[x,2.48+(h-2.48)/2,z],r,h-2.48,STONE,true);
+  for(let k=0;k<3;k++) {
+    const t=(k+1)*.25,y=2.48+(h-2.48)*t;
+    c.drum(k===1?p.roof:brass,[x,y,z],r*(1.03-.35*t),k===1?.63:.135,k===1?TILE:METAL);
+  }
+  c.drum(p.base,[x,h,z],r*1.14,.46);
+  c.drum(gold,[x,h+.25,z],r*1.16,.092,METAL);
+  c.drum(p.lamp,[x,h+1.24,z],r*.66,1.94,LIGHT);
+  for(let i=0;i<8;i++){
+    const a=TAU*i/8;
+    c.drum(brass,[x+r*.72*Math.sin(a),h+1.26,z+r*.72*Math.cos(a)],.069,2,METAL);
+  }
+  c.drum(p.base,[x,h+2.28,z],r*1.04,.147);
+  c.spire(p.roof,[x,h+3.37,z],r*1.2,2.16);
+  c.spire(gold,[x,h+4.76,z],.225,1.07,METAL);
+}
+
+const dawn: Carving=(c,p)=>{
+  arch(c,p,6.46,8.8,-.25,.28,TAU-.68);
+  c.band(gold,[0,8.8,-.2],5.26,.12,.3,METAL,.36,TAU-1.14);
+  for(const s of sides) {
+    column(c,p,s*7.3,-.75,8.3,1.08,true);
+    c.rod(p.base,[s*7.35,2.1,.32],[s*5.35,5.9,.31],.76,STONE,true);
+    c.rod(gold,[s*6.27,10.4,-.46],[s*7.38,8.47,-.74],.157);
+  }
+  c.drum(dark,[0,2.04,1.04],2.47,.8);
+  c.horizontal(brass,[0,2.45,1.04],2.36,.15,.068);
+  return {center:[0,8.8,.24],radius:3.84,golden:false};
+};
+
+const well: Carving=(c,p)=>{
+  fountain(c,p,0,.4,6.1,3.09);
+  for(const s of sides) {
+    column(c,p,s*6.8,-.7,8.24,1.17);
+    c.rod(gold,[s*6.8,8.36,-.69],[0,10.22,-.68],.235);
+    for(let j=0;j<4;j++) {
+      const x=s*(6.14-j*.69), y=8.55+j*.18;
+      c.rod(brass,[x,y,-.67],[x,y-1.22-j*.51,-.67],.039);
+      c.gem(teal,[x,y-1.29-j*.51,-.67],.27,.62,.27);
+    }
+  }
+  arch(c,p,6.8,8.37,-.74);
+  return {center:[0,8.25,-.26],radius:2.87,golden:false};
+};
+
+const canyon: Carving=(c,p)=>{
+  for(const s of sides) {
+    for(let k=0;k<6;k++){
+      const h=5+4*Math.sin(.8*k+.3*s)+.67*k;
+      c.rock(k%2?p.base:p.wall,[s*(6.3+k*.72),1.88+h*.4,-3.1+k*.86],[2.16,h*.69,2.47],STONE,s*.14,k);
+    }
+    sail(c,s*5.1,1.1,2.45,s<0?9.1:11.6,2.33,s<0?red:pearl);
+  }
+  c.rod(brass,[-5.1,11.4,1.08],[5.1,13.66,1.08],.095);
+  return {center:[0,7.27,.28],radius:2.38};
+};
+
+const vault: Carving=(c,p)=>{
+  for(let i=-1;i<=1;i++) {
+    const x=i*5.16, h=i===0?7.65:5.24, tone=[red,jade,onyx][i+1];
+    c.box(p.wall,[x,1.66+h/2,-1.1],[4.89,h,4.65]);
+    c.band(p.edge,[x,h+1.64,-1.1],2.11,.63,4.69,STONE,0,pi);
+    c.box(tone,[x,1.68+h/2,1.28],[3.26,h,.18],TILE);
+    c.drum(p.base,[x,h+1.66,1.37],1.72,.23,TILE);
+    c.band(gold,[x,h+1.68,1.49],1.69,.21,.23,METAL,0,pi);
+    for(const s of sides)c.box(brass,[x+s*1.68,1.68+h/2,1.47],[.19,h,.26],METAL);
+    c.band(brass,[x,4.65,1.72],.74,.19,.26);
+    c.box(gold,[x,4.28,1.68],[1.1,.88,.29],METAL);
+    c.gem(honey,[x,4.38,1.88],.17,.31,.08);
+  }
+  return {center:[0,9.1,1.91],radius:1.66};
+};
+
+const springs: Carving=(c,p)=>{
+  for(const s of sides) {
+    fountain(c,p,s*5.24,.2,4.3,s===1?3.42:2.51);
+    column(c,p,s*7.67,-4.43,s===1?7.58:6.47,.79,true);
+    for(let i=0;i<4;i++)c.drum(bark,[s*(3.33+i*1.16),2.44,5.09],.19,1.6,ASH);
+    for(let i=0;i<3;i++)c.rod(brass,[s*(3.33+i*1.16),3.12,5.09],[s*(4.49+i*1.16),3.12,5.09],.096);
+  }
+  arch(c,p,7.58,6.42,-4.43,.035,pi-.07);
+  c.rod(brass,[-7.66,6.56,-4.25],[7.66,7.83,-4.25],.13);
+  return {center:[0,7.61,-2.96],radius:3.41,tilt:-.15,golden:false};
+};
+
+const observatory: Carving=(c,p)=>{
+  const r=6.21,y=8.72;
+  for(let i=0;i<8;i++) {
+    const a=(i+.5)*TAU/8;
+    column(c,p,r*Math.sin(a),r*Math.cos(a),y,.64);
+    c.band(i%2?brass:p.roof,[0,y,0],r,i%2?.17:.32,.33,i%2?METAL:TILE,0,pi/2,0,a-pi/2);
+  }
+  c.horizontal(p.wall,[0,y,0],r,.86,.61,STONE);
+  c.horizontal(gold,[0,y+.33,0],r,.96,.125);
+  c.horizontal(p.roof,[0,y+3.52,0],5.09,.41,.43,TILE);
+  c.horizontal(brass,[0,14.79,0],1.46,.49,.26);
+  c.spire(gold,[0,15.78,0],.34,2.12,METAL);
+  return {center:[0,7.39,0],radius:3.65,tilt:-.23};
+};
+
+function antlers(c:RuinCraft,y:number,z:number) {
+  for(const side of sides) {
+    c.rod(brass,[0,y,z],[side*2.87,y+1,z],.32,METAL,true);
+    c.rod(gold,[side*2.87,y+1,z],[side*4.15,y+3.67,z-.41],.24,METAL,true);
+    for(let i=0;i<3;i++) {
+      const x=.91+i*.93;
+      c.rod(gold,[side*x,y+x*.35,z],[side*(x-.42),y+1.9+i*.76,z-.52],.15,METAL,true);
     }
   }
 }
 
-/* --------------------------------------------------- 3.2 HardCrucibleNode */
-
-export class HardCrucibleNode extends LandmarkNode {
-  private anomaly!: THREE.Mesh;
-  private orbitRing = new THREE.Group();
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.2, 8, 0.6);
-    const hullMat = createWeatheredStoneMaterial('#cdb6ad');
-
-    // Central high-loss crimson hard-example anomaly crystal
-    this.anomaly = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.5, 0),
-      new THREE.MeshLambertMaterial({ color: '#ff7078', emissive: '#f03e48', emissiveIntensity: 2.3, flatShading: true }),
-    );
-    this.anomaly.position.y = y0 + 4.8;
-    this.group.add(this.anomaly);
-
-    // 3 converging orange targeting laser towers locking onto the hard sample
-    const target = new THREE.Vector3(0, y0 + 4.8, 0);
-    const laserMat = createVolumetricBeamMaterial({ color: '#ff9d57', opacity: 0.65, edgePower: 1.5, topFade: 0.2, bottomFade: 0.1 });
-    for (let i = 0; i < 3; i += 1) {
-      const a = (i / 3) * Math.PI * 2;
-      const tx = Math.cos(a) * 6.8;
-      const tz = Math.sin(a) * 6.8;
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.95, 5.2, 6), hullMat);
-      tower.position.set(tx, y0 + 2.6, tz);
-      const from = new THREE.Vector3(tx, y0 + 5.1, tz);
-      const dir = target.clone().sub(from);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, dir.length(), 8, 1, true), laserMat);
-      beam.position.copy(from).add(target).multiplyScalar(0.5);
-      beam.quaternion.setFromUnitVectors(SCI_UP, dir.normalize());
-      this.group.add(tower, beam);
-    }
-
-    // Easy green examples calmly orbiting the outer track
-    this.orbitRing.position.y = y0 + 2.6;
-    const easyMat = new THREE.MeshLambertMaterial({ color: '#78f2bc', emissive: '#34d399', emissiveIntensity: 1.4 });
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2;
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), easyMat);
-      orb.position.set(Math.cos(a) * 8.2, Math.sin(i * 1.4) * 0.6, Math.sin(a) * 8.2);
-      this.orbitRing.add(orb);
-    }
-    this.group.add(this.orbitRing);
-
-    this.buildBeacon(20, 0.82, y0 + 6.4);
-    this.setAnchorHeight(y0 + 10.8);
-    this.finalizePicking();
+const gallery: Carving=(c,p)=>{
+  for(let i=-1;i<=1;i++) {
+    const z=i*4.18;
+    for(const s of sides)column(c,p,s*4.74,z,6.63,.85);
+    arch(c,p,4.75,6.51,z);
   }
+  antlers(c,11.17,4.21);
+  for(const s of sides)c.box(p.roof,[s*4.73,6.86,0],[.53,.57,9.5],TILE);
+  return {center:[0,6.65,-3.44],radius:2.61};
+};
 
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.anomaly.rotation.y += dt * 1.1;
-      this.anomaly.scale.setScalar(1 + Math.sin(this.clock * 3.4) * 0.08);
-      this.orbitRing.rotation.y += dt * 0.45;
-    }
+const astrolabe: Carving=(c,p)=>{
+  c.drum(p.base,[0,2.66,0],3.23,2.09,STONE,true);
+  c.drum(gold,[0,3.72,0],2.97,.21,METAL);
+  c.drum(p.roof,[0,4.57,0],1.87,1.62,TILE,true);
+  c.band(brass,[0,9.1,0],5.09,.52,.31,METAL,0,TAU,.57);
+  c.band(teal,[0,9.1,0],5.37,.077,.19,LIGHT,0,TAU,.57);
+  c.band(gold,[0,9.1,0],5.66,.18,.21,METAL,0,TAU,-.68,.44);
+  for(const side of sides)wing(c,side,[side*.26,13.65,0],.87,jade);
+  for(let i=0;i<8;i++) {
+    const a=i*TAU/8;
+    c.rod(brass,point(a,2.5,3.65),point(a,6.7,1.76),.216);
+    c.gem(teal,point(a,6.7,1.86),.22,.42,.22);
   }
-}
+  return {center:[0,9.12,0],radius:3.61};
+};
 
-/* --------------------------------------------------- 3.3 ChronoVaultNode */
-
-export class ChronoVaultNode extends LandmarkNode {
-  private anchorCrystal!: THREE.Mesh;
-  private anchorRing!: THREE.Mesh;
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.2, 8, 0.7);
-    const stoneMat = createWeatheredStoneMaterial('#96a4b6');
-    const armorMat = createCyberArmorMaterial('#bcc8d8', '#f2a63b', 0.35);
-    const bronzeMat = createBrushedBronzeMaterial('#d8b67e');
-
-    // Industrial-Gothic Parabolic Basalt-and-Steel Viaduct Monument (kills pastel Excel bar chart!)
-    const count = 16;
-    for (let i = 0; i < count; i += 1) {
-      const u = i / (count - 1);
-      const x = -7.1 + u * 14.2;
-      const trough = Math.pow((u - 0.56) * 2.2, 2);
-      const h = 1.65 + trough * 4.9;
-      const isOverfit = u > 0.64;
-      const col = isOverfit ? '#ef4444' : u > 0.46 ? '#f59e0b' : '#10b981';
-
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.62, h, 1.45), i % 2 === 0 ? stoneMat : armorMat);
-      pier.position.set(x, y0 + h * 0.5, 0);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 1.62), bronzeMat);
-      cap.position.set(x, y0 + h + 0.08, 0);
-      const led = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, 0.12, 1.56),
-        new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 1.9 }),
-      );
-      led.position.set(x, y0 + h + 0.20, 0);
-      this.group.add(pier, cap, led);
-    }
-
-    // Ornate Bronze Chronometer Shrine Arch cradling the Best-Checkpoint Crystal at trough!
-    const anchorX = -7.1 + 0.56 * 14.2;
-    const shrineArch = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.22, 10, 32, Math.PI), bronzeMat);
-    shrineArch.position.set(anchorX, y0 + 3.6, 0);
-    this.group.add(shrineArch);
-
-    const goldMat = new THREE.MeshLambertMaterial({ color: '#ffeaad', emissive: '#f5b038', emissiveIntensity: 2.2 });
-    this.accentMaterials.push(goldMat);
-    this.anchorCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.05, 0), goldMat);
-    this.anchorCrystal.position.set(anchorX, y0 + 5.5, 0);
-    this.anchorRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.08, 10, 36), bronzeMat);
-    this.anchorRing.position.copy(this.anchorCrystal.position);
-    this.group.add(this.anchorCrystal, this.anchorRing);
-
-    this.buildBeacon(20, 0.85, y0 + 6.8);
-    this.setAnchorHeight(y0 + 11.2);
-    this.finalizePicking();
+const falcon: Carving=(c,p)=>{
+  keeper(c,p,0,-1.34,9.78,2.75);
+  for(const s of sides) {
+    wing(c,s,[s*2,8.2,-.3],1.36,brass);
+    column(c,p,s*5.47,1.12,5.3,.76);
   }
+  c.gem(gold,[0,9.93,1.5],1.73,1.3,1.16,METAL);
+  c.gem(dark,[0,9.5,2.48],.74,.93,.71,METAL);
+  return {center:[0,6.26,2.26],radius:1.95,golden:true};
+};
 
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.anchorCrystal.rotation.y += dt * 1.0;
-      this.anchorCrystal.position.y = this.deckY + 5.6 + Math.sin(this.clock * 2.0) * 0.32;
-      this.anchorRing.rotation.x += dt * 0.65;
-      this.anchorRing.rotation.y -= dt * 0.5;
-      this.anchorRing.position.y = this.anchorCrystal.position.y;
+const tide: Carving=(c,p)=>{
+  for(let i=0;i<7;i++) {
+    const z=5.71-i*1.42;
+    c.box(i%2?p.wall:p.edge,[0,1.76+i*.34,z],[12.41-i*.73,.51+i*.68,1.41]);
+    c.box(teal,[0,1.95+i*.68,z+.71],[11.97-i*.73,.056,.04],LIGHT);
+  }
+  for(let i=0;i<3;i++)c.band(i===1?gold:p.wall,[0,9,-3.3],5.73-i*.57,.48,.91,i===1?METAL:STONE,.82,TAU-1.71);
+  for(const s of sides)column(c,p,s*6.81,1.8,4.55,.68,true);
+  return {center:[.68,9.35,-2.39],radius:2.34};
+};
+
+const amberTree: Carving=(c,p)=>{
+  const root:Point=[0,1.69,-1],fork:Point=[.87,6.5,-1.22],top:Point=[-.37,10.23,-1.36];
+  c.rod(bark,root,fork,1.63,ASH,true);
+  c.rod(bark,fork,top,1.23,ASH,true);
+  for(let i=0;i<11;i++) {
+    const a=i*TAU/11;
+    const base=point(a,5.8+.8*Math.sin(a*3),1.66);
+    const joint=point(a,2.16,2.24);
+    c.rod(bark,[.1,3.76,-1],joint,.65,ASH,true);
+    c.rod(bark,joint,base,.43,ASH,true);
+    const u=point(a,3.37,8.29+Math.cos(a*3));
+    const v=point(a,5.3+Math.sin(5*a),11.6+Math.cos(a*3)*1.23);
+    c.rod(bark,i%2?fork:top,u,.59,ASH,true);
+    c.rod('#a76d37',u,v,.38,ASH,true);
+    for(let k=0;k<3;k++) {
+      const b=a+k*2.4;
+      c.rock(k===0?'#da7a2c':k===1?'#ecaa3d':'#ffd364',
+        [v[0]+Math.cos(b),v[1]+k*.59,v[2]+Math.sin(b)], [1.66,1.19,1.76],LEAF,.26,b);
+    }
+    c.rod(brass,v,[v[0],v[1]-2,v[2]],.061);
+    c.gem(honey,[v[0],v[1]-2,v[2]],.32,.71,.32);
+  }
+  for(const s of sides)column(c,p,s*5.94,3.68,4.42,.61,true);
+  return {center:[.31,6.17,2.12],radius:1.74,golden:true};
+};
+
+const leap: Carving=(c,p)=>{
+  for(let k=0;k<6;k++) {
+    const a=k*.36-1.13,h=2.04+k*1.19;
+    const v=point(a,8.71,h);
+    c.drum(p.base,[v[0],h/2+.74,v[2]],1.71,h-1.4,STONE,true);
+    c.drum(p.edge,v,1.62,.29);
+    c.horizontal(teal,[v[0],h+.156,v[2]],1.29,.092,.04,LIGHT);
+  }
+  for(const s of sides) {
+    column(c,p,s*6.36,-3.27,8.8,.91,true);
+    c.rod(p.base,[s*3,1.76,-3.33],[s*6.28,7.34,-3.25],.87,STONE,true);
+  }
+  arch(c,p,6.34,8.67,-3.27);
+  antlers(c,14.9,-3.22);
+  return {center:[0,9.68,-2.44],radius:4.19};
+};
+
+const mirrors: Carving=(c,p)=>{
+  const glass=['#de6d66','#ffb659','#edea84','#60dbb8','#5ac8ea','#888ce5','#db94d5'];
+  for(let i=0;i<7;i++) {
+    const a=i*TAU/7+pi*.5, v=polar(6.02,a,8.95,.01);
+    c.gem(p.base,v,3.02,1.51,.61,STONE,a);
+    c.gem(gold,[v[0],v[1],.19],2.79,1.35,.69,METAL,a);
+    c.gem(glass[i],[v[0],v[1],.51],2.46,1.19,.74,LIGHT,a);
+  }
+  c.drum(p.base,[0,3.53,.29],1.12,3.79,STONE,true);
+  c.drum(brass,[0,5.34,.29],.96,.19,METAL);
+  c.gem(teal,[0,5.61,.29],.52,.59,.54);
+  c.band(brass,[0,8.95,-.29],5.58,.59,.64);
+  for(const s of sides)column(c,p,s*3.73,-.41,5.07,.97);
+  return {center:[0,8.95,.47],radius:2.64,golden:false};
+};
+
+const drydock: Carving=(c,p)=>{
+  c.box(dark,[0,1.96,0],[3.72,.58,13.9],ASH);
+  for(let i=0;i<7;i++) {
+    const z=-6.32+i*2.03, r=4.85-.22*(i-3)**2;
+    for(const s of sides) {
+      c.rod(p.base,[s*1.38,2.2,z],[s*r,4.68,z],.54,ASH,true);
+      c.rod(p.edge,[s*r,4.58,z],[s*(r+1.67),7.31,z-.22],.39,STONE,true);
+      c.rod(brass,[s*(r+1.62),7.22,z-.2],[s*(r+1.2),8.13,z-.7],.18,METAL,true);
     }
   }
-}
-
-/* ---------------------------------------------------- 3.4 CryoFreezeNode */
-
-export class CryoFreezeNode extends LandmarkNode {
-  private headCrown!: THREE.Group;
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.2, 6, 0.72);
-
-    const iceMat = new THREE.MeshLambertMaterial({
-      color: '#a8e0f8',
-      emissive: '#287296',
-      emissiveIntensity: 0.45,
-      flatShading: true,
-    });
-    const clampMat = new THREE.MeshLambertMaterial({ color: '#243044' });
-
-    // Frozen pre-trained crystalline backbone spire locked in 3 heavy cryogenic rings
-    const backbone = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.8, 7.6, 6), iceMat);
-    backbone.position.y = y0 + 3.8;
-    this.group.add(backbone);
-    for (const cy of [y0 + 1.8, y0 + 4.0, y0 + 6.2]) {
-      const clamp = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.24, 8, 6), clampMat);
-      clamp.rotation.x = Math.PI / 2;
-      clamp.position.y = cy;
-      this.group.add(clamp);
-    }
-
-    // Glowing active trainable Top Classification Head spinning freely above the frozen trunk!
-    const headMat = new THREE.MeshLambertMaterial({ color: '#ffe29c', emissive: '#f2a63b', emissiveIntensity: 2.3 });
-    this.accentMaterials.push(headMat);
-    this.headCrown = new THREE.Group();
-    this.headCrown.position.y = y0 + 9.2;
-    const gate = new THREE.Mesh(new THREE.OctahedronGeometry(1.3, 1), headMat);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.09, 10, 32), headMat);
-    ring.rotation.x = Math.PI / 2;
-    this.headCrown.add(gate, ring);
-    this.group.add(this.headCrown);
-
-    this.buildBeacon(20, 0.85, y0 + 10.2);
-    this.setAnchorHeight(y0 + 13.4);
-    this.finalizePicking();
+  c.drum(p.base,[0,3.84,-.5],2.88,4.31,STONE,true);
+  for(let i=0;i<4;i++)c.drum(i%2?brass:red,[0,3+i*.94,-.5],2.68-i*.164,.228,i%2?METAL:TILE);
+  for(let i=0;i<7;i++) {
+    const v=point(i*TAU/7,1.71,6.21);
+    c.gem(i%2?honey:'#ff764b',[v[0],v[1],v[2]-.5],.47,1.13+.26*Math.cos(i),.55);
   }
+  return {center:[0,10.17,-.53],radius:2.76};
+};
 
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.headCrown.rotation.y += dt * 1.1;
-      this.headCrown.position.y = this.deckY + 9.2 + Math.sin(this.clock * 2.2) * 0.28;
+const anchor: Carving=(c,p)=>{
+  arch(c,p,6.56,8.44,-2.52,.1,pi-.2);
+  for(const s of sides)column(c,p,s*6.51,-2.51,9.02,1.12,true);
+  c.rod(onyx,[0,3,0],[0,11,0],.83);
+  c.rod(brass,[-3.47,8.51,0],[3.47,8.51,0],.64);
+  for(const s of sides) {
+    c.rod(dark,[0,2.76,0],[s*3.29,3.77,0],.7);
+    c.rod(dark,[s*3.25,3.73,0],[s*4.41,5.57,0],.73);
+    c.gem(brass,[s*4.17,5.29,0],.88,1.55,.74,METAL,-s*.46);
+    for(let k=0;k<9;k++){
+      const t=k/8;
+      c.band(k%2?brass:dark,[s*(2.1+t*4.29),8.49-2.08*Math.sin(t*pi)+.68*t,-t*2.41],
+        .453,.179,.2,METAL,0,TAU,0,k%2?1.46:.14);
     }
   }
-}
+  return {center:[0,11.18,.12],radius:2.47};
+};
 
-/* --------------------------------------------------- 3.5 LoraConduitNode */
-
-export class LoraConduitNode extends LandmarkNode {
-  private beads!: THREE.InstancedMesh;
-  private beadCount = 14;
-  private curve!: THREE.CatmullRomCurve3;
-  private bottleneck!: THREE.Mesh;
-  private tmpMat = new THREE.Matrix4();
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.2, 8, 0.72);
-
-    const titanMat = new THREE.MeshLambertMaterial({ color: '#243146' });
-    const monolith = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 3.1, 8.8, 6), titanMat);
-    monolith.position.set(-1.2, y0 + 4.4, 0);
-    this.group.add(monolith);
-
-    // Sleek glowing violet-gold LoRA low-rank bypass (A -> tiny r bottleneck -> B)
-    const loraMat = new THREE.MeshLambertMaterial({ color: '#d8b4fe', emissive: '#a78bfa', emissiveIntensity: 2.0 });
-    this.accentMaterials.push(loraMat);
-
-    this.curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(1.2, y0 + 1.0, 0),
-      new THREE.Vector3(4.8, y0 + 2.4, 0.4),
-      new THREE.Vector3(5.2, y0 + 4.8, 0.5),
-      new THREE.Vector3(4.6, y0 + 7.2, 0.3),
-      new THREE.Vector3(0.8, y0 + 8.4, 0),
-    ]);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(this.curve, 44, 0.2, 10, false), loraMat);
-    this.bottleneck = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.95, 0),
-      new THREE.MeshLambertMaterial({ color: '#ffeaad', emissive: '#f2a63b', emissiveIntensity: 2.4 }),
-    );
-    this.bottleneck.position.set(5.2, y0 + 4.8, 0.5);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.07, 8, 28), loraMat);
-    halo.position.copy(this.bottleneck.position);
-    this.group.add(tube, this.bottleneck, halo);
-
-    this.beads = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.28, 10, 8),
-      new THREE.MeshLambertMaterial({ color: '#fff3cc', emissive: '#ffd278', emissiveIntensity: 2.5 }),
-      this.beadCount,
-    );
-    this.group.add(this.beads);
-    this.updateBeads(0);
-
-    this.buildBeacon(20, 0.85, y0 + 8.8);
-    this.setAnchorHeight(y0 + 12.2);
-    this.finalizePicking();
+const frost: Carving=(c,p)=>{
+  keeper(c,{...p,wall:'#cde7fc',lamp:teal},0,-1.17,12.49,3.24);
+  for(let i=0;i<12;i++) {
+    const a=i*TAU/12;
+    if(i===0)continue;
+    c.gem(i%2?'#98ddfb':pearl,point(a,6.09,3.39),.92,2.75+Math.cos(a*3),.83,TILE,.26*Math.sin(a));
   }
+  for(const s of sides)c.rod(p.base,[s*5.1,1.84,.62],[s*1.71,8.46,-1.07],.94,STONE,true);
+  return {center:[0,8.94,1.76],radius:2.13,golden:false};
+};
 
-  private updateBeads(t: number): void {
-    for (let i = 0; i < this.beadCount; i += 1) {
-      const p = this.curve.getPoint((i / this.beadCount + t * 0.26) % 1);
-      this.tmpMat.makeTranslation(p.x, p.y, p.z);
-      this.beads.setMatrixAt(i, this.tmpMat);
-    }
-    this.beads.instanceMatrix.needsUpdate = true;
+const bridge: Carving=(c,p)=>{
+  fountain(c,p,0,0,6.24,1.96);
+  c.rod(brass,[0,7.88,.1],[0,6.16,.1],.064);
+  c.gem(honey,[0,5.5,.1],.47,.76,.47);
+  for(const y of [4.91,6.1]) c.drum(gold,[0,y,.1],.32,.13,METAL);
+  for(const s of sides) {
+    column(c,p,s*7.13,-1.17,9.49,.79,true);
+    c.band(p.base,[0,1.99,2.06*s],5.91,.89,.52,STONE,.12,pi-.24);
   }
-
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.updateBeads(this.clock);
-      this.bottleneck.rotation.y += dt * 1.4;
+  const at=(t:number,z:number):Point=>[7.2*Math.cos(t),2.23+6*Math.sin(t),z];
+  for(let i=0;i<19;i++){
+    const a=(i+.5)*pi/19;
+    c.box(i%2?p.edge:p.wall,at(a,0),[1.22,.32,4.17],STONE,a-pi/2);
+    for(const s of sides) {
+      const v=at(a,s*2.13),top:Point=[v[0],v[1]+1.24,v[2]];
+      c.rod(brass,v,top,.112);
+      if(i%3===0)c.gem(honey,top,.24,.37,.24);
+      if(i<18) {
+        const u=at(a+pi/19,s*2.13);
+        c.rod(red,top,[u[0],u[1]+1.24,u[2]],.111,ASH);
+      }
     }
   }
-}
+  return {center:[0,11.85,-.76],radius:2.14};
+};
 
-/* ---------------------------------------------------- 3.6 TwinFusionNode */
-
-/** 3.6 双子星语义对接站 — Cyan Vision Tower + Violet Text Tower fusing into a central golden Latent Sphere. */
-export class TwinFusionNode extends LandmarkNode {
-  private fusionSphere!: THREE.Mesh;
-  private fusionRings: THREE.Mesh[] = [];
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.4, 8, 0.55);
-    const hullMat = createWeatheredStoneMaterial('#d7cbbb');
-
-    // Left: Vision Optical Tower (cyan)
-    const leftBase = new THREE.Mesh(new THREE.BoxGeometry(2.4, 6.2, 2.4), hullMat);
-    leftBase.position.set(-5.8, y0 + 3.1, 0);
-    const leftEmitter = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.95, 1),
-      new THREE.MeshLambertMaterial({ color: '#94f8ff', emissive: '#38e2f0', emissiveIntensity: 2.2 }),
-    );
-    leftEmitter.position.set(-5.8, y0 + 6.9, 0);
-
-    // Right: Text Token Tower (violet)
-    const rightBase = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 6.2, 6), hullMat);
-    rightBase.position.set(5.8, y0 + 3.1, 0);
-    const rightEmitter = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.95, 1),
-      new THREE.MeshLambertMaterial({ color: '#d8b4fe', emissive: '#a78bfa', emissiveIntensity: 2.2 }),
-    );
-    rightEmitter.position.set(5.8, y0 + 6.9, 0);
-
-    // Converging plasma bridges into the shared golden Latent Space Fusion Sphere
-    const leftBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.18, 5.4, 10, 1, true),
-      createVolumetricBeamMaterial({ color: '#38e2f0', opacity: 0.7, edgePower: 1.5, topFade: 0.2, bottomFade: 0.2 }),
-    );
-    leftBeam.rotation.z = Math.PI / 2;
-    leftBeam.position.set(-2.9, y0 + 6.9, 0);
-
-    const rightBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.28, 5.4, 10, 1, true),
-      createVolumetricBeamMaterial({ color: '#a78bfa', opacity: 0.7, edgePower: 1.5, topFade: 0.2, bottomFade: 0.2 }),
-    );
-    rightBeam.rotation.z = Math.PI / 2;
-    rightBeam.position.set(2.9, y0 + 6.9, 0);
-
-    const goldMat = new THREE.MeshLambertMaterial({ color: '#ffeaad', emissive: '#f2a63b', emissiveIntensity: 2.4 });
-    this.accentMaterials.push(goldMat);
-    this.fusionSphere = new THREE.Mesh(new THREE.IcosahedronGeometry(1.35, 2), goldMat);
-    this.fusionSphere.position.set(0, y0 + 6.9, 0);
-
-    for (let i = 0; i < 2; i += 1) {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(2.05 + i * 0.45, 0.065, 10, 36), goldMat);
-      r.position.copy(this.fusionSphere.position);
-      r.rotation.x = i === 0 ? Math.PI / 3 : -Math.PI / 3;
-      this.fusionRings.push(r);
-      this.group.add(r);
-    }
-
-    this.group.add(leftBase, leftEmitter, rightBase, rightEmitter, leftBeam, rightBeam, this.fusionSphere);
-    this.buildBeacon(20, 0.85, y0 + 8.4);
-    this.setAnchorHeight(y0 + 12.2);
-    this.finalizePicking();
+const twins: Carving=(c,p)=>{
+  for(const s of sides) {
+    keeper(c,{...p,lamp:s===1?honey:teal},s*5.18,-.35,9.47,2.04);
+    for(let k=0;k<4;k++)c.gem(s===1?honey:teal,[s*5.18,3.5+k*1.21,1.59],.237,.44,.27);
+    c.rod(gold,[s*5.08,11.13,-.28],[s*1.5,10.17,.32],.117);
   }
+  c.rod(gold,[-1.5,10.17,.32],[1.5,10.17,.32],.117);
+  c.horizontal(brass,[0,1.74,.1],2.19,.24,.14);
+  return {center:[0,7.54,.28],radius:2.15,golden:false};
+};
 
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.fusionSphere.scale.setScalar(1 + Math.sin(this.clock * 2.4) * 0.06);
-      this.fusionRings.forEach((r, i) => {
-        r.rotation.y += dt * (i === 0 ? 0.9 : -0.65);
-        r.rotation.z += dt * 0.35;
-      });
-    }
+const sails: Carving=(c,p)=>{
+  for(let i=0;i<7;i++) {
+    const a=(i-3)*.433;
+    const x=7.56*Math.sin(a),z=-6.72*Math.cos(a);
+    column(c,p,x,z,4.23,.77);
+    sail(c,x,z,4.3,5.67+1.47*(3-Math.abs(i-3)),1.36,i%3===0?red:pearl);
+    c.box(dark,[x,3.37,z+.74],[.87,1.31,.17],ASH);
+    for(let j=0;j<3;j++)c.box(gold,[x,3.01+j*.33,z+.84],[.49-.069*j,.052,.036],METAL);
   }
-}
+  for(let i=0;i<6;i++)c.horizontal(i%2?brass:bark,[0,1.722,1.87],1.9+i*.51,.18,.064,i%2?METAL:ASH);
+  return {center:[0,6.62,.89],radius:3.17};
+};
 
-/* --------------------------------------------------- 3.7 MemoryRingsNode */
-
-/** 3.7 同心环星海档案馆 — Shielded inner gold core rings + orbiting cyan new-knowledge outer rings. */
-export class MemoryRingsNode extends LandmarkNode {
-  private rings: THREE.Mesh[] = [];
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.4, 12, 0.65);
-    const cy = y0 + 5.2;
-
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1.2, 18, 14),
-      new THREE.MeshLambertMaterial({ color: '#ffeaad', emissive: '#f2a63b', emissiveIntensity: 2.3 }),
-    );
-    core.position.y = cy;
-    this.group.add(core);
-
-    const specs: [number, number, string, number][] = [
-      [2.5, 0.14, '#f2a63b', 0.35],
-      [4.1, 0.12, '#34d399', -0.45],
-      [5.8, 0.11, '#38e2f0', 0.28],
-      [7.4, 0.1, '#5b8cff', -0.22],
-    ];
-    for (const [r, tube, col, tilt] of specs) {
-      const mat = new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 1.5 });
-      const mesh = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 10, 48), mat);
-      mesh.position.y = cy;
-      mesh.rotation.set(Math.PI / 2 + tilt, tilt * 0.8, 0);
-      this.rings.push(mesh);
-      this.group.add(mesh);
-    }
-
-    this.buildBeacon(20, 0.85, cy + 2.2);
-    this.setAnchorHeight(cy + 6.4);
-    this.finalizePicking();
+const seaEye: Carving=(c,p)=>{
+  fountain(c,p,0,0,7.31,2.24);
+  for(let i=0;i<8;i++) {
+    const a=(i+.5)*TAU/8,h=3.28+3.17*(1-Math.cos(a));
+    const v=point(a,7.11,h+.29);
+    c.gem(p.base,v,1.22,h,1.21,STONE,.22*Math.sin(a));
+    c.gem(teal,point(a,7.14,2*h-.38),.49,1.41,.52);
   }
-
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.rings.forEach((r, i) => {
-        r.rotation.z += dt * (i % 2 === 0 ? 0.45 : -0.32) * (1 + i * 0.15);
-      });
-    }
+  for(let i=0;i<3;i++) {
+    c.band(i===1?teal:brass,[0,6.97,0],4.4+.57*i,i===1?.098:.26,.29,i===1?LIGHT:METAL,
+      -.75*i,TAU-1.54,-.51+i*.42,.29*i);
   }
-}
+  return {center:[0,7,0],radius:3.44,golden:false};
+};
 
-/* --------------------------------------------------------- 3.8 AbyssNode */
-
-export class AbyssNode extends LandmarkNode {
-  private core!: THREE.Mesh;
-  private cages: THREE.Mesh[] = [];
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(11.4, 8, 0.85);
-    const stoneMat = createWeatheredStoneMaterial('#8490a2');
-    const alloyMat = createCyberArmorMaterial('#b6c2d4', '#ff4852', 0.42);
-    const brassMat = createBrushedBronzeMaterial('#d4ae72');
-    const glassMat = createDarkGlassMaterial('#38e2f0', 0.38);
-
-    // Multi-tiered beveled containment blast-walls with bronze buttresses & hazard slits
-    for (const [x, rz] of [[-4.8, 0.14], [4.8, -0.14]] as const) {
-      const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(3.1, 3.6, 8.6), stoneMat);
-      lowerWall.position.set(x, y0 + 1.8, 0);
-      lowerWall.rotation.z = rz;
-      const upperWall = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.2, 7.6), alloyMat);
-      upperWall.position.set(x - Math.sign(x) * 0.35, y0 + 4.9, 0);
-      upperWall.rotation.z = rz;
-      const capTrim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.28, 7.8), brassMat);
-      capTrim.position.set(x - Math.sign(x) * 0.55, y0 + 6.5, 0);
-      capTrim.rotation.z = rz;
-      this.group.add(lowerWall, upperWall, capTrim);
-    }
-
-    const coreY = y0 + 3.8;
-    this.core = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.15, 2),
-      new THREE.MeshLambertMaterial({ color: '#ff7075', emissive: '#e6323e', emissiveIntensity: 2.3 }),
-    );
-    this.core.position.y = coreY;
-    this.group.add(this.core);
-
-    for (let i = 0; i < 3; i += 1) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.85 + i * 0.38, 0.085, 10, 36), brassMat);
-      ring.position.y = coreY;
-      ring.rotation.set(i * 0.9, i * 1.1, 0);
-      this.cages.push(ring);
-      this.group.add(ring);
-    }
-
-    const symptomColors = ['#ef4444', '#f59e0b', '#3b82f6', '#a855f7'];
-    symptomColors.forEach((col, i) => {
-      const px = -4.5 + i * 3.0;
-      const pz = 5.4;
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.82, 1.35, 8), stoneMat);
-      ped.position.set(px, y0 + 0.68, pz);
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.07, 8, 20), brassMat);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.set(px, y0 + 1.38, pz);
-      const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 1.5, 12), glassMat);
-      jar.position.set(px, y0 + 2.1, pz);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.22, 12), brassMat);
-      cap.position.set(px, y0 + 2.9, pz);
-      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 1), new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 2.1 }));
-      orb.position.set(px, y0 + 2.08, pz);
-      this.group.add(ped, collar, jar, cap, orb);
-    });
-
-    this.buildBeacon(20, 0.9, y0 + 5.2);
-    this.setAnchorHeight(y0 + 10.8);
-    this.finalizePicking();
+const crown: Carving=(c,p)=>{
+  const y=9.33;
+  c.band(bark,[0,y,0],5.36,.64,.73,ASH);
+  c.band(brass,[0,y,0],5.68,.139,.87);
+  c.band(honey,[0,y,0],5.1,.108,.89,LIGHT);
+  for(let i=0;i<12;i++) {
+    const a=i*TAU/12;
+    c.rod(brass,polar(2.62,a,y,0),polar(6.56,a,y,0),.22);
+    c.gem(gold,polar(6.42,a,y,0),.59,.319,.31,METAL,a);
   }
-
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) {
-      this.core.scale.setScalar(1 + Math.sin(this.clock * 3.2) * 0.08);
-      this.cages.forEach((r, i) => {
-        r.rotation.x += dt * (0.55 + i * 0.22);
-        r.rotation.y += dt * (i % 2 ? -0.6 : 0.45);
-      });
-    }
+  for(const s of sides) {
+    column(c,p,s*5.31,-.76,6.91,1.05,true);
+    wing(c,s,[s*5.03,y,.12],1.12,pearl);
   }
-}
+  for(let i=-2;i<=2;i++)c.spire(gold,[i*1.17,14.89-.24*i*i,0],.65,3.34-.46*Math.abs(i),METAL);
+  c.drum(p.base,[0,2.14,0],3.94,1.0);
+  c.drum(p.edge,[0,2.88,0],3.42,.5);
+  return {center:[0,y,.18],radius:2.94};
+};
 
-/* ---------------------------------------------------- 3.9 CommandHubNode */
-
-/** 3.9 终极星际指挥中枢 — Monumental Starfleet Command Citadel with 3 orbiting telemetry screens. */
-export class CommandHubNode extends LandmarkNode {
-  private crown!: THREE.Group;
-
-  constructor(options: LandmarkOptions) {
-    super(options);
-    const y0 = this.buildDeck(12.2, 12, 0.65);
-    const hullMat = createWeatheredStoneMaterial('#dac2b0');
-    const goldMat = new THREE.MeshLambertMaterial({ color: '#ffeaad', emissive: '#ffc53d', emissiveIntensity: 2.1 });
-    this.accentMaterials.push(goldMat);
-
-    // Tiered command tower spire
-    const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 2.2, 12), hullMat);
-    tier1.position.y = y0 + 1.1;
-    const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 3.2, 12), hullMat);
-    tier2.position.y = y0 + 3.8;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.6, 8), goldMat);
-    spire.position.y = y0 + 7.6;
-    this.group.add(tier1, tier2, spire);
-
-    // 3 orbiting translucent holographic ablation telemetry screens + outer command ring
-    this.crown = new THREE.Group();
-    this.crown.position.y = y0 + 5.4;
-    const cmdRing = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.14, 10, 48), goldMat);
-    cmdRing.rotation.x = Math.PI / 2;
-    this.crown.add(cmdRing);
-
-    const scrColors = ['#38e2f0', '#ffc53d', '#34d399'];
-    for (let i = 0; i < 3; i += 1) {
-      const a = (i / 3) * Math.PI * 2;
-      const scr = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 2.1, 0.12),
-        new THREE.MeshLambertMaterial({
-          color: scrColors[i],
-          emissive: scrColors[i],
-          emissiveIntensity: 1.1,
-          transparent: true,
-          opacity: 0.62,
-        }),
-      );
-      scr.position.set(Math.cos(a) * 6.8, 0.9, Math.sin(a) * 6.8);
-      scr.lookAt(0, 0.9, 0);
-      this.crown.add(scr);
-    }
-    this.group.add(this.crown);
-
-    this.buildBeacon(26, 1.0, y0 + 9.2);
-    this.setAnchorHeight(y0 + 13.4);
-    this.finalizePicking();
-  }
-
-  update(dt: number): void {
-    this.pulse(dt);
-    if (!this.reduceMotion) this.crown.rotation.y += dt * 0.35;
-  }
-}
-
-/* ----------------------------------------------------- Monument Factory */
+const carvings: Record<string,Carving> = {
+  '1.1':dawn, '1.2':well, '1.3':canyon, '1.4':vault, '1.5':springs,
+  '2.1':observatory, '2.2':gallery, '2.3':astrolabe, '2.4':falcon, '2.5':tide, '2.6':amberTree, '2.7':leap,
+  '3.1':mirrors, '3.2':drydock, '3.3':anchor, '3.4':frost, '3.5':bridge,
+  '3.6':twins, '3.7':sails, '3.8':seaEye, '3.9':crown,
+};
 
 export function createLandmark(options: LandmarkOptions): LandmarkNode {
-  switch (options.def.kind) {
-    case 'factory': return new FactoryNode(options);
-    case 'split': return new SplitFlatsNode(options);
-    case 'dome': return new DomeNode(options);
-    case 'corridor': return new CorridorNode(options);
-    case 'beacon-array': return new AttentionArrayNode(options);
-    case 'radar-yolo': return new RadarYoloNode(options);
-    case 'chrono-wave': return new ChronoWaveNode(options);
-    case 'crystal-tree': return new CrystalTreeNode(options);
-    case 'prism-aug': return new PrismAugNode(options);
-    case 'crucible-hard': return new HardCrucibleNode(options);
-    case 'chrono-vault': return new ChronoVaultNode(options);
-    case 'cryo-freeze': return new CryoFreezeNode(options);
-    case 'lora-conduit': return new LoraConduitNode(options);
-    case 'twin-fusion': return new TwinFusionNode(options);
-    case 'memory-rings': return new MemoryRingsNode(options);
-    case 'abyss': return new AbyssNode(options);
-    case 'command-hub':
-    default:
-      return new CommandHubNode(options);
-  }
+  return new LandmarkNode(options,carvings[options.def.chapterId] ?? dawn);
 }

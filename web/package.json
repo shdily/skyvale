@@ -13,11 +13,21 @@
   "bugs": {
     "url": "https://github.com/shdily/skyvale/issues"
   },
-  "description": "Skyvale (ModelTrainLab 3D) — an open-source, 3D visual learning platform & painterly companion RPG.",
+  "description": "Skyvale 苍岚之境 — an open-world fantasy adventure with an optional study mode.",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node ../tools/verify_oss_clean.mjs --tracked-only",
     "build": "tsc --noEmit && vite build",
+    "build:oss": "tsc --noEmit && vite build --mode oss",
+    "postbuild:oss": "node ../tools/verify_oss_clean.mjs --require-dist",
+    "build:overlay": "tsc --noEmit && vite build --mode overlay",
+    "build:prod-hd": "tsc --noEmit && vite build --mode production-hd",
     "build:playtest": "tsc --noEmit && vite build --mode playtest",
+    "postbuild:playtest": "node ../tools/verify_oss_clean.mjs --require-dist",
+    "verify:oss": "node ../tools/verify_oss_clean.mjs --require-dist",
+    "hooks:install": "node ../tools/install_oss_hook.mjs",
+    "qa:hd": "node scripts/qa/hd-only-gate.mjs",
+    "qa:adventure": "node scripts/qa/pure-adventure-mode.mjs",
     "preview": "vite preview",
     "play:lan": "node scripts/play-lan.mjs",
     "typecheck": "tsc --noEmit"
@@ -36,6 +46,7 @@
     "@types/three": "0.170.0",
     "@vitejs/plugin-react": "4.3.4",
     "esbuild": "0.24.2",
+    "playwright": "1.66.1",
     "typescript": "5.6.3",
     "vite": "6.0.7"
   }

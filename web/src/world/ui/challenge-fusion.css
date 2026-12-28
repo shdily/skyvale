@@ -4,6 +4,8 @@ button.challenge-fusion[data-element] {
   background: transparent;
   border: 0;
   border-radius: 16px;
+  min-height: 44px;
+  touch-action: manipulation;
   padding: 0;
   width: 100%;
   text-align: start;
@@ -27,7 +29,7 @@ button.challenge-fusion[data-element="岩"] { --fusion-ink: #8b461b; --fusion-wa
   white-space: normal;
 }
 .challenge-fusion .fusion-crest { flex: none; width: 44px; height: 44px; }
-.challenge-fusion__title { display: grid; gap: 1px; }
+.challenge-fusion__title { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .challenge-fusion__title b { font-size: 14px; }
 .challenge-fusion__charge {
   margin-inline-start: auto;
@@ -49,9 +51,81 @@ button.challenge-fusion[data-element="岩"] { --fusion-ink: #8b461b; --fusion-wa
 .challenge-fusion:enabled .challenge-fusion__charge { color: #ffdf85; }
 .challenge-fusion:enabled .challenge-fusion__charge i { background: currentColor; }
 .challenge-fusion:enabled:hover .challenge-fusion__body { box-shadow: inset 0 0 0 3px #ffe9a9; }
+.challenge-fusion:focus-visible {
+  outline: 3px solid #ffde94;
+  outline-offset: 2px;
+}
+
+/* One finite response per command. The first gesture leads by a beat,
+   the partner approaches from the other side and both return to rest. */
+.partner-cue {
+  pointer-events: none;
+  vertical-align: middle;
+}
+.partner-cue__hand, .partner-cue__paw, .partner-cue__shield, .partner-cue__spark {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+}
+.partner-cue__spark, .partner-cue__shield { transform-origin: center; }
 @media (prefers-reduced-motion: no-preference) {
-  .challenge-fusion:enabled .fusion-crest { animation: challenge-lock 340ms ease-out; }
-  @keyframes challenge-lock { 0% { transform: scale(.72); } 65% { transform: scale(1.14); } }
+  :root:not([data-motion=reduced]) .partner-cue {
+    & .partner-cue__hand { animation: partner-wave .46s ease-out; }
+    & .partner-cue__paw { animation: partner-answer .48s .12s ease-out; }
+    & .partner-cue__spark { animation: partner-flash .38s .19s ease-out; }
+    &[data-partner-action=assist] {
+      & .partner-cue__hand { animation-name: partner-signal; }
+      & .partner-cue__paw { animation-name: partner-lunge; }
+      & .partner-cue__spark { animation: partner-pass .52s ease-out; }
+    }
+    &[data-partner-action=guard] {
+      & .partner-cue__hand { animation-name: partner-brace; }
+      & .partner-cue__paw { animation-name: partner-cover; }
+      & .partner-cue__shield { animation: partner-block .56s ease-out; }
+    }
+    &[data-partner-action=highFive] {
+      & .partner-cue__hand { animation: partner-five .54s ease-in-out; }
+      & .partner-cue__paw { animation: partner-return .47s .07s ease-in-out; }
+      & .partner-cue__spark { animation-duration: .43s; }
+    }
+  }
+}
+@keyframes partner-wave {
+  26% { transform: translateY(-4px) rotate(-13deg); }
+  58% { transform: translateY(-3px) rotate(10deg); }
+}
+@keyframes partner-answer {
+  34% { transform: translateY(-7px) rotate(12deg); }
+  66% { transform: translateY(-4px) rotate(-10deg); }
+}
+@keyframes partner-signal { 46% { transform: translate(4px,-4px) rotate(13deg); } }
+@keyframes partner-lunge {
+  19% { transform: translate(-3px,3px) rotate(-9deg); }
+  57% { transform: translate(4px,-7px) rotate(12deg); }
+}
+@keyframes partner-pass {
+  0% { transform: translate(-14px,13px) scale(.45); }
+  50% { transform: translate(7px,0) scale(1.25); }
+  85% { transform: translate(27px,-3px) scale(.55); opacity: .2; }
+}
+@keyframes partner-brace { 44% { transform: translate(5px,3px) rotate(10deg); } }
+@keyframes partner-cover { 44% { transform: translate(-5px,2px) rotate(-10deg); } }
+@keyframes partner-block {
+  0% { transform: translateY(9px) scale(.45); opacity: .2; }
+  51% { transform: translateY(-1px) scale(1.12); }
+}
+@keyframes partner-five {
+  20% { transform: translate(-3px,3px) rotate(-7deg); }
+  52% { transform: translate(3px,-3px) rotate(8deg); }
+  76% { transform: translate(-2px,-1px) rotate(-5deg); }
+}
+@keyframes partner-return {
+  15% { transform: translate(2px,2px) rotate(8deg); }
+  45% { transform: translate(-3px,-2px) rotate(-6deg); }
+  72% { transform: translate(2px,-2px) rotate(7deg); }
+}
+@keyframes partner-flash {
+  0% { transform: translateY(11px) scale(.3); }
+  32% { transform: translateY(1px) scale(1.52) rotate(18deg); }
 }
 @media (max-width: 480px) {
   .challenge-fusion__body { padding: 7px 8px; gap: 6px; font-size: 11px; }

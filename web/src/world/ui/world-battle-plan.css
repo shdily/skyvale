@@ -212,13 +212,12 @@
 }
 
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=reduced]) .wild-duel .fusion-crest,
   :root:not([data-motion=reduced]) .wild-duel .wild-fusion:enabled {
-    animation:wild-equip .36s ease-out;
+    animation:wild-ready .36s ease-out;
   }
 }
 
-@keyframes wild-equip {
+@keyframes wild-ready {
   0% {transform:scale(.84);opacity:.55;}
   65% {transform:scale(1.06);}
   100% {transform:scale(1);opacity:1;}

@@ -142,6 +142,35 @@ export function readIVs(raw: unknown): IVs {
   const ivs = emptyIVs();
   if (!raw || typeof raw !== 'object') return ivs;
   const source = raw as Record<string, unknown>;
-  for (const key of STAT_KEYS) ivs[key] = clampIV(Number(source[key]) || 0);
+  for (const key of STAT_KEYS) {
+    const value = source[key];
+    ivs[key] = clampIV(typeof value === 'number' || typeof value === 'string' ? Number(value) : 0);
+  }
   return ivs;
+}
+
+/** A repaired combat stat must never become historical evidence after the next save. */
+export function hasCompleteIVs(raw: unknown): raw is IVs {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const values = raw as Record<string, unknown>;
+  return STAT_KEYS.every(key => {
+    const value = values[key];
+    return Object.hasOwn(values, key) && typeof value === 'number'
+      && Number.isInteger(value) && value >= 0 && value <= IV_MAX;
+  });
+}
+
+interface RawTraits { ivs?: unknown; ivsInferred?: unknown }
+
+export function recordedIVTotal(source: RawTraits): number | undefined {
+  return source.ivsInferred !== true && hasCompleteIVs(source.ivs) ? ivTotal(source.ivs) : undefined;
+}
+
+export function readTraits(source: RawTraits, fallback?: () => IVs): { ivs: IVs; ivsInferred?: true } {
+  const { ivs } = source;
+  if (source.ivsInferred !== true && hasCompleteIVs(ivs)) return { ivs: readIVs(ivs) };
+  return {
+    ivs: fallback && (!ivs || typeof ivs !== 'object') ? fallback() : readIVs(ivs),
+    ivsInferred: true,
+  };
 }

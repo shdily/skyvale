@@ -3,7 +3,7 @@ export const RIDGE_EDGE = -185;
 export const NORTH_EDGE = -304;
 export const CITY_WARP = {
   id:'sky-windward', sectorId:'sector-arch', name:'云帆天城', sky:true,
-  x:198, z:-201, landing:{x:198,z:-195.4,name:'天城南台'}, hint:'从北坡循金边风桥上城。东西风塔各收一束风，再到北端观测厅合流。',
+  x:198, z:-201, landing:{x:198,z:-195.4,name:'天城南台'}, hint:'沿北坡的金边风桥上城。西塔藏着白昼的风，东塔留着夜里的风。',
 } as const;
 
 export const PLATFORMS = {
@@ -84,9 +84,9 @@ export const INSTRUMENTS=[
   {id:'wind-north',key:'north',x:198, z:-286, y:85.2, name:'合风观测厅'},
 ] as const;
 export const PLATES=[
-  {id:'wind-dial-193.8',key:'dial',x:193.8,z:-281.75,value:4,name:'风衡 · 四'},
-  {id:'wind-dial-198',key:'dial',x:198,z:-281.75,value:5,name:'风衡 · 五'},
-  {id:'wind-dial-202.2',key:'dial',x:202.2,z:-281.75,value:8,name:'风衡 · 八'},
+  {id:'wind-dial-193.8',key:'dial',x:193.8,z:-281.75,value:4,name:'朝日印',sigil:'sun'},
+  {id:'wind-dial-198',key:'dial',x:198,z:-281.75,value:5,name:'归航星印',sigil:'star'},
+  {id:'wind-dial-202.2',key:'dial',x:202.2,z:-281.75,value:8,name:'弦月印',sigil:'moon'},
 ] as const;
 export type WindAction = (typeof PLATES)[number] | (typeof INSTRUMENTS)[number];
 export const windInstrument=(x:number,z:number): WindAction|undefined=>{
@@ -142,24 +142,57 @@ export function windFlightFloor(x:number,z:number,ground:number) {
   return ground+(crossing-ground)*blend(-z,147,193)*blend(x,91,119)*(1-blend(x,260,286));
 }
 
-export function readWind(value:unknown) {
-  return typeof value==='number'&&[1,2,3,7].includes(value) ? value : 0;
+// Keep the original west/east/north bits for older saves and the crystal rig.
+// The two temporary seals persist across a reload and fold into the original
+// completed state, 7, which is the sole first-clear receipt in gameState.
+const WEST = 1, EAST = 2, BOTH = WEST | EAST, COMPLETE = 7;
+const SUN = 8, MOON = 16, PAIRED = BOTH | SUN | MOON;
+const objectives: Record<number, string> = {
+  0: '走过金边风桥，唤醒东西两座风塔',
+  [WEST]: '西塔送来一缕金风，去东边的乘风塔寻夜风',
+  [EAST]: '东塔送来一缕青风，去西边的听风塔寻晨风',
+  [BOTH]: '北厅石刻「昼夜各归其位，群星才肯引航」',
+  [BOTH | SUN]: '朝日印已亮，夜风在寻找一弯新月',
+  [BOTH | MOON]: '弦月印已亮，晨风在寻找初升的太阳',
+  [PAIRED]: '日月交辉，回到两者之间唤醒归航星',
+  [COMPLETE]: '双塔合风，归航星已为船队引路',
+};
+
+export function readWind(value: unknown) {
+  return typeof value === 'number' && Object.hasOwn(objectives, value) ? value : 0;
 }
-export function windObjective(value:number){
-  return ['东西两座风塔各采一组风速','带着西塔的读数前往东塔','带着东塔的读数前往西塔','北厅选总均值 · 西塔 1 次均值 2，东塔 3 次均值 6'][value] ?? '双塔已合流 · 风衡校准完成';
+
+export function windObjective(value: number) {
+  return objectives[readWind(value)];
 }
-export function windStep(value:number,action:WindAction){
-  let next=readWind(value);
-  if(action.key==='west'||action.key==='east'){
-    next|=action.key==='west'?1:2;
-    const reading=action.key==='west'?'西塔 · 1 次观测，风速为 2':'东塔 · 3 次观测，平均风速为 6';
-    return {next,feedback:reading+'。'+windObjective(next)+'。'};
+
+export function windSealLit(value: number, sigil: (typeof PLATES)[number]['sigil']) {
+  if (value === COMPLETE) return true;
+  return sigil === 'sun' ? !!(value & SUN) : sigil === 'moon' && !!(value & MOON);
+}
+
+export function windActionLabel(action: WindAction, value: number) {
+  if (action.key === 'north') return '读石刻';
+  if (action.key === 'dial') {
+    if (windSealLit(value, action.sigil)) return '回望星路';
+    return action.sigil === 'star' ? '唤醒归航星' : '引风入印';
   }
-  if(next<3)return {next,feedback:windObjective(next)+'。'};
-  if(action.key==='north')return {next,feedback:'西塔 1 次均值 2，东塔 3 次均值 6。走到对应的数字上，选择全部 4 次观测的均值。'};
-  if(action.value===4)return {next,feedback:'两塔的观测次数不同，不能把两个均值直接平分。'};
-  if(action.value===8)return {next,feedback:'先把两组均值乘各自的样本数，相加后再除以总样本数 4。'};
-  return {next:7,feedback:'风衡归位！四次观测的均值为 (1×2 + 3×6) ÷ 4 = 5。'};
+  if (value & (action.key === 'west' ? WEST : EAST)) return '聆听风声';
+  return action.key === 'west' ? '收拢晨风' : '收拢夜风';
+}
+
+export function windStep(value: number, action: WindAction) {
+  const state = readWind(value);
+  const result = (next: number, lead = '') => ({ next, feedback: lead + windObjective(next) + '。' });
+  if (state === COMPLETE) return result(state);
+  if (action.key === 'west' || action.key === 'east') {
+    return result(state | (action.key === 'west' ? WEST : EAST));
+  }
+  if (state < BOTH) return result(state, '石印沉睡着。');
+  if (action.key === 'north') return result(state);
+  if (action.sigil === 'sun') return result(state | SUN);
+  if (action.sigil === 'moon') return result(state | MOON);
+  return state === PAIRED ? result(COMPLETE) : result(state, '星印仍暗着。');
 }
 
 /** Pick the next *connected* span. A direct vector to a distant instrument
@@ -169,10 +202,16 @@ export function windBearing(x:number,z:number,value:number) {
   const {bend,south,center}=PLATFORMS;
   if(z> -217&&x<153.5)return bend;
   if(z> -215&&x<197.4)return south;
-  const enRoute=value===3||value===7 ? 2 : value===1 ? 1 : value===2||x<=198 ? 0 : 1;
+  const enRoute=value>=BOTH ? 2 : value===WEST ? 1 : value===EAST||x<=198 ? 0 : 1;
   const node=INSTRUMENTS[enRoute];
   if(enRoute===2){
     if(Math.abs(x-center.x)>1.2&&z> -263)return center;
+    // Turn off the causeway only once the player reaches the north platform.
+    if(z<=-274){
+      if(value===(BOTH|SUN))return PLATES[2];
+      if(value===(BOTH|MOON))return PLATES[0];
+      if(value===PAIRED)return PLATES[1];
+    }
     return node;
   }
   if(Math.abs(z-center.z)>1.4 && (Math.abs(x-center.x)<22||z> -225||z< -260))return center;

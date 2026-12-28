@@ -3,8 +3,7 @@ import type { Bookmark, ChapterPackage, SceneDefinition, SubtitleCue } from '@/s
 import { timeline } from '@/app/TimelineController';
 import { useTimeline } from '@/app/useTimeline';
 import { navigate } from '@/app/router';
-import { markChapterCompleted, nextChapterOf, setLastChapter } from '@/app/progress';
-import { recordChapterMastered } from '@/app/gameState';
+import { nextChapterOf, recordChapterMastered, setLastChapter } from '@/app/studyProgress';
 import { useResolvedTheme } from '@/app/useResolvedTheme';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import { toast } from '@/app/toast';
@@ -161,10 +160,10 @@ export function StagePlayer({
               type="button"
               className="topbar-next"
               onClick={() => navigate(`/world?node=${chapter.id}`)}
-              title="返回 晴岚群岛查看本章立体遗迹"
+              title="返回 御风群岛查看本章立体遗迹"
             >
               <Icon name="compass" size={13} />
-              晴岚群岛
+              御风群岛
             </button>
             {nextChapter && (
               <button
@@ -412,7 +411,6 @@ export function StagePlayer({
         onClose={() => setSelfCheckOpen(false)}
         onComplete={() => {
           setSelfCheckDone(true);
-          markChapterCompleted(chapter.id);
           const res = recordChapterMastered(chapter.id, 180);
           toast(
             res.isNew

@@ -45,7 +45,7 @@ function site(id:string, sector:string, name:string, use:LodgeUse,
 }
 
 export const CAMP_HOMES = Object.entries(ADVENTURE_CAMPS).flatMap(([sector,{x,z}])=>{
-  const prefix=sector==='sector-start'?'铃风':sector==='sector-arch'?'白汀':'暮岩';
+  const prefix=sector==='sector-start'?'听风':sector==='sector-arch'?'白汀':'暮岩';
   return [
     site(sector+'-nest',sector,prefix+'育灵屋','companions',x-14.8,z-8,4.1),
     // The eastern station at (440,20) reserves a 16 m plinth. Keep a full

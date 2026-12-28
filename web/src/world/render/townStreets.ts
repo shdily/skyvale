@@ -1,4 +1,5 @@
 import { Craft, cream, ink, lamp, oak, trim, FABRIC, LAMP, STONE, WOOD, type Point } from './marketCraft';
+import { gardenBranch, gardenCrown } from './painterly/gardenTrees';
 import { beacon, brass, cherry, jade, navy, pi, post, sides, type StreetArt } from './townDetail';
 import { tileTurret } from './townRoofs';
 import {
@@ -76,17 +77,17 @@ function tree(art:StreetArt,x:number,z:number,k:number,seed:number,fruit:boolean
     c.box('#996c4c',x,.32*k,z,1.52*k,.64*k,1.52*k,STONE);
     c.box('#e3bc8a',x,.62*k,z,1.66*k,.17*k,1.66*k,STONE);
   }
-  const toe:Point=[x,.3*k,z],elbow:Point=[x+.24*k,2.98*k,z+.12*k];
-  c.beam('#643b29',toe,elbow,.639*k);
+  const toe:Point=[x,fruit?-.23:.3*k,z],elbow:Point=[x+.24*k,2.98*k,z+.12*k];
+  gardenBranch(c,'#864b30',toe,elbow,.639*k,.38*k);
   for(let j=0;j<6;j++) {
     const a=j*2.4+seed,dx=Math.sin(a),dz=Math.cos(a);
     const y=2.58+(.86+j*.157)*k;
     const b:Point=[elbow[0]+dx*k*.47,y-.68,elbow[2]+dz*k*.47];
     const t:Point=[x+dx*k*1.87,y+1.21*k,z+dz*k*1.87];
-    c.beam(oak,elbow,b,.182*k);
-    c.beam(oak,b,t,.17*k);
-    c.jewel(shades[j%2],...t,1.91*k,1.43*k,1.65*k);
-    n.jewel(shades[2+j%2],t[0]+dx*.51*k,t[1]+.75*k,t[2]+dz*.29*k,1.56*k,1.5*k,1.38*k);
+    gardenBranch(c,oak,elbow,b,.213*k,.18*k);
+    gardenBranch(c,oak,b,t,.18*k,.056*k);
+    gardenCrown(c,shades[j%2],...t,1.91*k,1.43*k,1.65*k);
+    gardenCrown(n,shades[2+j%2],t[0]+dx*.51*k,t[1]+.75*k,t[2]+dz*.29*k,1.56*k,1.5*k,1.38*k);
     for(let m=0;m<(c.compact?2:4);m++){
       const r=2.8-.36*Math.sin(j*42+m);
       const u=x+r*k*Math.sin(a+.2*m),v=z+r*k*Math.cos(a+.2*m);
@@ -99,19 +100,22 @@ function tree(art:StreetArt,x:number,z:number,k:number,seed:number,fruit:boolean
       }
     }
   }
-  c.jewel(shades[2],x,2.5+3.64*k,z,2.3*k,2.31*k,2.23*k);
-  n.jewel(shades[3],x-.23,2.5+4.62*k,z+.14,1.4*k,1.51*k,1.73*k);
+  gardenCrown(c,shades[2],x,2.5+3.64*k,z,2.3*k,2.31*k,2.23*k);
+  gardenCrown(n,shades[3],x-.23,2.5+4.62*k,z+.14,1.4*k,1.51*k,1.73*k);
 }
 
 function hedge(art:StreetArt,x:number,z:number,w:number,d:number) {
   const {base:c,near:n}=art;
   const long=w>d;
   c.box('#87654c',x,.31,z,w,.62,d,WOOD);
-  c.box('#759448',x,.802,z,w+.12,.433,d+.12);
   const count=Math.ceil(Math.max(w,d)/.95);
+  // Reserve room for the folded leaf tips at both ends of the planter.
+  // Keep the same number of overlapping crowns and flower pairs.
+  const span=Math.max(w,d)-.52;
   for(let j=0;j<count;j++){
-    const t=(j+.5)/count-.5,u=x+(long?t*w:0),v=z+(long?0:t*d);
-    n.jewel(j%2===0?'#679538':'#98b954',u,.97,v,.71,.41,.61);
+    const t=((j+.5)/count-.5)*span,u=x+(long?t:0),v=z+(long?0:t);
+    gardenCrown(c,'#418949',u,.79,v,long?.76:w*.54,.38,long?d*.54:.76);
+    gardenCrown(n,j%2===0?'#679538':'#98b954',u,.97,v,.71,.41,.61);
     for(const s of sides) {
       const cx=u+(long?0:s*.42),cz=v+(long?s*.42:0);
       const hue=['#ff9c92',cream,'#ffbe34'][(j+1+s)%3];

@@ -1,4 +1,4 @@
-import type { PetInstance } from './petBreeding';
+import { petLabel, type PetInstance } from './petBreeding';
 import {
   checkRule,
   firstBlockerText,
@@ -20,7 +20,7 @@ import {
 } from './petStats';
 
 /**
- * 晴岚物语 · 宠物进化系统（主逻辑）。
+ * 苍岚之境 · 宠物进化系统（主逻辑）。
  *
  * 能力总览：
  * - 多分支进化评估：evaluatePetEvolution / findEvolutions；
@@ -59,7 +59,7 @@ export interface PetEvolutionReport {
 }
 
 function petDisplayName(pet: PetInstance): string {
-  return pet.nickname ?? expandedSpeciesById(pet.speciesId)?.name ?? '神秘伙伴';
+  return petLabel(pet);
 }
 
 /** 构建某伙伴的进化上下文（注入玩家侧运行时数据）。 */
@@ -67,7 +67,7 @@ export function contextFor(
   pet: PetInstance,
   runtime: Omit<EvolutionContext, 'pet'> = {},
 ): EvolutionContext {
-  return { pet, ...runtime };
+  return { pet, ...runtime, affection: runtime.affection ?? pet.affection };
 }
 
 /** 评估单只伙伴的全部进化分支。 */

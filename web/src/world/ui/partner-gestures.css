@@ -1,0 +1,27 @@
+.partner-gestures {
+  position: fixed;
+  inset: auto 0 max(4vh, calc(10px + env(safe-area-inset-bottom)));
+  margin: 0 auto;
+  padding: 0;
+  max-width: calc(100dvw - 20px);
+  border: 1px solid #e3fff38f;
+  border-radius: 24px;
+  color: #fffcdf;
+  background: #103643ed;
+  box-shadow: 0 4px 0 #10303bd4, 0 12px 26px #11375357;
+  &::backdrop { background: linear-gradient(transparent 58%, #062e401a 86%, #082e4050); }
+  & .partner-gestures__tray { display:flex; gap:4px; align-items:center; padding:6px; }
+  & span { padding-inline: 12px; font-weight:700; font-size:14px; }
+  & button {
+    display:grid; place-items:center; gap:4px; cursor:pointer; border:0; border-radius:17px;
+    width:clamp(46px, 12dvw, 66px); min-height:54px; padding:5px 1px;
+    font:inherit; font-size:13px; font-weight:700; background:transparent; color:inherit;
+  }
+  & button:is(:hover,:focus-visible,[data-last]) { background:#e3f9df; color:#174955; }
+  & button:focus-visible { outline:2px solid #f7cd78; outline-offset:1px; }
+  & button:active { background:#fed982; }
+  & svg { width:22px; height:22px; }
+}
+@media (max-width:520px) {
+  .partner-gestures span { display:none; }
+}

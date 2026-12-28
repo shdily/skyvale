@@ -1,6 +1,6 @@
 import { playtest } from '../../app/playtest';
 import content from './sanctuaryContent.json' with { type: 'json' };
-import { KNOWLEDGE_REQUIREMENTS, missingKnowledge, type KnowledgeProgress } from '@/world/learning/knowledge';
+import { WORLD_ISLANDS } from '@/world/graph/worldContent';
 import type { CompanionAbility, CompanionId } from './modelCompanions';
 import type { WorldEnemyDef } from './rpgContent';
 
@@ -55,7 +55,7 @@ export const SANCTUARY_BY_ID: Record<SanctuaryId, SanctuaryDef> = Object.fromEnt
 ) as Record<SanctuaryId, SanctuaryDef>;
 
 export function sanctuaryById(id: string | null | undefined): SanctuaryDef | undefined {
-  if (!id) return undefined;
+  if (!id || !Object.hasOwn(SANCTUARY_BY_ID, id)) return undefined;
   return (SANCTUARY_BY_ID as Record<string, SanctuaryDef | undefined>)[id];
 }
 
@@ -69,23 +69,17 @@ export function getSanctuaryUnlockState(
   snap: {
     readonly completed: Record<string, boolean>;
     readonly defeatedEnemies: Record<string, boolean>;
-    readonly knowledge?: KnowledgeProgress;
-    readonly legacyLearningPath?: boolean;
   },
 ): SanctuaryUnlockState {
   if (playtest) return { unlocked: true };
   if (def.requiresBossId && !snap.defeatedEnemies[def.requiresBossId]) {
-    return { unlocked: false, reason: '需先击败暮潮首领「长夜领主」解开残响封印' };
+    return { unlocked: false, reason: '击败星落海岸的永夜司命，解开潮汐圣殿的封印。' };
   }
   if (def.requiresMirrorRuins) {
-    const mirrorDone = Object.keys(snap.completed).filter((id) => id.startsWith('2.') && snap.completed[id]).length;
+    const mirrorDone = WORLD_ISLANDS.filter(ruin => ruin.sectorId === 'sector-arch' && snap.completed[ruin.chapterId]).length;
     if (mirrorDone < def.requiresMirrorRuins) {
       return { unlocked: false, reason: `需先点亮银叶林海 ${def.requiresMirrorRuins} 座遗迹（当前 ${mirrorDone}/${def.requiresMirrorRuins}）` };
     }
-  }
-  if (snap.knowledge && !snap.legacyLearningPath) {
-    const next = missingKnowledge(KNOWLEDGE_REQUIREMENTS.sanctuary[def.id], snap.knowledge);
-    if (next) return { unlocked: false, reason: '先实践「' + next.title + '」再进入秘境。' };
   }
   return { unlocked: true };
 }

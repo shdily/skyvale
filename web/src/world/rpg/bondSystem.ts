@@ -1,7 +1,7 @@
 import { BOND_MAX as SHARED_BOND_MAX } from '@/world/state/achievements';
 
 /**
- * 晴岚物语 · 亲密度系统（BondSystem）—— 纯函数模块。
+ * 苍岚之境 · 亲密度系统（BondSystem）—— 纯函数模块。
  *
  * 亲密度数值本体沿用 petPark 的 0..100 刻度（存档 petPark.pets[id].bond），
  * 本模块只提供：等级刻度、战斗加成、时间衰减、特殊事件、成就同步换算。

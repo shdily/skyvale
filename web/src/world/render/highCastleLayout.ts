@@ -2,6 +2,7 @@
 // Keep this module independent of Three so the travel controller can use it
 // without instantiating the scenery.
 import { royalClearance } from './royalClearance';
+import { crownRoof } from './crownProfile';
 import { CROSS, NORTH, RAMPART, ROYAL_PAVING, SOUTH } from './royalParcels';
 export { ROYAL_COVERS as CASTLE_COVERS } from './royalParcels';
 export const CASTLE = { x:747, y:62, z:-94 };
@@ -124,6 +125,7 @@ export function hitsHighCastle(x:number,z:number,margin:number,y?:number):boolea
   }
   if(Math.abs(u)<=24+margin && v>=-49-margin && v<=-1+margin) {
     if(h+margin>=29 && h-margin<=45) return true;
+    if(h>45 && h-margin<=crownRoof(u,v,margin)) return true;
     // Pendant lamps hang well below the timber vault.
     if(h+margin>=14 && h-margin<=29 && Math.abs(u)<3.2+margin &&
       (Math.abs(v+15.5)<3.2+margin || Math.abs(v+33.5)<3.2+margin)) return true;
@@ -140,7 +142,7 @@ export function highCastleRoof(x:number,z:number,margin:number):number {
   for(const s of solids) if(s.top>roof && touches(s,u,v,margin)) roof=s.top;
   if(Math.abs(v-46)<=4.4+margin && Math.abs(u)<=12+margin) roof=Math.max(roof,18.5);
   if(v>=-49-margin && v<=-1+margin && Math.abs(u)<=24+margin)
-    roof=Math.max(roof,45-Math.max(0,Math.abs(u)-margin)*.55);
+    roof=Math.max(roof,45-Math.max(0,Math.abs(u)-margin)*.55,crownRoof(u,v,margin));
   return CASTLE.y+roof;
 }
 
@@ -164,7 +166,7 @@ export const ROYAL_NEIGHBORS = [
   local('祈年 · 园丁',-115,10,1.18,'沿门廊转一圈吧，长枝上挂着的不是风铃，是刚结出的橙果。'),
   local('枫石 · 护具师',112,22,-1.34,'护盾上的太阳花一共有八瓣。护腕的松紧合适，伙伴才跑得开。'),
   local('绒羽 · 育雏员',-72,-31,1.44,'幼鸟喜欢在花苑的暖棚边打盹。等它们羽翼丰满，我会带它们去北面的飞羽台。'),
-  local('林沐 · 烘焙师',31,71,0,'今日的面包里加了铃帆集的杏仁。给伙伴掰一小块吧！'),
+  local('林沐 · 烘焙师',31,71,0,'今日的面包里加了归帆集的杏仁。给伙伴掰一小块吧！'),
   local('阿芙 · 油彩匠',70,59,-.94,'我在练习画城门上的双翼。金色最难调，天稍微一暗，它就变成橘黄色了。'),
   local('柳笛 · 牧者',-74,62,.35,'我从城外的山道上来。南门前的石路又直又宽，很适合带着伙伴散步。'),
   local('霁川 · 见习卫士',98,-13,-.17,'和我一起练习的伙伴正在休息。过一会儿，我们要再跑一圈东西大道。'),

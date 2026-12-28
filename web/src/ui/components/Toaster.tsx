@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 
 export function Toaster() {
   const items = useToasts((state) => state.items);
+  const outlet = useToasts((state) => state.outlet);
 
   return createPortal(
     <div className="toast-stack" role="status" aria-live="polite">
@@ -16,6 +17,6 @@ export function Toaster() {
         </div>
       ))}
     </div>,
-    document.getElementById('travel-feedback') ?? document.body,
+    outlet ?? document.body,
   );
 }

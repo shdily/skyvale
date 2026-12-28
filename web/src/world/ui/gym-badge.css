@@ -1,4 +1,4 @@
-/* 晴岚物语 · 道馆挑战面板与徽章墙样式（暗色主题，与 duel/pet-battle 一致）。 */
+/* 苍岚之境 · 星曜试炼庭面板与徽章墙样式（暗色主题，与 duel/pet-battle 一致）。 */
 
 .gym-panel,
 .badge-wall {
@@ -61,7 +61,7 @@
   font-size: 13px;
 }
 
-/* ------------------------------------------------------------- 道馆卡片 */
+/* ------------------------------------------------------------- 试炼庭卡片 */
 
 .gym-panel__grid {
   display: grid;
@@ -156,7 +156,7 @@
 }
 .gym-battle__side--foe { border-inline-end: 3px solid #ff9974; }
 .gym-battle__side--ally { border-inline-start: 3px solid var(--teal); }
-.gym-battle__name { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.gym-battle__name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .gym-battle__name strong { font-size: 14px; }
 .gym-battle__name span { color: #c0d9de; font-size: 12px; }
 .gym-battle__chip {
@@ -185,6 +185,10 @@
 .gym-pips i[data-active='true'] { outline: 2px solid var(--gold); outline-offset: 1px; }
 
 .gym-battle__log {
+  max-height: 7em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   margin: 0;
   padding: 10px 12px 10px 28px;
   border-radius: 12px;

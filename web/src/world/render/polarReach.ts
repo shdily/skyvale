@@ -1,44 +1,15 @@
 import { OBSERVATORY_OFFSET } from '../graph/outerRanges';
-import { Craft, LAMP, STONE, TILE, WOOD, type Point } from './marketCraft';
+import { Craft, LAMP, STONE, TILE, type Point } from './marketCraft';
+import { islandFir } from './painterly/islandTrees';
 import { brass, circle, fireflies, ivory, lantern, litGold, midnight, pi, tau, type ScenicPlan } from './farScenery';
 import { skyWhale } from './skyWhale';
 
 const snow='#e1f7ff', blue='#3678a4', frost='#97d8ed', spark='#8cf2ff';
-const greens=['#10374e','#185464','#247376','#42908b'];
-function fir(c:Craft,x:number,y:number,z:number,h:number,phase:number){
-  c.column('#563039',x,y+.33*h,z,.026*h,.78*h,WOOD);
-  // Long branches curl under the snow. The gaps between the tiers show
-  // the shaded green needles below a broken sunlit crust.
-  const steps=c.compact?5:7, arms=c.compact?8:11;
-  for(let j=0;j<steps;j++){
-    const t=j/steps, turn=phase+j*2.41;
-    const r=h*(.222-.167*t), base=y+h*(.18+.77*t);
-    const reach=h*(.32-.17*t);
-    const tip:Point=[x,Math.min(y+h,base+reach),z];
-    const rim=(a:number,side:number,cover:boolean):Point=>{
-      const b=turn+tau*a/arms;
-      const s=r*(side?.69:1.08+.16*Math.cos(3*b+phase))*(cover?1.02:1);
-      return circle(x,base+(.1*Math.sin(5*b)+.19*side+(cover?.14:0))*r,z,s,b);
-    };
-    for(let i=0;i<arms;i++){
-      const a=rim(i,0,false),b=rim(i+.5,1,false),d=rim(i+1,0,false);
-      const a1=rim(i,0,true),b1=rim(i+.5,1,true),d1=rim(i+1,0,true);
-      c.panel(greens[j%3],0,a,b,b1,a1);
-      c.panel(greens[1+i%3],0,b,d,d1,b1);
-      c.panel(i%4===0?'#acdbed':snow,0,a1,b1,tip);
-      c.panel(i%2?'#9cc9e1':'#b6ebf1',0,b1,d1,tip);
-      if(!c.compact){
-        c.panel(greens[0],0,a,[x,base+.05*r,z],b);
-        c.panel(greens[1],0,b,[x,base+.05*r,z],d);
-      }
-    }
-  }
-}
 
 function evergreens(plan:ScenicPlan,sites:number[][]) {
   for(const [i,[x,z,h]] of sites.entries()){
     const y=plan.foot(x,z,.054*h,h+1,[.16*h,.28*h]);
-    plan.paint.push(({fixed:c})=>fir(c,x,y,z,h,i*1.36));
+    plan.paint.push(({fixed:c})=>islandFir(c,x,y,z,h,i*1.36));
   }
 }
 

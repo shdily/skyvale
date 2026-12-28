@@ -12,8 +12,9 @@ export function terrainBake(): Plugin {
     name: 'procedural-continent',
     apply: 'build',
     configResolved(config) { root = config.root; },
-    // A direct game link downloads the atlas alongside the entry modules.
-    // Keep chapter/home requests free of world assets and respect base './'.
+    // The inline boot script has selected the surface before this head tag.
+    // Reuse that decision for the default adventure entry, direct world links
+    // and study-mode root visits. No second storage read or route parser.
     transformIndexHtml: {
       order: 'post',
       handler(_html, context) {
@@ -22,7 +23,7 @@ export function terrainBake(): Plugin {
         if (!asset) return;
         return [{
           tag: 'script', injectTo: 'head',
-          children: `if(/^#\\/world(?:\\?|$)/.test(location.hash)){
+          children: `if(document.documentElement.dataset.surface==='game'){
             const atlas=document.createElement('link');
             atlas.rel='preload';atlas.as='fetch';atlas.crossOrigin='anonymous';
             atlas.href=${JSON.stringify('./'+asset)};

@@ -1,16 +1,13 @@
-// 画家内核 · 把场景里所有内置材质换成画家画法
-//
-// 用户要求（2026-12-10）：全部用代码画，彻底去掉 PBR。
-// 做法不是逐个改写两万行场景代码，而是在编译前接管每一个内置材质的片元输出：
+// 内置材质与手绘材质共用天光、雷暴和空气透视。
 //   受光材质（Standard / Physical / Lambert / Phong / Toon）：
-//     颜色 = 固有色 ×（暖太阳 × 晒到多少 + 蓝天光 × 见到多少天空）+ 自发光，最后过 air()。
+//     颜色 = 固有色 ×（暖太阳、天光、局部灯和闪电）+ 自发光，最后过共享空气函数。
 //     镜面反射、粗糙度、金属度、法线贴图、环境贴图、颜色贴图全部不再参与；
 //     颜色贴图只保留透明度（镂空叶片还需要它）。
 //   不受光材质（Basic / Points / Line / Sprite）：只过 air()。
-// 只处理 fog === true 的材质：天空、光晕这类自发光对象关了雾，自然被排除。
-// 自定义 ShaderMaterial（地形、水面、天穹）不在此列，按类迁移时逐个重写。
+// 只有 fog === true 的内置材质参与。自定义着色器和自带大气的角色保留原有贴图。
 
 import * as THREE from 'three';
+import { CASCADE_REACH } from '../sunCascades';
 import { EVENING, MEADOW, NOISE_2D, LOCAL_LAMPS, painterlyAir } from './air';
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -20,24 +17,13 @@ uniform vec3 uPAirSunCol; uniform vec3 uPAirSkyCol;
 uniform float uPAirTime;
 varying vec3 vPAirDir;
 vec3 pAir(vec3 col) {
-  float pD = length(vPAirDir);
-  vec3 pV = vPAirDir / max(pD, 1e-3);
-  float pF = (1.0 - exp(-airDistance(pD,cameraPosition.y+vPAirDir.y) * uPAirK)) * 0.97;
-  float facing = max(dot(pV,uPAirSun),0.);
-  vec3 pHaze = mix(uPAirHaze, uPAirHazeSun, facing*facing*facing*.6);
-  return mix(cloudShadeAt(col,cameraPosition+vPAirDir,uPAirSun,uPAirTime), eveningHaze(pHaze,facing), pF);
+  return sharedAir(col,cameraPosition+vPAirDir,vec4(0.),uPAirSun,uPAirHaze,uPAirHazeSun,uPAirK,uPAirTime);
 }
 `;
 // 只有受光材质才声明了阴影函数（Basic 等不接收阴影），所以这段只给受光材质
 const SHADOW_REACH = /* glsl */ `
 float pSunReach() {
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  if (!receiveShadow) return 1.0;
-  DirectionalLightShadow pS = directionalLightShadows[0];
-  return getShadow(directionalShadowMap[0], pS.shadowMapSize, pS.shadowIntensity, pS.shadowBias, pS.shadowRadius, vDirectionalShadowCoord[0]);
-#else
-  return 1.0;
-#endif
+${CASCADE_REACH}
 }
 `;
 // 地面过渡用：与草叶同一套取色与噪声
@@ -61,7 +47,7 @@ const GROUND_BLOCK = /* glsl */ `
       vec3 gCol = mix(gRoot * 1.2, gTip * 0.8, smoothstep(5.0, 44.0, length(vPAirDir)));
       gCol = mix(gCol, vec3(0.86, 0.94, 1.0), uPFrost * 0.6);
       vec3 gLit = gCol * (lowSun(uPAirSunCol) * pL + eveningFill(uPAirSkyCol) * (0.42 + 0.58 * pSky));
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, pAir(gLit + gCol * lamps(cameraPosition + vPAirDir)), gGrow);
+      pC = mix(pC,gLit + gCol*pLocal,gGrow);
     }
   }
 `;
@@ -85,9 +71,11 @@ const relit = (extra: string) => /* glsl */ `
   float pL = smoothstep(-0.05, 0.5, dot(pN, pSunV)) * pSunReach();
   float pSky = 0.35 + 0.65 * (dot(pN, pUpV) * 0.5 + 0.5);
   vec3 pC = diffuseColor.rgb * (lowSun(uPAirSunCol) * pL + eveningFill(uPAirSkyCol) * (0.42 + 0.58 * pSky)) + totalEmissiveRadiance;
-  pC += diffuseColor.rgb * lamps(cameraPosition + vPAirDir);
-  gl_FragColor = vec4(pAir(pC), diffuseColor.a);
+  vec3 pWorld = cameraPosition + vPAirDir;
+  vec3 pLocal = lamps(pWorld) + stormLight(pWorld,transpose(mat3(viewMatrix))*pN);
+  pC += diffuseColor.rgb * pLocal;
   ${extra}
+  gl_FragColor = vec4(pAir(pC), diffuseColor.a);
 }
 `;
 // 不受光材质：只过空气
@@ -101,7 +89,7 @@ const VERTEX_AIR = '#include <fog_vertex>\n  vPAirDir = transpose(mat3(viewMatri
 const patched = new WeakSet<THREE.Material>();
 const baked = new WeakSet<THREE.Material>();
 const pendingTextures = new Set<THREE.Material>();
-const rootChildCounts = new WeakMap<THREE.Object3D, number>();
+let rootChildCounts = new WeakMap<THREE.Object3D, number>();
 const averageBySource = new WeakMap<THREE.Source, { version: number; color: THREE.Color }>();
 
 const bakeCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -168,7 +156,7 @@ function isLit(material: THREE.Material): boolean {
 
 /** 固有色：贴图的平均色乘进材质颜色，之后贴图只留透明度。贴图没加载完时先跳过，之后每秒再试。 */
 function tryBakeAverage(material: THREE.Material, lit = isLit(material)): void {
-  if (!lit || baked.has(material)) return;
+  if (!lit || !patched.has(material) || baked.has(material)) return;
   const tinted = material as THREE.Material & { map?: THREE.Texture | null; color?: THREE.Color };
   if (!tinted.map || !tinted.color) return;
   const average = averageColorOf(tinted.map);
@@ -208,6 +196,10 @@ function patchMaterial(material: THREE.Material): boolean {
     shader.uniforms.uHighland = air.uniforms.uHighland;
     shader.uniforms.uClearDay = air.uniforms.uClearDay;
     shader.uniforms.uDusk = air.uniforms.uDusk;
+    shader.uniforms.uSquall = air.uniforms.uSquall;
+    shader.uniforms.uStormArc = air.uniforms.uStormArc;
+    shader.uniforms.uCloudDrift = air.uniforms.uCloudDrift;
+    shader.uniforms.uValleyMist = air.uniforms.uValleyMist;
     shader.uniforms.uPAirSun = air.uniforms.uSun;
     shader.uniforms.uPAirHaze = air.uniforms.uHaze;
     shader.uniforms.uPAirHazeSun = air.uniforms.uHazeSun;
@@ -247,8 +239,39 @@ function patchMaterial(material: THREE.Material): boolean {
 }
 
 let lastSweepAt = -1e9;
-const stillMotion = () => typeof window !== 'undefined'
-  && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+let previousFrame: number | undefined;
+let reducedMotion = false;
+
+/** Apply the in-game preference as well as the operating system setting. */
+export function setPainterlyReducedMotion(value: boolean): void {
+  if (value !== reducedMotion) previousFrame = undefined;
+  reducedMotion = value;
+}
+
+/** Release scene-local work only. Reused materials keep their hooks and
+ * the same shared vectors, so no material is tinted or patched twice. */
+export function resetPainterlyScene(): void {
+  reducedMotion = false;
+  previousFrame = undefined;
+  lastSweepAt = -1e9;
+  pendingTextures.clear();
+  rootChildCounts = new WeakMap();
+  painterlyAir().resetScene();
+}
+
+function advanceWeatherClock(now: number) {
+  if (reducedMotion || (typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) {
+    previousFrame = undefined;
+    return;
+  }
+  // Resume at the frozen phase. Neither time spent in reduced motion nor
+  // time from a previous scene should move the cloud bank on this frame.
+  const dt = Math.min(.25,Math.max(0,(now-(previousFrame ?? now))*.001));
+  previousFrame = now;
+  const air = painterlyAir();
+  air.tick(air.uniforms.uNow.value+dt);
+}
 
 /**
  * 每帧调用：推进画家时钟，并每秒最多遍历一次场景，给新出现的材质换上画家画法。
@@ -256,8 +279,10 @@ const stillMotion = () => typeof window !== 'undefined'
  */
 export function patchPainterlyAir(scene: THREE.Object3D, force = false): number {
   const now = performance.now();
-  if (!stillMotion()) painterlyAir().tick(now / 1000);
+  // Forced attachment of a new model can happen several times in the
+  // same frame. Advance wind and time only on the regular scene tick.
   if (!force) {
+    advanceWeatherClock(now);
     if (now - lastSweepAt < 1000) return 0;
     lastSweepAt = now;
     if (pendingTextures.size > 0) {

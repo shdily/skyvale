@@ -4,7 +4,8 @@ import { PartnerMark } from './PartnerMark';
 import { forwardRef, memo, useEffect, useId, useImperativeHandle, useState, type CSSProperties } from 'react';
 import { hasLowRenderingCapacity } from '@/app/settings';
 import { Button, Dialog } from '@/ui/components';
-import type { TrainingFamily } from '@/world/learning/companionTraining';
+import { evolutionStageView } from '../rpg/evolution';
+import { formPreview, growthAction } from './albumUtils';
 import { battleParty, PARTY_SIZE, placeInParty } from '../rpg/battleParty';
 import type { CompanionId } from '../rpg/modelCompanions';
 import { species, type PetFighter } from '../combat/petBattle';
@@ -18,12 +19,15 @@ interface CompanionRosterEntry {
   role: string;
   description: string;
   accent: string;
-  shape: TrainingFamily;
+  shape?: string;
+  stage?: number;
+  bond?: number;
   rank: number;
   rankCap: number;
   nextCost: number;
   abilityLabel: string;
   nextUnlock: string | null;
+  /** Legacy display labels are accepted but deliberately ignored. */
   trainingLabel?: string;
 }
 
@@ -35,6 +39,7 @@ export interface CompanionRosterProps {
   cores: number;
   onEquip: (id: string) => void;
   onTrain: (id: string) => void;
+  onGestures?: () => void;
   onClose: () => void;
 }
 
@@ -91,7 +96,7 @@ function PartyEditor({owned, activeId, order, onArrange, onReturn}:LineupProps &
               data-element={element} data-member={member>=0} style={{'--pet':p.accent} as CSSProperties}
               aria-pressed={member===selected} aria-label={p.name+' · '+element+'系 · '+signature+' · '+(member<0?'未上阵':place(member))}
               onClick={()=>choose(p)}>
-              <PartnerMark id={p.id}/><span><b>{p.name}</b><small>{element}系 · {p.rank}级</small></span>
+              <PartnerMark id={p.id}/><span><b>{p.name}</b><small>{element}系 · {p.rank} 阶</small></span>
               {member>=0 && <i aria-hidden="true">{member===0?'★':member}</i>}
             </button>;
           })}
@@ -105,59 +110,63 @@ function PartyEditor({owned, activeId, order, onArrange, onReturn}:LineupProps &
   </>;
 }
 
-const CompanionCard = memo(function CompanionCard({ entry, active, cores, onEquip, onTrain }: {
+const CompanionCard = memo(function CompanionCard({ entry, active, cores, onEquip, onTrain, onGestures }: {
   entry: CompanionRosterEntry;
   active: boolean;
   cores: number;
   onEquip: (id: string) => void;
   onTrain: (id: string) => void;
+  onGestures?: () => void;
 }) {
-  const trainingHintId = useId();
+  const growthHintId = useId();
   const maxRank = entry.rank >= entry.rankCap;
-  const shortfall = Math.max(0, entry.nextCost - cores);
+  const shortfall = maxRank ? 0 : Math.max(0, entry.nextCost - cores);
+  const form = evolutionStageView(entry.id, entry.stage ?? 0);
+  const preview = formPreview(entry.id, entry.stage);
+  const action = growthAction(entry.rank, entry.rankCap, entry.nextCost);
 
   return (
     <article className="companion-roster__card" data-active={active}
-      style={{'--pet-ink':entry.accent} as CSSProperties}>
+      style={{'--pet-ink':form.formAccent} as CSSProperties}>
       <div
         className="companion-roster__portrait"
-        data-shape={entry.shape}
-        style={{ '--companion-accent': entry.accent } as CSSProperties}
+        style={{ '--companion-accent': form.formAccent } as CSSProperties}
         aria-hidden="true"
       >
         <PartnerMark id={entry.id} />
       </div>
       <div className="companion-roster__bio">
-        <h3>{entry.name}</h3>
-        <p>{entry.role} · 等级 {entry.rank}/{entry.rankCap}</p>
-        {entry.trainingLabel && <p>{entry.trainingLabel}</p>}
+        <h3>{form.formName}</h3>
+        <p>{entry.role} · {entry.rank}/{entry.rankCap} 阶</p>
+        <p>亲密度 {entry.bond ?? 0}/10</p>
       </div>
       <div className="companion-roster__ability">
         <strong>{entry.abilityLabel}</strong>
         <p>{entry.description}</p>
+        {preview && <p className="companion-roster__evolution">进化 · {preview}</p>}
         {entry.nextUnlock && !maxRank && <p className="companion-roster__unlock">{entry.nextUnlock}</p>}
       </div>
       <div className="companion-roster__actions">
         <Button
           size="sm"
           variant={active ? 'subtle' : 'primary'}
-          aria-disabled={active}
-          aria-label={`${entry.name}${active ? ' · 同行中' : ' · 设为同行'}`}
-          onClick={() => { if (!active) onEquip(entry.id); }}
+          data-open-gestures={active && onGestures ? true : undefined}
+          aria-label={`${form.formName}${active && onGestures ? ' · 互动' : active ? ' · 同行中' : ' · 设为同行'}`}
+          onClick={() => active ? onGestures?.() : onEquip(entry.id)}
         >
-          {active ? '同行中' : '设为同行'}
+          {active && onGestures ? '互动' : active ? '同行中' : '设为同行'}
         </Button>
         <Button
           size="sm"
           variant="ghost"
-          aria-label={`${entry.name} · ${maxRank ? '复训' : '训练'} · ${entry.nextCost} 碎片`}
-          aria-describedby={shortfall > 0 ? trainingHintId : undefined}
+          aria-label={`${form.formName} · ${action}`}
+          aria-describedby={shortfall > 0 ? growthHintId : undefined}
           onClick={() => onTrain(entry.id)}
         >
-          {maxRank ? '复训' : '星盘训练'} · {entry.nextCost} 碎片
+          {action}
         </Button>
         {shortfall > 0 && (
-          <p className="companion-roster__shortfall" id={trainingHintId}>还差 {shortfall} 枚回响碎片</p>
+          <p className="companion-roster__shortfall" id={growthHintId}>升阶还差 {shortfall} 枚回响碎片</p>
         )}
       </div>
     </article>
@@ -165,7 +174,7 @@ const CompanionCard = memo(function CompanionCard({ entry, active, cores, onEqui
 });
 
 export const CompanionRoster = memo(forwardRef<CompanionRosterControls, CompanionRosterProps>(function CompanionRoster(
-  { owned, activeId, order, onArrange, cores, onEquip, onTrain, onClose }, ref,
+  { owned, activeId, order, onArrange, cores, onEquip, onTrain, onGestures, onClose }, ref,
 ) {
   const field = useFieldLayout();
   const active = owned.find((entry) => entry.id === activeId);
@@ -190,7 +199,7 @@ export const CompanionRoster = memo(forwardRef<CompanionRosterControls, Companio
     <Dialog open={open} keepMounted={prepared} wide bodyScroll title={editing ? '出战编队' : '伙伴名册'} onClose={onClose}>
       <div className="companion-roster" data-editing={editing} data-album={(field && !editing && owned.length>0) || undefined}>
         {!editing && <div className="companion-roster__summary">
-          <p role="status">{active ? `${active.name} · 等级 ${active.rank} · 同行中` : '尚无同行伙伴'}</p>
+          <p role="status">{active ? `${evolutionStageView(active.id, active.stage ?? 0).formName} · ${active.rank} 阶 · 同行中` : '尚无同行伙伴'}</p>
           <span><b>{cores.toLocaleString()}</b> 回响碎片</span>
           {owned.length>0 && <Button size="sm" className="party-toggle" onClick={()=>setEditing(true)}>
             出战编队
@@ -199,13 +208,13 @@ export const CompanionRoster = memo(forwardRef<CompanionRosterControls, Companio
         {editing && owned.length ? (
           <PartyEditor onReturn={()=>setEditing(false)} owned={owned} activeId={activeId} order={order} onArrange={onArrange}/>
         ) : field && owned.length ? (
-          open && <PartnerAlbum owned={owned} activeId={activeId} cores={cores} onEquip={onEquip} onTrain={onTrain}/>
+          open && <PartnerAlbum owned={owned} activeId={activeId} cores={cores} onEquip={onEquip} onTrain={onTrain} onGestures={onGestures}/>
         ) : owned.length ? (
           <ul className="companion-roster__grid" aria-label="已收服伙伴">
             {owned.map((entry) => (
               <li key={entry.id}>
                 <CompanionCard entry={entry} active={entry.id === activeId} cores={cores}
-                  onEquip={onEquip} onTrain={onTrain} />
+                  onEquip={onEquip} onTrain={onTrain} onGestures={onGestures} />
               </li>
             ))}
           </ul>

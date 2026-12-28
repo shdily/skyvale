@@ -5,12 +5,12 @@ import { Button, Icon, Tag } from '@/ui/components';
 import { TopBar } from '@/ui/TopBar';
 import { Shell } from '@/ui/layout';
 import { useSettings } from '@/app/settings';
-import { recordChapterMastered, useGameState } from '@/app/gameState';
+import { recordChapterMastered, useGameState } from '@/app/studyProgress';
 import { toast } from '@/app/toast';
 import { FORGETTING_TRIAL } from '@/world/learning/knowledge';
 import { ForgettingTrialLink } from './ForgettingTrialLink';
 import { graphCourseById } from '@/features/chapter/GraphCourse';
-import { islandByChapterId } from '@/world/graph/worldContent';
+import { readerStation } from './readerQuestions';
 import {
   ATLAS_CHAPTERS,
   ATLAS_SOURCES,
@@ -58,7 +58,7 @@ export function ReaderView({
   const mode = useSettings((state) => state.mode);
   const game = useGameState();
   const activeChapter = chapter ?? (concept ? chapterById(concept.chapters[0]) : null);
-  const station = activeChapter ? islandByChapterId(activeChapter.id) : null;
+  const station = activeChapter ? readerStation(activeChapter.id) : null;
   const related = concept ? relatedConcepts(concept) : [];
   const sources = concept
     ? concept.sources.map((id) => ({ id, ...ATLAS_SOURCES[id] })).filter((item) => Boolean(item.label))
@@ -97,7 +97,7 @@ export function ReaderView({
       const res = recordChapterMastered(activeChapter.id, 120);
       toast(
         res.isNew
-          ? `⚡ 第 ${activeChapter.id} 章已掌握！遗迹「${station.stationName}」已点亮 +${res.xpGained} XP`
+          ? `⚡ 第 ${activeChapter.id} 章已掌握！本章记录已保存 +${res.xpGained} XP`
           : `✅ 复习通过 · 第 ${activeChapter.id} 章掌握稳固`,
         'success',
       );
@@ -134,7 +134,7 @@ export function ReaderView({
                       type="button"
                       className="reader__warp-pill"
                       onClick={() => navigate(`/world?node=${station.id}`)}
-                      title={`前往 晴岚群岛查看「${station.stationName}」立体模型`}
+                      title={`前往 御风群岛查看「${station.stationName}」立体模型`}
                     >
                       <Icon name="compass" size={14} />
                       遗迹：{station.stationName}
@@ -291,7 +291,7 @@ export function ReaderView({
                   <div className="reader__challenge-actions">
                     <Button variant="ghost" size="sm" onClick={() => navigate(`/world?node=${station.id}`)}>
                       <Icon name="compass" size={14} />
-                      在 晴岚群岛查看「{station.stationName}」
+                      在 御风群岛查看「{station.stationName}」
                     </Button>
                     {station.labTab && (
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/lab?tab=${station.labTab}`)}>

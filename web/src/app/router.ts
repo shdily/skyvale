@@ -3,7 +3,7 @@ import { requestWorldFullscreen } from '@/world/ui/fullscreenPlay';
 
 export type Route =
   | { name: 'home' }
-  | { name: 'start' }
+  | { name: 'start'; guide?: boolean }
   | { name: 'lab'; tab?: string }
   | { name: 'pipeline' }
   | { name: 'first' }
@@ -34,7 +34,7 @@ function parseHash(hash: string): Route {
   const atlas = path.match(/^\/atlas(?:\/([\w.-]+))?$/);
   if (atlas) return { name: 'atlas', conceptId: atlas[1], from };
 
-  if (path === '/start') return { name: 'start' };
+  if (path === '/start') return { name: 'start', guide: params.get('guide') === '1' };
   if (path === '/lab') return { name: 'lab', tab: params.get('tab') ?? undefined };
   if (path === '/pipeline') return { name: 'pipeline' };
   if (path === '/first') return { name: 'first' };

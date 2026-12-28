@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { unpackMesh } from './meshpack';
-import mesh from './leafDrake.mesh.json';
+import { travellerGeometry } from './travellerMesh';
 
 /** A tiny shoulder companion, perched on the seam of the traveller's cape.
  * Share the chest's vertex-colour material, including when a studio preview
@@ -8,8 +7,10 @@ import mesh from './leafDrake.mesh.json';
 export function attachLeafDrake(chest: THREE.Group): (timeSeconds: number) => void {
   const shirt = chest.children.find(child => child instanceof THREE.Mesh);
   if (!(shirt instanceof THREE.Mesh)) throw new Error('Dress the traveller before fitting the leaf drake');
-  const joint = (parent: THREE.Object3D, key: keyof typeof mesh, x: number, y: number, z: number) => {
-    const part = new THREE.Mesh(unpackMesh(mesh[key]), shirt.material);
+  const joint = (parent: THREE.Object3D, key: string, x: number, y: number, z: number) => {
+    const geometry = travellerGeometry('alder', key);
+    if (!geometry) throw new Error('Missing shoulder companion piece ' + key);
+    const part = new THREE.Mesh(geometry, shirt.material);
     part.name = key;
     part.position.set(x, y, z);
     part.castShadow = true;

@@ -40,7 +40,7 @@ for viewport in ['844x390', '390x844']:
 
 html = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>晴岚物语 · 演示台巡检</title>
+<title>苍岚之境 · 演示台巡检</title>
 <style>
 *{box-sizing:border-box}body{background:#081924;color:#f6efdc;font:15px/1.6 system-ui;margin:0;padding:clamp(14px,3vw,42px)}
 main{max-width:1900px;margin:auto}small{color:#84d7ce;letter-spacing:.12em}h1{font:600 clamp(24px,3vw,40px) serif;margin:4px 0 18px}
@@ -51,7 +51,7 @@ section{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:0}figc
 img{width:100%;max-height:68vh;object-fit:contain;display:block;background:#06141b;border-radius:10px;cursor:zoom-in}
 p{color:#c9d9da}footer{border-top:1px solid #33515a;padding-top:12px;color:#97afb6;font-size:13px}nav+nav{margin-top:12px}
 @media(max-width:850px){section{grid-template-columns:1fr}button,select{padding:6px 10px}}
-</style><main><header><div><small>晴岚物语　/　实机记录</small><h1>演示台巡检</h1></div>
+</style><main><header><div><small>苍岚之境　/　实机记录</small><h1>演示台巡检</h1></div>
 <nav><a href="stations/report.json">逐站记录</a><a href="courses/report.json">章节记录</a><a href="rigs.json">构件检查</a></nav></header>
 <nav id="groups"></nav><nav><button id="prev">上一处</button><select aria-label="机位" id="spot"></select><button id="next">下一处</button><span id="position"></span></nav>
 <section><figure><figcaption id="left"></figcaption><a target="_blank"><img alt="早期实机画面"></a></figure>

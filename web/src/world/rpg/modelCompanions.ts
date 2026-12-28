@@ -1,4 +1,3 @@
-import { TRAINING_ECONOMY, type TrainingFamily, type TrainingSummary } from '@/world/learning/companionTraining';
 import config from './companionSpecies.json' with { type: 'json' };
 import { evolutionAbility, evolutionBoost } from './evolution';
 
@@ -13,7 +12,7 @@ interface CompanionDefinition {
   name: string;
   role: string;
   accent: string;
-  shape: TrainingFamily;
+  shape: 'foundation' | 'wisp' | 'shell' | 'bird' | 'sprout' | 'ray';
   ability: CompanionAbility;
   description: string;
   tuning: number;
@@ -30,28 +29,24 @@ export function companionById(id: string | null | undefined): CompanionDefinitio
 }
 
 export function companionTrainCost(rank: number, id?: string): number {
-  if (rank >= COMPANION_MAX_RANK) return TRAINING_ECONOMY.retrain;
-  if (rank === 1) return id === FOUNDATION_ID ? TRAINING_ECONOMY.firstFoundation : TRAINING_ECONOMY.rankOne;
-  return TRAINING_ECONOMY.rankTwo;
+  if (!Number.isInteger(rank) || rank < 1 || rank >= COMPANION_MAX_RANK) return 0;
+  if (rank === 1) return id === FOUNDATION_ID ? 8 : 20;
+  return 45;
 }
 
-/**
- * evolutionStage：当前进化形态阶（0=初始形态，默认值保证旧调用方向后兼容）。
- * 进化只叠加形态加成与可能的技能类型变更，不消耗阶位与训练记录。
- */
-export function companionPower(pet: CompanionDefinition, rank: number, trained?: TrainingSummary, learned = 0, evolutionStage = 0) {
+/** 旧调用方的第 3、4 参数仅保留位置。实战数值由物种、阶位与形态决定。 */
+export function companionPower(pet: CompanionDefinition, rank: number, _history?: unknown, _count = 0, evolutionStage = 0) {
   const growth = config.growth;
   const rankBonus = rank - 1;
-  const evolved = evolutionStage > 0;
-  const boost = evolved ? evolutionBoost(pet.id, evolutionStage) : {};
-  const ability = evolved ? evolutionAbility(pet.id, evolutionStage, pet.ability) : pet.ability;
+  const boost = evolutionBoost(pet.id, evolutionStage);
+  const ability = evolutionAbility(pet.id, evolutionStage, pet.ability);
   return {
-    damage: Math.round((((pet.power?.damage ?? growth.baseDamage) + (boost.damage ?? 0)) + rankBonus * growth.damagePerRank) * (trained?.assistScale ?? 1)),
-    guardMs: Math.round((((pet.power?.guardMs ?? growth.baseGuardMs) + (boost.guardMs ?? 0)) + rankBonus * growth.guardMsPerRank) * (trained?.guardScale ?? 1)),
-    flightDistance: (pet.power?.flightDistance ?? growth.baseFlightDistance) + (boost.flightDistance ?? 0) + rankBonus * growth.flightDistancePerRank
-      + (trained?.generalization ?? 0) * growth.trainedFlightBonus + (pet.id === FOUNDATION_ID ? learned * 1.5 : 0),
-    cooldownMs: Math.round((growth.cooldownMsByAbility[ability] - rankBonus * growth.cooldownReductionPerRank) * (trained?.cooldownScale ?? 1)),
-    accuracy: trained ? growth.minimumTrainedAccuracy + (1 - growth.minimumTrainedAccuracy) * trained.accuracy : 1,
+    damage: (pet.power?.damage ?? growth.baseDamage) + (boost.damage ?? 0) + rankBonus * growth.damagePerRank,
+    guardMs: (pet.power?.guardMs ?? growth.baseGuardMs) + (boost.guardMs ?? 0) + rankBonus * growth.guardMsPerRank,
+    flightDistance: (pet.power?.flightDistance ?? growth.baseFlightDistance) + (boost.flightDistance ?? 0)
+      + rankBonus * growth.flightDistancePerRank,
+    cooldownMs: growth.cooldownMsByAbility[ability] - rankBonus * growth.cooldownReductionPerRank,
+    accuracy: 1,
   };
 }
 

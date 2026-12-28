@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { CompanionRoam, type CompanionRange } from './CompanionRoam';
+import type { PartnerAction } from './partnerActions';
+import { PartnerReactions } from './partnerReactions';
 import { guideLodgeCompanion } from '../render/lodgeSites';
 import { disposeSubtree, getGlowOrbTexture } from '@/scene3d/shared/studioKit';
 import type { companionById } from '@/world/rpg/modelCompanions';
-import { trainingAppearance, type TrainingForm } from '../learning/companionTraining';
+import { evolutionStageView } from '../rpg/evolution';
 import { familiarCornea } from './FamiliarSurfaces';
 import { figurePaint } from '../render/painterly/figure';
-import { eyeOpening, joinOrnaments } from './PetPortrait';
+import { eyeOpening, HdPet, joinOrnaments, type PetAction } from './PetPortrait';
+import type { HdHandle } from './hdActors';
+import { setHdPetForm } from './hdPetForm';
+import type { GroundTravelController } from '../render/GroundTravelController';
 import { unpackMesh } from './art/meshpack';
 import pets from './art/familiars.mesh.json';
 
 type Companion = NonNullable<ReturnType<typeof companionById>>;
+type Surface = Pick<GroundTravelController, 'sampleVisualGround'>;
 // Flutter rate, lift, head tilt and tail fan. The ray glides and banks,
 // small birds dart, and the heavy shells bob less between strokes.
 const motion = {
@@ -23,7 +29,7 @@ const motion = {
 } as const;
 const WING_HINGE_AXIS = new THREE.Vector3(0, 0, 1);
 
-/** Animated field and shoulder familiar, with visual differences by species and training form. */
+/** Animated field and shoulder familiar, with visual differences by species and evolution stage. */
 export class ModelCompanion {
   readonly roam = new CompanionRoam();
   readonly group = new THREE.Group();
@@ -44,14 +50,28 @@ export class ModelCompanion {
   private eyeHeight = 1;
   private readonly markings = figurePaint('#ffffff','story',{vertexColors:true});
   private id: string | undefined;
-  setFused(active: boolean) {
-    this.group.visible = !!this.id && !active;
+  private actor?: HdPet;
+  private disposed = false;
+  private readonly response = new PartnerReactions(this.group);
+
+  get hd(): HdHandle | undefined { return this.actor?.handle; }
+  get partnerAction() { return this.response.action; }
+  get partnerPhase() { return this.response.progress; }
+
+  interactionLift(action: PartnerAction) { return this.response.lift(action, this.actor); }
+
+  interactWithPlayer(action: PartnerAction, player: THREE.Object3D) {
+    return !this.disposed && !!this.id && this.response.begin(action, player, this.actor);
   }
+
+  playAction(action: PetAction, seconds?: number) {
+    this.response.play(action, seconds);
+  }
+
   private time = 0;
-  private quality: TrainingForm | undefined;
+  private stage = 0;
   private formScale = 1;
   private formSpread = 1;
-  private jitter = 0;
 
   constructor() {
     this.group.name = 'model-companion';
@@ -59,13 +79,25 @@ export class ModelCompanion {
     this.group.visible = false;
   }
 
-  setSpecies(pet: Companion | undefined, quality?: TrainingForm): void {
+  setSpecies(pet: Companion | undefined, stage?: number | string): void {
+    if (this.disposed) return;
     // The foundation companion has its own four-foot rig and saddle.
     if (pet?.id === 'foundation') pet = undefined;
-    this.group.visible = Boolean(pet);
-    if (this.id === pet?.id && this.quality === quality) return;
+    this.group.visible = !!pet;
+    if (this.id !== pet?.id) this.response.reset();
+    const form = pet ? evolutionStageView(pet.id, typeof stage === 'number' ? stage : 0) : undefined;
+    if (this.id === pet?.id && this.stage === (form?.stage ?? 0)) return;
+    if (this.actor && form && this.id === pet?.id) {
+      this.stage = form.stage;
+      this.formScale = 1 + this.stage * .06;
+      setHdPetForm(this.actor.handle, form);
+      return;
+    }
+    // Detach pooled meshes before a traversal can dispose their shared GPU data.
+    this.actor?.handle.release();
+    this.actor = undefined;
     this.id = pet?.id;
-    this.quality = quality;
+    this.stage = form?.stage ?? 0;
     const oldGeometry = new Set<THREE.BufferGeometry>();
     this.group.traverse(part => {
       if (part instanceof THREE.Mesh) oldGeometry.add(part.geometry);
@@ -85,37 +117,23 @@ export class ModelCompanion {
 
     const kind = pet.id;
     this.profile = motion[kind];
-    const look = quality ? trainingAppearance(quality) : undefined;
-    const faded = quality === 'forgotten';
-    this.formScale = look?.scale ?? 1;
-    this.formSpread = look?.spread ?? 1;
-    this.jitter = look?.jitter ?? 0;
+    this.formScale = 1 + this.stage * .06;
+    this.formSpread = 1 + this.stage * .12;
+    this.actor = HdPet.acquire(kind, this.group);
+    if (this.actor) {
+      if (form) setHdPetForm(this.actor.handle, form);
+      return;
+    }
+
     const glow = new THREE.Color(pet.accent);
-    if (look) glow.lerp(new THREE.Color(look.accent), faded ? 0.91 : 0.52);
+    if (form && this.stage) glow.lerp(new THREE.Color(form.formAccent), .68);
     this.accent.color.copy(glow);
     this.accent.emissive.copy(glow);
-    this.accent.emissiveIntensity = .15 * (look?.intensity ?? 1);
-    this.accent.color.multiplyScalar(1.12 - 0.24 * (look?.roughness ?? 0.42));
+    this.accent.emissiveIntensity = .15 + this.stage * .04;
     this.featherMat.color.set('#ffffff');
-    if (look) this.featherMat.color.lerp(glow, faded ? .55 : .16);
+    if (this.stage) this.featherMat.color.lerp(glow, .14);
     this.featherMat.emissive.copy(glow);
-    this.goldMat.color.set(faded ? '#a8b8b0' : '#d8b46a');
-    this.featherMat.opacity = look?.opacity ?? 1;
-    // Closed, outward-facing volumes use one depth-tested draw per moving joint.
-    if (this.featherMat.transparent !== (this.featherMat.opacity < 1)) {
-      this.featherMat.transparent = this.featherMat.opacity < 1;
-      this.featherMat.depthWrite = !this.featherMat.transparent;
-      this.featherMat.needsUpdate = true;
-    }
-    for (const material of [this.accent, this.goldMat, this.markings]) {
-      material.opacity = faded ? look?.opacity ?? 1 : 1;
-      const transparent = material.opacity < 1;
-      if (material.transparent !== transparent) {
-        material.transparent = transparent;
-        material.depthWrite = !transparent;
-        material.needsUpdate = true;
-      }
-    }
+    this.goldMat.color.set(this.stage > 1 ? '#ffdb85' : '#d8b46a');
 
     const rig = pets.rig[kind];
     const torso = new THREE.Mesh(unpackMesh(pets[`${kind}Vest`]),this.markings);
@@ -152,16 +170,16 @@ export class ModelCompanion {
       this.eyes.push(eye);
       this.face.add(eye);
     }
-    this.addFormSignature(pet.shape, quality);
-    if (quality === 'converged' || quality === 'overfit' || quality === 'diverged') {
+    this.addFormSignature(pet.shape);
+    if (this.stage > 0) {
       const shards = new THREE.OctahedronGeometry(0.051);
-      const shardCount = quality === 'converged' ? 7 : quality === 'overfit' ? 5 : 3;
+      const shardCount = this.stage > 1 ? 7 : 4;
       for (let index = 0; index < shardCount; index++) {
         const bearing = index * 2 * Math.PI / shardCount;
-        const radius = quality === 'diverged' ? 0.30 : 0.22;
-        const shard = new THREE.Mesh(shards, quality === 'overfit' ? this.goldMat : this.accent);
+        const radius = this.stage > 1 ? .27 : .22;
+        const shard = new THREE.Mesh(shards, this.stage > 1 ? this.goldMat : this.accent);
         shard.position.set(radius * Math.cos(bearing), 0.02 + 0.065 * Math.sin(index * 1.4), radius * Math.sin(bearing));
-        shard.scale.set(0.58, quality === 'overfit' ? 2.1 : 1.13, 0.72);
+        shard.scale.set(0.58, this.stage > 1 ? 1.62 : 1.13, 0.72);
         shard.rotation.z = bearing;
         this.haloRing.add(shard);
       }
@@ -184,9 +202,9 @@ export class ModelCompanion {
     this.group.add(this.tail);
     const aura = new THREE.Sprite(new THREE.SpriteMaterial({
       map: getGlowOrbTexture(),
-      color: faded ? glow : pet.accent,
+      color: glow,
       transparent: true,
-      opacity: faded ? 0.08 : 0.12,
+      opacity: .12,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -195,15 +213,15 @@ export class ModelCompanion {
     this.group.traverse(part => {
       if (!(part instanceof THREE.Mesh)) return;
       part.castShadow = (part.material as THREE.Material).opacity === 1;
-      part.receiveShadow = !faded;
+      part.receiveShadow = true;
     });
   }
 
-  private addFormSignature(shape: Companion['shape'], quality?: TrainingForm): void {
-    const count = quality === 'converged' ? 6 : quality === 'overfit' || quality === 'diverged' || quality === 'forgotten' ? 3 : 2;
-    const robust = quality === 'converged';
-    const uneven = count === 3;
-    if (!quality) return;
+  private addFormSignature(shape: Companion['shape']): void {
+    if (!this.stage) return;
+    const robust = this.stage > 1;
+    const count = robust ? 6 : 3;
+    const uneven = !robust;
     const signature = new THREE.Group();
     const geometry = shape === 'shell' ? new THREE.CylinderGeometry(0.072, 0.105, 0.038, 6)
       : shape === 'bird' || shape === 'ray' ? new THREE.ConeGeometry(0.048, 0.28, 6)
@@ -211,7 +229,7 @@ export class ModelCompanion {
     for (let i = 0; i < count; i++) {
       const angle = i * Math.PI * 2 / count;
       const part = new THREE.Mesh(geometry, i % 2 ? this.accent : this.goldMat);
-      const radius = robust ? 0.18 : uneven ? 0.13 + (i % 2) * 0.15 : 0.10;
+      const radius = robust ? 0.18 : 0.13 + (i % 2) * 0.15;
       part.position.set(Math.cos(angle) * radius, 0.03 + (uneven ? Math.cos(angle) * 0.11 : 0.04), Math.sin(angle) * radius);
       part.rotation.set(0.20 + angle, angle, uneven ? -0.77 + i * 0.32 : 0.40 * Math.cos(angle));
       if (shape === 'sprout') part.scale.set(1.15, 0.27, robust ? 1.86 : 1.12);
@@ -222,8 +240,9 @@ export class ModelCompanion {
     this.group.add(signature);
   }
 
-  update(dt: number, flying: boolean, reducedMotion: boolean, phoneEscort = false, range?:CompanionRange, speed=0): void {
-    if (!this.group.visible) {this.roam.reset(); return;}
+  update(dt: number, flying: boolean, reducedMotion: boolean, phoneEscort = false,
+    range?: CompanionRange, speed = 0, surface?: Surface): void {
+    if (this.disposed || !this.group.visible) {this.roam.reset(); this.response.reset(); return;}
     const smooth = reducedMotion || !dt ? 1 : 1-Math.exp(-dt*11);
     this.airborne = THREE.MathUtils.lerp(this.airborne, flying ? 1 : 0,smooth);
     this.speedBlend = THREE.MathUtils.lerp(this.speedBlend, THREE.MathUtils.smoothstep(speed,.3,8),smooth);
@@ -237,10 +256,16 @@ export class ModelCompanion {
     const t = reducedMotion ? 0 : this.time;
     const orbit = Math.sin(t*.63);
     const hover = reducedMotion ? 0 : lift*Math.sin(this.wingPhase-.57);
-    this.group.position.set(((phoneEscort ? .95 : .76)+orbit*.12)*(1-air),
-      1.64+air*.70+hover*(1-air), -.05+(-.43+orbit*.15)*(1-air));
-    this.group.position.x += Math.sin(t*14)*this.jitter;
-    this.roam.step(this.group.parent,this.group.position,flying || reducedMotion ? undefined : range,dt,speed,true);
+    this.group.position.set(THREE.MathUtils.lerp((phoneEscort ? .95 : .76) + orbit*.12, 1.72 + orbit*.058, air),
+      1.64+air*.70+hover, THREE.MathUtils.lerp(-.48+orbit*.15, -.62+orbit*.06, air));
+    // Combat and trials stop exploration, but the follower still has feet.
+    // Keep supporting callers that provide one controller for both purposes.
+    const ground = this.actor?.grounded && !flying
+      ? surface ?? (range && 'sampleVisualGround' in range ? range as CompanionRange & Surface : undefined)
+      : undefined;
+    if (ground) this.group.position.y = 0;
+    this.roam.step(this.group.parent,this.group.position,
+      flying || reducedMotion || this.response.active ? undefined : range,dt,speed,!ground);
     const lean = reducedMotion ? 0 : this.speedBlend*.19 + .034*Math.sin(t*2.25);
     const sway = reducedMotion ? 0 : .074*Math.sin(t*1.64)*(1-air);
     const heading = (this.group.parent?.rotation.y ?? 0) + this.roam.turning;
@@ -253,29 +278,49 @@ export class ModelCompanion {
     const glance = reducedMotion ? 0 : Math.sin(t*.94*frequency)*Math.cos(t*1.59)*(1-air);
     this.face.rotation.set(this.roam.bow*.29 - lean*.45 + .42*tilt*glance,
       glance*.225 + .058*this.bank,glance*tilt + .037*this.bank,'YXZ');
-    if(!flying && this.group.parent)guideLodgeCompanion(this.group.parent,this.group.position);
     this.group.scale.setScalar(THREE.MathUtils.lerp(phoneEscort ? 1.13 : .65,1.55,air)*this.formScale);
-    const open = eyeOpening(t);
+    const halfHeight = this.actor ? this.actor.model.heightM * this.group.scale.y * .5 : 0;
+    if (!ground) this.group.position.y -= halfHeight;
+    this.response.place(dt, reducedMotion, !!ground, flying, halfHeight);
+    if (!flying && this.group.parent) guideLodgeCompanion(this.group.parent,this.group.position);
+    if (this.actor) {
+      // Public familiars are centred on their torso. HD rigs have a foot origin.
+      if (ground) {
+        this.group.rotation.x = this.group.rotation.z = 0;
+        this.actor.settle(this.group, ground);
+      }
+      this.response.pose(this.actor, dt, reducedMotion, this.roam, speed, flying);
+      return;
+    }
+    this.face.rotation.x += .36 * this.response.bow;
+    const open = eyeOpening(t) * (1 - this.response.soften);
     for (const eye of this.eyes) eye.scale.y = this.eyeHeight*open;
     const phase = reducedMotion ? 0 : Math.sin(this.wingPhase-.94);
     const pulse = this.id==='tide';
     if (this.tail) {
       this.tail.rotation.set(phase*fan*.62+.09*air,
-        -.10*this.bank+fan*Math.sin(t*1.78*frequency),
+        -.10*this.bank+fan*Math.sin(t*1.78*frequency) + .6 * this.response.wag,
         .11*Math.sin(t*2.82*frequency));
       if (pulse) this.tail.scale.y=1+.14*phase;
     }
     if (pulse) this.face.scale.set(1+.06*phase,1-.095*phase,1+.06*phase);
     const wave = reducedMotion ? 0 : Math.sin(this.wingPhase);
     for (const wing of this.wings) {
-      const beat = .09*(this.formSpread-1) + wave*(.24+air*.32) - wing.side*.043*this.bank;
+      const beat = .09*(this.formSpread-1) + wave*(.24+air*.32) - wing.side*.043*this.bank
+        + (wing.side < 0 ? .76 : .16) * this.response.raise;
       wing.mesh.quaternion.setFromAxisAngle(WING_HINGE_AXIS, wing.side*beat*wing.beat);
     }
     this.haloRing.rotation.y = t*.9;
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.response.reset();
+    this.actor?.handle.release();
+    this.actor = undefined;
     disposeSubtree(this.group);
+    this.group.clear();
     this.accent.dispose();
     this.featherMat.dispose();
     this.goldMat.dispose();

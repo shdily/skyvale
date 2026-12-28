@@ -1,0 +1,150 @@
+:root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.treasure-book) {
+  width: min(754px,100%);
+  max-height: calc(100dvh - 2 * var(--edge-y,12px));
+  color: #fff5dc;
+  border: 1px solid #e8b56f96;
+  background: linear-gradient(156deg,#543623f7,#2a1c16fa 58%,#1f1612fc);
+  box-shadow: var(--panel-shadow);
+  & .dialog__head { padding: 7px 12px 7px 19px; }
+  & .dialog__title { color: #fff3d4; font-size: 19px; }
+  & .dialog__eyebrow, & .dialog__head .icon-btn { color: #efd2a2; }
+  & .dialog__body { padding: 12px 18px 15px; scrollbar-gutter: auto; }
+  & :is(button,select):focus-visible { outline: 2px solid #ffdc88; outline-offset: -2px; }
+}
+.treasure-book {
+  --treasure-rule: #ffd89633;
+  --treasure-sub: #ebd1ae;
+  font: 14px/1.52 system-ui,sans-serif;
+  color: #fff2dd;
+  color-scheme: dark;
+  & button, & select {
+    font: inherit; cursor: pointer; color: inherit; border: 1px solid #ffd89e52;
+    padding: 6px 12px; border-radius: 7px; background: #a978472b; touch-action: manipulation;
+    min-height: 39px;
+  }
+  & button:hover { border-color: #ffcf89a6; background: #8955336e; }
+  & button:active { transform: translateY(1px); }
+  & button.treasure-claim {
+    background: linear-gradient(#ffe8ab,#e8ab5f);
+    border-color: #ffe9b7;
+    color: #482916;
+    font-weight: 750;
+    box-shadow: 0 2px 5px #180e0a55;
+  }
+  & button.treasure-claim:hover { background: #ffdf90; }
+  & p { color: #fff1dd; margin: 0; text-wrap: pretty; }
+  & small { display: block; font-size: 12px; color: var(--treasure-sub); }
+  & > header, & > footer, & .treasure-heading {
+    display: flex; gap: 10px; align-items: center; justify-content: space-between;
+  }
+  & > header {
+    border-bottom: 1px solid var(--treasure-rule); padding-bottom: 10px;
+    & select { font-weight: 680; background: #49301f; border-color: #f0c18d6b; }
+    & span { flex: 1; color: #ffe4ae; font: 600 16px/1.4 var(--voyage-display,serif); letter-spacing: .05em; }
+    & b { color: var(--treasure-gem); font-size: 13px; }
+  }
+  & > footer {
+    border-top: 1px solid var(--treasure-rule); padding-top: 12px;
+    & strong { color: #ffe1a4; font-size: 14px; }
+    & span { color: var(--treasure-sub); font-size: 13px; }
+    & button { flex: none; }
+  }
+}
+.treasure-content {
+  display: grid; grid-template-columns: minmax(174px,32%) minmax(0,1fr); gap: 17px;
+  padding: 12px 0;
+  & nav {
+    display: flex; flex-direction: column; gap: 3px;
+    padding-right: 14px; border-right: 1px solid var(--treasure-rule);
+  }
+  & nav button {
+    display: flex; gap: 8px; align-items: center; padding: 4px 7px;
+    min-height: 39px; border-color: transparent; background: transparent; text-align: start;
+    & b { font-size: 13px; font-weight: 590; }
+    & span { flex: none; text-align: center; width: 31px; font-size: 12px; color: var(--treasure-gem); }
+  }
+  & nav button[aria-pressed=true] {
+    background: #fdc57e25;
+    border-color: #ffdb9980;
+    box-shadow: inset 3px 0 var(--treasure-gem);
+  }
+}
+.treasure-entry {
+  align-self: start; display: grid; gap: 9px; grid-template-columns: minmax(0,1fr);
+  & .treasure-heading strong {
+    font: 700 19px/1.4 var(--voyage-display,serif);
+    color: #ffedc5;
+  }
+  & .treasure-heading span { color: var(--treasure-gem); font-size: 13px; }
+}
+.treasure-map {
+  margin: 0; overflow: hidden; border-radius: 8px; border: 1px solid #ffdd96c2; position: relative;
+  background: radial-gradient(ellipse at 52% 35%,#fff1c7,#e4c582 90%); color: #603b24;
+  box-shadow: inset 0 0 19px #76471f54;
+  & svg { display: block; width: 100%; max-height: 178px; }
+  & figcaption { background: #52321417; padding: 4px 9px; text-align: center; font-size: 13px; font-weight: 650; }
+}
+.treasure-action, .treasure-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.treasure-action:empty { display: none; }
+.treasure-result { display: block; color: #ffc088; font-size: 13px; }
+.treasure-result[data-ok=true] { color: #a1ead9; }
+.treasure-secret { display: grid; gap: 18px; padding: 8px 0; }
+.treasure-scraps {
+  display: flex; padding: 10px 3%; justify-content: center;
+  & span {
+    padding: 16px 9px; width: 35%; margin: 0 -1px; background: #cfb38027;
+    font-size: 13px; font-weight: bold; text-align: center; color: #e7cba8;
+    clip-path: polygon(0 5%,90% 1%,97% 20%,91% 48%,100% 78%,94% 98%,3% 97%,6% 75%,0 57%,6% 24%);
+  }
+  & svg { display: block; margin: 0 auto 6px; width: 65px; max-width: 100%; }
+  & span[data-found=true] { color: #774026; background: linear-gradient(137deg,#ffe9a9,#dcad65); }
+}
+.treasure-tablet { display: grid; grid-template-columns: minmax(153px,50%) 1fr; gap: 14px; align-items: center; }
+.treasure-grid {
+  display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; padding: 6px;
+  background: #1e1714; border-radius: 12px; border: 1px solid #edc8849e;
+  & button {
+    appearance: none; aspect-ratio: 1; padding: 1px; min-height: 0; color: #b89979;
+    background: linear-gradient(#574139,#3f2d25); border-color: #a582664f;
+  }
+  & svg { width: 100%; display: block; }
+  & button[aria-pressed=true] {
+    background: radial-gradient(#287171,#133f48);
+    color: #bdffed; border-color: #97e7d5d6;
+    box-shadow: inset 0 0 9px #9affd139;
+  }
+  & button[data-guided=true] { outline: 3px solid #ffe27a; outline-offset: -3px; }
+}
+.treasure-instructions { display: grid; gap: 10px; align-content: center; }
+@media(max-width:620px) {
+  :root body:has(.world--adventure) .overlay > .dialog[role=dialog]:has(.treasure-book) .dialog__body {
+    padding: 10px 12px 12px;
+  }
+  .treasure-book > header span { display: none; }
+  .treasure-content { display: flex; flex-direction: column; gap: 9px; }
+  .treasure-content nav {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+    border-right: 0; padding: 0;
+  }
+  .treasure-content nav button { padding: 4px 3px; gap: 2px; min-height: 36px; }
+  .treasure-content nav button span { width: 27px; font-size: 11px; }
+  .treasure-content nav button b { font-size: 12px; }
+  .treasure-entry { width: 100%; order: -1; }
+  .treasure-book > footer { flex-wrap: wrap; }
+  .treasure-tablet { gap: 8px; }
+  .treasure-instructions { font-size: 13px; gap: 7px; }
+  .treasure-tools button { padding: 4px 8px; }
+}
+@media(max-width:359px) {
+  .treasure-tablet { grid-template-columns: minmax(0,1fr); }
+  .treasure-grid { width: 174px; justify-self: center; }
+}
+@media(max-height:490px) and (min-width:621px) {
+  .treasure-map svg { max-height: 106px; }
+  .treasure-content nav { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding-right: 8px; }
+  .treasure-content nav button { min-height: 46px; padding: 3px; align-items: center; gap: 2px; }
+  .treasure-content nav button span { width: 1em; font-size: 11px; }
+  .treasure-content nav button b { font-size: 12px; }
+  .treasure-content { grid-template-columns: minmax(207px,36%) minmax(0,1fr); padding: 7px 0; gap: 10px; }
+  .treasure-book > header { padding-bottom: 6px; }
+}

@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { isReviewSession } from '../waterVariant';
 import { BRIDGE_X, BRIDGE_Z, HALF_SPAN } from '../rainBridge';
+import { ReflectionWindow, waterFootprint } from '../reflectionWindow';
+import { MAX_SWELL } from '../stormSea';
+import { resetPassWindow, setPassWindow } from '../passClip';
+import { GroveDraws } from '../groveTiles';
+import { EarlyDepth } from '../earlyDepth';
+import { SunCascades } from '../sunCascades';
 
 /** The creek, alpine lake and harbor share a water plane and one mirror pass. */
 export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>, level: number, compact: boolean) {
@@ -15,8 +21,9 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.y = level;
   mirror.updateMatrixWorld();
+  const target = mirror.getRenderTarget();
   const uniforms = water.material.uniforms;
-  uniforms.uHarborReflection = { value: mirror.getRenderTarget().texture };
+  uniforms.uHarborReflection = { value: target.texture };
   uniforms.uHarborProjection = (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix;
   uniforms.uHarborVisibility = { value: 0 };
   uniforms.uCreekVisibility = { value: 0 };
@@ -29,96 +36,163 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
     new THREE.Vector3(BRIDGE_X - HALF_SPAN - 6, level - 0.4, BRIDGE_Z - 27),
     new THREE.Vector3(BRIDGE_X + HALF_SPAN + 6, level + 0.4, BRIDGE_Z + 27),
   );
-  const view = new THREE.Frustum();
-  const vp = new THREE.Matrix4();
   const frameSize = new THREE.Vector2();
   const eye = new THREE.Vector3();
-  const lastEye = new THREE.Vector3();
-  const lastProjection = new THREE.Matrix4();
-  const lastRotation = new THREE.Quaternion();
-  let refreshedAt = -Infinity;
-  let allowReuse = false;
-
-  // Only x < -62 can sample harborInk in the bay. Bound the actual
-  // water plane, with room for all three wave amplitudes.
-  const bay = new THREE.Box3(
+  const crop = new ReflectionWindow();
+  // The basin's silhouette reaches 56*1.18m either side of its centre.
+  const lakeCells = waterFootprint(water,basin.clone().expandByScalar(.1),level,8);
+  const creekCells = waterFootprint(water,reach,level,3,true);
+  // Only x < -62 and z < 120 can sample harborInk in the bay.
+  const bayCells = waterFootprint(water,new THREE.Box3(
     new THREE.Vector3(water.position.x - water.geometry.parameters.width / 2 - .4, level - .4, -water.geometry.parameters.height / 2 - .4),
-    new THREE.Vector3(-61.6, level + .4, water.geometry.parameters.height / 2 + .4),
-  );
-  const reflect: typeof water.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
-    eye.setFromMatrixPosition(camera.matrixWorld);
-    const shore = THREE.MathUtils.smoothstep(-eye.x, 48, 76)
-      * (1 - THREE.MathUtils.smoothstep(Math.abs(eye.z - 5), 72, 112));
-    let harbor = 0;
-    if (eye.y > level && shore > 0) {
-      view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      if (view.intersectsBox(bay)) harbor = shore;
+    new THREE.Vector3(-61.6, level + .4, 120.4),
+  ),level,40);
+  const depth = new EarlyDepth();
+  const mainGroves = new GroveDraws(), mirrorGroves = new GroveDraws();
+  let cascades: SunCascades | undefined;
+  let prepared: THREE.Camera | undefined;
+  let primary: THREE.Camera;
+  let alternateLayerCaster = false;
+  let completedMirror: THREE.WebGLRenderer | undefined;
+
+  function collect(node: THREE.Object3D) {
+    if (!(node instanceof THREE.Mesh)) return;
+    if (node.castShadow && primary.layers.test(node.layers) && !mirror.camera.layers.test(node.layers)) {
+      alternateLayerCaster = true;
     }
-    uniforms.uHarborVisibility.value = harbor;
-    let creek = 0;
-    if (eye.y > level && reach.distanceToPoint(eye) < 28) {
-      view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      if (view.intersectsBox(reach)) creek = 1 - THREE.MathUtils.smoothstep(reach.distanceToPoint(eye), 12, 28);
+    cascades?.collect(node,primary);
+    depth.collect(node);
+    if (node instanceof THREE.InstancedMesh) {
+      mainGroves.collect(node);
+      mirrorGroves.collect(node);
     }
-    uniforms.uCreekVisibility.value = creek;
-    let lake = 0;
-    const distance = basin.distanceToPoint(eye);
-    if (eye.y > level && distance < 42) {
-      view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      if (view.intersectsBox(basin)) lake = 1 - THREE.MathUtils.smoothstep(distance, 16, 42);
-    }
-    uniforms.uLakeVisibility.value = lake;
-    if (harbor === 0 && creek === 0 && lake === 0) {
-      refreshedAt = -Infinity;
-      return;
-    }
-    renderer.getDrawingBufferSize(frameSize);
-    const height = Math.max(1, Math.round(width * frameSize.y / frameSize.x));
-    const target = mirror.getRenderTarget();
-    // The water shader samples world positions through the projection saved
-    // with the texture. Keep that pair together for at most one extra draw.
-    // Waves, lighting and the main camera still render at full cadence.
-    const now = performance.now();
-    if (allowReuse && now-refreshedAt < 48 && height === target.height &&
-        eye.distanceToSquared(lastEye) < .81 && Math.abs(camera.quaternion.dot(lastRotation)) > .999 &&
-        camera.projectionMatrix.equals(lastProjection)) {
-      refreshedAt = -Infinity;
-      return;
-    }
-    if (height !== target.height) target.setSize(width, height);
-    water.visible = false;
-    try {
-      mirror.onBeforeRender(renderer, scene, camera, geometry, material, group);
-      refreshedAt = now;
-      lastEye.copy(eye);
-      lastRotation.copy(camera.quaternion);
-      lastProjection.copy(camera.projectionMatrix);
-    } finally {
-      water.visible = true;
+  }
+
+  let previous: THREE.Scene['onBeforeRender'];
+  const prepareMirror: THREE.Scene['onBeforeRender'] = function(this: THREE.Scene,renderer,scene,camera,g,m,group) {
+    previous.call(this,renderer,scene,camera,g,m,group);
+    // Reflector computes the oblique virtual projection only after entering
+    // its callback. This is the last point before Three builds the draw list.
+    if (camera === mirror.camera) {
+      // r170 builds the colour list before updating shadows. Keep the
+      // original casters for the first pass and every pending shadow pass.
+      const colourOnly = completedMirror === renderer && renderer.shadowMap.autoUpdate === false &&
+        renderer.shadowMap.needsUpdate === false;
+      mirrorGroves.pack(scene,camera,primary,colourOnly,renderer.shadowMap.type);
     }
   };
-  let prepared: THREE.Camera | undefined;
-  water.onBeforeRender = (...args) => {
-    if (args[2] !== prepared) reflect(...args);
+  const reflect: typeof water.onBeforeRender = (renderer,scene,camera,geometry,material,group) => {
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    uniforms.uHarborVisibility.value = uniforms.uCreekVisibility.value = uniforms.uLakeVisibility.value = 0;
+    if (eye.y <= level) return;
+    const shore = THREE.MathUtils.smoothstep(-eye.x,48,76) *
+      (1 - THREE.MathUtils.smoothstep(Math.abs(eye.z-5),72,112));
+    const creek = 1-THREE.MathUtils.smoothstep(reach.distanceToPoint(eye),12,28);
+    const lake = 1-THREE.MathUtils.smoothstep(basin.distanceToPoint(eye),16,42);
+    if (shore === 0 && creek === 0 && lake === 0) return;
+    crop.begin(camera,level);
+    // Only the mainland water material supplies all the fields bounding
+    // harborInk. A generic plane may have a larger, distance-independent
+    // displacement on either axis, so preserve its full UV guard.
+    const mainland = uniforms.uWaterLevel?.value === level && uniforms.uDataTex?.value?.isDataTexture &&
+      uniforms.uCreekDepth?.value?.isDataTexture && Number.isFinite(uniforms.uWetnessAmount?.value) &&
+      uniforms.uFoot?.value?.isVector4 && uniforms.uStrokes?.value?.length === 6;
+    const swell = (uniforms.uSquall?.value ?? 0) > .001 ? MAX_SWELL : undefined;
+    if (shore > 0 && (mainland ? crop.includeBay(bayCells,swell) : crop.include(bayCells,.017,swell))) {
+      uniforms.uHarborVisibility.value = shore;
+    }
+    if (creek > 0 && (mainland ? crop.includeCreek(creekCells,uniforms.uWetnessAmount.value)
+                              : crop.include(creekCells,.058))) uniforms.uCreekVisibility.value = creek;
+    // Unknown wake state: .074 * (.64*.175 + 6*.19*1.25) < .114.
+    if (lake > 0 && (mainland ? crop.includeLake(lakeCells,uniforms.uFoot.value,uniforms.uStrokes.value)
+                             : crop.include(lakeCells,.114))) uniforms.uLakeVisibility.value = lake;
+    if (!(uniforms.uHarborVisibility.value || uniforms.uCreekVisibility.value || uniforms.uLakeVisibility.value)) return;
+
+    renderer.getDrawingBufferSize(frameSize);
+    const height = Math.max(1,Math.round(width * frameSize.y / Math.max(frameSize.x,1)));
+    if (height !== target.height) target.setSize(width,height);
+    crop.write(target);
+    setPassWindow(mirror.camera,target.scissor,width,height);
+    const wasVisible = water.visible;
+    const wasDepth = depth.group.visible;
+    const wasMirror = mirror.visible;
+    const outerTarget = renderer.getRenderTarget();
+    const face = renderer.getActiveCubeFace?.(), mip = renderer.getActiveMipmapLevel?.();
+    const xr = renderer.xr.enabled, autoShadow = renderer.shadowMap.autoUpdate;
+    const pendingShadow = renderer.shadowMap.needsUpdate;
+    previous = scene.onBeforeRender;
+    scene.onBeforeRender = prepareMirror;
+    water.visible = depth.group.visible = false;
+    mainGroves.setVisible(false);
+    try {
+      mirror.onBeforeRender(renderer,scene,camera,geometry,material,group);
+      completedMirror = renderer;
+    } catch (error) {
+      // Reflector restores these only after a successful nested render.
+      // Never advertise an incomplete texture or consume a pending shadow.
+      completedMirror = undefined;
+      uniforms.uHarborVisibility.value = uniforms.uCreekVisibility.value = uniforms.uLakeVisibility.value = 0;
+      resetPassWindow(mirror.camera);
+      mirror.visible = wasMirror;
+      renderer.xr.enabled = xr;
+      renderer.shadowMap.autoUpdate = autoShadow;
+      if (pendingShadow) renderer.shadowMap.needsUpdate = true;
+      renderer.setRenderTarget(outerTarget,face,mip);
+      if (camera.viewport) renderer.state.viewport(camera.viewport);
+      throw error;
+    } finally {
+      mirrorGroves.restore(scene);
+      mainGroves.setVisible(true);
+      water.visible = wasVisible;
+      depth.group.visible = wasDepth;
+      scene.onBeforeRender = previous;
+    }
+  };
+  water.onBeforeRender = (renderer,scene,camera,geometry,material,group) => {
+    if (camera !== prepared) reflect(renderer,scene,camera,geometry,material,group);
   };
   return {
-    // Do not interrupt the multisampled HDR pass halfway through, forcing
-    // tile GPUs to store and reload its colour and depth attachments. Draw
-    // this frame's mirror first, using the very same animated world matrices.
-    // On shadow refreshes retain the normal callback so both see fresh maps.
-    renderWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, reuse = false) {
+    installSun(sun: THREE.DirectionalLight, group: THREE.Group) {
+      cascades?.dispose();
+      cascades = new SunCascades(sun,group,compact);
+    },
+    renderWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, _reuse = false) {
+      primary = camera;
+      alternateLayerCaster = false;
+      depth.prepare(camera);
+      mainGroves.begin();
+      mirrorGroves.begin();
+      cascades?.begin(renderer,camera);
+      scene.traverseVisible(collect);
+      cascades?.finish(renderer);
       const root = water.parent;
-      if (root instanceof THREE.Group && root.parent === scene && root.visible && water.visible && water.material.visible &&
-          camera.layers.test(water.layers) && !renderer.shadowMap.autoUpdate && !renderer.shadowMap.needsUpdate) {
-        allowReuse = compact && reuse;
-        try { reflect(renderer, scene, camera, water.geometry, water.material, root); }
-        finally { allowReuse = false; }
+      // r170 Reflector suppresses autoUpdate, but honours a pending explicit
+      // shadow refresh. The mirror can consume that refresh before HDR starts
+      // whenever the cameras agree on every shadow caster's layers.
+      if (root instanceof THREE.Group && root.parent === scene && root.visible && water.visible &&
+          water.material.visible && camera.layers.test(water.layers) && !renderer.shadowMap.autoUpdate &&
+          (!renderer.shadowMap.needsUpdate || !alternateLayerCaster)) {
+        reflect(renderer,scene,camera,water.geometry,water.material,root);
         prepared = camera;
       }
-      try { renderer.render(scene, camera); }
-      finally { prepared = undefined; }
+      try {
+        // The prepared mirror may already have consumed the shadow refresh.
+        // A custom scene hook can still schedule one inside renderer.render.
+        const shadows = renderer.shadowMap;
+        const standard = scene.onBeforeRender === THREE.Scene.prototype.onBeforeRender;
+        const colourOnly = standard && shadows.autoUpdate === false && shadows.needsUpdate === false;
+        mainGroves.pack(scene,camera,undefined,colourOnly,standard ? shadows.type : undefined);
+        depth.render(renderer,scene,camera);
+      } finally {
+        mainGroves.restore(scene);
+        prepared = undefined;
+      }
     },
     dispose() {
+      cascades?.dispose();
+      depth.dispose();
+      mainGroves.dispose();
+      mirrorGroves.dispose();
       mirror.geometry.dispose();
       mirror.dispose();
     },

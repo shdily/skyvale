@@ -1,4 +1,4 @@
-/* 晴岚物语 · 图鉴弹窗补充样式（PetDexModal）。作用域 .pet-dex，网格/详情复用 pet-album.css。 */
+/* 苍岚之境 · 图鉴弹窗补充样式（PetDexModal）。作用域 .pet-dex，网格/详情复用 pet-album.css。 */
 
 .pet-dex__eyebrow b { color: var(--pa-gold, #f2cd88); font-variant-numeric: tabular-nums; }
 

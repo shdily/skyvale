@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import type { TrainingForm } from '../learning/companionTraining';
+import { evolutionStageView } from '../rpg/evolution';
 import { useReducedMotion } from '@/app/useReducedMotion';
-import { FoundationCompanion } from '../nodes/FoundationCompanion';
-import { ModelCompanion } from '../nodes/ModelCompanion';
-import { studioPaint } from '../render/painterly/studioLight';
+import { createPortrait } from '../nodes/CompanionPortrait';
+import { getHdModel } from '../nodes/assetRegistry';
 import { Dialog } from '@/ui/components';
 import { toast } from '@/app/toast';
 import { claimDexMilestone, type GameSnapshot } from '@/app/gameState';
@@ -13,21 +12,22 @@ import { MenuIcon, type VoyageMark } from './VoyageIcon';
 import { getQuestState, questViews } from '../rpg/petQuest';
 import { dexProgress, emptyDexState } from '../rpg/petDex';
 import { petLabel, type PetInstance } from '../rpg/petBreeding';
-import { companionById, FOUNDATION_ID, MODEL_COMPANIONS, type CompanionId } from '../rpg/modelCompanions';
+import { companionById, MODEL_COMPANIONS, type CompanionId } from '../rpg/modelCompanions';
 import {
   evolveRosterPet,
   getRosterPets,
   skillInventoryView,
-  updateRosterPet,
+  trainRosterPet,
 } from '../state/rosterState';
 import { PetDexModal } from './PetDexModal';
 import { SkillBookPanel } from './SkillBookPanel';
 import { EvolutionPanel } from './EvolutionPanel';
 import { PetTrainingPanel } from './PetTrainingPanel';
-import { PetInteractionPanel } from './PetInteractionPanel';
+import { PetInteractionPanel, RosterInteractionPanel } from './PetInteractionPanel';
 import { PetParkPanel } from './PetParkPanel';
 import { GymChallengePanel } from './GymChallengePanel';
-import type { ChallengeFusionChange } from './ChallengeFusion';
+import type { PartnerChange } from './ChallengeFusion';
+import type { PartnerAction } from '../nodes/partnerActions';
 import { BadgeWall } from './BadgeWall';
 import { PVPPanel } from './PVPPanel';
 import { RankingBoard } from './RankingBoard';
@@ -43,27 +43,28 @@ export type TabId =
 const SERVICES = [
   { title: '旅行手册', ids: ['dex', 'quests', 'shop', 'badge'] },
   { title: '成长与陪伴', ids: ['skills', 'evolution', 'training', 'interact'] },
-  { title: '公园与竞技', ids: ['park', 'gym', 'pvp', 'ranking'] },
+  { title: '牧原与竞技', ids: ['park', 'gym', 'pvp', 'ranking'] },
 ] as const;
 
 const TABS: Record<TabId, { label: string; hint: string; icon: VoyageMark }> = {
-  'dex': { label: '图鉴', hint: '已收集物种', icon: 'guide' },
+  'dex': { label: '灵契博物志', hint: '已收集物种', icon: 'guide' },
   'quests': { label: '任务', hint: '委托与成就', icon: 'letter' },
   'shop': { label: '商店', hint: '补给与道具', icon: 'shop' },
   'badge': { label: '徽章', hint: '收藏与加成', icon: 'badge' },
-  'skills': { label: '技能', hint: '学习与配招', icon: 'storm' },
+  'skills': { label: '技能', hint: '领悟与配招', icon: 'storm' },
   'evolution': { label: '进化', hint: '形态与分支', icon: 'flight' },
-  'training': { label: '特训', hint: '能力与体力', icon: 'touch' },
-  'gym': { label: '道馆', hint: '分区挑战', icon: 'ruins' },
+  'training': { label: '灵能研习', hint: '普通研习与风铃接力', icon: 'touch' },
+  'gym': { label: '星曜试炼庭', hint: '分区挑战', icon: 'ruins' },
   'interact': { label: '互动', hint: '抚摸与赠礼', icon: 'assist' },
-  'park': { label: '宠物公园', hint: '喂食与玩耍', icon: 'cottage' },
-  'pvp': { label: '对战', hint: '天梯切磋', icon: 'duel' },
+  'park': { label: '栖风牧原', hint: '喂食与玩耍', icon: 'cottage' },
+  'pvp': { label: '巅峰竞技场', hint: '天梯切磋', icon: 'duel' },
   'ranking': { label: '排行', hint: '赛季战绩', icon: 'trophy' },
 };
 
 export interface PartnerCenterModalProps {
   initialTab?: TabId;
-  onFusionChange?: ChallengeFusionChange;
+  onPartnerChange?: PartnerChange;
+  onCareAction?: (petId: string, action: PartnerAction) => void;
   /** gameState 快照（WorldPage 已订阅 useGameState；本组件内不再订阅）。 */
   game: GameSnapshot;
   /** 关闭整个伙伴中心（WorldPage 负责恢复 3D 与输入锁、refreshGameState、容器 focus）。 */
@@ -71,16 +72,18 @@ export interface PartnerCenterModalProps {
   onOpenCamp?: () => void;
 }
 
-export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFusionChange }: PartnerCenterModalProps) {
+export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onPartnerChange, onCareAction }: PartnerCenterModalProps) {
   const [tab, setTab] = useState<TabId | null>(initialTab ?? null);
-  /** 技能 Tab 选中的扩展宠物 uid（null = 显示选择器）。 */
+  /** 技能 Tab 选中的野外伙伴 uid（null = 显示选择器）。 */
   const [skillUid, setSkillUid] = useState<string | null>(null);
-  /** 互动 Tab 选中的知识伙伴（null = 显示选择器）。 */
+  /** 互动 Tab 选中的旅途伙伴（null = 显示选择器）。 */
   const [companionId, setCompanionId] = useState<CompanionId | null>(null);
+  const [careUid, setCareUid] = useState<string | null>(null);
 
   // R8：仓库宠物与图鉴态每次渲染现读（commitRoster 内部 refreshGameState → 快照更新 → 自动重渲染）。
   const rosterPets = useMemo(() => getRosterPets(), [game]);
   const dex = useMemo(() => game.petDex ?? emptyDexState(), [game.petDex]);
+  const carePet = careUid ? rosterPets.find(pet => pet.uid === careUid) : undefined;
   const skillPet = skillUid ? rosterPets.find(pet => pet.uid === skillUid) ?? null : null;
 
   // Keep one detached preview for this visit. Returning from a service must
@@ -106,6 +109,7 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
     setTab(null);
     setSkillUid(null);
     setCompanionId(null);
+    setCareUid(null);
   }, []);
 
   const handleClaim = useCallback((milestoneId: string) => {
@@ -118,13 +122,9 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
     toast(`已领取里程碑奖励：回响碎片 ×${result.coresGained ?? 0}${item}`, 'success');
   }, []);
 
-  // R9：扩展宠物亲密度恒 0；进化条件判定与面板预览使用同一份库存（game.inventory）。
   const handleEvolve = useCallback(
-    (pet: PetInstance, ruleId: string) => evolveRosterPet(pet.uid, ruleId, {
-      inventory: game.inventory,
-      affection: 0,
-    }),
-    [game.inventory],
+    (pet: PetInstance, ruleId: string) => evolveRosterPet(pet.uid, ruleId, {}),
+    [],
   );
 
   // 进化演出、技能树的输入锁由对应窗口自行管理。
@@ -132,13 +132,13 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
   if (tab === 'quests') return <QuestBoardPanel game={game} onClose={closeTab} />;
   if (tab === 'shop') return <ShopPanel game={game} onClose={closeTab} />;
   if (tab === 'evolution') return (
-    <EvolutionPanel pets={rosterPets} inventory={game.inventory} affectionOf={() => 0}
+    <EvolutionPanel pets={rosterPets} inventory={game.inventory} affectionOf={uid => rosterPets.find(pet => pet.uid === uid)?.affection ?? 0}
       onEvolve={handleEvolve} onClose={closeTab} />
   );
 
   const page = tab ? TABS[tab] : null;
   const available = MODEL_COMPANIONS.filter(pet => game.companions[pet.id]).length;
-  const close = companionId ? () => setCompanionId(null) : tab ? closeTab : onClose;
+  const close = carePet ? () => setCareUid(null) : companionId ? () => setCompanionId(null) : tab ? closeTab : onClose;
   return (
     <Dialog
       key={tab ?? 'center'}
@@ -151,8 +151,8 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
       title={page?.label ?? '伙伴中心'}
       eyebrow={page ? `伙伴中心 · ${page.hint}` : (
         <span className="pc__totals">
-          <span>知识伙伴 <b>{available}/{MODEL_COMPANIONS.length}</b></span>
-          <span>扩展宠物 <b>{rosterPets.length}</b></span>
+          <span>旅途伙伴 <b>{available}/{MODEL_COMPANIONS.length}</b></span>
+          <span>野外伙伴 <b>{rosterPets.length}</b></span>
           <span>回响碎片 <b>{game.cores.toLocaleString()}</b></span>
         </span>
       )}
@@ -168,7 +168,7 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
         )}
         {tab === 'skills' && (skillPet ? (
           // T23 技能养成线：技能书 + 出战配置面板（内嵌技能树 overlay 入口）。
-          // 点亮节点 → 学习 → 配置出战槽 → 升级 全链路在此闭环。
+          // 点亮节点 → 领悟 → 配置出战槽 → 升级 全链路在此闭环。
           <SkillBookPanel
             pet={skillPet}
             inventory={skillInventoryView(game)}
@@ -176,49 +176,55 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onFu
           />
         ) : (
           <RosterPicker
-            emptyHint="还没有扩展宠物。到野外探索并收服宠物，或在巡野营地孵化。"
+            emptyHint="还没有野外伙伴。到野外探索并收服宠物，或在巡野营地孵化。"
             pets={rosterPets}
             onPick={pet => setSkillUid(pet.uid)}
           />
         ))}
 
         {tab === 'training' && (
-          <PetTrainingPanel pets={rosterPets} onPetUpdated={updateRosterPet} />
+          <PetTrainingPanel pets={rosterPets} onTrain={trainRosterPet} />
         )}
 
-        {tab === 'interact' && (companionId ? (
-          <PetInteractionPanel petId={companionId} onBack={() => setCompanionId(null)} />
+        {tab === 'interact' && (carePet ? (
+          <RosterInteractionPanel onCareAction={onCareAction} pet={carePet} onBack={() => setCareUid(null)} />
+        ) : companionId ? (
+          <PetInteractionPanel onCareAction={onCareAction} petId={companionId} onBack={() => setCompanionId(null)} />
         ) : (
-          <CompanionPicker onPick={id => setCompanionId(id)} />
+          <>
+            <CompanionPicker game={game} onPick={id => setCompanionId(id)} />
+            <RosterPicker pets={rosterPets} onPick={pet => setCareUid(pet.uid)}
+              emptyHint="收服或孵化的野外伙伴也可以在这里喂食、抚摸和赠礼。" />
+          </>
         ))}
 
-        {tab === 'park' && <PetParkPanel onClose={closeTab} />}
+        {tab === 'park' && <PetParkPanel onCareAction={onCareAction} onClose={closeTab} />}
 
-        {tab === 'gym' && <GymChallengePanel onClose={closeTab} onFusionChange={onFusionChange} />}
+        {tab === 'gym' && <GymChallengePanel onClose={closeTab} onPartnerChange={onPartnerChange} />}
         {tab === 'badge' && <BadgeWall onClose={closeTab} />}
-        {tab === 'pvp' && <PVPPanel onFusionChange={onFusionChange} />}
+        {tab === 'pvp' && <PVPPanel onPartnerChange={onPartnerChange} />}
         {tab === 'ranking' && <RankingBoard />}
       </div>
     </Dialog>
   );
 }
 
-/** 扩展宠物选择器（技能 Tab 用；只列 roster 实例，不与知识伙伴混排）。 */
+/** 技能与互动共用的野外伙伴选择器。 */
 function RosterPicker({ pets, emptyHint, onPick }: {
   pets: readonly PetInstance[];
   emptyHint: string;
   onPick: (pet: PetInstance) => void;
 }) {
   return (
-    <section className="pc__selector" aria-label="选择扩展宠物">
-      <h3>扩展宠物 <em>{pets.length} 只</em></h3>
+    <section className="pc__selector" aria-label="选择野外伙伴">
+      <h3>野外伙伴 <em>{pets.length} 只</em></h3>
       {pets.length === 0
         ? <p className="pc__empty">{emptyHint}</p>
         : (
           <div className="pc__chips">
             {pets.map(pet => (
               <button key={pet.uid} type="button" className="pc__chip" onClick={() => onPick(pet)}>
-                {petLabel(pet)}<em>Lv.{pet.level}</em>
+                <span>{petLabel(pet)}<em>Lv.{pet.level} · 亲密度 {pet.affection ?? 0}</em></span>
               </button>
             ))}
           </div>
@@ -227,15 +233,20 @@ function RosterPicker({ pets, emptyHint, onPick }: {
   );
 }
 
-/** 知识伙伴选择器（互动 Tab 用；只列 13 只 CompanionId，不与扩展宠物混排）。 */
-function CompanionPicker({ onPick }: { onPick: (id: CompanionId) => void }) {
+/** 旅途伙伴选择器（互动 Tab 用；只列 13 只 CompanionId，不与野外伙伴混排）。 */
+function CompanionPicker({ game, onPick }: { game: GameSnapshot; onPick: (id: CompanionId) => void }) {
+  const friends = MODEL_COMPANIONS.filter(p => game.companions[p.id] > 0);
   return (
-    <section className="pc__selector" aria-label="选择知识伙伴">
-      <h3>知识伙伴 <em>{MODEL_COMPANIONS.length} 只</em></h3>
+    <section className="pc__selector" aria-label="选择旅途伙伴">
+      <h3>旅途伙伴 <em>{friends.length} 只</em></h3>
+      {!friends.length && <p className="pc__empty">去栖息地寻找愿意与你同行的伙伴吧。</p>}
       <div className="pc__chips pc__chips--companions">
-        {MODEL_COMPANIONS.map(pet => (
+        {friends.map(pet => (
           <button key={pet.id} type="button" className="pc__chip" onClick={() => onPick(pet.id)}>
-            <PartnerMark id={pet.id} /><span>{pet.name}<em>{pet.role}</em></span>
+            <PartnerMark id={pet.id} />
+            <span>{evolutionStageView(pet.id, game.evolutionStages?.[pet.id] ?? 0).formName}
+              <em>亲密度 {game.bond?.[pet.id] ?? 0}/10</em>
+            </span>
           </button>
         ))}
       </div>
@@ -266,9 +277,7 @@ function CenterActions({ game, onOpen }: { game: GameSnapshot; onOpen: (tab: Tab
   ));
 }
 
-// null is an unused preview. After WebGL fails, undefined keeps the illustrated
-// portrait for the rest of this visit, including returns from service dialogs.
-type PortraitState = PortraitStudio | null | undefined;
+type PortraitState = PortraitStudio | null;
 type PortraitRef = { studio: MutableRefObject<PortraitState> };
 
 function PartnerBanner({ game, onOpenCamp, studio }: Pick<PartnerCenterModalProps, 'game' | 'onOpenCamp'> & PortraitRef) {
@@ -292,7 +301,7 @@ function PartnerBanner({ game, onOpenCamp, studio }: Pick<PartnerCenterModalProp
         <PartnerPortrait studio={studio} id={lead.id} game={game}/>
       </div>
       <div className="pc__lead">
-        <strong>{lead.name}</strong>
+        <strong>{evolutionStageView(lead.id, game.evolutionStages?.[lead.id] ?? 0).formName}</strong>
         <span>同行伙伴 · {game.companions[lead.id]} 阶</span>
       </div>
       {onOpenCamp && (
@@ -309,124 +318,84 @@ function PartnerBanner({ game, onOpenCamp, studio }: Pick<PartnerCenterModalProp
 
 type PortraitStudio = ReturnType<typeof createPortrait>;
 
-function createPortrait(key: string, id: CompanionId, knowledge: GameSnapshot['knowledge'], quality?: TrainingForm) {
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  const stage = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
-  const pet = id === FOUNDATION_ID ? new FoundationCompanion(false) : new ModelCompanion();
-  if (pet instanceof FoundationCompanion) {
-    pet.sync(knowledge);
-    pet.setQuality(quality);
-    camera.position.set(0, 1.64, 5);
-    camera.lookAt(0, 1.27, 0);
-  } else {
-    pet.setSpecies(companionById(id), quality);
-    camera.position.set(0, .04, 5);
-  }
-  const paints = new Map<THREE.MeshLambertMaterial, THREE.MeshLambertMaterial>();
-  pet.group.traverse(part => {
-    if (!(part instanceof THREE.Mesh && part.material instanceof THREE.MeshLambertMaterial)) return;
-    const source = part.material;
-    if (!paints.has(source)) paints.set(source, studioPaint(source));
-    part.material = paints.get(source);
-  });
-  stage.add(pet.group);
-  const canvas = renderer.domElement;
-  return {
-    key, canvas,
-    render(dt: number, angle: number, reduced: boolean) {
-      if (pet instanceof FoundationCompanion) pet.update(dt, true, false, false, 0, reduced);
-      else pet.update(dt, false, reduced);
-      pet.group.scale.setScalar(1);
-      pet.group.position.set(0, 0, 0);
-      pet.group.rotation.y += THREE.MathUtils.degToRad(angle);
-      renderer.render(stage, camera);
-    },
-    resize(w: number, h: number) {
-      if (!w || !h) return;
-      const density = Math.min(2, Math.max(1.5, window.devicePixelRatio));
-      if (canvas.width === Math.floor(w * density) && canvas.height === Math.floor(h * density)) return;
-      renderer.setSize(w * density, h * density, false);
-      camera.top = pet instanceof FoundationCompanion
-        ? Math.max(1.43, 1.35 * h / w) : Math.max(.48, .67 * h / w);
-      camera.right = camera.top * w / h;
-      camera.bottom = -camera.top;
-      camera.left = -camera.right;
-      camera.updateProjectionMatrix();
-    },
-    dispose() {
-      pet.dispose();
-      paints.forEach((_, original) => original.dispose());
-      renderer.dispose();
-      renderer.forceContextLoss();
-    },
-  };
-}
-
 function PartnerPortrait({ id, game, studio }: { id: CompanionId; game: GameSnapshot } & PortraitRef) {
   const ref = useRef<HTMLDivElement>(null);
-  const [fallback, setFallback] = useState(studio.current === undefined);
+  const hd = !!getHdModel(id);
+  const [unavailable, setUnavailable] = useState<CompanionId | null>(null);
+  const failed = unavailable === id;
   const reduced = useReducedMotion();
-  const quality = game.companionTraining[id]?.summary.quality;
-  const knowledge = game.knowledge;
+  const formStage = game.evolutionStages?.[id] ?? 0;
+  const progress = game.completed;
   const angle = useRef(22);
   const drag = useRef(0);
   const draw = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     const host = ref.current;
-    if (!host || fallback) return;
+    if (!host || failed) return;
+    let closed = false;
     let frame = 0;
     let observer: ResizeObserver | undefined;
-    const mount = () => {
-      const key = JSON.stringify([id, quality, id === FOUNDATION_ID && knowledge]);
-      if (studio.current?.key !== key) {
-        studio.current?.dispose();
-        studio.current = null;
-        try {
-          studio.current = createPortrait(key, id, knowledge, quality);
-        } catch {
-          studio.current = undefined;
-          setFallback(true);
-          return;
-        }
-      }
-      const portrait = studio.current;
+    const fail = () => {
+      if (closed) return;
+      closed = true;
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      studio.current?.dispose();
+      studio.current = null;
+      setUnavailable(id);
+    };
+    const mount = async () => {
+      if (closed) return;
+      const previous = studio.current;
+      const portrait = previous ?? (studio.current = createPortrait('partner', id, formStage, progress));
+      if (previous) await portrait.select(id, formStage, progress);
+      else await portrait.ready;
+      if (closed || studio.current !== portrait) return;
       host.appendChild(portrait.canvas);
       let last = 0;
       const animate = (time: number) => {
+        if (closed) return;
         if (!reduced) frame = requestAnimationFrame(animate);
         // The idle pose needs only 30 fps. Dragging always draws on demand.
         if (last && time - last < 32) return;
-        portrait.render(last ? Math.min(.05, (time - last) / 1000) : 0, angle.current, reduced);
-        last = time;
-        host.dataset.ready = 'true';
+        try {
+          portrait.render(last ? Math.min(.05, (time - last) / 1000) : 0, angle.current, reduced);
+          last = time;
+          host.dataset.ready = 'true';
+        } catch { fail(); }
       };
-      draw.current = () => { last = 0; if (reduced) portrait.render(0, angle.current, true); };
+      draw.current = () => { last = 0; if (reduced) animate(0); };
       portrait.resize(host.clientWidth, host.clientHeight);
       observer = new ResizeObserver(([entry]) => {
-        portrait.resize(entry.contentRect.width, entry.contentRect.height);
-        draw.current();
+        if (closed) return;
+        try {
+          portrait.resize(entry.contentRect.width, entry.contentRect.height);
+          draw.current();
+        } catch { fail(); }
       });
       observer.observe(host);
       frame = requestAnimationFrame(animate);
     };
-    // Paint controls and an SVG stand-in first, even on cold/slow mobile GPUs.
-    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(mount); });
+    // Paint the controls first. Dismissal cancels both deferred frames.
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { void mount().catch(fail); });
+    });
     return () => {
+      closed = true;
       draw.current = () => {};
       cancelAnimationFrame(frame);
       observer?.disconnect();
       studio.current?.canvas.remove();
       delete host.dataset.ready;
     };
-  }, [studio, fallback, id, knowledge, quality, reduced]);
+  }, [studio, failed, id, formStage, progress, reduced]);
 
   const rotate = (value: number) => {
     angle.current = THREE.MathUtils.euclideanModulo(value, 360);
     ref.current?.setAttribute('aria-valuenow', String(Math.floor(angle.current)));
     draw.current();
   };
-  if (fallback) return <PartnerMark id={id}/>;
+  if (failed) return hd ? <span role="alert">伙伴模型加载失败</span> : <PartnerMark id={id}/>;
   return (
     <div className="pc__model" ref={ref} tabIndex={0} role="slider" aria-label="旋转同行伙伴"
       title="拖动或按左右键旋转伙伴" aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.floor(angle.current)}
@@ -445,7 +414,7 @@ function PartnerPortrait({ id, game, studio }: { id: CompanionId; game: GameSnap
         rotate(e.key === 'Home' ? 0 : e.key === 'End' ? 359
           : angle.current + (e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 15 : -15));
       }}>
-      <PartnerMark id={id}/>
+      {hd ? <span className="companion-portrait" role="status">伙伴载入中…</span> : <PartnerMark id={id}/>}
     </div>
   );
 }

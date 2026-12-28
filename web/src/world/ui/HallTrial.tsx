@@ -66,13 +66,13 @@ export function HallTrial({hall,saved,companion,exit,send}:Props){
     </header>
     <div aria-live="polite" aria-atomic="true">
       <p>{current?current.task:'已点亮「'+mechanism.seal+'」'+(first?'　+'+HALL_REWARD+' 碎片':'')}</p>
-      <small>{miss!==null?current.clue:glow??((companion??'引路星')+' · 选择一道指令来传送星光')}</small>
+      <small>{miss!==null?current.clue:glow??((companion??'引路星')+' · 拨动机关，接续星光')}</small>
     </div>
     {current?<div className="hall-trial__choices">
       {current.options.map((option,i)=><button type="button" key={i} data-miss={miss===i||undefined}
         onClick={()=>choose(i===0?0:1)}><kbd>{i+1}</kbd>{option}</button>)}
     </div>:<div className="hall-trial__choices">
-      <button type="button" onClick={()=>{setIndex(0);setConfirmed(false);setFirst(false);}}>再次练习</button>
+      <button type="button" onClick={()=>{setIndex(0);setConfirmed(false);setFirst(false);}}>重启机关</button>
       <button type="button" onClick={exit}>继续探索</button>
     </div>}
   </section>;

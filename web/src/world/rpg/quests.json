@@ -4,19 +4,19 @@
     {
       "id": "mq-01-forest",
       "title": "翠帘之后",
-      "desc": "前往秘境森林的翠帘入口，向森林引导者证明你的来意。",
+      "desc": "前往幽篁秘林的翠帘入口，向森林引导者证明你的来意。",
       "chapter": "exploration",
       "prereq": null,
-      "objective": { "type": "visit-region", "target": "secret-forest", "label": "进入秘境森林" },
+      "objective": { "type": "visit-region", "target": "secret-forest", "label": "进入幽篁秘林" },
       "reward": { "cores": 50, "xp": 120, "items": [{ "itemId": "herb-poultice", "count": 2 }] }
     },
     {
       "id": "mq-02-leaf",
       "title": "新芽的试炼",
-      "desc": "回到初风镇，战胜灵叶道馆馆主药语师·芊，赢得新芽徽章。",
+      "desc": "回到初风镇，战胜灵叶庭庭主灵草司药·芊露，赢得新芽徽章。",
       "chapter": "gym",
       "prereq": "mq-01-forest",
-      "objective": { "type": "defeat-gym", "target": "gym-leaf", "label": "击败药语师·芊" },
+      "objective": { "type": "defeat-gym", "target": "gym-leaf", "label": "击败灵草司药·芊露" },
       "reward": { "cores": 80, "xp": 200, "items": [{ "itemId": "net-basic", "count": 3 }] }
     },
     {
@@ -31,10 +31,10 @@
     {
       "id": "mq-04-desert",
       "title": "流沙之下",
-      "desc": "穿越遗迹沙漠的沙丘门，跟随驼队的铃声响向化石荒原。",
+      "desc": "穿越砾金古漠的沙丘门，跟随驼队的铃声响向化石荒原。",
       "chapter": "exploration",
       "prereq": "mq-03-hearttree",
-      "objective": { "type": "visit-region", "target": "ruins-desert", "label": "进入遗迹沙漠" },
+      "objective": { "type": "visit-region", "target": "ruins-desert", "label": "进入砾金古漠" },
       "reward": { "cores": 120, "xp": 300, "items": [{ "itemId": "water-skin", "count": 2 }] }
     },
     {
@@ -49,19 +49,19 @@
     {
       "id": "mq-06-frost",
       "title": "白色荒原",
-      "desc": "越过雪门关，进入冰封雪原，在雪屋村喝一碗热汤再出发。",
+      "desc": "越过雪门关，进入霜穹雪原，在雪屋村喝一碗热汤再出发。",
       "chapter": "exploration",
       "prereq": "mq-05-temple",
-      "objective": { "type": "visit-region", "target": "frostfield", "label": "进入冰封雪原" },
+      "objective": { "type": "visit-region", "target": "frostfield", "label": "进入霜穹雪原" },
       "reward": { "cores": 160, "xp": 420, "items": [{ "itemId": "warm-charm", "count": 1 }] }
     },
     {
       "id": "mq-07-throne",
       "title": "霜王的长眠",
-      "desc": "抵达雪原尽头的霜王座，唤醒（或说服）沉睡的霜君主。",
+      "desc": "抵达雪原尽头的霜王座，唤醒（或说服）沉睡的霜穹守望者。",
       "chapter": "boss",
       "prereq": "mq-06-frost",
-      "objective": { "type": "defeat-boss", "target": "frost-king", "label": "挑战霜君主" },
+      "objective": { "type": "defeat-boss", "target": "frost-king", "label": "挑战霜穹守望者" },
       "reward": { "cores": 260, "xp": 600, "items": [{ "itemId": "ice-stone", "count": 1 }] }
     },
     {
@@ -95,8 +95,8 @@
     },
     {
       "id": "sq-forest-bloom",
-      "title": "花冠兔的信",
-      "desc": "一只花冠兔托付你给望树镇的花店送一封花粉信——别拆开看。",
+      "title": "锦冠兔的信",
+      "desc": "一只锦冠兔托付你给望树镇的花店送一封花粉信——别拆开看。",
       "giver": "npc-bloom-bunny",
       "regionId": "secret-forest",
       "objectives": [{ "type": "talk-npc", "target": "npc-florist", "count": 1, "label": "把花粉信送到花店" }],
@@ -123,10 +123,10 @@
     {
       "id": "sq-ice-rescue",
       "title": "冰川下的呼救",
-      "desc": "一只霜狐幼崽被塌方封在冰川隘口。带上冰镐和保暖护符去救它。",
+      "desc": "一只寒枝狐幼崽被塌方封在冰川隘口。带上冰镐和保暖护符去救它。",
       "giver": "npc-village-mother",
       "regionId": "frostfield",
-      "objectives": [{ "type": "rescue-pet", "target": "frost-fox", "count": 1, "label": "救出霜狐幼崽" }],
+      "objectives": [{ "type": "rescue-pet", "target": "frost-fox", "count": 1, "label": "救出寒枝狐幼崽" }],
       "reward": { "cores": 110, "xp": 220, "items": [{ "itemId": "frost-lantern", "count": 1 }] }
     },
     {
@@ -152,9 +152,9 @@
     {
       "id": "dq-hunt",
       "title": "日常 · 野外巡猎",
-      "desc": "今天击败 5 只野生宠物，保持世界的平衡。",
+      "desc": "今天击败 5 只野生精灵，保持世界的平衡。",
       "reset": "daily",
-      "objectives": [{ "type": "defeat-wild", "target": "any", "count": 5, "label": "击败野生宠物" }],
+      "objectives": [{ "type": "defeat-wild", "target": "any", "count": 5, "label": "击败野生精灵" }],
       "reward": { "cores": 20, "xp": 40, "items": [] }
     },
     {
@@ -191,10 +191,10 @@
     },
     {
       "id": "dq-center",
-      "title": "日常 · 宠物中心",
-      "desc": "带伙伴去宠物中心做一次体检。健康是冒险的本钱。",
+      "title": "日常 · 灵契驿馆",
+      "desc": "带伙伴去灵契驿馆做一次体检。健康是冒险的本钱。",
       "reset": "daily",
-      "objectives": [{ "type": "visit-facility", "target": "pet-center", "count": 1, "label": "造访宠物中心" }],
+      "objectives": [{ "type": "visit-facility", "target": "pet-center", "count": 1, "label": "造访灵契驿馆" }],
       "reward": { "cores": 10, "xp": 20, "items": [{ "itemId": "herb-poultice", "count": 1 }] }
     }
   ],
@@ -202,7 +202,7 @@
     {
       "id": "ach-first-catch",
       "name": "初次相遇",
-      "desc": "捕获你的第一只野生宠物。",
+      "desc": "捕获你的第一只野生精灵。",
       "tier": "bronze",
       "condition": { "type": "capture-count", "target": "any", "count": 1 },
       "reward": { "cores": 30, "title": "新手猎人" }
@@ -226,7 +226,7 @@
     {
       "id": "ach-first-badge",
       "name": "第一枚徽章",
-      "desc": "赢得你的第一枚道馆徽章。",
+      "desc": "赢得你的第一枚星曜徽章。",
       "tier": "bronze",
       "condition": { "type": "badge-count", "target": "any", "count": 1 },
       "reward": { "cores": 40, "title": "入门挑战者" }
@@ -234,7 +234,7 @@
     {
       "id": "ach-eight-badges",
       "name": "八徽加身",
-      "desc": "集齐八枚属性道馆徽章。",
+      "desc": "集齐八枚属性星曜徽章。",
       "tier": "gold",
       "condition": { "type": "badge-count", "target": "all", "count": 8 },
       "reward": { "cores": 400, "title": "八徽驯兽大师" }
@@ -242,7 +242,7 @@
     {
       "id": "ach-three-regions",
       "name": "域行万里",
-      "desc": "解锁秘境森林、遗迹沙漠、冰封雪原全部三个新区域。",
+      "desc": "解锁幽篁秘林、砾金古漠、霜穹雪原全部三个新区域。",
       "tier": "silver",
       "condition": { "type": "region-unlock", "target": "new-regions", "count": 3 },
       "reward": { "cores": 150, "title": "大陆旅者" }

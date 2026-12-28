@@ -9,5 +9,3 @@ export { Dialog } from './Dialog';
 export { Toaster } from './Toaster';
 export { Kbd } from './Kbd';
 export { Icon, type IconName } from './Icon';
-export { ParamEffect, type ParamEffectId } from './ParamEffect';
-export { HelpChip } from './HelpChip';

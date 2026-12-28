@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoyalCity } from './RoyalCity';
+import { crownDrum, glazedCupola } from './crownArchitecture';
 import { gardenBeds } from './royalGarden';
 import { archivolt, compass, glassTracery, roofRibs, throneScreen } from './castleTrim';
 import { MasonryBatch, createPieceMaterial } from './painterly/masonry';
@@ -59,6 +60,18 @@ export class HighCastle {
     yield;
     work.keep();
     yield;
+    const drum=new CourtBuilder();
+    crownDrum(drum,compact);
+    const clerestory=drum.mesh(this.ceramics,'王城·穹顶采光亭');
+    clerestory.castShadow=!compact;
+    this.group.add(clerestory);
+    yield;
+    const dome=new THREE.Mesh(glazedCupola(compact),this.ceramics);
+    dome.name='王城·绛霞穹顶';
+    dome.castShadow=!compact;
+    dome.receiveShadow=true;
+    this.group.add(dome);
+    yield;
     for(const tower of TOWERS) if(tower.ledge>=30) {
       work.tower(tower);
       yield;
@@ -75,6 +88,19 @@ export class HighCastle {
     yield;
     this.city=new RoyalCity();
     yield* this.city.assemble(this.group,compact);
+  }
+
+  // Worker packets carry numeric child slots. Use the existing material
+  // factories on the render thread to share live weather and terrain uniforms.
+  streamMaterials() {
+    this.city ??= new RoyalCity();
+    return [this.ceramics,this.masonry,this.city.streamPaint];
+  }
+
+  streamBinding() { return this.city!.streamBinding(this.group); }
+
+  bindStream(data: ReturnType<HighCastle['streamBinding']>) {
+    this.city!.bindStream(this.group,data);
   }
 
   update(dt:number,feet?:THREE.Vector3){
@@ -284,7 +310,7 @@ class CastleWorks {
     const n=this.compact?(ledge>=30?12:8):ledge>=35?16:12;
     const y=ledge-(crown?12:7.8);
     const belt=crown?indigo:z===46?garnet:z===-6?amethyst:z===-56?peacock:z===-43?amethyst:peacock;
-    const cap=crown?slate:z===46?indigo:z===-6?'#5743ac':z===-56?'#187f84':z===-43?'#4e3697':'#236795';
+    const cap=crown?'#20499d':z===46?'#a82b46':z===-6?'#26569a':z===-56?'#8a2445':z===-43?'#243e88':'#b7394b';
     const stone=crown?ivory:z===-6?'#f3d8e5':z===-56?'#d2e6da':z===-43?'#ecdaf3':limestone;
     const course=(level:number,radius:number,color:string,h:number)=>{
       a.lathe(x,level,z,[[radius-.69,-.18],[radius,0],[radius,h],[radius-.69,h+.08]],color,2,n);
@@ -593,11 +619,8 @@ class CastleWorks {
       }
       for(let i=0;i<TREES.length;i++) {
         const [u,z]=TREES[i],x=sign*u;
-        const h=5.12+(i%3)*1.36;
         a.lathe(x,0,z,[[1.21,.09],[1.39,.83],[1.12,.97],[.02,.94]],buff,0,8);
         a.band(x,.78,z,1.42,.38,.15,ivory,8);
-        a.lathe(x,0,z,[[.71,.96],[1.26,1.34],[1.18,h*.53],[.97,h*.74],[.04,h]],
-          i%2===0?'#27635d':'#467549',4,8,i,.11);
       }
     }
   }

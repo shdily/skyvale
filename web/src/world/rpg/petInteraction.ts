@@ -1,6 +1,8 @@
 import { playtest } from '@/app/playtest';
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { companionById } from './modelCompanions';
+import { FEED_DAILY_LIMIT, FOODS } from './petPark';
+import type { PetInstance } from './petBreeding';
 import {
   BOND_MAX, bondEventById, canTriggerEvent, clampBond, markBondTouch, readBondMeta,
   tierOfBond, writeSharedBond, type BondTierId,
@@ -9,7 +11,7 @@ import { nudgeMood, type PetStatus } from './petStatus';
 import { reportQuestProgress } from './petQuest';
 
 /**
- * 晴岚物语 · 宠物互动系统（PetInteraction）—— 触摸 / 对话 / 礼物 / 表情。
+ * 苍岚之境 · 灵契互动系统（PetInteraction）—— 触摸 / 对话 / 礼物 / 表情。
  *
  * 亲密度与心情写入 petPark 状态（与喂养/玩耍同源），并同步成就系统的
  * 粗刻度亲密度；每次互动都会刷新 bondSystem 元数据的 lastTouch（衰减判据），
@@ -32,11 +34,11 @@ export const TOUCHES: readonly TouchDef[] = [
   { id: 'head-pat', name: '摸头', mood: 4, bond: 2, note: '几乎所有伙伴都无法拒绝的动作' },
   { id: 'chin-scratch', name: '挠下巴', mood: 6, bond: 2, note: '会舒服得眯起眼睛' },
   { id: 'fur-stroke', name: '顺毛', mood: 5, bond: 3, note: '顺着毛发生长轻抚，特别安心' },
-  { id: 'hug', name: '抱抱', mood: 8, bond: 4, note: '需要「熟悉」以上的亲密度' },
+  { id: 'hug', name: '拥抱', mood: 8, bond: 4, note: '需要「熟悉」以上的亲密度' },
 ];
 
 export const TOUCH_DAILY_LIMIT = 6;
-/** 抱抱需要达到的亲密度（熟悉级）。 */
+/** 拥抱需要达到的亲密度（熟悉级）。 */
 export const HUG_MIN_BOND = 20;
 
 export function touchById(id: string): TouchDef | undefined {
@@ -77,7 +79,7 @@ export const BOND_DIALOGUES: Readonly<Record<BondTierId, readonly string[]>> = {
     '……哼，别以为送点小点心就能收买我。（其实尾巴已经在摇了）',
   ],
   familiar: [
-    '「你来啦！今天也要一起去公园玩哦。」',
+    '「你来啦！今天也要一起去牧原玩哦。」',
     '「这边的海风……和你离开时的味道，好像啊。」',
     '「我数过了，你今天已经看了我三次啦。」',
   ],
@@ -245,7 +247,7 @@ export function touchPet(petId: string, touchId: string): InteractionResult {
   if (daily.touches >= TOUCH_DAILY_LIMIT) return { ok: false, message: '今天已经被你摸够了，它要害羞了' };
   const bond = Number(((record.petPark as Record<string, unknown> | undefined)?.pets as Record<string, Record<string, unknown>> | undefined)?.[petId]?.bond ?? 0);
   if (touch.id === 'hug' && bond < HUG_MIN_BOND) {
-    return { ok: false, message: `还没有熟悉到可以抱抱的程度（亲密度需达 ${HUG_MIN_BOND}）` };
+    return { ok: false, message: `还没有熟悉到可以拥抱的程度（亲密度需达 ${HUG_MIN_BOND}）` };
   }
   daily.touches += 1;
   applyInteraction(record, petId, { bond: touch.bond, mood: touch.mood });
@@ -322,4 +324,38 @@ export function triggerBondEvent(petId: string, eventId: string): InteractionRes
 /** 便捷入口：某伙伴的最近互动时间与是否触发过衰减（UI 提示用）。 */
 export function bondMetaFor(petId: string) {
   return readBondMetaOf(readGameRecord(), petId);
+}
+/** Roster pets use individual UIDs, never the journey companions' species-keyed park records. */
+export type FieldCareKind = 'touch' | 'feed' | 'gift';
+export type FieldCareDaily = { day: string } & Record<FieldCareKind, number>;
+export const FIELD_CARE_LIMITS = { touch: TOUCH_DAILY_LIMIT, feed: FEED_DAILY_LIMIT, gift: GIFT_DAILY_LIMIT };
+
+export function fieldCareDaily(raw: unknown): FieldCareDaily {
+  const day = todayKey();
+  const daily = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  if (daily.day !== day) return { day, touch: 0, feed: 0, gift: 0 };
+  return {
+    day,
+    touch: intAt(daily.touch, 0, TOUCH_DAILY_LIMIT),
+    feed: intAt(daily.feed, 0, FEED_DAILY_LIMIT),
+    gift: intAt(daily.gift, 0, GIFT_DAILY_LIMIT),
+  };
+}
+
+/** Preview and settlement share availability, stock, price and affection limits. */
+export function fieldCareOptions(pet: PetInstance, daily: FieldCareDaily,
+  food: Readonly<Record<string, number>>, cores: number) {
+  const affection = pet.affection ?? 0;
+  const group = (kind: FieldCareKind, actions: readonly (TouchDef | GiftDef | typeof FOODS[number])[]) =>
+    actions.map(action => {
+      const stock = kind === 'feed' ? food[action.id] ?? 0 : 0;
+      const cost = stock > 0 || playtest || !('cost' in action) ? 0 : action.cost;
+      const gain = Math.min(BOND_MAX - affection, action.bond);
+      const reason = gain <= 0 ? '亲密度已满'
+        : daily[kind] >= FIELD_CARE_LIMITS[kind] ? '今日次数已用完'
+          : action.id === 'hug' && affection < HUG_MIN_BOND ? `亲密度需达到 ${HUG_MIN_BOND}`
+            : cores < cost ? '回响碎片不足' : '';
+      return { id: action.id, name: action.name, kind, gain, cost, stock, reason };
+    });
+  return [...group('touch', TOUCHES), ...group('feed', FOODS), ...group('gift', GIFTS)];
 }

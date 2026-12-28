@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useResolvedTheme } from '@/app/useResolvedTheme';
 import { toast } from '@/app/toast';
-import { HelpChip, Icon, ParamEffect, Segmented, Slider, Tag } from '@/ui/components';
+import { Icon, Segmented, Slider, Tag } from '@/ui/components';
+import { HelpChip } from '@/ui/components/HelpChip';
+import { ParamEffect } from '@/ui/components/ParamEffect';
 import type { DatasetPlane } from '@/train/moons';
 import { DATASET_LABELS, type DatasetKind } from '@/train/datasets';
 import { INPUT_FEATURES, type FeatureKey } from '@/train/features';

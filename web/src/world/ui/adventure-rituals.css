@@ -1,0 +1,51 @@
+.guide-visit {
+  line-height: 1.85; letter-spacing: .04em;
+  & p { font-size: clamp(16px,1.5vw,20px); margin: 0 0 1em; text-wrap: pretty; }
+  & aside { border-left: 2px solid #eab461; padding: .3em 1em; margin-bottom: 1em; }
+  & small { font-size: 14px; opacity: .85; }
+}
+.station-console .ruin-story {font-size: 14px; line-height: 1.6; margin: 0; text-wrap: pretty;}
+.wind-seal {
+  display: flex; gap: 12px; align-items: center; justify-content: center; margin: 12px 0 6px;
+  & span { font-size: 13px; line-height: 1.65; max-width: 12em; text-wrap: balance; }
+  & .wind-seal__compasses { display: flex; align-items: center; gap: 6px; }
+  & button {
+    width: clamp(48px, 10dvh, 68px); padding: 2px; aspect-ratio: 1; border-radius: 50%;
+    border: 1px solid #ebcd915c; color: #ffe2a0; background: radial-gradient(#275f77,#102d43);
+    cursor: pointer; touch-action: manipulation;
+  }
+  & button[aria-pressed=true] { color: #a0ffe0; border-color: #79edce; box-shadow: 0 0 12px #56ddb34f; }
+  & svg { display: block; width: 100%; }
+}
+.spirit-practice {
+  text-align: center; display: grid; justify-items: center; gap: 6px;
+  & header { display: flex; justify-content: space-around; width: 100%; font-size: 14px; gap: 12px; }
+  & p { margin: 0; line-height: 1.5; font-size: 14px; }
+  & [role=status] { min-height: 1.5em; font-weight: 600; }
+  & .spirit-practice__echo {
+    --halo: color-mix(in srgb,var(--spirit) 65%,white);
+    position: relative; cursor: pointer; width: clamp(84px, 19dvh, 142px); aspect-ratio: 1;
+    border-radius: 50%; color: var(--halo); padding: 12%; margin: 16px;
+    border: 2px solid currentColor; background: radial-gradient(circle,#396175,#123349);
+    box-shadow: inset 0 0 16px color-mix(in srgb,var(--halo) 65%,transparent),0 0 24px #63cdd742;
+    touch-action: manipulation;
+    & i { position: absolute; inset: 0; border: 2px solid #ffda8a; border-radius: 50%; }
+    & svg { position: absolute; inset: 17%; width: 66%; height: 66%; }
+    &:active { box-shadow: inset 0 0 32px var(--halo); }
+  }
+  & .spirit-practice__stars { display: flex; gap: 18px; color: #7796a8; font-size: 20px; }
+  & b[data-lit=true] { color: #ffd580; text-shadow: 0 0 10px #f8bc48a6; }
+}
+@keyframes practice-pulse { from {transform:scale(1.36); opacity:.25} 50% {opacity:1} to {transform:scale(.64); opacity:.1} }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .wind-seal__needle { transition: transform .24s ease-out; }
+  :root:not([data-motion=reduced]) .spirit-practice__echo:enabled i { animation: practice-pulse 1.5s linear infinite; }
+}
+@media (max-height: 500px) {
+  .spirit-practice {
+    grid-template-columns: auto 1fr; gap: 4px 12px;
+    & header {grid-column: 1/-1;}
+    & .spirit-practice__echo {grid-column: 1; grid-row: 2/5;}
+  }
+}
+@media (max-width: 480px) { .wind-seal { flex-direction: column; gap: 6px; } }

@@ -16,7 +16,7 @@ const routes = {
   },
   'waterfall-grotto': {
     landing: [189.36676607422, 190.36075059865],
-    name: '飞瀑花庭', entry: [194, 190, -Math.PI * 0.35], spawnZ: 46, arenaZ: -38, target: '铃潮飞鳐',
+    name: '飞瀑花庭', entry: [194, 190, -Math.PI * 0.35], spawnZ: 46, arenaZ: -38, target: '鸣潮飞鳐',
     knowledge: { data: true, training: true, evaluation: true }, equipped: 'swift', abilityLabel: '乘风飞行',
     shards: 80, xp: 230, companion: 'foam-fin', relic: 'relic-foam-wings',
     traverse: traverseGrotto, stickReleases: 4,

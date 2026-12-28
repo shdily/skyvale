@@ -5,10 +5,12 @@ import { Button } from '@/ui/components';
 import type { FieldTrialDefinition, FieldTrialRun } from '../rpg/fieldTrials';
 import { COMPANION_ABILITY_LABELS } from '../rpg/modelCompanions';
 import { useTouchAction } from './useTouchAction';
+import { capturePointer, releasePointer, watchPlayInput } from './playInput';
+import './flight-controls.css';
 
 export function createCompanionAbilityFeedback() {
   let cooldown = 0;
-  let fusion: CompanionAbility | undefined;
+  let assist: CompanionAbility | undefined;
   let flight = { airborne:false, landing:false, stamina:100 };
   let stage: FieldTrialRun['stage'] = 'ready';
   const listeners = new Set<() => void>();
@@ -18,10 +20,10 @@ export function createCompanionAbilityFeedback() {
       return () => { listeners.delete(listener); };
     },
     getCooldown: () => cooldown,
-    getFusion: () => fusion,
-    updateFusion(next?:CompanionAbility) {
-      if (next === fusion) return;
-      fusion = next;
+    getAssist: () => assist,
+    updateAssist(next?:CompanionAbility) {
+      if (next === assist) return;
+      assist = next;
       for (const listener of listeners) listener();
     },
     getFlight: () => flight,
@@ -57,43 +59,64 @@ export function TrialAbilityHint({ trial, feedback }: { trial: FieldTrialDefinit
   );
 }
 
-/** Separate hold surface beside the landing button. Capturing just this
- * pointer leaves a second finger on the stick free to change course. */
-export function FlightClimb({ feedback, climb }: { feedback:Feedback; climb:(down:boolean)=>void }) {
+type Hold = (down: boolean) => void;
+
+/** The two altitude keys share one pointer. The other thumb can keep
+ * steering while a third finger touches the camera or the other key. */
+export function FlightClimb({ feedback, climb, dive }: { feedback: Feedback; climb: Hold; dive?: Hold }) {
   const { airborne, landing } = useSyncExternalStore(feedback.subscribe, feedback.getFlight);
-  const pointer = useRef<number | null>(null);
+  const held = useRef<{ id: number | 'Enter'; element: HTMLButtonElement; set: Hold } | null>(null);
   const enabled = airborne && !landing;
+
+  function release() {
+    const active = held.current;
+    if (!active) return;
+    held.current = null;
+    if (active.id !== 'Enter') releasePointer(active.element, active.id);
+    active.set(false);
+  }
+
   useEffect(() => {
     if (!enabled) return;
-    return () => { pointer.current=null; climb(false); };
-  }, [enabled,climb]);
+    const stop = watchPlayInput(release);
+    return () => { stop(); release(); };
+  }, [enabled, climb, dive]);
   if (!enabled) return null;
-  const release = (e:React.PointerEvent<HTMLButtonElement>) => {
-    if (pointer.current !== e.pointerId) return;
-    pointer.current = null;
-    climb(false);
+
+  const button = (set: Hold, descending: boolean) => {
+    const stop = (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (held.current?.id === e.pointerId) release();
+    };
+    return <button type="button" className={descending ? 'world__dive' : 'world__climb'}
+      aria-label={descending ? '按住俯冲' : '按住升空'} aria-keyshortcuts={descending ? 'Q' : 'Space'}
+      title={descending ? '按住俯冲 · Q 键' : '按住升空 · 空格键，摇杆或移动键控制方向'}
+      onPointerDown={e => {
+        if (e.button !== 0 || held.current) return;
+        e.preventDefault();
+        capturePointer(e.currentTarget, e.pointerId);
+        held.current = { id: e.pointerId, element: e.currentTarget, set };
+        set(true);
+      }}
+      onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
+      onKeyDown={e => {
+        if (e.key !== 'Enter' || held.current || e.repeat) return;
+        e.preventDefault();
+        held.current = { id: 'Enter', element: e.currentTarget, set };
+        set(true);
+      }}
+      onKeyUp={e => { if (e.key === 'Enter' && held.current?.id === 'Enter') release(); }}
+      onBlur={() => { if (held.current?.id === 'Enter') release(); }}
+      onContextMenu={e => e.preventDefault()}>
+      <svg viewBox="0 0 44 39" aria-hidden="true" strokeLinejoin="round">
+        <path d="M22 3 40 19 28 16 25 26 22 33 19 26 16 16 4 19Z" fill="#ffdb86" stroke="#402e41" strokeWidth="3"/>
+        <path d="M22 4 37 17 24 13 22 24 20 13 7 17Z" fill="#fffbe4"/>
+        <path d="M6 24 14 21 17 29 11 27 13 33 7 30M38 24 30 21 27 29 33 27 31 33 37 30"
+          fill="#adfff2" stroke="#244654" strokeWidth="1.8"/>
+      </svg>
+      <span>{descending ? '俯冲' : '升空'}</span>{!descending && <kbd>空格</kbd>}
+    </button>;
   };
-  return <button className="world__climb" type="button" aria-label="按住升空" aria-keyshortcuts="Space"
-    title="按住升空 · 空格键，摇杆或移动键控制方向"
-    onPointerDown={e=>{
-      if(e.button!==0 || pointer.current!==null)return;
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      pointer.current=e.pointerId;
-      climb(true);
-    }}
-    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();climb(true);}}}
-    onKeyUp={e=>{if(e.key==='Enter')climb(false);}}
-    onBlur={()=>climb(false)} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
-    onContextMenu={e=>e.preventDefault()}>
-    <svg viewBox="0 0 44 39" aria-hidden="true" strokeLinejoin="round">
-      <path d="M22 3 40 19 28 16 25 26 22 33 19 26 16 16 4 19Z" fill="#ffdb86" stroke="#402e41" strokeWidth="3"/>
-      <path d="M22 4 37 17 24 13 22 24 20 13 7 17Z" fill="#fffbe4"/>
-      <path d="M6 24 14 21 17 29 11 27 13 33 7 30M38 24 30 21 27 29 33 27 31 33 37 30"
-        fill="#adfff2" stroke="#244654" strokeWidth="1.8"/>
-    </svg>
-    <span>升空</span><kbd>空格</kbd>
-  </button>;
+  return <>{button(climb, false)}{dive && button(dive, true)}</>;
 }
 
 export function FlightReadout({ feedback, caption }: {feedback:Feedback;caption:string}) {
@@ -112,19 +135,19 @@ export function CompanionAbilityButton({ feedback, label, activate, ability }: {
 }) {
   const seconds = useSyncExternalStore(feedback.subscribe, feedback.getCooldown);
   const flight = useSyncExternalStore(feedback.subscribe, feedback.getFlight);
-  const fused = useSyncExternalStore(feedback.subscribe, feedback.getFusion);
+  const assist = useSyncExternalStore(feedback.subscribe, feedback.getAssist);
   const coolingDown = (!flight.airborne && seconds > 0) || flight.landing;
   const text = flight.landing ? '着陆中' : flight.airborne ? '降落'
-    : fused === 'assist' ? '疾行合体中' : fused === 'guard' ? '护盾合体中'
-    : fused ? '飞行合体中' : '合体 · ' + label;
+    : assist === 'assist' ? '并肩疾行中' : assist === 'guard' ? '伙伴守护中'
+    : assist ? '同行飞行中' : label;
   const action = useTouchAction(activate, coolingDown);
   return (
     <Button
       size="sm"
       variant="ghost"
       className="world__companion-ability"
-      data-fusion={fused}
-      title={ability === 'assist' ? '合体破障、追击，在野外可加速疾行 4 秒' : '与伙伴合体 · ' + label}
+      data-assist={assist}
+      title={ability === 'assist' ? '伙伴协力破障、追击，在野外可加速疾行 4 秒' : '伙伴能力 · ' + label}
       disabled={coolingDown}
       {...action}
     >

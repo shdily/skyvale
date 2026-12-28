@@ -1,3 +1,4 @@
+import { BRAND } from '@/app/brand';
 import { MenuIcon } from './VoyageIcon';
 import {
   appleTouchDevice, exitWorldFullscreen, isWorldApp, isWorldFullscreen, phonePortrait,
@@ -44,7 +45,7 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
   }, []);
   return <>
     <dialog className="turn-phone" ref={curtain} onCancel={e => e.preventDefault()} aria-labelledby="turn-title">
-      <div className="turn-phone__brand" aria-hidden="true">晴岚物语<span>Skyvale</span></div>
+      <div className="turn-phone__brand" aria-hidden="true">{BRAND.zh}<span>{BRAND.en}</span></div>
       <svg viewBox="0 0 180 148" fill="none" aria-hidden="true">
         <circle cx="90" cy="74" r="64" stroke="#efcf923d" strokeDasharray="2 5"/>
         <path d="M95 14a61 61 0 0 1 55 53l-8-8m8 8 5-10M85 134a61 61 0 0 1-55-53l8 8m-8-8-5 10" stroke="#f4d18f" strokeWidth="2"/>
@@ -57,7 +58,7 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
         </g>
       </svg>
       <h1 id="turn-title">请横屏游玩</h1>
-      <p>将手机横过来，{started ? '继续这段旅程' : '启程前往晴岚群岛'}。</p>
+      <p>将手机横过来，{started ? '继续这段旅程' : '启程前往御风群岛'}。</p>
       <small>若画面没有旋转，请关闭竖屏锁定。</small>
       {!fullscreen && !isWorldApp() && <>
         {supportsWorldFullscreen() && (

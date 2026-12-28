@@ -1,51 +1,73 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { readSaveRecord } from '@/app/appSave';
+import { recordFeeding, refreshGameState, useGameState } from '@/app/gameState';
+import { evolutionStageView } from '../rpg/evolution';
+import { formPreview } from './albumUtils';
 import { Button, Card, CardHead, Stat, Tag } from '@/ui/components';
 import { companionById } from '../rpg/modelCompanions';
+import { petLabel, type PetInstance } from '../rpg/petBreeding';
+import { getRulesFor } from '../rpg/evolutionData';
+import { careForRosterPet } from '../state/rosterState';
+import { SpeciesPortrait } from './SpeciesPortrait';
+import { PartnerMark } from './PartnerMark';
+import { CareFeedback, useCareResponse, type CareGesture, type CareProps } from './CareResponse';
 import { getParkState, BOND_MAX } from '../rpg/petPark';
 import {
   bondTierProgress, bondDecayNotice, bondBattleBonus, bondSkillOf,
   BOND_EVENTS,
 } from '../rpg/bondSystem';
-import { getPetStatus, washPet, offerSnack, SNACK_COST, SNACK_DAILY_LIMIT, STATUS_MAX } from '../rpg/petStatus';
+import { getStatusState, decayStatus, emptyStatus, washPet, offerSnack, SNACK_COST, SNACK_DAILY_LIMIT, WASH_DAILY_LIMIT, STATUS_MAX } from '../rpg/petStatus';
 import {
   TOUCHES, GIFTS, TOUCH_DAILY_LIMIT, GIFT_DAILY_LIMIT, HUG_MIN_BOND,
   touchPet, giftPet, talkToPet, triggerBondEvent, petExpression, bondMetaFor,
-  readInteractionState,
+  readInteractionState, fieldCareDaily, fieldCareOptions, FIELD_CARE_LIMITS,
 } from '../rpg/petInteraction';
 import './pet-care.css';
 
 /**
- * 宠物互动面板：状态四维 + 表情 + 触摸/对话/礼物 + 亲密度事件。
+ * 灵契互动面板：状态四维 + 表情 + 触摸/对话/礼物 + 亲密度事件。
  * 所有动作走 rpg 层纯函数 + 持久化入口，面板只负责展示与刷新。
  */
-export function PetInteractionPanel({ petId, onBack }: { petId: string; onBack?: () => void }) {
-  const [tick, setTick] = useState(0);
-  const [message, setMessage] = useState('');
-  const refresh = () => setTick((value) => value + 1);
-  const run = (result: { ok: boolean; message: string }) => {
-    setMessage(result.message);
-    refresh();
+export function PetInteractionPanel({ petId, onBack, onCareAction }: CareProps & { petId: string; onBack?: () => void }) {
+  const game = useGameState();
+  const pet = companionById(petId);
+  const { response, respond } = useCareResponse(pet?.id ?? '', onCareAction);
+  const feedback = (section: string) => <CareFeedback response={response} section={section}>
+    {pet && <PartnerMark id={pet.id}/>}
+  </CareFeedback>;
+  const run = (result: { ok: boolean; message: string }, gesture: CareGesture, section: string) => {
+    if (result.ok) refreshGameState();
+    respond(result, gesture, section);
   };
 
   const data = useMemo(() => {
     const park = getParkState();
     const pet = park.pets[petId] ?? { bond: 0, stamina: 100, mood: 60, tired: false };
-    const status = getPetStatus(petId);
+    const care = getStatusState();
+    const status = decayStatus(care.pets[petId] ?? emptyStatus(), Date.now());
     const meta = bondMetaFor(petId);
     const record = (readSaveRecord('game') ?? {}) as Record<string, unknown>;
     const interaction = readInteractionState((record as { petInteraction?: unknown }).petInteraction);
     const daily = interaction.daily[petId];
-    const cores = typeof (record as { cores?: number }).cores === 'number' ? (record as { cores: number }).cores : 0;
     return {
-      pet, status, meta, cores,
+      pet, status, meta, cores: game.cores,
+      snacksLeft: SNACK_DAILY_LIMIT - (care.daily[petId]?.snacks ?? 0),
+      washesLeft: WASH_DAILY_LIMIT - (care.daily[petId]?.washes ?? 0),
       touchesLeft: Math.max(0, TOUCH_DAILY_LIMIT - (daily?.touches ?? 0)),
       giftsLeft: Math.max(0, GIFT_DAILY_LIMIT - (daily?.gifts ?? 0)),
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [petId, tick]);
+  }, [petId, game]);
 
-  const pet = companionById(petId);
+  const stage = game.evolutionStages?.[petId] ?? 0;
+  const form = evolutionStageView(petId, stage);
+  const evolution = formPreview(petId, stage);
+  const bond = game.bond?.[petId] ?? 0;
+  const snack = () => {
+    const result = offerSnack(petId);
+    if (!result.ok) return respond(result, 'feed', 'status');
+    const feeding = recordFeeding(petId);
+    respond({ ...result, message: result.message + (feeding.ok && feeding.bond > bond ? ' · 进化亲密度 +1' : '') }, 'feed', 'status');
+  };
   const progress = bondTierProgress(data.pet.bond);
   const bonus = bondBattleBonus(data.pet.bond);
   const skill = bondSkillOf(data.pet.bond);
@@ -55,7 +77,7 @@ export function PetInteractionPanel({ petId, onBack }: { petId: string; onBack?:
   return (
     <Card className="pet-interaction-panel">
       <CardHead
-        title={`${pet?.name ?? '伙伴'} · 互动`}
+        title={`${form.formName || pet?.name || '伙伴'} · 互动`}
         meta={<Tag tone={progress.tier.id === 'soulbound' ? 'accent' : 'default'}>{progress.tier.label}</Tag>}
         action={onBack ? <Button size="sm" variant="quiet" onClick={onBack}>返回</Button> : undefined}
       />
@@ -74,23 +96,30 @@ export function PetInteractionPanel({ petId, onBack }: { petId: string; onBack?:
             <Stat label="体力" value={Math.round(data.status.stamina)} unit={`/${STATUS_MAX}`} />
             <Stat label="清洁" value={Math.round(data.status.cleanliness)} unit={`/${STATUS_MAX}`} />
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <Button size="sm" variant="ghost" onClick={() => run(washPet(petId))}>洗香香</Button>
-            <Button size="sm" variant="ghost" onClick={() => run(offerSnack(petId))}>
-              喂小食（{SNACK_COST} 碎片 · 每日限 {SNACK_DAILY_LIMIT} 次）
+          <div className="pet-care__actions">
+            <Button size="sm" variant="ghost" disabled={!data.washesLeft} onClick={() => run(washPet(petId), 'wash', 'status')}>
+              梳洗 · 剩 {data.washesLeft} 次
+            </Button>
+            <Button size="sm" variant="ghost" disabled={!data.snacksLeft || data.cores < SNACK_COST} onClick={snack}>
+              喂小食 · {SNACK_COST} 碎片 · 剩 {data.snacksLeft} 次
             </Button>
           </div>
+          {feedback('status')}
         </section>
 
         <section aria-label="亲密度">
           <Stat
-            label={`亲密度 · ${progress.tier.label}`}
+            label={`日常好感 · ${progress.tier.label}`}
             value={Math.round(data.pet.bond)}
             unit={`/${BOND_MAX}`}
             hint={progress.next ? `距「${progress.next.label}」还差 ${progress.nextAt - progress.intoNext} 点` : '已达到最高等级'}
           />
           <p style={{ margin: '4px 0', fontSize: 12 }}>{progress.tier.desc}</p>
           <p style={{ margin: 0, fontSize: 12 }}><Tag tone="quiet">{bonus.note}</Tag>{skill ? <Tag tone="accent"> 羁绊技：{skill.name}</Tag> : null}</p>
+          <div className="pet-care__growth">
+            <strong>进化亲密度 {bond}/10</strong>
+            <span>{evolution}</span>
+          </div>
           {notice && <p className="pet-care__notice">{notice}</p>}
         </section>
 
@@ -101,14 +130,15 @@ export function PetInteractionPanel({ petId, onBack }: { petId: string; onBack?:
               const locked = touch.id === 'hug' && data.pet.bond < HUG_MIN_BOND;
               return (
                 <Button key={touch.id} size="sm" variant="subtle" disabled={locked || data.touchesLeft <= 0}
-                  title={locked ? `亲密度需达 ${HUG_MIN_BOND}` : touch.note}
-                  onClick={() => run(touchPet(petId, touch.id))}>
+                  title={locked ? `日常好感需达 ${HUG_MIN_BOND}` : touch.note}
+                  onClick={() => run(touchPet(petId, touch.id), 'pet', 'touch')}>
                   {touch.name}{locked ? ' 🔒' : ''}
                 </Button>
               );
             })}
-            <Button size="sm" variant="ghost" onClick={() => run(talkToPet(petId))}>说说话</Button>
+            <Button size="sm" variant="ghost" onClick={() => run(talkToPet(petId), 'cheer', 'touch')}>说说话</Button>
           </div>
+          {feedback('touch')}
         </section>
 
         <section aria-label="礼物">
@@ -117,11 +147,12 @@ export function PetInteractionPanel({ petId, onBack }: { petId: string; onBack?:
             {GIFTS.map((gift) => (
               <Button key={gift.id} size="sm" variant="subtle" title={gift.note}
                 disabled={data.giftsLeft <= 0 || data.cores < gift.cost}
-                onClick={() => run(giftPet(petId, gift.id))}>
+                onClick={() => run(giftPet(petId, gift.id), 'gift', 'gift')}>
                 {gift.name}（{gift.cost}）
               </Button>
             ))}
           </div>
+          {feedback('gift')}
         </section>
 
         <section aria-label="亲密度事件">
@@ -131,15 +162,66 @@ export function PetInteractionPanel({ petId, onBack }: { petId: string; onBack?:
               const used = event.once && data.meta.seenEvents.includes(event.id);
               return (
                 <Button key={event.id} size="sm" variant={used ? 'quiet' : 'ghost'} disabled={used}
-                  title={event.desc} onClick={() => run(triggerBondEvent(petId, event.id))}>
+                  title={event.desc} onClick={() => run(triggerBondEvent(petId, event.id),
+                    event.id === 'rain-shelter' ? 'guard' : event.id === 'victory-parade' ? 'highFive' : 'cheer', 'event')}>
                   {event.name}{used ? '（已珍藏）' : ''}
                 </Button>
               );
             })}
           </div>
+          {feedback('event')}
         </section>
 
-        {message && <p role="status" style={{ margin: 0, fontSize: 13 }}>{message}</p>}
+      </div>
+    </Card>
+  );
+}
+const CARE_LABELS = { touch: '抚摸', feed: '喂食', gift: '赠礼' } as const;
+
+export function RosterInteractionPanel({ pet, onBack, onCareAction }: CareProps & { pet: PetInstance; onBack: () => void }) {
+  const game = useGameState();
+  const { response, respond } = useCareResponse(pet.speciesId, onCareAction, pet.uid);
+  const daily = fieldCareDaily(game.roster?.care?.[pet.uid]);
+  const options = fieldCareOptions(pet, daily, game.petPark?.food ?? {}, game.cores);
+  const affection = pet.affection ?? 0;
+  const progress = bondTierProgress(affection);
+  const condition = getRulesFor(pet.speciesId).flatMap(rule => rule.conditions).find(c => c.kind === 'affection');
+  return (
+    <Card className="pet-interaction-panel">
+      <CardHead title={`${petLabel(pet)} · Lv.${pet.level}`}
+        meta={<Tag tone="quiet">回响碎片 {game.cores}</Tag>}
+        action={<Button size="sm" variant="quiet" onClick={onBack}>返回</Button>} />
+      <div className="pet-care__body">
+        <div className="pet-care__friend">
+          <span className="pet-care__portrait" data-shiny={pet.shiny || undefined}>
+            <SpeciesPortrait speciesId={pet.speciesId} />
+          </span>
+          <div>
+            <strong>亲密度 {affection}/{BOND_MAX} · {progress.tier.label}</strong>
+            <progress max={BOND_MAX} value={affection} aria-label="野外伙伴亲密度" />
+            <p>{condition ? affection >= condition.minAffection ? '心意相通，已可前往进化。'
+              : `再增加 ${condition.minAffection - affection} 点亲密度可结伴进化。` : '出战获胜也能增加 1 点亲密度。'}</p>
+          </div>
+        </div>
+        {(['touch', 'feed', 'gift'] as const).map(kind => (
+          <section key={kind} aria-label={CARE_LABELS[kind]}>
+            <strong>{CARE_LABELS[kind]} · 今日剩余 {FIELD_CARE_LIMITS[kind] - daily[kind]} 次</strong>
+            <div className="pet-care__options">
+              {options.filter(option => option.kind === kind).map(option => (
+                <Button key={option.id} size="sm" variant="subtle" disabled={!!option.reason}
+                  onClick={() => respond(careForRosterPet(pet.uid, option.id), kind === 'touch' ? 'pet' : kind, kind)}>
+                  <span>{option.name}{!option.reason && ` +${option.gain}`}
+                    <small>{option.reason || (option.stock ? `库存 ${option.stock} 份`
+                      : option.cost ? `${option.cost} 碎片` : '不消耗碎片')}</small>
+                  </span>
+                </Button>
+              ))}
+            </div>
+            <CareFeedback response={response} section={kind}>
+              <SpeciesPortrait speciesId={pet.speciesId}/>
+            </CareFeedback>
+          </section>
+        ))}
       </div>
     </Card>
   );

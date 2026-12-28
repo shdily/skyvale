@@ -17,6 +17,8 @@ const bundle = await build({
     "export { RIDGE_HIKE } from './src/world/rpg/ridgeHike'",
     "export { expandedSpeciesById } from './src/world/rpg/petStats'",
     "export { ROAMING_SPOTS } from './src/world/render/roamingCatalog'",
+    "export { weatherAt } from './src/world/render/regionalSky'",
+    "export { availableIn, speciesSlot } from './src/world/rpg/wildEncounter'",
   ].join(';') },
   platform:'node', bundle:true, format:'esm', write:false,
   define: { 'import.meta.env.DEV':'false', 'import.meta.env.MODE':'"production"' },
@@ -55,6 +57,18 @@ async function openBook(tab) {
   await page.locator('.city-shortcut').click();
   await page.locator('.town-book nav').getByText(tab,{exact:true}).click();
 }
+async function setFieldClock(spot) {
+  const slot=map.speciesSlot(spot.speciesId);
+  const weather=map.weatherAt(spot.x,spot.z).weather;
+  const time=['day','dawn','dusk','night'].find(t=>map.availableIn(slot,t,weather));
+  assert.ok(time,'missing natural population window '+spot.id);
+  const world=page.locator('.world[data-clock]');
+  if(await world.getAttribute('data-clock')===time)return;
+  const key=page.locator('.sky-clock .world__weather-pill[data-clock="'+time+'"]');
+  if(!await key.isVisible())await page.locator('.world__travel-toggle').click();
+  await key.click();
+  await page.locator('.world[data-clock="'+time+'"]').waitFor();
+}
 try {
   await page.addInitScript(() => {
     const completed = {};
@@ -90,7 +104,7 @@ try {
     await checkLanding(stop,4);
   }
   for (const stop of map.CITY_VISITS) {
-    await openBook(stop.street === 'bell-market' ? '铃帆集' : '云冠王城');
+    await openBook(stop.street === 'bell-market' ? '归帆集' : '云冠王城');
     await page.locator('.city-map').getByRole('button',{name:stop.name,exact:true}).click();
     await page.locator('.city-buttons').getByRole('button',{name:'前往'+stop.name,exact:true}).click();
     await checkLanding(stop,.32,stop.npc.name);
@@ -110,9 +124,21 @@ try {
   for (const spot of map.ROAMING_SPOTS) {
     const place = map.FRONTIER_SITES.find(s => s.id === spot.siteId);
     const species = map.expandedSpeciesById(spot.speciesId);
+    assert.ok(spot.placeName?.trim(),spot.id+' needs a mapped place');
+    if(place)assert.equal(spot.placeName,place.name);
+    await setFieldClock(spot);
     await openBook('寻精灵');
-    await page.getByRole('button',{name:'前往'+place.name+'寻找'+species.name,exact:true}).click();
+    await page.getByRole('button',{name:'前往'+spot.placeName+'寻找'+species.name,exact:true}).click();
     await checkLanding(spot,3,species.name);
+    const label=page.locator('.wild-meet-hud[data-spot="'+spot.id+'"]');
+    await label.getByRole('button',{name:new RegExp('锁定.*'+species.name)}).waitFor();
+    const lock=label.locator('.wild-meet-hud__lock');
+    await lock.click();
+    await label.locator('.wild-meet-hud__aim').waitFor();
+    await label.getByRole('button',{name:'潜行'}).click();
+    await label.getByRole('button',{name:'起身'}).click();
+    await lock.click();
+    await label.locator('.wild-meet-hud__aim').waitFor({state:'hidden'});
   }
   assert.deepEqual(errors,[]);
   console.log('Distinct travel action destinations:',landings.size);

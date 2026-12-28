@@ -1,3 +1,4 @@
+import { BRAND } from '@/app/brand';
 import type { Route } from '@/app/router';
 
 /**
@@ -15,8 +16,8 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   {
     id: 'world',
-    label: '晴岚物语',
-    hint: '驾驭回响之力，在三片地区探索 21 座知识遗迹',
+    label: BRAND.zh,
+    hint: '与精灵结契，乘风探索群岛与双城',
     path: '/world',
     owns: ['world'],
     primary: true,

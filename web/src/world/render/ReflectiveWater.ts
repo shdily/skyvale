@@ -19,7 +19,7 @@ import { useFastWaterVariant } from './waterVariant';
  * - Physical Schlick Fresnel grazing blend into deep emerald-teal/indigo water absorption
  * - Molten-gold sun specular path (REF 00 / 03 / 11 / 18) & raindrop concentric ripple rings (REF 02)
  * - Soft feathered shoreline edge alpha + synchronized exponential height fog
- * - Strictly skipped on `lowCapacity || softwareRendering` so mobile remains locked at 60 FPS!
+ * - Reject the back plane and off-screen bounds before any auxiliary render.
  */
 
 export interface ReflectiveWaterOptions {
@@ -231,11 +231,30 @@ export function createReflectiveWater(opts: ReflectiveWaterOptions): ReflectiveW
       uReflectionToWorld: { value: new THREE.Matrix4() },
     });
   }
-  if (indoor || harbor) {
+  {
+    const frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+    const eye = new THREE.Vector3(), normal = new THREE.Vector3(), origin = new THREE.Vector3();
+    const bounds = new THREE.Box3();
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    // The bound includes horizontal shoaling compression in every weather.
+    const margin = harbor ? 1 : .12;
+    geo.boundingSphere!.radius += margin;
     const buffer = new THREE.Vector2();
     const target = mesh.getRenderTarget();
     const drawReflection = mesh.onBeforeRender;
     mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+      normal.setFromMatrixColumn(mesh.matrixWorld,2).normalize();
+      origin.setFromMatrixPosition(mesh.matrixWorld);
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      if (eye.sub(origin).dot(normal) <= 0) return;
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      bounds.copy(geo.boundingBox!).applyMatrix4(mesh.matrixWorld).expandByScalar(margin);
+      if (!frustum.intersectsBox(bounds)) return;
+      if (!indoor && !harbor) {
+        drawReflection.call(mesh, renderer, scene, camera, geometry, material, group);
+        return;
+      }
       renderer.getDrawingBufferSize(buffer);
       const largeFrame = buffer.x >= 6000 && buffer.y >= 3200;
       const width = largeFrame ? Math.min(2048, res * 2, renderer.capabilities.maxTextureSize) : res;

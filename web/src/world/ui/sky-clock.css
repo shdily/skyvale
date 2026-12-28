@@ -1,4 +1,4 @@
-/* Two clock stops. The embroidered district badge reports the climate,
+/* Four clock stops. The embroidered district badge reports the climate,
    and never changes it. */
 :root .world.world--adventure .world__hud-top #world-weather-actions .world__weather-strip.sky-clock {
   display:inline-flex;align-items:center;justify-content:center;gap:4px;
@@ -30,6 +30,12 @@
 :root .world.world--adventure .world__hud-top #world-travel-actions #world-weather-actions .world__weather-strip.sky-clock {
   display:flex;justify-content:space-evenly;align-items:center;
   width:100%;height:auto;max-width:none;padding:0;gap:3px;box-shadow:none;border:0;background:none;
-  & button.world__weather-pill {white-space:nowrap;flex:0 0 auto;width:auto;height:44px;flex-direction:row;gap:4px;padding:0 7px;min-width:48px;min-height:44px;font-size:12px;}
-  & .sky-clock__district {padding-left:6px;}
+  & button.world__weather-pill {white-space:nowrap;flex:1 1 0;width:auto;height:44px;flex-direction:row;gap:3px;padding:0 3px;min-width:44px;min-height:44px;font-size:12px;}
+  & button[data-clock=dawn] .voyage-icon {transform:scaleX(-1);color:#ffdfa4;}
+  & .sky-clock__district {padding-left:6px;margin-left:1px;}
+  @media (max-width: 960px), (max-height: 540px) {
+    & button.world__weather-pill {flex-direction:column;gap:1px;}
+    & button.world__weather-pill .voyage-icon {width:18px;height:18px;}
+    & .sky-clock__district {max-width:6em;font-size:11px;white-space:normal;}
+  }
 }

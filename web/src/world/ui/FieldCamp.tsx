@@ -6,7 +6,9 @@ import { FIRST_EGGS, trailLength } from '../rpg/fieldTrail';
 import { checkBreeding, petLabel, petStatsOf, type PetInstance } from '../rpg/petBreeding';
 import { EGG_STEPS, MIN_BREED_LEVEL, expandedSpeciesById, natureById, speciesChain } from '../rpg/petStats';
 import { RARITY_LABELS } from '../rpg/petIV';
-import { ENCOUNTER_REGIONS, TIME_SLOT_LABELS, speciesRegion, timeSlotAt } from '../rpg/wildEncounter';
+import { ENCOUNTER_REGIONS, TIME_SLOT_LABELS, speciesRegion, timeSlotAt, type TimeSlotId,
+  availableIn, habitatHint, WILD_WEATHER_LABELS, wildSky } from '../rpg/wildEncounter';
+import type { WeatherPreset } from '../render/look';
 import {
   ROSTER_BOX_CAP, ROSTER_PARTY_MAX, arrangeRosterParty, chooseFirstEgg, fieldParty,
   hatchRosterEgg, pairRosterPets, releaseRosterPet, setFieldTrail, type RosterSave,
@@ -17,6 +19,8 @@ import './field-camp.css';
 
 export type CampPage = 'tracks' | 'nest' | 'team';
 interface Props {
+  time?: TimeSlotId;
+  weather?: WeatherPreset;
   initialPage?: CampPage;
   game: GameSnapshot;
   roster: RosterSave;
@@ -24,7 +28,7 @@ interface Props {
   onClose: () => void;
 }
 const icons = { tracks: 'explore', nest: 'camp', team: 'duel' } as const;
-const pages = { tracks: '野外寻迹', nest: '孵化暖巢', team: '出战编队' };
+const pages = { tracks: '野外寻迹', nest: '灵脉共育', team: '出战编队' };
 const nameOf = (id: string) => expandedSpeciesById(id)?.name ?? '伙伴';
 const families: Record<string, string> = { avian: '飞羽', beast: '走兽', spirit: '精灵', water: '水生', golem: '岩灵' };
 const mark = (id: string) => {
@@ -34,7 +38,7 @@ const mark = (id: string) => {
   </i>;
 };
 
-export function FieldCamp({ initialPage, game, roster, onMeet, onClose }: Props) {
+export function FieldCamp({ initialPage, game, roster, time, weather, onMeet, onClose }: Props) {
   const { egg } = roster.daycare;
   const [page, show] = useState<CampPage>(initialPage ?? (egg && egg.progress >= egg.requiredSteps ? 'nest' : 'tracks'));
   return <Dialog open wide bodyScroll title="巡野营地" onClose={onClose}
@@ -46,7 +50,7 @@ export function FieldCamp({ initialPage, game, roster, onMeet, onClose }: Props)
           {id === 'nest' && egg && egg.progress >= egg.requiredSteps && ' · 可孵化'}
         </button>)}
       </nav>
-      {page === 'tracks' && <Tracks game={game} roster={roster} onMeet={onMeet} onClose={onClose}/>}
+      {page === 'tracks' && <Tracks game={game} roster={roster} time={time} weather={weather} onMeet={onMeet} onClose={onClose}/>}
       {page === 'nest' && <Nest roster={roster} onClose={onClose} team={() => show('team')}/>}
       {page === 'team' && <Team roster={roster} search={() => show('tracks')}/>}
     </div>
@@ -82,12 +86,12 @@ function TrailArt({ egg = false }: { egg?: boolean }) {
   </svg>;
 }
 
-function Tracks({ game, roster, onMeet, onClose }: Props) {
+function Tracks({ game, roster, onMeet, onClose, time, weather }: Props) {
   const { trail } = roster;
   const [area, setArea] = useState(() => (trail && speciesRegion(trail.speciesId)) || ENCOUNTER_REGIONS[0].id);
   const [abandon, setAbandon] = useState(false);
   const region = ENCOUNTER_REGIONS.find(r => r.id === area)!;
-  const now = timeSlotAt(new Date());
+  const now = time ?? timeSlotAt(new Date());
   const length = trail ? trailLength(trail.speciesId) : 0;
   const full = roster.instances.length >= ROSTER_BOX_CAP;
   return <div className="field-camp__grid">
@@ -96,9 +100,10 @@ function Tracks({ game, roster, onMeet, onClose }: Props) {
       <h3>{trail ? nameOf(trail.speciesId) + '的足迹' : '顺着足迹找伙伴'}</h3>
       {trail ? <>
         <progress max={length} value={trail.steps} aria-label="寻迹进度"/>
-        <b>{trail.steps} / {length} 步 · {TIME_SLOT_LABELS[trail.timeSlot]}的线索</b>
+        <b>{trail.steps} / {length} 步 · {TIME_SLOT_LABELS[trail.timeSlot]}
+          {trail.weather && ' · ' + WILD_WEATHER_LABELS[wildSky(trail.timeSlot, trail.weather)]}的线索</b>
         <p>{trail.steps < length ? '在野外步行或奔跑，找到踪迹后回到这里接近它。' :
-          full ? '请先到出战编队腾出仓库位置。' : '发现目标！接近后可直接捕捉，也可以先与伙伴合体应战。'}</p>
+          full ? '请先到出战编队腾出仓库位置。' : '发现目标！接近后可直接捕捉，也可以和伙伴并肩应战，再尝试捕捉。'}</p>
         <button className="camp-gold" type="button" disabled={full && trail.steps >= length}
           onClick={trail.steps >= length ? onMeet : onClose}>{trail.steps >= length ? '接近目标' : '继续赶路'}</button>
         {abandon ? <div className="field-camp__actions">
@@ -114,23 +119,23 @@ function Tracks({ game, roster, onMeet, onClose }: Props) {
             {r.name}{game.level < r.requiredLevel ? ' · Lv.' + r.requiredLevel + ' 开启' : ''}
           </option>)}
         </select>
-        {TIME_SLOT_LABELS[now]}
+        {TIME_SLOT_LABELS[now]}{weather && ' · ' + WILD_WEATHER_LABELS[wildSky(now, weather)]}
       </label>
       <div className="field-camp__list">
         {region.slots.map(slot => {
           const pet = expandedSpeciesById(slot.speciesId)!;
-          const available = !slot.slots || slot.slots.includes(now);
+          const available = availableIn(slot, now, weather);
           const found = game.petDex?.entries[pet.id]?.caught;
           return <button type="button" key={pet.id} disabled={!available || !!trail}
             data-active={pet.id === trail?.speciesId}
             onClick={() => {
-              if (!setFieldTrail(pet.id)) return toast('时段已更换，请重新选择线索。', 'warning');
+              if (!setFieldTrail(pet.id, now, weather)) return toast('环境已变化，请重新选择线索。', 'warning');
               toast('开始寻迹 · ' + pet.name + '，在野外步行或奔跑。', 'success');
               onClose();
             }}>
             {mark(pet.id)}<span><strong>{pet.name}{found && ' ✓'}</strong>
               <small>{RARITY_LABELS[pet.rarity]} · {pet.element}系</small></span>
-            <em>{available ? trailLength(pet.id) + ' 步' : slot.slots?.map(s => TIME_SLOT_LABELS[s]).join('/') + '限定'}</em>
+            <em>{available ? trailLength(pet.id) + ' 步' : habitatHint(slot) + '限定'}</em>
           </button>;
         })}
       </div>
@@ -202,7 +207,7 @@ function Team({ roster, search }: Pick<Props, 'roster'> & { search: () => void }
   const [confirm, setConfirm] = useState(false);
   const pet = roster.instances.find(p => p.uid === selected) ?? roster.instances[0];
   if (!pet) return <section className="field-camp__empty">
-    <TrailArt/><h3>还没有出战伙伴</h3><p>去野外寻迹捕捉伙伴，或在孵化暖巢领取第一枚蛋。</p>
+    <TrailArt/><h3>还没有出战伙伴</h3><p>去野外寻迹捕捉伙伴，或在灵脉共育领取第一枚蛋。</p>
     <button className="camp-gold" type="button" onClick={search}>去寻迹</button>
   </section>;
   const stats = petStatsOf(pet);
@@ -255,7 +260,7 @@ function Team({ roster, search }: Pick<Props, 'roster'> & { search: () => void }
           </button>;
         })}
       </div>
-      <p>开战时与首位伙伴合体，可在战斗中切换搭档。满队时先将一只转为候补。</p>
+      <p>伙伴按队列出战。战斗中可换人，共鸣由各自保留。满队后先将一只转为候补。</p>
     </section>
   </div>;
 }

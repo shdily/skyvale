@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '@/app/router';
-import { HelpChip, Icon, Segmented, Slider, Tag } from '@/ui/components';
+import { Icon, Segmented, Slider, Tag } from '@/ui/components';
+import { HelpChip } from '@/ui/components/HelpChip';
 import { TopBar } from '@/ui/TopBar';
 import { loadMnistLite } from '@/train/mnist';
 import { MnistTrainer } from '@/train/mnistTrainer';

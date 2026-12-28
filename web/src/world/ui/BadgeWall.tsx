@@ -46,7 +46,7 @@ export function BadgeWall({ onClose }: BadgeWallProps) {
       <header className="badge-wall__head">
         <div>
           <h2>徽章墙</h2>
-          <p>已收集 {owned.length}/{entries.length} 枚道馆徽章</p>
+          <p>已收集 {owned.length}/{entries.length} 枚星曜徽章</p>
         </div>
         {onClose && <button type="button" onClick={onClose}>关闭</button>}
       </header>
@@ -62,7 +62,7 @@ export function BadgeWall({ onClose }: BadgeWallProps) {
             </span>
             <strong className="badge-slot__name">{entry.owned ? entry.badgeName : '未获得'}</strong>
             <span className="badge-slot__gym">{entry.gymName} · {entry.element}系</span>
-            <small className="badge-slot__effect">{entry.owned ? entry.effect.desc : '挑战对应道馆获得'}</small>
+            <small className="badge-slot__effect">{entry.owned ? entry.effect.desc : '挑战对应试炼庭获得'}</small>
           </article>
         ))}
       </div>
@@ -74,7 +74,7 @@ export function BadgeWall({ onClose }: BadgeWallProps) {
             {effectLines.map(line => <li key={line}>{line}</li>)}
           </ul>
         ) : (
-          <p className="badge-wall__empty">尚无徽章效果，去挑战道馆吧。</p>
+          <p className="badge-wall__empty">尚无徽章效果，去星曜试炼庭吧。</p>
         )}
       </div>
 

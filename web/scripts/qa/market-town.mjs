@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { Raycaster, Vector3 } from 'three';
 import { createWorldServer } from './world-test-server.mjs';
+import { verifyDistrictBudget } from './district-render-budget.mjs';
 
 const vite=await createWorldServer();
 try {
@@ -163,15 +164,13 @@ try {
       const meshY=ray.intersectObject(town.group,true)[0]?.point.y;
       assert.ok(Math.abs(meshY-floor)<.025,'bridge height '+[x,z,meshY,floor]);
     }
-    // Keep the original bell-tower market budget intact. The new sections
-    // include a separate inlay batch per district, culled outside town.
-    assert.ok(oldDraws<=18&&oldTriangles<=(compact?48000:64000));
-    assert.ok(draws-oldDraws<=42&&triangles-oldTriangles<=(compact?175000:195000));
+    // Retain a separate check on distance-culling sources before packing.
     town.update(0,new Vector3(X+310,Y,Z));
     const culled=town.group.children.filter(p=>!p.visible);
     assert.ok(culled.length>=18&&culled.every(p=>p.userData.quarter));
     town.update(0,new Vector3(X-82,Y,Z-31));
     assert.ok(town.group.getObjectByName('远帆商会 · 细部').visible);
+    await verifyDistrictBudget(vite,town,'market',compact);
     town.dispose();
     assert.equal(disposed,draws);
     assert.equal(released,materials.size);

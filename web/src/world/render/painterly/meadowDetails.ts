@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PainterlyAir } from './air';
 import { flowerPlacementPars, flowerSeeds, flowerUniforms } from './flowers';
-import { PLACE } from './meadowPlacement';
+import { LEAN, PLACE } from './meadowPlacement';
 import { shadowed } from './paint';
 
 // A near-field tile for seed heads, forest litter, mushroom rings and dusk insects.
@@ -37,8 +37,9 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
       vec3 transformed = vec3(gW.x, gGround.r, gW.y);
       vec2 offset = vec2(0.0); float height = 0.0;
       if (kind < 0.5) {
+        ${LEAN}
         cover *= smoothstep(0.12, 0.39, gGround.b);
-        offset = side * x * 0.12 + uWind.xy * y * y * (0.02 + 0.03 * sin(uNow + seed.x * 61.0));
+        offset = side * x * 0.12 + gLean * y * y * .26;
         height = y * .74 * (1.-.51*frost);
       } else if (kind < 2.5) {
         float angle = seed.z * 6.283185;
@@ -49,7 +50,7 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
         height = mix(0.023, 0.085, pebble);
         // Litter collects on sparsely grown banks and in breaks between drifts.
         cover *= 1.0 - smoothstep(0.12, 0.48, gGround.b);
-        transformed.y = meadowHeight(gW + offset);
+        transformed.y = meadowHeight(gW + offset * cover);
       } else if (kind < 3.5) {
         cover *= (1.-frost)*smoothstep(0.44, 0.64, habitat);
         offset = side * x * 0.19;
@@ -62,7 +63,13 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
         offset = side * x * 0.035;
         height = (y - 0.5) * 0.07;
       }
-      transformed.xz += offset * cover;
+      if (kind < .5 || (kind > 2.5 && kind < 3.5)) {
+        vec3 slope;
+        transformed = meadowBase(transformed,offset*cover,y,slope);
+        transformedNormal = normalMatrix * normalize(slope);
+      } else {
+        transformed.xz += offset * cover;
+      }
       transformed.y += height * size * cover;
       if (cover < 0.025) transformed.y = -10000.0;
       vP = vec2(x,y); vWorld = transformed; vK = kind; vS = seed.w;`,
@@ -108,7 +115,8 @@ export function createMeadowDetails(air: PainterlyAir, ground: THREE.DataTexture
       float alpha = smoothstep(-aa,aa,edge);
       if (alpha < 0.04) discard;
       pigment = mix(ink,pigment,smoothstep(0.015,0.065 + aa,edge));
-      vec3 col = lit(pigment,light * sunReach(),0.82);
+      vec3 col = lit(pigment,light * sunReach(),0.82)
+        +pigment*(lamps(vWorld)+stormLight(vWorld,vec3(0.,1.,0.)));
       if (vK > 3.5) col += pigment * (0.65 + 0.35*sin(uNow*2.4 + vS*57.0));
       gl_FragColor = vec4(air(col,vWorld),alpha);`,
   });

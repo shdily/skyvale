@@ -19,12 +19,12 @@ const lanes = ['左','中','右'];
 const rules = {
   'seed-hollow':'先听籽铃，再按亮起的顺序敲响。可以随时重听。',
   'shale-creek':'看三处雨量，把叶伞移到雨最多的一处。接住下一阵雨。',
-  'wind-perch':'风会改变方向。调整风标，让出发角加上风偏等于落点。',
+  'wind-perch':'转动风标，抵消侧风。让信羽顺着虚线飞向落点。',
 };
-const lessons = {
-  'seed-hollow':'顺序也是信息。同一组音符换个顺序，旋律就变了。',
-  'shale-creek':'选出最大值的位置，就是 argmax。雨量会变，选法不变。',
-  'wind-perch':'落点减去目标得到带符号的误差。朝相反方向修正，就能靠近目标。',
+const reunions = {
+  'seed-hollow':'伙伴轻摇籽铃，把最后一声留给了你。',
+  'shale-creek':'叶伞下的小苗直起了腰，伙伴抖掉水珠，挨到你身边。',
+  'wind-perch':'信羽越过山脊，远处的栖木上亮起一盏回信灯。',
 };
 const request = (site:WildHabitat, best:number):VisitRequest => ({
   site:site.id,rank:Math.min(best+1,VISIT_LIMIT),seed:Math.floor(Math.random()*4294967296),
@@ -115,7 +115,7 @@ export const HabitatVisit = forwardRef<WildCaptureControls,Props>(function Habit
       <footer><button type="button" onClick={onTrail}>追踪试炼</button><button ref={start} type="button" className="visit__gold" onClick={()=>begin(false)}>开始合练</button></footer>
     </> : stage==='done' ? <>
       <strong role="status">{reward?`默契升至 ${round.rank} 阶 · +${reward} 碎片`:'合练完成 · 默契已满'}</strong>
-      <p>{lessons[site.id]}</p>
+      <p>{reunions[site.id]}</p>
       <footer><button type="button" onClick={onTrail}>追踪试炼</button><button type="button" ref={next} className="visit__gold" onClick={()=>begin(true)}>{round.rank<VISIT_LIMIT?'挑战下一阶':'再来一次'}</button></footer>
     </> : <>
       <output aria-live="polite" data-miss={!!hint}>{hint || (turn.kind==='bell' ? (active?'轮到你了，按顺序回奏':`听第 ${beat+1} 音　${names[note]??'♪'}`) :
@@ -135,6 +135,7 @@ export const HabitatVisit = forwardRef<WildCaptureControls,Props>(function Habit
           <svg viewBox="0 0 140 66" aria-label={`风标 ${angle} 度`} role="img">
             <path d="M15 6V57H66A51 51 0 0 0 15 6Z" fill="#7bcabe19" stroke="#f6db9988"/>
             <path d="M15 57H70" strokeDasharray="3 3" stroke="#a6fded" strokeWidth="3" transform={`rotate(${-turn.goal} 15 57)`}/>
+            <path d="M15 57H65" stroke="#ffdda4" strokeWidth="2" transform={`rotate(${-angle-turn.drift} 15 57)`}/>
             <path d="M15 57H59M51 52L60 57L51 62" fill="none" stroke="#ffcf74" strokeWidth="3" transform={`rotate(${-angle} 15 57)`}/>
             <text x="82" y="42" fontSize="23" fill="#fff4d0">{angle}°</text>
           </svg>

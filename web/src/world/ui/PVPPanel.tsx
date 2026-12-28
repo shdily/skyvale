@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useGameState } from '@/app/gameState';
 import { cx } from '@/shared/utils';
 import {
-  MAX_PVP_TEAM, beginPvpBattle, buildPvpTeam, createPrep, makeFighter,
+  MAX_PVP_TEAM, beginPreparedPvp, createPrep, forecastPvpAction,
   playPvpTurn, settlePvp, toggleBan, toggleSelected, validatePrep,
-  type PvpBattleState, type PvpBeat, type PvpPrep, type PvpSkill, type PvpSettlement,
+  type PvpBattleState, type PvpBeat, type PvpPrep, type PvpSettlement,
 } from '@/world/rpg/pvpBattle';
 import { findMatch, ladderPool, type MatchProfile } from '@/world/rpg/pvpMatchmaking';
 import {
@@ -14,10 +14,12 @@ import {
 import {
   appendRecord, makeRecord, readStore, writeStore, type RecordStore,
 } from '@/world/rpg/battleRecord';
-import { companionById, type CompanionId } from '@/world/rpg/modelCompanions';
-import { challengeMoveReady, challengeMoves } from '../rpg/challengeMoves';
-import { skills, type PetFighter } from '@/world/combat/petBattle';
-import { ChallengeFusion, useChallengeFusion, useChallengeFocus, type ChallengeFusionChange } from './ChallengeFusion';
+import { companionById } from '@/world/rpg/modelCompanions';
+import { challengeMoveReady, challengeMoves, type ChallengeAction } from '../rpg/challengeMoves';
+import { evolutionStageView } from '../rpg/evolution';
+import { skills, species } from '@/world/combat/petBattle';
+import { ChallengePlan } from './ChallengePlan';
+import { ChallengeFusion, useBattlePartner, useChallengeFocus, type PartnerChange } from './ChallengeFusion';
 import './pvp-ranking.css';
 
 /**
@@ -29,8 +31,6 @@ import './pvp-ranking.css';
  */
 
 type Phase = 'lobby' | 'prep' | 'battle' | 'result';
-
-const nameOf = (id: string) => companionById(id)?.name ?? id;
 
 function toMatchProfile(profile: PvpProfile): MatchProfile {
   return {
@@ -56,13 +56,12 @@ function HpBar({ name, hp, max }: { name: string; hp: number; max: number }) {
   );
 }
 
-export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionChange }) {
+export function PVPPanel({ onPartnerChange }: { onPartnerChange?: PartnerChange }) {
   const game = useGameState();
   const [profile, setProfile] = useState<PvpProfile>(() => readProfile() ?? defaultProfile());
   const [store, setStore] = useState<RecordStore>(() => readStore());
   const [phase, setPhase] = useState<Phase>('lobby');
   const [searching, setSearching] = useState(false);
-  const [waited, setWaited] = useState(0);
   const [opponent, setOpponent] = useState<MatchProfile | null>(null);
   const [prep, setPrep] = useState<PvpPrep | null>(null);
   const [battle, setBattle] = useState<PvpBattleState | null>(null);
@@ -70,9 +69,11 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
   const [summary, setSummary] = useState<{ settle: PvpSettlement; delta: number } | null>(null);
   const [rematchWins, setRematchWins] = useState(0);
   const startedAt = useRef(0);
+  const settled = useRef(false);
   const activePet = battle?.player.team[battle.player.active];
   const commandFocus = useChallengeFocus<HTMLDivElement>();
-  useChallengeFusion(phase === 'battle' && activePet ? activePet.id : null, onFusionChange);
+  const partner = useBattlePartner(phase === 'battle' && activePet ? activePet.id : null,
+    onPartnerChange, battle?.result === 'won');
   const report = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = report.current;
@@ -94,6 +95,14 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
   const pool = ladderPool(12, 20250106);
   const tier = tierOf(profile.mmr);
   const owned = Object.keys(game.companions);
+  const nameOf = (id: string) => {
+    const ally = companionById(id);
+    return ally ? evolutionStageView(ally.id, game.evolutionStages?.[id] ?? 0).formName : '未知伙伴';
+  };
+  const prepName = (id: string) => {
+    const ally = companionById(id);
+    return ally ? nameOf(id) + ' · ' + species[ally.id][0] : nameOf(id);
+  };
   const prepCheck = prep ? validatePrep(prep, game) : { ok: false, reason: '' };
 
   const beginSearch = (): void => {
@@ -103,7 +112,6 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
       searchTimerRef.current = null;
     }
     setSearching(true);
-    setWaited(0);
     const step = (elapsed: number): void => {
       const outcome = findMatch(toMatchProfile(profile), pool, elapsed);
       if (outcome.kind === 'found' || outcome.kind === 'bot') {
@@ -114,7 +122,6 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
         setPhase('prep');
         return;
       }
-      setWaited(elapsed + 6000);
       searchTimerRef.current = window.setTimeout(() => {
         searchTimerRef.current = null;
         step(elapsed + 6000);
@@ -127,37 +134,30 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
     if (!prep || !opponent) return;
     const check = validatePrep(prep, game);
     if (!check.ok) return;
-    const playerTeam = prep.selected
-      .map(id => makeFighter(game, id as CompanionId))
-      .filter((fighter): fighter is PetFighter => fighter !== null);
-    let rivalTeam = buildPvpTeam(game, [...prep.banned, ...prep.selected]);
-    if (!rivalTeam) rivalTeam = buildPvpTeam(game, prep.banned);
-    if (!playerTeam.length || !rivalTeam) return;
     const seed = (Date.now() ^ (rematchWins + 1) * 7919) >>> 0;
-    const state = beginPvpBattle(profile.name, opponent.name, playerTeam, rivalTeam, seed);
+    const state = beginPreparedPvp(game, prep, profile.name, opponent.name, seed);
     if (!state) return;
     startedAt.current = Date.now();
+    settled.current = false;
     setBattle(state);
     setLog([]);
     setSummary(null);
     setPhase('battle');
   };
 
-  const useSkill = (skill: PvpSkill): void => {
-    if (!battle || battle.result !== 'choose') return;
+  const act = (skill: ChallengeAction): void => {
+    if (!battle || battle.result !== 'choose' || settled.current) return;
     const beats = playPvpTurn(battle, skill);
     if (!beats.length) return;
+    const playerSkill = beats.find(beat => beat.side === 'player' && beat.skill)?.skill;
+    if (playerSkill) partner.play(playerSkill);
     const finalState = beats[beats.length - 1].state;
     const history = [...log, ...beats];
     setLog(history);
     setBattle(finalState);
     if (finalState.result !== 'choose' && opponent) {
-      // 🔴 禁令（T04 / 架构文档 §4.3 调用点 C、R10）：PVP 结算**禁止**调用
-      //   · reportQuestProgress('battle', 1)  —— 玩家可反复打 AI 刷任务进度（刷分漏洞）
-      //   · triggerBondEvent(id, 'victory-parade') —— 该事件 once:false，可无限刷亲密度
-      //   · recordBattleLoss()               —— winStreak 是野外连胜语义，PVP 输不应清零
-      // PVP 结算只写 localStorage（mtlab.pvp.profile.v1 / records.v1），与 'game' 存档隔离。
-      // 若将来要加 PVP 奖励，必须走独立的、有限额的口径，不要复用上面三个入口。
+      // Arena results live in the local ladder; never write adventure rewards or streaks.
+      settled.current = true;
       const settle = settlePvp(finalState, history);
       const won = finalState.result === 'won';
       const rated = rateMatch(profile, opponent.mmr, won);
@@ -198,7 +198,7 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
   return (
     <div {...commandFocus} className="prk-panel">
       <header className="prk-head">
-        <strong>PVP 对战</strong>
+        <strong>巅峰竞技场</strong>
         {/* tier.color 是 rankingSystem 的数据色（随段位变化），保留内联。 */}
         <span style={{ color: tier.color, fontSize: 13 }}>
           {tier.name} · {profile.mmr} 分 · {profile.wins}胜{profile.losses}负
@@ -208,10 +208,10 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
       {phase === 'lobby' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>
-            与同段位的训练师对决（对手由 AI 模拟）。定级赛共 5 场，期间享有新手保护。
+            与实力相近的旅人离线切磋。前 5 场为定级赛，战绩保存在本机。
           </p>
           <button type="button" className="prk-btn" onClick={beginSearch} disabled={searching}>
-            {searching ? `匹配中…（已等待 ${Math.round(waited / 1000)}s）` : '开始匹配'}
+            {searching ? '正在寻找对手…' : '开始匹配'}
           </button>
         </div>
       )}
@@ -223,7 +223,7 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
           </p>
           <div>
             <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 4 }}>
-              合体顺序（{prep.selected.length}/{MAX_PVP_TEAM}）
+              出战顺序（{prep.selected.length}/{MAX_PVP_TEAM}）
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {owned.map(id => {
@@ -238,7 +238,7 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
                     className={cx('prk-btn', 'prk-chip', selected && 'prk-chip--on')}
                     onClick={() => setPrep(toggleSelected(prep, id))}
                   >
-                    {selected && (prep.selected.indexOf(id) + 1) + ' · '}{nameOf(id)} · 阶{game.companions[id]}
+                    {selected && (prep.selected.indexOf(id) + 1) + ' · '}{prepName(id)} · 阶{game.companions[id]}
                   </button>
                 );
               })}
@@ -255,7 +255,7 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
                   className={cx('prk-btn', 'prk-chip', prep.banned.includes(id) && 'prk-chip--ban')}
                   onClick={() => setPrep(toggleBan(prep, id))}
                 >
-                  {prep.banned.includes(id) ? '已禁用 ' : '禁用 '}{nameOf(id)}
+                  {prep.banned.includes(id) ? '已禁用 ' : '禁用 '}{prepName(id)}
                 </button>
               ))}
             </div>
@@ -273,13 +273,13 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
           <div>
             <div style={{ fontSize: 12, opacity: 0.75 }}>{battle.rival.name} · 对方共鸣 {battle.rival.team[battle.rival.active].charge}/3</div>
             {battle.rival.team.map((pet, i) => (
-              <HpBar key={`r-${i}`} name={`${pet.name}${i === battle.rival.active ? '（合体中）' : ''}`} hp={pet.hp} max={pet.max} />
+              <HpBar key={`r-${i}`} name={`${pet.name} · ${pet.element}${i === battle.rival.active ? '（出战中）' : ''}`} hp={pet.hp} max={pet.max} />
             ))}
           </div>
           <div>
             <div style={{ fontSize: 12, opacity: 0.75 }}>第 {battle.turn} 回合 · 我方共鸣 {activePet.charge}/3</div>
             {battle.player.team.map((pet, i) => (
-              <HpBar key={`p-${i}`} name={`${pet.name}${i === battle.player.active ? '（合体中）' : ''}`} hp={pet.hp} max={pet.max} />
+              <HpBar key={`p-${i}`} name={`${pet.name} · ${pet.element}${i === battle.player.active ? '（出战中）' : ''}`} hp={pet.hp} max={pet.max} />
             ))}
           </div>
           <div className="prk-log" ref={report} role="log" aria-label="本场战报">
@@ -289,10 +289,13 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
               </div>
             ))}
           </div>
-          <ChallengeFusion pet={activePet} onCast={() => useSkill('fusion')} />
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <ChallengePlan team={battle.player.team} active={battle.player.active}
+            foe={battle.rival.team[battle.rival.active]} forecast={action => forecastPvpAction(battle, action)}
+            execute={act} />
+          <ChallengeFusion cue={partner.cue} pet={activePet} onCast={() => act('fusion')} />
+          <div className="prk-skills">
             {skills.map(skill => (
-              <button key={skill} type="button" data-skill={skill} className="prk-btn" onClick={() => useSkill(skill)}
+              <button key={skill} type="button" data-skill={skill} className="prk-btn" onClick={() => act(skill)}
                 disabled={!challengeMoveReady(activePet, skill)} title={challengeMoves[skill].note}>
                 {skill === 'signature' ? activePet.signature : challengeMoves[skill].name}
                 {' · '}{skill === 'pulse' ? '∞' : activePet.uses[skill]}
@@ -307,12 +310,10 @@ export function PVPPanel({ onFusionChange }: { onFusionChange?: ChallengeFusionC
           <strong style={{ fontSize: 16 }}>
             {battle.result === 'won' ? '胜利！' : battle.result === 'lost' ? '败北…' : '平局'}
           </strong>
-          {/* 经济线修复（P1-5）：PVP 结算与 'game' 存档隔离是刻意设计（见 useSkill 内禁令注释），
-              settle.cores 仅为荣誉口径的展示值、从不入账。文案改为「荣誉积分」避免虚假宣传碎片。 */}
           <p style={{ margin: 0, fontSize: 13 }}>
-            回合数 {summary.settle.turns} · MMR {summary.delta >= 0 ? '+' : ''}{summary.delta} ·
-            荣誉积分 +{summary.settle.cores}（PVP 不发碎片）
-            {summary.settle.mvp ? ` · MVP：${nameOf(summary.settle.mvp)}` : ''}
+            回合数 {summary.settle.turns} · 排位分 {summary.delta >= 0 ? '+' : ''}{summary.delta} ·
+            本场荣誉 {summary.settle.cores} · 排位赛不发放回响碎片
+            {summary.settle.mvp ? ` · 最佳伙伴 ${nameOf(summary.settle.mvp)}` : ''}
           </p>
           <details>
             <summary>展开本场战报 · {log.length} 次行动</summary>

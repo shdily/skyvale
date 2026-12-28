@@ -1,28 +1,66 @@
-import { useCallback, useEffect, useRef, type MouseEvent } from 'react';
-import { FUSION_COST, fusionArt } from '../combat/fusionArts';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { RESONANCE_COST, resonanceArt, partnerCue } from '../combat/fusionArts';
 import type { PetFighter } from '../combat/petBattle';
 import type { CompanionId } from '../rpg/modelCompanions';
+import type { PartnerAction } from '../nodes/partnerActions';
+import type { PetInstance } from '../rpg/petBreeding';
 import { challengeMoveReady } from '../rpg/challengeMoves';
-import { FusionCrest } from './FusionCrest';
+import { FusionCrest, type BattleCue } from './FusionCrest';
 import './challenge-fusion.css';
 
-export type ChallengeFusionChange = (id: CompanionId | null) => void;
+export type PartnerChange<T = CompanionId> = (partner: T | null, action?: PartnerAction) => void;
 
-/** 挑战队伍来自知识伙伴。换装直接通知新 ID，不经由野外仓库的 PetInstance。 */
-export function useChallengeFusion(id: CompanionId | null, notify?: ChallengeFusionChange) {
-  const active = useRef<{ id: CompanionId; notify: ChallengeFusionChange } | null>(null);
-  const release = useCallback(() => {
+const welcome: BattleCue = { action: 'cheer', sequence: 0, label: '挥手示意，伙伴应声上场' };
+
+/** The roster contains individual pets. A league instead uses a unique companion id.
+ * Switching passes the new partner directly so there is no frame with an empty field. */
+export function useBattlePartner<T extends CompanionId | PetInstance>(
+  partner: T | null, notify?: PartnerChange<T>, victory = false,
+) {
+  const active = useRef<{ key: string; partner: T; notify?: PartnerChange<T> } | null>(null);
+  const [cue, setCue] = useState(welcome);
+  const release = useCallback((action: PartnerAction = 'cheer') => {
     const previous = active.current;
     active.current = null;
-    previous?.notify(null);
+    previous?.notify?.(null, action);
   }, []);
   useEffect(() => {
-    if (!id || !notify) { release(); return; }
-    const previous = active.current?.id;
-    active.current = { id, notify };
-    if (id !== previous) notify(id);
-  }, [id, notify, release]);
-  useEffect(() => release, [release]);
+    if (!partner) {
+      release(victory ? 'highFive' : 'cheer');
+      return;
+    }
+    const key = typeof partner === 'string' ? partner : partner.uid;
+    const previous = active.current;
+    const next = { key, partner, notify };
+    if (previous?.key === key && !!previous.notify === !!notify) {
+      // Callbacks and snapshots may be fresh every render. Retain the latest
+      // one for moves and cleanup without replaying the greeting.
+      active.current = next;
+      return;
+    }
+    // StrictMode can discard the first effect before its greeting is sent.
+    let live = true;
+    queueMicrotask(() => {
+      if (!live) return;
+      if (!notify && previous?.notify) release();
+      active.current = next;
+      setCue(welcome);
+      notify?.(partner, 'cheer');
+    });
+    return () => { live = false; };
+  }, [partner, notify, victory, release]);
+  useEffect(() => () => release(), [release]);
+
+  // Called only for a resolved player move. A forecast, a cancelled command,
+  // a status tick or a failed attempt to act must not animate the scene.
+  const play = useCallback((skill: string) => {
+    const current = active.current;
+    if (!current) return;
+    const { action, signal, response } = partnerCue(skill);
+    setCue(old => ({ action, sequence: old.sequence + 1, label: signal + '，' + response }));
+    current.notify?.(current.partner, action);
+  }, []);
+  return { cue, play, release };
 }
 
 // 键盘出招后，次数耗尽、消耗共鸣、训练师回放都会禁用按钮。
@@ -56,28 +94,31 @@ export function useChallengeFocus<T extends HTMLElement>() {
   return { ref, tabIndex: -1, onClickCapture };
 }
 
-/** 与当前搭档同步的合体技。战报回放时保留槽位以免按钮移位。 */
-export function ChallengeFusion({ pet, busy, onCast }: {
+/** 战报回放时保留共鸣技的位置，让键盘焦点留在同一组指令。 */
+export function ChallengeFusion({ pet, busy, cue, onCast }: {
+  cue: BattleCue;
   pet: PetFighter;
   busy?: boolean;
   onCast: () => void;
 }) {
-  const art = fusionArt(pet.element);
+  const art = resonanceArt(pet.element);
   const ready = challengeMoveReady(pet, 'fusion');
-  const status = ready ? '释放合体技' : `还差 ${FUSION_COST - pet.charge} 点`;
+  const status = ready ? '释放共鸣技' : `还差 ${RESONANCE_COST - pet.charge} 点`;
+  const { signal, response } = partnerCue('fusion');
   return (
     <button type="button" className="challenge-fusion" data-skill="fusion" data-element={pet.element}
       disabled={busy || !ready} onClick={onCast}
-      aria-label={`你与${pet.name}合体，合体技${art.name}，${art.note}，共鸣 ${pet.charge}/${FUSION_COST}，${status}`}>
+      title={`${signal}，${response} · ${art.note}`}
+      aria-label={`${pet.name}，共鸣技${art.name}，${art.note}，共鸣 ${pet.charge}/${RESONANCE_COST}，${status}。${signal}，${response}`}>
       <span className="challenge-fusion__body">
-        <FusionCrest speciesId={pet.id} element={pet.element} />
+        <FusionCrest speciesId={pet.id} element={pet.element} cue={cue} />
         <span className="challenge-fusion__title">
-          <b>{pet.name}合体 · {art.name}</b>
+          <b>{pet.name} · 共鸣技 · {art.name}</b>
           <span>{art.note}</span>
         </span>
         <span className="challenge-fusion__charge">
           <span aria-hidden="true">
-            {Array.from({ length: FUSION_COST }, (_, i) => <i key={i} data-lit={i < pet.charge} />)}
+            {Array.from({ length: RESONANCE_COST }, (_, i) => <i key={i} data-lit={i < pet.charge} />)}
           </span>
           {status}
         </span>

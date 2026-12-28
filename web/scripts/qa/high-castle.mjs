@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { Raycaster, Vector3 } from 'three';
 import { createWorldServer } from './world-test-server.mjs';
+import { verifyDistrictBudget } from './district-render-budget.mjs';
 
 const vite=await createWorldServer();
 try {
@@ -154,11 +155,8 @@ try {
       compare(0,stair.start-stair.tread*(i+.5));
       compare(stair.half-stair.tread*(i+.5),stair.start-stair.count*stair.tread-1);
     }
-    // Preserve the keep's original envelope. The outer city adds thirteen
-    // pairs of silhouettes and detail, paving and a moving orrery.
+    // Keep raw counts for comparison with the old pre-batching renderer.
     console.log({compact,draws,triangles,keepDraws,keepTriangles});
-    assert.ok(keepDraws<=8 && keepTriangles<=(compact?47000:65000));
-    assert.ok(draws-keepDraws<=28 && triangles-keepTriangles<=(compact?145000:185000));
     // The outer squares have brass inlays above the walking plane. Check
     // both the actual paving and the raised centre of each medallion.
     for(const {x,z} of [...HALLS,SKY,CONSERVATORY,TILT_YARD]){
@@ -177,6 +175,7 @@ try {
     castle.update(.5,new Vector3(X,Y,Z+NORTH));
     assert.notEqual(stars.rotation.y,initial);
     assert.equal(hall.visible,true);
+    await verifyDistrictBudget(vite,castle,'castle',compact);
     castle.dispose();
     assert.equal(disposed,draws);
     assert.equal(castle.group.children.length,0);

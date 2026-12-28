@@ -1,28 +1,18 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Branches } from './branches';
 import { createDabs } from './crowns';
-import { paintSolid } from './paint';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
 const TAU = Math.PI * 2;
 
 // A tree for the islands in the lunar hall. One pair of buffers is shared
 // by the whole grove, including the planar reflection.
 export function* buildLunarCherry(compact: boolean) {
-  const parts: THREE.BufferGeometry[] = [];
+  const tree = new Branches(new THREE.Color('#99545c'));
   const blooms = createDabs(72191);
   const random = blooms.random;
   const pink = new THREE.Color('#ffd9eb');
   const mauve = new THREE.Color('#dda8ee');
-  function branch(a: THREE.Vector3, b: THREE.Vector3, root: number, tip: number) {
-    const delta = b.clone().sub(a);
-    const mid = a.clone().lerp(b, .5);
-    const limb = new THREE.CylinderGeometry(tip, root, delta.length() + .54 * tip, root > .26 ? 9 : 5);
-    limb.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, delta.normalize()));
-    parts.push(limb.translate(mid.x, mid.y, mid.z));
-  }
-
   function flower(p: THREE.Vector3, n: THREE.Vector3, w: number, h: number, light: number,
     large: boolean, sway: number, phase: number) {
     blooms.add(p.x, p.y, p.z, {
@@ -51,7 +41,7 @@ export function* buildLunarCherry(compact: boolean) {
     }
     for (let j = 0; j < 6; j++) {
       const a = angle + (random() - .5) * 3.25;
-      const n = V(Math.cos(a), -.15, Math.sin(a));
+      const n = V(Math.cos(a), -.15, Math.sin(a)).normalize();
       const start = center.clone().addScaledVector(n, radius * (.65 + random() * .33));
       const length = radius * (.51 + 1.67 * random()**2);
       const phase = random();
@@ -71,38 +61,29 @@ export function* buildLunarCherry(compact: boolean) {
 
   const foot = V(0, -.74, 0), knee = V(.43, 1.77, .09), fork = V(-.18, 3.92, .25);
   const elbow = V(.42, 5.57, .36), crown = V(.03, 7.48, -.34);
-  branch(foot, knee, .77, .52);
-  branch(knee, fork, .54, .42);
-  branch(fork, elbow, .43, .31);
-  branch(elbow, crown, .31, .22);
-  try {
-    for (let i = 0; i < 11; i++) {
-      yield;
-      const angle = i * 2.4 + .32*random();
-      const out = V(Math.cos(angle), 0, Math.sin(angle));
-      const across = V(-out.z, 0, out.x);
-      const base = i < 5 ? fork : i < 9 ? elbow : crown;
-      const reach = 4.58 - .21*i + .62*random();
-      const tip = out.clone().multiplyScalar(reach);
-      tip.y = 5.88 + .359*i + .52*random();
-      const bend = base.clone().lerp(tip, .48).addScaledVector(across, .41);
-      bend.y -= .31;
-      branch(base, bend, .247 - .009*i, .142);
-      branch(bend, tip, .15, .048);
-      const spur = bend.clone().lerp(tip, .56).addScaledVector(across, -1.06);
-      spur.y += .73;
-      branch(bend, spur, .117, .043);
-      spray(tip, angle, 1.41 + random()*.43, .012*i);
-      spray(spur, angle - .42, 1.39 + random()*.32, .014*i);
-    }
-    const top = V(.39, 10.03, -.26);
-    branch(crown, top, .22, .053);
-    spray(top, .7, 1.94, .16);
+  tree.limb([foot,knee,fork,elbow,crown],.77,.22,compact ? 12 : 19,compact ? 10 : 15,.24);
+  tree.roots(V(.225,.91,.043),1.07,6,compact);
+  for (let i = 0; i < 11; i++) {
     yield;
-    const trunk = mergeGeometries(parts, false)!;
-    paintSolid(trunk, '#855064', { bark: true, scale: 11, seed: 31.78, moss: .14 });
-    return { trunk, foliage: blooms.build() };
-  } finally {
-    for (const part of parts) part.dispose();
+    const angle = i * 2.4 + .32*random();
+    const out = V(Math.cos(angle), 0, Math.sin(angle));
+    const across = V(-out.z, 0, out.x);
+    const base = i < 5 ? fork : i < 9 ? elbow : crown;
+    const reach = 4.58 - .21*i + .62*random();
+    const tip = out.clone().multiplyScalar(reach);
+    tip.y = 5.88 + .359*i + .52*random();
+    const bend = base.clone().lerp(tip, .48).addScaledVector(across, .41);
+    bend.y -= .31;
+    tree.limb([base,bend,tip],.247-.009*i,.048,compact ? 5 : 8,compact ? 7 : 9);
+    const spur = bend.clone().lerp(tip, .56).addScaledVector(across, -1.06);
+    spur.y += .73;
+    tree.limb([bend,bend.clone().lerp(spur,.47).addScaledVector(out,.21),spur],.117,.043,compact ? 3 : 5,6);
+    spray(tip, angle, 1.41 + random()*.43, .012*i);
+    spray(spur, angle - .42, 1.39 + random()*.32, .014*i);
   }
+  const top = V(.39, 10.03, -.26);
+  tree.limb([crown,V(-.12,8.63,.25),top],.22,.053,5,8);
+  spray(top, .7, 1.94, .16);
+  yield;
+  return { trunk:tree.build(), foliage:blooms.build() };
 }

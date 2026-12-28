@@ -1,26 +1,27 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { recordBattleLoss, useGameState } from '@/app/gameState';
 import { badgeDamageBonusByBattleElement } from '../rpg/badgeSystem';
 import {
-  beginGymChallenge, claimGymVictory, confirmGymBattle, gymProgressViews, ownedBadgeList,
+  beginGymChallenge, claimGymVictory, confirmGymBattle, forecastGymAction, gymProgressViews, ownedBadgeList,
   recordGymAttempt, recordGymDefeat, retryGymChallenge, stepGymChallenge, townById,
-  type GymSession, type GymSettlement, type GymSkill,
+  type GymSession, type GymSettlement,
 } from '../rpg/gymChallenge';
 import { ruleForGym } from '../rpg/gymRules';
-import { challengeMoveReady, challengeMoves } from '../rpg/challengeMoves';
+import { challengeMoveReady, challengeMoves, type ChallengeAction } from '../rpg/challengeMoves';
 import { skills } from '../combat/petBattle';
-import { ChallengeFusion, useChallengeFusion, useChallengeFocus, type ChallengeFusionChange } from './ChallengeFusion';
+import { ChallengePlan } from './ChallengePlan';
+import { ChallengeFusion, useBattlePartner, useChallengeFocus, type PartnerChange } from './ChallengeFusion';
 import { reportQuestProgress } from '../rpg/petQuest';
 import { triggerBondEvent } from '../rpg/petInteraction';
 import './gym-badge.css';
 
 /**
- * 道馆挑战面板：道馆列表 → 开场白 → 回合战斗 → 胜利结算/失败重试。
+ * 星曜试炼庭面板：试炼庭列表 → 开场白 → 回合战斗 → 胜利结算/失败重试。
  * 状态全部来自纯函数引擎（gymChallenge），组件只做渲染与事件转发。
  */
 
 interface GymChallengePanelProps {
-  onFusionChange?: ChallengeFusionChange;
+  onPartnerChange?: PartnerChange;
   /** 关闭面板（回到世界场景）。 */
   onClose?: () => void;
 }
@@ -45,15 +46,20 @@ function UnitPips({ total, alive, active }: { total: number; alive: readonly boo
   );
 }
 
-export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanelProps) {
+export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePanelProps) {
   const game = useGameState();
   const [session, setSession] = useState<GymSession | null>(null);
   const [settlement, setSettlement] = useState<GymSettlement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const settledRef = useRef(false);
+  const report = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const node = report.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [session]);
   const commandFocus = useChallengeFocus<HTMLElement>();
-  useChallengeFusion(session?.phase === 'battle'
-    ? session.battle.team[session.battle.playerActive].id : null, onFusionChange);
+  const partner = useBattlePartner(session?.phase === 'battle'
+    ? session.battle.team[session.battle.playerActive].id : null, onPartnerChange, session?.phase === 'victory');
 
   const views = useMemo(() => gymProgressViews(game), [game]);
   const badgeCount = views.filter(view => view.owned).length;
@@ -74,29 +80,26 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
     setSession(result.session);
   }
 
-  function act(skill: GymSkill): void {
-    if (!session || session.phase !== 'battle') return;
+  function act(skill: ChallengeAction): void {
+    if (!session || session.phase !== 'battle' || settledRef.current) return;
     const outcome = stepGymChallenge(session, skill);
     if (!outcome) return;
+    if (outcome.playerSkill) partner.play(outcome.playerSkill);
     if (outcome.session.phase === 'victory' && !settledRef.current) {
       settledRef.current = true;
       const result = claimGymVictory(outcome.session);
       if (result) setSettlement(result);
       // ── 先结算（上面的 claimGymVictory）后上报：任务进度 + 亲密事件 ──
       reportQuestProgress('battle', 1);
-      // ⚠️ T04-12：`victory-parade` 的**每日上限未实现**（bondSystem.ts:130 注释称
-      // 「每日一次由调用方控制」但没有提供控制所需的存储）。当前**每次道馆胜利 +8 亲密度**。
-      // 数值失衡时需复用 `petInteraction.daily` 加一个 `parades` 计数器来限流。
       const winnerId = outcome.session.battle.team[outcome.session.battle.playerActive]?.id;
       if (winnerId) triggerBondEvent(winnerId, 'victory-parade');
-      // ⚠️ PVP 侧（PVPPanel）**禁止**调用 reportQuestProgress / triggerBondEvent：
-      // PVP 结算写 localStorage（mtlab.pvp.*）与 'game' 存档隔离，在此上报会让玩家
-      // 反复打 AI 刷任务进度与亲密度（'victory-parade' 是 once:false，可无限触发）。
+
     }
     if (outcome.session.phase === 'defeat') {
+      settledRef.current = true;
       recordGymDefeat(outcome.session.gymId);
       // recordGymDefeat 只写 gymProgress[gymId].defeats，完全不碰 winStreak ——
-      // 道馆败北必须显式清零野外连胜，否则 T04-8 挂。
+      // 试炼庭败北必须显式清零野外连胜，否则 T04-8 挂。
       recordBattleLoss();
     }
     setSession(outcome.session);
@@ -105,11 +108,11 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
   /* ------------------------------------------------------------- 列表视图 */
   if (!session) {
     return (
-      <section className="gym-panel" aria-label="道馆挑战">
+      <section className="gym-panel" aria-label="星曜试炼庭">
         <header className="gym-panel__head">
           <div>
-            <h2>道馆挑战</h2>
-            <p>徽章收集 {badgeCount}/{views.length} · 按顺序解锁八大道馆</p>
+            <h2>星曜试炼庭</h2>
+            <p>徽章收集 {badgeCount}/{views.length} · 按顺序解锁八座星曜试炼庭</p>
           </div>
           {onClose && <button type="button" onClick={onClose}>离开</button>}
         </header>
@@ -128,7 +131,7 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
                   <span className="gym-card__element">{gym.element}系</span>
                   {owned && <span className="gym-card__owned" title={gym.badgeName}>已获得{gym.badgeName}</span>}
                 </header>
-                <p className="gym-card__town">{town?.name ?? '未知城镇'} · 馆主 {gym.leader.name}</p>
+                <p className="gym-card__town">{town?.name ?? '未知城镇'} · 庭主 {gym.leader.name}</p>
                 <p className="gym-card__rule">{ruleForGym(gym.id).label} · {ruleForGym(gym.id).desc}</p>
                 <footer>
                   <span className="gym-card__req">
@@ -178,7 +181,7 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
         <div className="gym-intro">
           <p className="gym-intro__dialogue">「{gym.leader.dialogue.greet}」</p>
           <p className="gym-intro__rule">{ruleForGym(gym.id).desc}</p>
-          <p>合体顺序 · {battle.team.map(member => member.name).join(' → ')}（已跳过禁用属性）</p>
+          <p>出战顺序 · {battle.team.map(member => member.name + '（' + member.element + '）').join(' → ')}</p>
           <button type="button" className="gym-intro__start"
             onClick={() => setSession(confirmGymBattle(session))}>
             开始对战
@@ -205,7 +208,7 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
       <div className="gym-battle">
         <div className="gym-battle__side gym-battle__side--foe">
           <div className="gym-battle__name">
-            <strong>{foe.name}</strong>
+            <strong>{foe.name} · {foe.hp}/{foe.max}</strong>
             <span>{foe.element}系 · 阶位 {foe.rank}</span>
           </div>
           <HpBar hp={foe.hp} max={foe.max} tone="foe" />
@@ -214,7 +217,7 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
 
         <div className="gym-battle__side gym-battle__side--ally">
           <div className="gym-battle__name">
-            <strong>{pet.name}</strong>
+            <strong>{pet.name} · {pet.hp}/{pet.max}</strong>
             <span>{pet.element}系 · 阶位 {pet.rank} · 共鸣 {pet.charge}/3</span>
             {status.skip && <span className="gym-battle__chip gym-battle__chip--warn">被控制</span>}
             {status.slowTurns > 0 && <span className="gym-battle__chip">减速中</span>}
@@ -223,11 +226,14 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
           <UnitPips total={battle.team.length} alive={battle.team.map(member => member.hp > 0)} active={battle.playerActive} />
         </div>
 
-        <ol className="gym-battle__log" aria-live="polite">
+        <ol ref={report} className="gym-battle__log" aria-live="polite" aria-label="本场战报">
           {session.log.slice(-8).map((line, index) => <li key={`${session.log.length}-${index}`}>{line}</li>)}
         </ol>
 
-        {!finished && <ChallengeFusion pet={pet} onCast={() => act('fusion')} />}
+        {!finished && <ChallengePlan team={battle.team} active={battle.playerActive} foe={foe}
+          noSwitch={ruleForGym(gym.id).flags?.noSwitch}
+          forecast={action => forecastGymAction(session, action)} execute={act} />}
+        {!finished && <ChallengeFusion cue={partner.cue} pet={pet} onCast={() => act('fusion')} />}
         {!finished && (
           <div className="gym-battle__skills" role="group" aria-label="选择技能">
             {skills.map(id => (
@@ -258,7 +264,7 @@ export function GymChallengePanel({ onClose, onFusionChange }: GymChallengePanel
                 )}
                 <div className="gym-outcome__actions">
                   <button type="button" onClick={() => startChallenge(gym.id, session)}>再次挑战</button>
-                  <button type="button" onClick={() => setSession(null)}>返回道馆列表</button>
+                  <button type="button" onClick={() => setSession(null)}>返回试炼庭列表</button>
                 </div>
               </>
             ) : (

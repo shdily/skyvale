@@ -39,12 +39,12 @@ for start in range(0, len(frames), per_sheet):
     sheet.save(root / f'sheet-{start//per_sheet+1:02d}.jpg', quality=94)
 (root / "index.html").write_text("""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>晴岚物语 · 主线实走</title>
+<title>苍岚之境 · 主线实走</title>
 <style>body{margin:3vw;background:#10202e;color:#faf2d9;font:16px system-ui}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:2rem}
 figure{margin:0}img{display:block;width:100%}figcaption{padding:.6rem;background:#1c3446}
 figure:target{outline:3px solid #ffda89}</style>
-<h1>晴岚物语 · 主线实走</h1><p>按原顺序显示画面编号、经过秒数、世界坐标和场地。点击画面查看原图。</p><main>"""
+<h1>苍岚之境 · 主线实走</h1><p>按原顺序显示画面编号、经过秒数、世界坐标和场地。点击画面查看原图。</p><main>"""
     + "".join(links) + "</main></html>",encoding="utf8")
 (root / 'visibility.json').write_text(json.dumps(review, indent=2), encoding='utf8')
 print(len(frames), "frames", [r['file'] for r in review if r['inspect']])

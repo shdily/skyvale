@@ -1,13 +1,13 @@
 import { AtlasMark, AtlasSettings, type AtlasKind } from './AtlasMark';
 import { MenuIcon } from './VoyageIcon';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { WORLD_ISLANDS, WORLD_ROUTES, WORLD_SECTORS } from '../graph/worldContent';
-import { EXPEDITION_PLACES, expeditionTrailX } from '../graph/expeditionLayout';
-import { FRONTIER_TRAILS } from '../graph/outerRanges';
+import { stationNumber, WORLD_ISLANDS, WORLD_ROUTES, WORLD_SECTORS } from '../graph/worldContent';
+import { EXPEDITION_PLACES } from '../graph/expeditionLayout';
+import { RIDGE_APPROACHES as FRONTIER_TRAILS } from '../render/explorationTrails';
+import { compassRoute, expeditionTrailX } from '../graph/compassRoutes';
 import { RIDGE_HIKE } from '../rpg/ridgeHike';
 import { chartPosition, chartWidth, chartDepth } from './chartPaint';
 import { chartX, chartY, prepareTravelChart } from './travelRelief';
-import walkingApproaches from '../graph/walkingApproaches.json' with { type: 'json' };
 import { chartRegion } from './chartGeography';
 import './travelChart.css';
 
@@ -199,7 +199,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
   const selected=visible.find(s=>s.id===choice);
   const onPin=!!origin && visible.some(p=>Math.hypot(p.x-origin.x,p.z-origin.z)<(zoom?14:21));
   const pathKey=selected && (selected.chapter ?? (selected.kind==='grotto' ? 'sanctuary-'+selected.id : selected.id));
-  const approach=pathKey && walkingApproaches[pathKey as keyof typeof walkingApproaches];
+  const approach=pathKey && compassRoute(pathKey, origin?.x ?? 0);
   function clearSelection(){
     choose('');
     setSurvey(undefined);
@@ -344,7 +344,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
           {layer==='ruins' && chapterLinks.map(({from,to,...points})=>
             <line key={from} {...points} stroke={selected?.id===from||selected?.id===to?'#fff9d7':'#ffebaaac'}
               strokeWidth={selected?.id===from||selected?.id===to?3:1.6} strokeDasharray="3 4"/>)}
-          {approach && <polyline points={approach.map(([x,z])=>trailPoint(x,z)).join(' ')}
+          {approach && <polyline points={approach.map(({x,z})=>trailPoint(x,z)).join(' ')}
             fill="none" stroke="#fffaad" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round"/>}
           {layer==='routes' && outerTracks.map(points=><polyline key={points} points={points}
             stroke="#fff2cdcc" strokeWidth="1.9" strokeDasharray="3 5" strokeLinecap="round" fill="none"/>)}
@@ -389,7 +389,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
             setLeft(rect.left+rect.width/2>window.innerWidth/2);
             e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});
           }}>
-          <AtlasMark kind={p.kind} id={p.id} chapter={p.chapter}/>
+          <AtlasMark kind={p.kind} id={p.id} chapter={p.chapter ? stationNumber(p) : undefined}/>
           <span>{p.layer==='hike' && (i<stamps?'✓ ':i+1+' · ')}{p.name}</span>
         </button>)}
       </div>
@@ -397,7 +397,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
     {selected && <aside key={selected.id} ref={detail} className="travel-chart__destination" aria-label="地点详情"
       data-side={left?'left':'right'} data-sector={selected.sectorId} data-place={selected.id}>
       <div role="status">
-        <div className="travel-seal"><AtlasMark kind={selected.kind} id={selected.id} chapter={selected.chapter}/></div>
+        <div className="travel-seal"><AtlasMark kind={selected.kind} id={selected.id} chapter={selected.chapter ? stationNumber(selected) : undefined}/></div>
         <small>{chartRegion(selected)}</small>
         <strong>{selected.name}</strong>
         <div className="travel-chart__point">{coordinates(selected)}</div>
@@ -405,7 +405,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
         {selected.arrival && <div className="travel-chart__landing">
           <b>{selected.arrival.name ?? '传送入口'}</b> {coordinates(selected.arrival)}
         </div>}
-        <p>{selected.hint}{layer==='ruins' && ' · 虚线为章节顺序'}{approach && ' · 亮线指路'}</p>
+        <p>{selected.hint}{layer==='ruins' && ' · 虚线串联遗迹'}{approach && ' · 亮线指路'}</p>
       </div>
       <div className="travel-chart__actions">
         <button type="button" disabled={selected.disabled} onClick={selected.select}>

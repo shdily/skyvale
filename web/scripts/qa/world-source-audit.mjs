@@ -104,7 +104,7 @@ for (const item of result.flatMap(b=>b.output)) {
   for(const target of item.imports.concat(item.dynamicImports)) {
     if(!result.some(r=>r.output.some(out=>out.fileName===target)))fail('Missing chunk '+target);
   }
-  if(/低配降级|已自动降低画质|余响群岛|\.glb\b|\.gltf\b|\.hdr\b|\.exr\b|\.serviceWorker\.register\(/i.test(data))
+  if(/低配降级|已自动降低画质|\u4f59\u54cd\u7fa4\u5c9b|\.glb\b|\.gltf\b|\.hdr\b|\.exr\b|\.serviceWorker\.register\(/i.test(data))
     fail('Obsolete UI, model/lighting download or unexpected worker in '+item.fileName);
 }
 for(const file of collect('public')) materialized.set(file.slice(7),digest(bytes(file)));

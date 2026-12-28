@@ -19,7 +19,8 @@ import type { Histogram } from '@/train/diagnostics';
 import { RunTracker } from '@/train/tracker';
 import { runRegistry } from '@/train/runRegistry';
 import { RunCompareView } from './RunCompareView';
-import { Dialog, HelpChip, Icon, Segmented, Slider, Tag } from '@/ui/components';
+import { Dialog, Icon, Segmented, Slider, Tag } from '@/ui/components';
+import { HelpChip } from '@/ui/components/HelpChip';
 import { TextbookPlayer } from '@/features/guide/TextbookPlayer';
 import {
   highlightTargets,

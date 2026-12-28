@@ -71,7 +71,7 @@ export const FrameMeter = memo(function FrameMeter({manager,close}:Props) {
             clear.current();
           }}>{label}</button>)}
       </div>}
-      <p>{resolution==='auto' ? '持续掉帧时自动调整场景分辨率。'
+      <p>{resolution==='auto' ? '按屏幕和设备内存匹配分辨率，掉帧时保持清晰度。'
         : resolution==='smooth' ? '固定较低分辨率，减轻绘制负担。'
         : resolution==='quality' ? '固定当前设备允许的最高分辨率。'
         : '按世界画面提交间隔统计。'}静止时可能主动节电。</p>

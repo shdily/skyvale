@@ -1,11 +1,12 @@
 import { expandedSpeciesById, EXPANDED_SPECIES, type ExpandedSpecies } from './petStats';
 import { makeLCG, randomIVs, seedFromString, type IVs, type Rarity } from './petIV';
+import type { WeatherPreset } from '../render/look';
 
 /**
- * 晴岚物语 · 野外遭遇系统（纯函数，数据驱动）。
+ * 苍岚之境 · 野外遭遇系统（纯函数，数据驱动）。
  *
  * 设计要点：
- * - 六大遭遇区域覆盖全部 51 种扩展宠物（每种恰好归属一个区域），
+ * - 六大遭遇区域覆盖全部 51 种野外精灵（每种恰好归属一个区域），
  *   区域按等级带划分，遭遇等级与玩家进度（playerLevel）及区域难度挂钩。
  * - 遭遇表为静态配置（模块加载时预编译为累积权重数组），
  *   rollEncounter 为 O(log n) 确定性抽取，不在每帧路径上分配对象。
@@ -25,6 +26,26 @@ export const TIME_SLOTS: readonly TimeSlotId[] = ['dawn', 'day', 'dusk', 'night'
 export const TIME_SLOT_LABELS: Record<TimeSlotId, string> = {
   dawn: '黎明', day: '白天', dusk: '黄昏', night: '夜晚',
 };
+
+export type WildSky = WeatherPreset | 'dawn' | 'night';
+export const WILD_WEATHER_LABELS: Record<WildSky, string> = {
+  clear:'晴天', sunset:'落日', rain:'雨天', snow:'雪天', storm:'雷暴', dawn:'晨雾', night:'夜色',
+};
+
+/** Rain, frost and lightning persist across the light cycle. On a clear
+ * coast the sun gives way to the moon, even in a sunset district. */
+export function wildSky(time: TimeSlotId, weather: WeatherPreset): WildSky {
+  if (weather === 'rain' || weather === 'snow' || weather === 'storm') return weather;
+  if (time === 'night' || time === 'dawn') return time;
+  return time === 'dusk' ? 'sunset' : weather;
+}
+
+export const SHINY_DENOMINATOR = 128;
+
+/** A separate draw leaves the existing species, level and IV streams intact. */
+export function isShinyEncounter(id: string, seed: number): boolean {
+  return makeLCG(seedFromString('plumage|' + id + '|' + (seed >>> 0)))(SHINY_DENOMINATOR) === 0;
+}
 
 /** 本地时刻 → 时段：黎明 5–8、白天 8–17、黄昏 17–20、其余为夜晚。 */
 export function timeSlotAt(date: Date): TimeSlotId {
@@ -49,6 +70,10 @@ interface SlotConfig {
   lv?: [number, number];
   /** 时段限定（缺省为全时段）。 */
   slots?: readonly TimeSlotId[];
+  /** Exclusive skies gate both the physical encounter and the regional draw. */
+  skies?: readonly WildSky[];
+  /** A favourable sky doubles this species' share of the regional pool. */
+  favours?: WildSky;
   /** 显式权重（缺省按稀有度）。 */
   w?: number;
 }
@@ -67,45 +92,45 @@ interface RegionConfig {
 /**
  * 区域配置（51 种全覆盖，每种恰好一次）。
  * 等级带与物种栖息地文案（habitat）对齐：
- * 晴岚草坡 → 月牙白滩 → 苔雾溪谷 → 风语崖 → 焰口丘 → 深潮海沟。
+ * 朝岚花坡 → 月牙白滩 → 苔雾溪谷 → 风语崖 → 焰口丘 → 深潮海沟。
  */
 const REGION_CONFIGS: readonly RegionConfig[] = [
   {
-    id: 'qinglan-meadow', name: '晴岚草坡', requiredLevel: 1, minLevel: 2, maxLevel: 8,
-    desc: '群岛初醒之地：向阳草坡与青岚花田交界处，温顺的幼宠在这里学飞。',
+    id: 'qinglan-meadow', name: '朝岚花坡', requiredLevel: 1, minLevel: 2, maxLevel: 8,
+    desc: '群岛初醒之地：向阳草坡与朝岚花田交界处，温顺的幼宠在这里学飞。',
     species: [
-      { id: 'fluff-sparrow' }, { id: 'chime-bud' }, { id: 'lily-sprite' },
-      { id: 'mist-butterfly', slots: ['dawn'] }, { id: 'prism-butterfly' },
-      { id: 'dream-moth', slots: ['night'] }, { id: 'bubble-toad' }, { id: 'scale-fry' },
+      { id: 'fluff-sparrow', favours:'clear' }, { id: 'chime-bud', favours:'dawn' }, { id: 'lily-sprite' },
+      { id: 'mist-butterfly', slots: ['dawn'], favours:'dawn' }, { id: 'prism-butterfly', favours:'sunset' },
+      { id: 'dream-moth', slots: ['night'], favours:'night' }, { id: 'bubble-toad', favours:'rain' }, { id: 'scale-fry' },
       { id: 'sand-crab' }, { id: 'pebble-dumpling' }, { id: 'glint-mouse' },
-      { id: 'mist-fox' }, { id: 'dew-snail' },
+      { id: 'mist-fox', favours:'snow' }, { id: 'dew-snail', favours:'rain' },
     ],
   },
   {
     id: 'crescent-shoal', name: '月牙白滩', requiredLevel: 4, minLevel: 5, maxLevel: 12,
-    desc: '月光铺洒的弯月海滩：潮间带藏着贝类与沙蟹，夜里水母提灯而游。',
+    desc: '月光铺洒的弯月海滩：潮间带藏着贝类与潮砂蟹，夜里水母提灯而游。',
     species: [
-      { id: 'sand-gull' }, { id: 'whirl-gull' }, { id: 'storm-plume', lv: [10, 12] },
+      { id: 'sand-gull' }, { id: 'whirl-gull', favours:'sunset' }, { id: 'storm-plume', lv: [10, 12], skies:['storm'] },
       { id: 'jelly-mini', slots: ['night'] }, { id: 'mirage-jelly' }, { id: 'shell-pebble' },
-      { id: 'pearl-shell' }, { id: 'iron-claw' }, { id: 'reef-tyrant', lv: [10, 12] },
+      { id: 'pearl-shell', favours:'night' }, { id: 'iron-claw' }, { id: 'reef-tyrant', lv: [10, 12], skies:['clear'] },
     ],
   },
   {
     id: 'moss-ravine', name: '苔雾溪谷', requiredLevel: 7, minLevel: 8, maxLevel: 16,
-    desc: '终年雾锁的溪谷：苔石灵在溪石间打盹，石像守住通往山门的古道。',
+    desc: '终年雾锁的溪谷：苍苔灵在溪石间打盹，石像守住通往山门的古道。',
     species: [
-      { id: 'fog-snail' }, { id: 'veil-snail' }, { id: 'moss-golem' }, { id: 'moss-idol' },
-      { id: 'mountain-warden', lv: [14, 16] }, { id: 'bulwark-tortoise' }, { id: 'titan-rock', lv: [14, 16] },
+      { id: 'fog-snail', favours:'dawn' }, { id: 'veil-snail', skies:['rain'] }, { id: 'moss-golem' }, { id: 'moss-idol' },
+      { id: 'mountain-warden', lv: [14, 16], skies:['snow'] }, { id: 'bulwark-tortoise', favours:'clear' }, { id: 'titan-rock', lv: [14, 16] },
     ],
   },
   {
     id: 'wind-spires', name: '风语崖', requiredLevel: 10, minLevel: 12, maxLevel: 20,
-    desc: '气流低语的高崖与白云廊：隼类盘旋于高空气流，雷羽燕在雷雨云团中穿行。',
+    desc: '气流低语的高崖与白云廊：隼类盘旋于高空气流，霆羽燕在雷雨云团中穿行。',
     species: [
-      { id: 'gale-falcon' }, { id: 'azure-plume', lv: [18, 20] },
-      { id: 'cloud-fox' }, { id: 'nine-mists', lv: [17, 20] },
-      { id: 'bolt-swallow', slots: ['dusk'] }, { id: 'thunder-swallow', lv: [15, 19] },
-      { id: 'violet-falcon', lv: [18, 20] }, { id: 'vale-wind', lv: [14, 18] },
+      { id: 'gale-falcon' }, { id: 'azure-plume', lv: [18, 20], skies:['dawn'] },
+      { id: 'cloud-fox', favours:'snow' }, { id: 'nine-mists', lv: [17, 20], skies:['snow'] },
+      { id: 'bolt-swallow', slots: ['dusk'] }, { id: 'thunder-swallow', lv: [15, 19], favours:'storm' },
+      { id: 'violet-falcon', lv: [18, 20], skies:['storm'] }, { id: 'vale-wind', lv: [14, 18] },
     ],
   },
   {
@@ -113,21 +138,21 @@ const REGION_CONFIGS: readonly RegionConfig[] = [
     // 使本区永久锁死。压到 9 并同步下调等级带（含物种 override），与 ≤10 玩家兼容；
     // override 下限不得高于区域 maxLevel，否则 compileRegion 夹取后会出现倒挂区间。
     id: 'ember-cavern', name: '焰口丘', requiredLevel: 9, minLevel: 12, maxLevel: 18,
-    desc: '温热的火山台地与晶簇洞窟交界：熔岩宝踩碎冷却的岩壳，晶鼠搬运荧光砂。',
+    desc: '温热的火山台地与晶簇洞窟交界：熔星灵踩碎冷却的岩壳，萤石鼯搬运荧光砂。',
     species: [
-      { id: 'ember-loam' }, { id: 'molten-core', lv: [15, 18] }, { id: 'magma-titan', lv: [17, 18] },
-      { id: 'radi-mouse' }, { id: 'prism-beast', lv: [16, 18] },
+      { id: 'ember-loam' }, { id: 'molten-core', lv: [15, 18], favours:'clear' }, { id: 'magma-titan', lv: [17, 18], skies:['clear'] },
+      { id: 'radi-mouse', favours:'night' }, { id: 'prism-beast', lv: [16, 18], skies:['sunset'] },
     ],
   },
   {
     // 经济线修复（P0-2）：同焰口丘，requiredLevel 17 → 10（玩家封顶等级），
     // 等级带与物种 override 同步下调至 ≤10 玩家可挑战的区间。
     id: 'deep-tide', name: '深潮海沟', requiredLevel: 10, minLevel: 14, maxLevel: 20,
-    desc: '洋流交汇的深蓝水域：沧澜鲨皇巡弋于涌升流，回龙潭的锦鲤传闻已能化龙。',
+    desc: '洋流交汇的深蓝水域：沧澜巨鲨巡弋于涌升流，回龙潭的锦鲤传闻已能化龙。',
     species: [
-      { id: 'wave-toad' }, { id: 'abyss-toad', lv: [18, 20] }, { id: 'lantern-abyss' },
-      { id: 'tide-tyrant', lv: [17, 20] }, { id: 'brocade-carp' }, { id: 'dragon-carp', lv: [19, 20] },
-      { id: 'mist-shark' }, { id: 'wave-shark', lv: [16, 20] }, { id: 'tide-shark', lv: [19, 20] },
+      { id: 'wave-toad', favours:'rain' }, { id: 'abyss-toad', lv: [18, 20], skies:['rain'] }, { id: 'lantern-abyss', skies:['night'] },
+      { id: 'tide-tyrant', lv: [17, 20], skies:['storm'] }, { id: 'brocade-carp', favours:'sunset' }, { id: 'dragon-carp', lv: [19, 20], favours:'dawn' },
+      { id: 'mist-shark', favours:'dawn' }, { id: 'wave-shark', lv: [16, 20] }, { id: 'tide-shark', lv: [19, 20], skies:['night','storm'] },
     ],
   },
 ];
@@ -140,6 +165,8 @@ export interface EncounterSlot {
   maxLevel: number;
   /** null = 全时段可遭遇。 */
   slots: readonly TimeSlotId[] | null;
+  skies: readonly WildSky[] | null;
+  favours?: WildSky;
 }
 
 /** 预编译的遭遇区域（含累积权重，供 O(log n) 抽取）。 */
@@ -167,6 +194,8 @@ function compileRegion(config: RegionConfig): EncounterRegion {
       minLevel: Math.max(config.minLevel, lo),
       maxLevel: Math.min(config.maxLevel, hi),
       slots: entry.slots ?? null,
+      skies: entry.skies ?? null,
+      favours: entry.favours,
     };
   });
   const cumulative: number[] = [];
@@ -202,6 +231,26 @@ export function speciesRegion(speciesId: string): string | null {
   return speciesRegionMap.get(speciesId) ?? null;
 }
 
+export function speciesSlot(id: string) {
+  return regionById(speciesRegion(id))?.slots.find(slot => slot.speciesId === id);
+}
+
+/** Legacy saves with an already accepted trail have no weather record.
+ * Preserve that promise. New sightings always supply the current climate. */
+export function availableIn(slot: EncounterSlot, time: TimeSlotId, weather?: WeatherPreset): boolean {
+  return (!slot.slots || slot.slots.includes(time)) &&
+    (!slot.skies || !weather || slot.skies.includes(wildSky(time, weather)));
+}
+
+export function habitatHint(slot: EncounterSlot): string {
+  return slot.slots?.map(id => TIME_SLOT_LABELS[id]).join('或')
+    ?? slot.skies?.map(id => WILD_WEATHER_LABELS[id]).join('或') ?? '全天';
+}
+
+function regionalWeight(slot: EncounterSlot, time: TimeSlotId, weather?: WeatherPreset) {
+  return weather && slot.favours === wildSky(time, weather) ? slot.weight * 2 : slot.weight;
+}
+
 /* ---------------- 遭遇生成 ---------------- */
 
 export interface WildEncounter {
@@ -213,6 +262,8 @@ export interface WildEncounter {
   /** 本次遭遇的种子（捕捉判定等下游可派生确定性随机）。 */
   seed: number;
   timeSlot: TimeSlotId;
+  weather?: WeatherPreset;
+  shiny?: boolean;
 }
 
 export interface EncounterOptions {
@@ -220,6 +271,7 @@ export interface EncounterOptions {
   playerLevel?: number;
   /** 时段（缺省为当前本地时间）。 */
   timeSlot?: TimeSlotId;
+  weather?: WeatherPreset;
   now?: Date;
   /** A completed field trail targets one eligible slot. Region and time gates still apply. */
   trackedSpecies?: string;
@@ -256,7 +308,7 @@ export function rollEncounter(
 
   const pool = region.slots.filter(slot =>
     (!options.trackedSpecies || options.trackedSpecies === slot.speciesId) &&
-    (slot.slots === null || slot.slots.includes(timeSlot)));
+    availableIn(slot, timeSlot, options.weather));
   if (!pool.length) return null;
 
   const draw = makeLCG(seed >>> 0);
@@ -264,7 +316,7 @@ export function rollEncounter(
   let total = 0;
   const poolCumulative: number[] = [];
   for (const slot of pool) {
-    total += slot.weight;
+    total += regionalWeight(slot, timeSlot, options.weather);
     poolCumulative.push(total);
   }
   const slot = pool[pickIndex(poolCumulative, draw(total))];
@@ -276,7 +328,10 @@ export function rollEncounter(
   const jitter = draw(4) - 1; // -1 .. +2
   const level = Math.max(slot.minLevel, Math.min(slot.maxLevel, playerLevel + jitter));
   const ivs = randomIVs(seedFromString(`${region.id}|${slot.speciesId}|${seed >>> 0}`), species.rarity);
-  return { regionId: region.id, speciesId: slot.speciesId, level, ivs, seed: seed >>> 0, timeSlot };
+  const result: WildEncounter = { regionId: region.id, speciesId: slot.speciesId, level, ivs, seed: seed >>> 0, timeSlot };
+  if (options.weather) result.weather = options.weather;
+  if (isShinyEncounter(slot.speciesId, seed)) result.shiny = true;
+  return result;
 }
 
 /** 区域 × 时段的稀有度出现概率（图鉴/遭遇 UI 的「本区域产出」展示用）。 */
@@ -287,18 +342,19 @@ export interface RarityOdds {
   count: number;
 }
 
-export function encounterOdds(regionId: string, timeSlot: TimeSlotId = 'day'): RarityOdds[] {
+export function encounterOdds(regionId: string, timeSlot: TimeSlotId = 'day', weather?: WeatherPreset): RarityOdds[] {
   const region = regionById(regionId);
   if (!region) return [];
-  const pool = region.slots.filter(slot => slot.slots === null || slot.slots.includes(timeSlot));
+  const pool = region.slots.filter(slot => availableIn(slot, timeSlot, weather));
   let total = 0;
   const byRarity = new Map<Rarity, { weight: number; count: number }>();
   for (const slot of pool) {
     const species = expandedSpeciesById(slot.speciesId);
     if (!species) continue;
-    total += slot.weight;
+    const weight = regionalWeight(slot, timeSlot, weather);
+    total += weight;
     const entry = byRarity.get(species.rarity) ?? { weight: 0, count: 0 };
-    entry.weight += slot.weight;
+    entry.weight += weight;
     entry.count += 1;
     byRarity.set(species.rarity, entry);
   }

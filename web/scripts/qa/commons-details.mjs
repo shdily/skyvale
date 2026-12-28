@@ -6,7 +6,7 @@ import { createWorldServer } from './world-test-server.mjs';
 
 const vite=await createWorldServer();
 const load=id=>vite.ssrLoadModule('/world/render/'+id+'.ts');
-const shops=['铃风花车','风车花坛','白汀画架','草木茶摊','暮岩造船台','潮汐晶箱'];
+const shops=['听风花车','风车花坛','白汀画架','草木茶摊','暮岩造船台','潮汐晶箱'];
 const boats=['晨汐帆船','收网渔船'];
 const animated=['纸风车',...boats,'镜湖天鹅'];
 const names=[...shops,...animated,'镜湖睡莲','白汀藤桥'];

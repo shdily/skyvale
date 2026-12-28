@@ -6,12 +6,14 @@ import { canal, paddleWheel } from './townCanal';
 import { guild } from './townGuild';
 import { greenhouse } from './townGreenhouse';
 import { MarketClock } from './marketClock';
+import { gardenCrown, gardenBranch } from './painterly/gardenTrees';
+import { GardenQuarter } from './gardenQuarters';
+import { belfry, bellRoof, marketFront } from './marketArchitecture';
 import { gateBell, gateBanners } from './marketOrnament';
 import * as THREE from 'three';
-import { FESTOONS, LINDENS, MARKET, SHOPS, STALLS, TEA_POSTS } from './marketLayout';
+import { BELL_LIFT, FESTOONS, LINDENS, MARKET, SHOPS, STALLS, TEA_POSTS } from './marketLayout';
 import { Craft, cream, ink, lamp, marketPaint, oak, slate, teal, trim, vermilion,
   FABRIC, LAMP, ROAD, STONE, TILE, WATER, WOOD, type Point } from './marketCraft';
-import { house } from './marketHouses';
 import { stall } from './marketStalls';
 import { entrance, greenery, streets } from './townStreets';
 import { TOWN_HOUSES, WHEEL } from './townPlan';
@@ -111,17 +113,19 @@ function gate(c:Craft){
 
 function tower(c:Craft){
   const z=-24;
+  const lift=BELL_LIFT;
   c.box('#c6ad91',0,5.18,z,8.31,10.36,8.31,STONE);
-  c.box('#ffdbac',0,14.1,z,7.49,8.8,7.49);
+  belfry(c,z);
+  c.box('#ffdbac',0,lift+14.1,z,7.49,8.8,7.49);
   for(const s of sides){
     c.box(ink,0,2.43,z+s*4.13,3.38,4.86,.31,WOOD);
     c.box(teal,0,2.27,z+s*4.31,2.87,4.54,.15,WOOD);
     c.box(trim,0,2.26,z+s*4.399,.133,4.49,.08);
     for(const a of sides){
       c.box(oak,s*3.84,5.07,z+a*3.84,.8,10.14,.8,WOOD);
-      c.box(ink,s*3.62,14.27,z+a*3.62,.51,8.35,.51,WOOD);
-      c.box(oak,s*2.48,20.24,z+a*2.48,.65,4.8,.65,WOOD);
-      c.box(trim,s*2.48,21.91,z+a*2.48,.84,.46,.84);
+      c.box(ink,s*3.62,lift+14.27,z+a*3.62,.51,8.35,.51,WOOD);
+      c.box(oak,s*2.48,lift+20.24,z+a*2.48,.65,4.8,.65,WOOD);
+      c.box(trim,s*2.48,lift+21.91,z+a*2.48,.84,.46,.84);
       c.box(ink,s*4.11,5.6,z+a*1.67,.29,5.31,1.58,WOOD);
       c.box(lamp,s*4.285,5.6,z+a*1.67,.09,4.94,1.26,LAMP);
       lantern(c,s*2.65,4.96,z+a*4.21,1.29);
@@ -129,14 +133,14 @@ function tower(c:Craft){
     c.box(ink,0,7.24,z+s*4.17,2.93,3.16,.17,WOOD);
     for(const a of [-1,0,1])c.box(lamp,a*.827,7.24,z+s*4.284,.619,2.71,.12,LAMP);
   }
-  for(const y of [10.27,18.46,22.37]){
-    const w=y>20?8.66:10;
+  for(const y of [10.27,lift+10.27,lift+18.46,lift+22.37]){
+    const w=y>lift+20?8.66:10;
     c.box(ink,0,y,z,w,.49,w,WOOD);
     c.box(teal,0,y+.32,z,w+.38,.33,w+.38,TILE);
     c.box(trim,0,y-.26,z,w-.44,.22,w-.44);
   }
   for(let k=0;k<4;k++){
-    const yaw=k*quarterTurn, sx=Math.sin(yaw),sz=Math.cos(yaw),y=14.38;
+    const yaw=k*quarterTurn, sx=Math.sin(yaw),sz=Math.cos(yaw),y=lift+14.38;
     c.column('#204259',sx*3.86,y,z+sz*3.86,2.96,.36,0,quarterTurn,yaw);
     c.ring(trim,sx*4.09,y,z+sz*4.09,2.74,yaw);
     c.column(cream,sx*4.09,y,z+sz*4.09,2.45,.13,LAMP,quarterTurn,yaw);
@@ -148,16 +152,10 @@ function tower(c:Craft){
     const p:Point=[sx*4.24,y,z+sz*4.24];
     c.jewel(trim,...p,.224);
   }
-  c.taper('#c28a3c',0,20.71,z,1.46,2.38);
-  c.column(trim,0,19.46,z,1.61,.28);
-  c.jewel(ink,0,19.05,z,.337);
-  c.cone(teal,0,24.32,z,6.05,3.81,TILE);
-  c.column(teal,0,25.68,z,2.43,1.62,TILE);
-  c.column(trim,0,26.47,z,2.64,.263);
-  c.cone('#294c72',0,28.62,z,2.86,4.25,TILE);
-  c.jewel(trim,0,30.67,z,.479);
-  c.column(trim,0,31.15,z,.085,1.52);
-  c.pennant(vermilion,[0,31.96,z],[0,30.89,z],[2.17,31.2,z]);
+  c.taper('#c28a3c',0,lift+20.71,z,1.46,2.38);
+  c.column(trim,0,lift+19.46,z,1.61,.28);
+  c.jewel(ink,0,lift+19.05,z,.337);
+  bellRoof(c,z);
 }
 
 function pavilion(c:Craft){
@@ -244,15 +242,15 @@ function linden(c:Craft,x:number,z:number,id:number){
   c.column(slate,x,.36,z,.966,.718,STONE);
   c.column('#f0ca97',x,.751,z,1.01,.17,STONE);
   c.column('#556642',x,.86,z,.817,.077);
-  c.taper(oak,x,3.17,z,.334,4.67,WOOD);
-  c.jewel(foliage[0],x,5.47,z,2.89,2.01,2.85);
+  gardenBranch(c,oak,[x,.81,z],[x,5.47,z],.63,.37);
+  gardenCrown(c,foliage[0],x,5.47,z,2.89,2.01,2.85);
   for(let i=0;i<6;i++){
     const dx=Math.cos(i*2.4+id),dz=Math.sin(i*2.4+id),level=5.17+(i%3)*.68;
-    if(!c.compact)c.beam(oak,[x,3.21,z],[x+dx*1.75,level,z+dz*1.75],.148);
-    c.jewel(foliage[1+i%2],x+dx*1.67,level,z+dz*1.62,1.64,1.58,1.54);
+    gardenBranch(c,oak,[x,3.92,z],[x+dx*1.59,level,z+dz*1.59],.146,.052);
+    gardenCrown(c,foliage[1+i%2],x+dx*1.51,level,z+dz*1.46,1.46,1.58,1.42);
     if(!c.compact)c.jewel('#ffc258',x+dx*2.11,level-.97,z+dz*2.17,.249);
   }
-  c.jewel(foliage[2],x,7.01,z,1.9,1.71,1.85);
+  gardenCrown(c,foliage[2],x,7.01,z,1.9,1.71,1.85);
 }
 
 export class MarketTown {
@@ -261,6 +259,7 @@ export class MarketTown {
   private rotor!:THREE.Mesh;
   private waterwheel!:THREE.Mesh;
   private clock!:MarketClock;
+  private hands!:THREE.Mesh;
   private readonly inlays:THREE.Mesh[]=[];
   readonly assembly: Generator<void, void>;
   constructor(private readonly compact:boolean, staged=false){
@@ -268,11 +267,10 @@ export class MarketTown {
     if(!staged) while(!this.assembly.next().done) { /* synchronous entry */ }
   }
   private *assemble(compact:boolean) {
-    this.group.name='铃帆集';
+    this.group.name='归帆集';
     this.group.position.set(MARKET.x,MARKET.y,MARKET.z);
-    const batch=(name:string,build:(c:Craft)=>void,casts=true)=>{
-      const c=new Craft(compact);
-      build(c);
+    const plots=new Map<number,Craft>();
+    const attach=(name:string,c:Craft,casts=true)=>{
       const mesh=new THREE.Mesh(c.finish(),this.paint);
       mesh.name=name;
       mesh.castShadow=casts;
@@ -280,12 +278,18 @@ export class MarketTown {
       this.group.add(mesh);
       return mesh;
     };
+    const batch=(name:string,build:(c:Craft)=>void,casts=true)=>{
+      const c=new Craft(compact);
+      build(c);
+      return attach(name,c,casts);
+    };
     batch('石板街',c=>c.box('#dcc7ab',0,-.15,0,MARKET.halfX*2,.3,MARKET.halfZ*2,ROAD),false);
     yield;
     batch('帆门',gate);
     yield;
     batch('钟楼',tower);
-    this.clock=new MarketClock(batch);
+    this.clock=new MarketClock((name,build,casts)=>this.hands=batch(name,build,casts));
+    this.hands.position.y=BELL_LIFT;
     yield;
     batch('茶亭',pavilion);
     batch('泉池',fountain);
@@ -298,7 +302,7 @@ export class MarketTown {
     yield;
     for(const a of sides)for(const b of sides){
       batch('沿街铺屋',c=>{
-        for(const shop of SHOPS)if(shop.x*a>0 && shop.z*b>0)house(c,shop);
+        for(const shop of SHOPS)if(shop.x*a>0 && shop.z*b>0)marketFront(c,shop);
       });
       yield;
       batch('市摊',c=>{
@@ -308,12 +312,14 @@ export class MarketTown {
     }
     batch('帆旗',c=>FESTOONS.forEach((x,i)=>festoon(c,x,i)));
     yield;
-    batch('树池',c=>LINDENS.forEach(([x,z],i)=>linden(c,x,z,i)));
+    const trees=new GardenQuarter(compact,plots);
+    LINDENS.forEach(([x,z],i)=>linden(trees,x,z,i));
+    attach('树池',trees);
 
     // Keep the silhouettes, door openings and pathways at every distance.
     // One more buffer per quarter holds fine joinery and small props.
     const block=(name:string,make:(art:StreetArt)=>void)=>{
-      const base=new Craft(compact),near=new Craft(compact);
+      const base=new GardenQuarter(compact,plots),near=new Craft(compact);
       make({base,near});
       for(const source of [base,near]) {
         const part=new THREE.Mesh(source.finish(),this.paint);
@@ -332,13 +338,13 @@ export class MarketTown {
     yield;
     batch('西市驿道',streets,false).userData.quarter='驿道';
     yield;
-    block('风铃东口',entrance);
+    block('集市东口',entrance);
     yield;
     for(const [i,title] of ['梅花里','金橘巷','迎春街','鱼灯市'].entries()) {
       block(title,art=>springQuarter(art,i));
       yield;
     }
-    block('风铃驿站',inn);
+    block('归帆驿站',inn);
     yield;
     block('棚车马厩',stable);
     yield;
@@ -367,7 +373,30 @@ export class MarketTown {
         for(const b of TOWN_HOUSES)if((b.x+51)*s>0 && b.z*side>0)townhouse(art,b);
       });
     }
+    for(const plot of plots.values()){
+      yield;
+      attach('沿街花木',plot).userData.quarter='沿街花木';
+    }
   }
+  streamMaterials() { return [this.paint]; }
+
+  streamBinding() {
+    const index = (mesh:THREE.Mesh) => this.group.children.indexOf(mesh);
+    return {
+      rotor:index(this.rotor), wheel:index(this.waterwheel), hands:index(this.hands),
+      inlays:this.inlays.map(index),
+    };
+  }
+
+  bindStream(data: ReturnType<MarketTown['streamBinding']>) {
+    const mesh = (index:number) => this.group.children[index] as THREE.Mesh;
+    this.rotor = mesh(data.rotor);
+    this.waterwheel = mesh(data.wheel);
+    this.hands = mesh(data.hands);
+    this.clock = new MarketClock(() => this.hands);
+    for (const index of data.inlays) this.inlays.push(mesh(index));
+  }
+
   update(dt:number,feet?:THREE.Vector3){
     if(feet)for(const part of this.inlays) {
       const {center,radius}=part.geometry.boundingSphere!;

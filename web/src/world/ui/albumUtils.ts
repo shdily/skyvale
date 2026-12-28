@@ -1,6 +1,5 @@
 import { MODEL_COMPANIONS } from '@/world/rpg/modelCompanions';
 import { species } from '@/world/combat/petBattle';
-import { knowledgeById } from '@/world/learning/knowledge';
 import { getEvolutionChain, evolutionStageView, type EvolutionStage } from '@/world/rpg/evolution';
 
 /**
@@ -49,7 +48,7 @@ function hintText(source: string): string {
   return '在各地区的栖地结伴';
 }
 
-/** 全部宠物图鉴条目（含未收服），按元素 → 物种顺序排列。 */
+/** 全部灵契博物志条目（含未收服），按元素 → 物种顺序排列。 */
 export function buildAlbum(ownedIds: ReadonlySet<string>, stages: Record<string, number> = {}): AlbumEntry[] {
   return MODEL_COMPANIONS.map(pet => {
     const [element] = species[pet.id];
@@ -87,12 +86,13 @@ export function collectionStats(entries: readonly AlbumEntry[]): CollectionStats
     byElement[e.element].total += 1;
     if (e.owned) { owned += 1; byElement[e.element].owned += 1; }
   }
+  const wind = byElement.风;
   const milestones = [
     { id: 'first', label: '初次结伴', threshold: 1 },
     { id: 'half', label: '半数同行', threshold: Math.ceil(entries.length / 2) },
-    { id: 'wind-master', label: '风之驯手', threshold: entries.length },
+    { id: 'wind-master', label: '风之驯手', threshold: wind.total },
     { id: 'all', label: '群岛图鉴完成', threshold: entries.length },
-  ].map(m => ({ ...m, reached: owned >= m.threshold }));
+  ].map(m => ({ ...m, reached: m.id === 'wind-master' ? wind.total > 0 && wind.owned === wind.total : owned >= m.threshold }));
   return { total: entries.length, owned, byElement, milestones };
 }
 
@@ -104,14 +104,24 @@ export function stageView(entry: AlbumEntry) {
   return { name: view.formName ?? entry.name, accent: view.formAccent ?? entry.accent };
 }
 
-/** 进化链预览文案：「当前形态 → 下一形态（条件）」。 */
+export function formPreview(id: string, stage = 0): string | null {
+  const chain = getEvolutionChain(id);
+  if (chain.length < 2) return null;
+  const next = chain[evolutionStageView(id, stage).stage + 1];
+  if (!next) return '已达最终形态';
+  const condition = next.condition;
+  if (!condition) return next.formName;
+  const material = condition.item ? ' · 进化道具' : '';
+  return `${next.formName}（${condition.minRank} 阶 · 亲密度 ${condition.minBond}${material}）`;
+}
+
+/** 未结伴时隐藏形态名称。 */
 export function evolutionPreview(entry: AlbumEntry): string | null {
-  if (!entry.owned || entry.chain.length < 2) return null;
-  const stage = Math.min(entry.stage, entry.chain.length - 1);
-  if (stage >= entry.chain.length - 1) return '已达最终形态';
-  const next = entry.chain[stage + 1];
-  const themes = next.condition?.knowledgeThemes.map(id => knowledgeById(id)?.title.split(' · ').at(-1) ?? id) ?? [];
-  return `可进化为 ${next.formName}${themes.length ? '（掌握 ' + themes.join('、') + '）' : ''}`;
+  return entry.owned ? formPreview(entry.id, entry.stage) : null;
+}
+
+export function growthAction(rank: number, cap: number, cost: number) {
+  return rank >= cap ? '陪伴与进化' : `灵能研习 · ${cost} 碎片`;
 }
 
 export { ELEMENTS };

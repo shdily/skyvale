@@ -30,10 +30,10 @@ export function fitPreferences(preferred: readonly number[], beta: number) {
 }
 
 const archives = [
-  { id: '渡门档案 A', title: '潮汐圣殿进门条件', contents: '先击败长夜领主，禁制才会解开。随后在旅图查看圣殿入口。', key: 'access' },
+  { id: '渡门档案 A', title: '潮汐圣殿进门条件', contents: '先击败永夜司命，禁制才会解开。随后在旅图查看圣殿入口。', key: 'access' },
   { id: '渡门档案 B', title: '潮汐圣殿内部补给', contents: '补给台设在进门后右边。台上没有渡门通行条件。', key: 'supply' },
   { id: '巡海档案 C', title: '镜瀑背后的入口', contents: '飞瀑花庭入口位于镜瀑后，持有载飞能力可跨过水隙。', key: 'water' },
-  { id: '路标档案 D', title: '潮汐与银叶地名', contents: '铃风原野经渡门可抵达银叶林海，沿山路向南。', key: 'sector' },
+  { id: '路标档案 D', title: '潮汐与银叶地名', contents: '听风原野经渡门可抵达银叶林海，沿山路向南。', key: 'sector' },
 ];
 
 export const ARCHIVE_QUERIES = ['圣殿进门条件', '潮汐路标', '内部补给台'];

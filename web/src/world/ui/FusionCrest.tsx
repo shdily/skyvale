@@ -1,34 +1,67 @@
 import { memo } from 'react';
 import type { PetFighter } from '../combat/petBattle';
+import type { PartnerAction } from '../nodes/partnerActions';
+import { companionById } from '../rpg/modelCompanions';
 import { expandedSpeciesById } from '../rpg/petStats';
 
-type Props = { speciesId: string; element?: PetFighter['element']; className?: string };
+export interface BattleCue {
+  readonly action: PartnerAction;
+  readonly sequence: number;
+  readonly label: string;
+}
 
-// Each helm has a distinct silhouette at HUD scale. The faceted core
-// inherits the partner's accent, including changes on evolution.
-const plates = {
-  风: { base: '#168175', light: '#85fbe0', fin: 'M24 23 3 7Q4 16 10 20L5 19Q6 26 16 30Z' },
-  潮: { base: '#3061af', light: '#84eaff', fin: 'M24 23Q11 24 11 6Q-2 16 9 27L4 26Q6 35 19 33Z' },
-  岩: { base: '#b25227', light: '#ffdb78', fin: 'M23 23 13 5 4 15 6 27 18 34Z' },
+type Props = {
+  speciesId: string;
+  element?: PetFighter['element'];
+  cue: BattleCue;
+  className?: string;
 };
 
-export const FusionCrest = memo(function FusionCrest({ speciesId, element, className }: Props) {
+const colors = {
+  风: { ink: '#126551', light: '#8ef2c3' },
+  潮: { ink: '#24568d', light: '#85e7fe' },
+  岩: { ink: '#8d431f', light: '#ffd486' },
+};
+
+// The glove and paw are independent figures. The wrist leads the signal,
+// then the paw answers. Only their SVG group restarts on a repeated move.
+export const FusionCrest = memo(function FusionCrest({ speciesId, element, cue, className }: Props) {
   const species = expandedSpeciesById(speciesId);
   const affinity = element ?? species?.element ?? '风';
-  const { base, light, fin } = plates[affinity];
-  return <svg className={'fusion-crest' + (className ? ' ' + className : '')}
-    data-affinity={affinity} viewBox="0 0 64 64" width="48" height="48" aria-hidden="true"
-    fill="#202945" stroke="#172940" strokeWidth="2.1" strokeLinejoin="round">
-    <path d="M32 4 49 17 51 39 42 54 32 60 22 54 13 39 15 17Z" fill={base}/>
-    {[-1, 1].map(side => <g key={side} transform={side === 1 ? undefined : 'translate(64) scale(-1 1)'}>
-      <path d={fin} fill={light}/>
-      <path d="M32 7 15 16 12 31 32 37" fill={base} stroke="none"/>
-      <path d="M12 16 32 30V37L16 28Z" fill="#fff0b7"/>
-      <path d="M14 29 32 36 31 49 18 43Z"/>
-      <path d="M17 32 30 37 29 42 20 39Z" fill={light} stroke="none"/>
-      <path d="M16 42 29 48 32 58 21 52Z" fill={light}/>
-    </g>)}
-    <path d="M32 10 41 22 32 36 23 22Z" fill={species?.accent ?? light} stroke="#ffdb81"/>
-    <path d="M32 13 26 22 32 25Z" fill="#ffffef" stroke="none"/>
+  const { ink, light } = colors[affinity];
+  const accent = species?.accent ?? companionById(speciesId)?.accent ?? light;
+  return <svg className={'fusion-crest partner-cue' + (className ? ' ' + className : '')}
+    data-partner-action={cue.action} data-affinity={affinity} data-partner-id={speciesId}
+    viewBox="0 0 72 64" width="48" height="48" aria-hidden="true" focusable="false"
+    fill={ink} stroke="#182f48" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+    <title>{cue.label}</title>
+    <path d="M5 34A31 27 0 0 1 67 34Q63 57 36 59Q9 57 5 34Z"
+      stroke={light} fill={ink} fillOpacity=".86"/>
+    <path d="M9 40Q30 59 56 44L62 36M9 28Q20 9 47 13"
+      fill="none" stroke="#fffdea" strokeOpacity=".45"/>
+    <g key={speciesId + ':' + cue.sequence}>
+      <g className="partner-cue__hand">
+        <path d="M9 49 12 40Q6 34 6 24Q7 20 10 23L14 30 13 15Q14 11 17 14L19 24 20 11Q23 8 25 12L24 24 27 14Q30 11 31 16L28 31 32 26Q36 25 36 29L30 39 24 44 22 54Z" fill="#fff2cc"/>
+        <path d="M28 31Q20 31 19 38M13 31 16 34" stroke="#bf7557" strokeWidth="1.8" fill="none"/>
+        <path d="M10 40 26 46 23 57 5 50Z" fill="#e89c4f"/>
+        <path d="M8 44 24 50" stroke="#fff7b9"/>
+        <circle cx="18" cy="50" r="2.6" fill="#fff5c7" strokeWidth="1.3"/>
+      </g>
+      <g className="partner-cue__paw">
+        <path d="M48 56 45 45Q36 38 40 30L45 21 56 18Q68 19 68 32L64 42 65 51Z" fill={accent}/>
+        <path d="M42 34Q41 22 54 21Q68 21 65 35Q62 45 54 45Q43 44 42 34Z" fill={light} stroke="none"/>
+        <g fill="#fff9e2" strokeWidth="1.7">
+          <ellipse cx="43" cy="25" rx="4.5" ry="6.4" transform="rotate(-23 43 25)"/>
+          <ellipse cx="52" cy="19" rx="4.6" ry="6.5" transform="rotate(-10 52 19)"/>
+          <ellipse cx="62" cy="22" rx="4.6" ry="6.3" transform="rotate(19 62 22)"/>
+        </g>
+        <path d="M47 34Q52 25 57 30Q66 38 58 40L53 39Q43 42 47 34Z" fill="#ffb39d" strokeWidth="1.7"/>
+        <path d="M47 48Q56 51 64 44" stroke={ink} fill="none"/>
+      </g>
+      {cue.action === 'guard' && <path className="partner-cue__shield"
+        d="M36 6 52 12V24Q52 35 36 43Q20 35 20 24V12Z" stroke="#fff8cc" fill={light} fillOpacity=".58"/>}
+      <path className="partner-cue__spark" d="M35 3 38 10 45 12 38 15 35 22 32 15 25 12 32 10Z"
+        stroke="#8c581f" strokeWidth="1.4" fill="#ffea84"/>
+    </g>
   </svg>;
 });

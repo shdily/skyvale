@@ -38,7 +38,7 @@ interface Props {
   onService:(service:Service)=>void;
 }
 const tabs:[Side,string,VoyageMark][]=[
-  ['bell-market','铃帆集','shop'],['cloud-crown','云冠王城','ruins'],['fauna','寻精灵','explore'],['tokens','换物','badge'],
+  ['bell-market','归帆集','shop'],['cloud-crown','云冠王城','ruins'],['fauna','寻精灵','explore'],['tokens','换物','badge'],
 ];
 const PAY:Record<Commission,string>={
   orchard:'蜜梨 ×5',oven:'梨酥 ×3',loom:'彩缎 ×2',courier:'共鸣铃铛 ×1',academy:'书院印章',falcon:'飞羽印章',
@@ -182,13 +182,22 @@ function FestivalShop({book,note,redeem}:{book:TownLife;note?:string;redeem:(ite
   </>;
 }
 
-const sites=ROAMING_SPOTS.map(spot=>({
-  species:expandedSpeciesById(spot.speciesId)!,
-  place:FRONTIER_SITES.find(s=>s.id===spot.siteId)!,
-  level:regionById(spot.regionId)!.requiredLevel,
-  secondary:ROAMING_SPOTS.find(p=>p.siteId===spot.siteId)!==spot,
-  spot,
-})).sort((a,b)=>a.level-b.level||Number(a.secondary)-Number(b.secondary));
+const sites=ROAMING_SPOTS.map(spot=>{
+  // New field sites carry their own names, access gates and weather hints.
+  // The original chart entries also work with the same visit callback.
+  const site=FRONTIER_SITES.find(s=>s.id===spot.siteId);
+  const field:typeof spot&Partial<{placeName:string;sectorId:FieldSite['sectorId'];hint:string}>=spot;
+  const sectorId=field.sectorId??site?.sectorId;
+  const name=field.placeName??site?.name;
+  if(!sectorId||!name)throw Error('Unknown field destination '+spot.id);
+  return {
+    species:expandedSpeciesById(spot.speciesId)!,
+    place:{name,sectorId,hint:field.hint},
+    level:regionById(spot.regionId)!.requiredLevel,
+    secondary:ROAMING_SPOTS.find(p=>p.siteId===spot.siteId)!==spot,
+    spot,
+  };
+}).sort((a,b)=>a.level-b.level||Number(a.secondary)-Number(b.secondary));
 const total=new Set(ROAMING_SPOTS.map(spot=>spot.speciesId)).size;
 function FieldBook({book,game,gate1,gate2,onVisit}:Pick<Props,'game'|'gate1'|'gate2'|'onVisit'>&{book:TownLife}) {
   const [unseen,filter]=useState(false);
@@ -199,12 +208,12 @@ function FieldBook({book,game,gate1,gate2,onVisit}:Pick<Props,'game'|'gate1'|'ga
     </div><button type="button" aria-pressed={unseen} onClick={()=>filter(v=>!v)}>只看未观察</button></div>
     <div className="festival-stalls" key={String(unseen)}>{sites.filter(({spot})=>!unseen||!book.sightings.includes(spot.speciesId))
       .map(({spot,level,species,place,secondary})=>{
-        const locked=place.sectorId==='sector-deep'&&!gate2?'银叶渡门':place.sectorId==='sector-arch'&&!gate1?'铃风渡门':
+        const locked=place.sectorId==='sector-deep'&&!gate2?'银叶渡门':place.sectorId==='sector-arch'&&!gate1?'听风渡门':
           game.level<level?'Lv.'+level:'';
         return <article key={spot.id}>
           <i style={{background:species.accent+'33'}}><SpeciesPortrait speciesId={spot.speciesId}/></i>
           <section><strong>{species.name}{book.sightings.includes(spot.speciesId)?' ✓':''}</strong>
-            <small>{place.name} · {secondary?'沿路深入':'路口附近'}</small></section>
+            <small>{place.name} · {place.hint||(secondary?'沿路深入':'路口附近')}</small></section>
           <button type="button" disabled={!!locked} aria-label={'前往'+place.name+'寻找'+species.name}
             onClick={()=>onVisit({...spot,sectorId:place.sectorId,name:place.name+' · '+species.name})}>{locked||'去寻找'}</button>
         </article>;

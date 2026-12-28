@@ -1,10 +1,11 @@
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
-import { applyEVs, EV_MAX_PER_STAT, STAT_LABELS, type EVs, type StatKey } from './petStats';
+import { applyEVs, EV_MAX_PER_STAT, expToLevel, STAT_LABELS, type EVs, type StatKey } from './petStats';
 import { gainExp, petLabel, type PetInstance } from './petBreeding';
+import { makeLCG, seedFromString } from './petIV';
 import { reportQuestProgress } from './petQuest';
 
 /**
- * 晴岚物语 · 宠物特训系统（PetTraining）—— 针对单项能力的特训。
+ * 苍岚之境 · 灵能研习系统（PetTraining）—— 针对单项能力的特训。
  *
  * 规则：
  * - 六种训练项目对应六维能力（力量/敏捷/智力/体质/守御/意念）。
@@ -41,7 +42,7 @@ export interface TrainingDef {
 export const TRAININGS: readonly TrainingDef[] = [
   { id: 'strength', name: '力量训练', stat: 'atk', evGain: 4, expGain: 30, staminaCost: 25, minLevel: 5, desc: '负重折返跑，锻炼出拳的力道' },
   { id: 'agility', name: '敏捷训练', stat: 'spe', evGain: 4, expGain: 30, staminaCost: 25, minLevel: 5, desc: '梅花桩折返，练就一个快字' },
-  { id: 'intellect', name: '智力训练', stat: 'spa', evGain: 4, expGain: 34, staminaCost: 30, minLevel: 8, desc: '解题与冥想，特攻随心而动' },
+  { id: 'intellect', name: '智力训练', stat: 'spa', evGain: 4, expGain: 34, staminaCost: 30, minLevel: 8, desc: '追逐风铃的回音，凝聚灵能' },
   { id: 'vitality', name: '体质训练', stat: 'hp', evGain: 4, expGain: 34, staminaCost: 30, minLevel: 8, desc: '长跑与耐力，磐石般的体魄' },
   { id: 'guard', name: '守御训练', stat: 'def', evGain: 4, expGain: 30, staminaCost: 25, minLevel: 5, desc: '顶风站桩，练就一个稳字' },
   { id: 'focus', name: '意念训练', stat: 'spd', evGain: 4, expGain: 30, staminaCost: 25, minLevel: 5, desc: '静心凝神，特防固若金汤' },
@@ -161,33 +162,78 @@ export interface TrainingOutcome {
   pet?: PetInstance;
   evGain?: EVs;
   meta?: TrainingMeta;
+  expGain?: number;
+}
+
+/** Five-note relay. Every next chime is different and the pattern survives a panel reopen. */
+export function trainingChimes(uid: string, trainingId: string, meta: TrainingMeta): readonly number[] {
+  const draw = makeLCG(seedFromString([uid, trainingId, meta.day, meta.totalSessions].join('|')));
+  const pattern = [draw(3)];
+  while (pattern.length < 5) pattern.push((pattern[pattern.length - 1] + 1 + draw(2)) % 3);
+  return pattern;
+}
+
+export function chimeProgress(pattern: readonly number[], taps: readonly number[]) {
+  let hits = 0;
+  for (const key of taps) {
+    if (hits === pattern.length || !Number.isInteger(key) || key < 0 || key > 2) {
+      return { hits, misses: taps.length - hits, complete: false };
+    }
+    if (key === pattern[hits]) hits++;
+  }
+  return { hits, misses: taps.length - hits, complete: hits === pattern.length };
 }
 
 /**
  * 执行一次特训：扣体力、加努力值与经验、记次数。
  * 努力值/经验上限由 applyEVs 与 gainExp 保证；失败时原样返回。
  */
-export function trainPet(pet: PetInstance, trainingId: string): TrainingOutcome {
+export function resolveTraining(pet: PetInstance, trainingId: string, meta: TrainingMeta,
+  taps?: readonly number[]): TrainingOutcome {
   const def = trainingById(trainingId);
   if (!def) return { ok: false, message: '没有这项训练' };
-  const meta = getTrainingMeta(pet.uid);
   const check = canTrain(pet, def, meta);
   if (!check.ok) return { ok: false, message: check.reason };
+  let bonus = 0;
+  let praise = '';
+  if (taps) {
+    const pattern = trainingChimes(pet.uid, trainingId, meta);
+    const { complete, misses } = chimeProgress(pattern, taps);
+    if (!complete || misses > 3) {
+      return { ok: false, message: '风铃接力还没完成，体力和次数都保留了。' };
+    }
+    // An unbroken run grants a larger share of the next level; every completed relay earns a bonus.
+    const step = expToLevel(pet.level + 1) - expToLevel(pet.level);
+    bonus = Math.max(0, Math.round(step * (misses === 0 ? .16 : .08)));
+    praise = misses === 0 ? '五连响！' : '接力成功！';
+  }
   const nextMeta: TrainingMeta = {
     stamina: Math.max(0, meta.stamina - def.staminaCost),
     day: meta.day,
     dayCount: meta.dayCount + 1,
     totalSessions: meta.totalSessions + 1,
   };
-  const leveled = gainExp(pet, def.expGain);
+  const expGain = def.expGain + bonus;
+  const leveled = gainExp(pet, expGain);
   const nextPet: PetInstance = { ...leveled.pet, evs: check.evs };
-  saveMeta(pet.uid, nextMeta);
-  reportQuestProgress('train', 1);
+
   return {
     ok: true,
     pet: nextPet,
+    expGain,
     evGain: { [def.stat]: check.gain },
     meta: nextMeta,
-    message: `${petLabel(pet)} 完成了${def.name}！${STAT_LABELS[def.stat]}努力 +${check.gain}，经验 +${def.expGain}${leveled.messages.join(' ')}`,
+    message: `${praise}${petLabel(pet)} 完成了${def.name}！${STAT_LABELS[def.stat]}努力 +${check.gain}，经验 +${expGain}`
+      + (bonus ? `（接力奖励 +${bonus}）` : '') + leveled.messages.join(' '),
   };
+}
+
+/** Compatibility entry for standalone training clients that persist the returned pet themselves. */
+export function trainPet(pet: PetInstance, trainingId: string, taps?: readonly number[]): TrainingOutcome {
+  const outcome = resolveTraining(pet, trainingId, getTrainingMeta(pet.uid), taps);
+  if (outcome.ok && outcome.meta) {
+    saveMeta(pet.uid, outcome.meta);
+    reportQuestProgress('train', 1);
+  }
+  return outcome;
 }

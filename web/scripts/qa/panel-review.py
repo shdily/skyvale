@@ -29,7 +29,7 @@ for w, views in sizes.items():
         cards += f'<article data-view="{w}" data-id="{key}"><header><b>{names[key]}</b> · {w} × {h} · {note}</header><a href="{file}"><img src="{file}" alt="{names[key]}" loading="lazy"></a></article>'
 page = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>晴岚物语 · 试炼界面巡检</title>
+<title>苍岚之境 · 试炼界面巡检</title>
 <style>
 body{margin:4vw auto;padding:0 4vw;max-width:1400px;background:#0a1b28;color:#ecf2ed;font:16px/1.65 system-ui}
 h1,h2,b{font-family:Georgia,SimSun,serif;letter-spacing:.06em;color:#ffe0a7}
@@ -38,7 +38,7 @@ background:#153043;border:1px solid #527077;font:inherit;margin:.1rem;cursor:poi
 [aria-pressed=true]{color:#111e26;background:#9be1d7}a{color:#9be1d7}img{max-width:100%;display:block}
 main,section{margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr));gap:1.2rem}
 article{padding-bottom:12px;border-top:1px solid #937858}nav{position:sticky;top:0;padding:10px 0;background:#0a1b28}
-</style><h1>晴岚物语 · 试炼界面巡检</h1>
+</style><h1>苍岚之境 · 试炼界面巡检</h1>
 <p>10 个界面，5 种尺寸。按屏幕查看，或选择一个课题横向比较。点击图片打开原始截图。</p>
 <p>单独挂载实际组件。核对面板边界、横向溢出、按钮高度、滑杆键盘操作和检查点位置。截图显示可见区域，部分界面需要上下滚动。<a href="panels.json">检查记录</a></p>
 <nav>""" + tabs + '<select aria-label="课题"><option value="">全部课题</option>' + options + '</select></nav><main>' + cards + """</main>

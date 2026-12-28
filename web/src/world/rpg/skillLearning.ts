@@ -152,6 +152,9 @@ export function learnSkill(book: SkillBook, ctx: LearnContext, skillId: string):
   };
   const synced = applyAutoUnlocks(state, tree, ctx.level);
   const node = tree.nodes.find(n => n.skillId === skillId);
+  if (node && ctx.level < node.minLevel) {
+    return { ok: false, reason: `领悟「${skill.name}」需要 Lv.${node.minLevel}`, book };
+  }
   if (node && !isNodeUnlocked(synced, node.id)) {
     return { ok: false, reason: `需先在技能树点亮「${skill.name}」`, book };
   }

@@ -2,14 +2,15 @@ import {
   EXPANDED_SPECIES, expandedSpeciesById, movesOf, speciesChain,
   type Element, type ExpandedSpecies, type MoveDef,
 } from './petStats';
-import { RARITY_ORDER, type Rarity } from './petIV';
+import { IV_TOTAL_MAX, RARITY_ORDER, recordedIVTotal, type Rarity } from './petIV';
 import { ENCOUNTER_REGIONS, speciesRegion } from './wildEncounter';
+import { ROSTER_BOX_CAP } from './petBreeding';
 import type { ItemId } from '@/world/state/items';
 
 /**
- * 晴岚物语 · 宠物图鉴系统（纯函数 + 不可变状态）。
+ * 苍岚之境 · 灵契博物志系统（纯函数 + 不可变状态）。
  *
- * - 记录已遇到（seen）/ 已捕获（caught）的扩展宠物（petSpeciesExpanded.json 51 种）。
+ * - 记录已遇到（seen）/ 已捕获（caught）的野外精灵（petSpeciesExpanded.json 51 种）。
  * - 收集进度支持按属性（风/潮/岩）、按稀有度、按地区（wildEncounter 区域）三个维度。
  * - 详情视图：种族值、招式、进化链、遭遇/捕获记录。
  * - 里程碑奖励：收集到特定数量解锁回响碎片/道具（claimMilestone 只标记已领取
@@ -38,7 +39,7 @@ export interface DexEntry {
   sightings: number;
   /** 累计捕获次数（含重复捕获）。 */
   captures: number;
-  /** 遇到过的最佳个体值总和（0–186）。 */
+  /** 已收服伙伴六项个体值的最高总和。 */
   bestIvTotal: number;
   /** 遇到过的最高等级。 */
   maxLevel: number;
@@ -60,7 +61,7 @@ const num = (raw: unknown, fallback: number): number =>
   typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : fallback;
 
 /** 迁移/容错读取：过滤未知物种 id、缺省字段回落默认值，旧存档无感升级。 */
-export function readDexState(raw: unknown): DexState {
+export function readDexState(raw: unknown, roster?: unknown): DexState {
   const state = emptyDexState();
   if (!raw || typeof raw !== 'object') return state;
   const source = raw as Record<string, unknown>;
@@ -79,9 +80,27 @@ export function readDexState(raw: unknown): DexState {
         caughtAt: num(entry.caughtAt, 0),
         sightings: num(entry.sightings, 0),
         captures: num(entry.captures, 0),
-        bestIvTotal: Math.min(186, num(entry.bestIvTotal, 0)),
+        bestIvTotal: Math.min(IV_TOTAL_MAX, num(entry.bestIvTotal, 0)),
         maxLevel: Math.min(50, num(entry.maxLevel, 0)),
       };
+    }
+  }
+  // Older saves capped the dex total at 186 even after each trait switched
+  // to a percentile. Recover only complete, verifiable sets from owned pets.
+  // This never creates a discovery, capture or milestone.
+  const pets = (roster as { instances?: unknown } | undefined)?.instances;
+  if (Array.isArray(pets)) {
+    let accepted = 0;
+    for (const pet of pets) {
+      if (accepted >= ROSTER_BOX_CAP) break;
+      const id: unknown = pet?.speciesId;
+      if (typeof id !== 'string' || !expandedSpeciesById(id) || Array.isArray(pet)) continue;
+      accepted++;
+      if (!Object.hasOwn(state.entries, id)) continue;
+      const entry = state.entries[id];
+      if (!entry.caught) continue;
+      const total = recordedIVTotal(pet);
+      if (total !== undefined) entry.bestIvTotal = Math.max(entry.bestIvTotal, total);
     }
   }
   return state;
@@ -137,8 +156,8 @@ export function markCaught(state: DexState, speciesId: string, meta: CatchMeta =
     caughtAt: prev.caughtAt > 0 ? prev.caughtAt : now,
     sightings: prev.sightings + 1,
     captures: prev.captures + 1,
-    bestIvTotal: Math.max(prev.bestIvTotal, Math.min(186, meta.ivTotal ?? 0)),
-    maxLevel: Math.max(prev.maxLevel, Math.min(50, meta.level ?? 0)),
+    bestIvTotal: Math.max(prev.bestIvTotal, Math.min(IV_TOTAL_MAX, num(meta.ivTotal, 0))),
+    maxLevel: Math.max(prev.maxLevel, Math.min(50, num(meta.level, 0))),
   };
   return { state: { ...state, entries: { ...state.entries, [speciesId]: entry } }, isNew };
 }
@@ -305,7 +324,7 @@ export const DEX_MILESTONES: readonly DexMilestone[] = [
   { id: 'dex-25', label: '图鉴收藏家', desc: '捕获 25 种伙伴', kind: 'caught', count: 25, reward: { cores: 120, itemId: 'bell-strong', itemCount: 1 } },
   { id: 'legend-3', label: '传说目击者', desc: '捕获 3 只传说伙伴', kind: 'rarity', value: 'legendary', count: 3, reward: { cores: 150 } },
   { id: 'dex-40', label: '群岛贤者', desc: '捕获 40 种伙伴', kind: 'caught', count: 40, reward: { cores: 200 } },
-  { id: 'dex-complete', label: '晴岚图鉴完成', desc: `捕获全部 ${EXPANDED_SPECIES.length} 种伙伴`, kind: 'caught', count: EXPANDED_SPECIES.length, reward: { cores: 500, itemId: 'seal-boss', itemCount: 1 } },
+  { id: 'dex-complete', label: '灵契博物志完成', desc: `捕获全部 ${EXPANDED_SPECIES.length} 种伙伴`, kind: 'caught', count: EXPANDED_SPECIES.length, reward: { cores: 500, itemId: 'seal-boss', itemCount: 1 } },
 ];
 
 export interface MilestoneStatus {

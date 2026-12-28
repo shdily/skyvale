@@ -1,7 +1,7 @@
 import { EVOLUTION_ITEMS, EXPANDED_SPECIES, expandedSpeciesById, movesOf, type MoveDef } from './petStats';
 
 /**
- * 晴岚物语 · 进化数据配置层。
+ * 苍岚之境 · 进化数据配置层。
  *
  * 数据来源（两路合并，均为只读）：
  * 1. 物种表派生：petSpeciesExpanded.json 的 evolvesTo / evolveLevel / evolveItem
@@ -107,9 +107,9 @@ export function describeCondition(condition: EvolutionCondition): string {
 
 /** 地点 id → 中文名（未收录时回落为原 id，与 newRegions.json 对齐）。 */
 const LOCATION_LABELS: Readonly<Record<string, string>> = {
-  'secret-forest': '秘境森林',
-  'ruins-desert': '遗迹沙漠',
-  'frostfield': '冰封雪原',
+  'secret-forest': '幽篁秘林',
+  'ruins-desert': '砾金古漠',
+  'frostfield': '霜穹雪原',
 };
 
 export function locationLabel(locationId: string): string {
@@ -218,7 +218,7 @@ const EXTRA_EVOLUTION_RULES: readonly EvolutionRule[] = [
     conditions: [{ kind: 'location', locationId: 'secret-forest' }],
     reward: { note: '秘境灵脉共鸣进化' },
     priority: 60,
-    description: '在「秘境森林」的灵脉上进化',
+    description: '在「幽篁秘林」的灵脉上进化',
     origin: 'extra',
   },
   {

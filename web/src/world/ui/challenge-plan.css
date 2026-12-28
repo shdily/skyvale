@@ -1,0 +1,42 @@
+.challenge-plan {
+  min-width: 0;
+  color: #cce8ed;
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.challenge-plan__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.challenge-plan__bar > span { margin-inline-end: auto; }
+.challenge-plan__bar > span[data-edge="1"] { color: #8bf1c9; }
+.challenge-plan__bar > span[data-edge="-1"], .challenge-plan button[data-danger] span { color: #ffb69e; }
+.challenge-plan button {
+  min-height: 36px;
+  min-width: 0;
+  padding: 6px 10px;
+  color: #d3f6f4;
+  border: 1px solid rgb(141 213 222 / 32%);
+  border-radius: 9px;
+  background: rgb(50 105 129 / 23%);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.challenge-plan button:disabled { cursor: default; opacity: .65; }
+.challenge-plan button[aria-expanded="true"], .challenge-plan button:enabled:hover {
+  border-color: #73ded0;
+  background: rgb(27 130 132 / 32%);
+}
+.challenge-plan button:focus-visible { outline: 2px solid #ffd58c; outline-offset: 2px; }
+.challenge-plan p { margin: 6px 0; color: #a9c6ce; }
+.challenge-plan__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
+  gap: 6px;
+}
+.challenge-plan__grid button { text-align: start; display: grid; align-content: start; gap: 2px; }
+.challenge-plan__grid b { font-size: 13px; }
+.challenge-plan__grid button[data-action="fusion"] b { color: #ffdf98; }
+.challenge-plan__grid small { color: #a3c1cf; font-size: 11px; }
+@media (pointer: coarse) {
+  .challenge-plan button { min-height: 44px; }
+}

@@ -1,3 +1,5 @@
+import { BRAND } from '@/app/brand';
+import { enterGameMode } from '@/app/ModeChoice';
 import { useEffect, useState } from 'react';
 import { Button, Icon } from '@/ui/components';
 import { TopBar } from '@/ui/TopBar';
@@ -7,7 +9,7 @@ import { ResumeBanner } from '@/ui/ResumeBanner';
 import { useT } from '@/i18n';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import { ATLAS_CHAPTERS, ATLAS_META, ATLAS_STAGES } from '@/features/atlas/atlasData';
-import { useGameState } from '@/app/gameState';
+import { useGameState } from '@/app/studyProgress';
 import { islandByChapterId, WORLD_SECTORS } from '@/world/graph/worldContent';
 import previewUrl from './skyvale-banner.svg';
 import './home.css';
@@ -89,17 +91,17 @@ export function HomePage() {
         <ResumeBanner />
         <section className="home-hero" aria-labelledby="home-title">
           <div className="home-hero__copy">
-            <span className="home-hero__context"><Icon name="compass" size={18} />精灵驯养与海岛冒险</span>
-            <h1 id="home-title">晴岚物语</h1>
+            <span className="home-hero__context"><Icon name="compass" size={18} />{BRAND.subtitle}</span>
+            <h1 id="home-title">{BRAND.zh}</h1>
             <p className="home-hero__lede">
-              带上第一只精灵，沿着石桥和灯火寻找失散的伙伴。在 {totalStations} 座遗迹中解开机关，探索模型如何学习。
+              带上第一只精灵，沿着石桥和灯火寻找失散的伙伴。在 {totalStations} 座遗迹中解开机关，寻找散落的宝藏。
             </p>
             <div className="home-hero__cta">
-              <Button variant="primary" size="lg" onClick={() => navigate('/world')}>
+              <Button variant="primary" size="lg" onClick={() => enterGameMode('adventure')}>
                 <Icon name="compass" size={17} />
                 踏上旅程
               </Button>
-              <Button variant="ghost" size="lg" onClick={() => navigate('/start')}>
+              <Button variant="ghost" size="lg" onClick={() => navigate('/start?guide=1')}>
                 浏览学习路线
                 <Icon name="arrow-right" size={15} />
               </Button>
@@ -196,7 +198,7 @@ export function HomePage() {
         </section>
 
         <footer className="home2__footer">
-          <span>ModelTrainLab 3D · {t('home.footer.license')}</span>
+          <span>{BRAND.en} · {t('home.footer.license')}</span>
           <span>{t('home.note')}</span>
         </footer>
       </Page>

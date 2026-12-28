@@ -1,15 +1,13 @@
 // CPU construction trace. Build into a fresh directory so the release
 // performance test never runs an instrumented bundle. No render hooks.
-import {build} from 'vite';
 import {resolve,basename} from 'node:path';
 import {existsSync} from 'node:fs';
-import {writeFile,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {chromium} from 'playwright';
 
 const [target,out,runs='2']=process.argv.slice(2);
-if(target==='--build'){
-  assert(out&&/^dist-[\w-]+$/.test(out)&&!existsSync(out),'fresh dist-* required');
+if(target==='--build'||target==='--check'){
+  if(target==='--build')assert(out&&/^dist-[\w-]+$/.test(out)&&!existsSync(out),'fresh dist-* required');
   const checkpoints=[
     ['const container = containerRef.current;','start'],
     ['const canvas = document.createElement','context'],
@@ -51,30 +49,43 @@ if(target==='--build'){
     ['const perfTelemetry = {','attach controls'],
     ['if (meadow.pending())','late worker handoff'],
     ['meadow.bake({','grass fields'],
-    ['manager.setPaused(false);','shader preparation'],
+    ['manager.setPaused(panelPauses.current.size > 0);','shader preparation'],
     ['manager.onNextFrameSubmitted(() => {','programs and draw'],
     ['setReady(true);','submitted']
   ];
   let count=0;
-  await build({mode:'playtest',build:{outDir:out,emptyOutDir:false},
-    plugins:[{name:'construction-trace',enforce:'pre',transform(source,id){
-      if(!id.replaceAll('\\','/').endsWith('/src/world/WorldPage.tsx'))return;
-      let s=source.replaceAll('\r\n','\n');
-      let at=s.indexOf('startWorld(function*');
-      assert(at>=0,'world assembly not found');
-      for(const [needle,tag] of checkpoints){
-        at=s.indexOf(needle,at);
-        assert(at>=0,'missing checkpoint '+tag);
-        const mark='performance.mark('+JSON.stringify('assembly/'+tag)+');\n';
-        s=s.slice(0,at)+mark+s.slice(at);
-        at+=mark.length+needle.length;
-        count++;
-      }
-      return {code:s,map:null};
-    }}]});
+  function instrument(source){
+    let s=source.replaceAll('\r\n','\n');
+    let at=s.indexOf('startWorld(function*');
+    assert(at>=0,'world assembly not found');
+    for(const [needle,tag] of checkpoints){
+      at=s.indexOf(needle,at);
+      assert(at>=0,'missing checkpoint '+tag);
+      const mark='performance.mark('+JSON.stringify('assembly/'+tag)+');\n';
+      s=s.slice(0,at)+mark+s.slice(at);
+      at+=mark.length+needle.length;
+      count++;
+    }
+    return {code:s,map:null};
+  }
+  if (target==='--check'){
+    // Validate all source anchors and TSX syntax without building or launching.
+    const {default:ts}=await import('typescript');
+    const path=resolve(out||'.','src/world/WorldPage.tsx');
+    const {code}=instrument(await readFile(path,'utf8'));
+    const parsed=ts.createSourceFile(path,code,ts.ScriptTarget.Latest,false,ts.ScriptKind.TSX);
+    assert.deepEqual(parsed.parseDiagnostics.map(d=>d.messageText),[]);
+  } else {
+    const {build}=await import('vite');
+    await build({mode:'playtest',build:{outDir:out,emptyOutDir:false},
+      plugins:[{name:'construction-trace',enforce:'pre',transform(source,id){
+        if(id.replaceAll('\\','/').endsWith('/src/world/WorldPage.tsx'))return instrument(source);
+      }}]});
+  }
   assert.equal(count,checkpoints.length);
-  console.log('instrumented',count,basename(resolve(out)));
+  console.log(target==='--check'?'checked anchors':'instrumented',count,basename(resolve(out||'.')));
 }else{
+  const {chromium}=await import('playwright');
   const url=new URL(target);
   assert(['127.0.0.1','localhost'].includes(url.hostname));
   url.hash='/world';

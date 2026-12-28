@@ -1,5 +1,5 @@
-// A room is a self-contained practical. Persist only the number of verified
-// stages: revisiting a hall never resets a chapter or consumes a companion.
+// Each seal persists only its highest dial position. Keep the order and side
+// of the three switches stable so that partial expeditions can resume.
 export const HALL_KEYS = ['quay','summit','orrery','tempest'] as const;
 export type HallKey = (typeof HALL_KEYS)[number];
 export type HallProgress = Partial<Record<HallKey,number>>;
@@ -14,45 +14,45 @@ export const MECHANISMS: Record<HallKey,Mechanism> = {
   quay: {
     name:'调度罗盘',seal:'潮汐航印',
     stages:[
-      {task:'先到先装。青、白、金、红四船依次进港，先放行一对。',
-       options:['青与白','金与红'],side:0,clue:'先进入队列的船先离港。',result:'青白两船出港，余下金、红。'},
-      {task:'金、红两船还在等。蓝船刚到，把它编入队列。',
-       options:['排在金前','接在红后'],side:1,clue:'新船从队尾加入。',result:'现在依次是金、红、蓝。'},
-      {task:'每批最多两船，末批可少装。送走金、红、蓝。',
-       options:['开一批','开两批'],side:1,clue:'两船先走，蓝船仍需一次放行。',result:'金红同批，蓝船单独出港。'},
+      {task:'启航钟响了。引航员举起青旗，青帆正等你开闸。',
+       options:['放行青帆','放行金帆'],side:0,clue:'先让引航船穿过浅滩。',result:'青帆在浅滩外点起了引航灯。'},
+      {task:'海雾压低，船头只能看见右舷的一点灯火。',
+       options:['转向左舷','转向右舷'],side:1,clue:'追着引航灯走，避开暗礁。',result:'船队绕过了左舷的礁石。'},
+      {task:'帆索绷紧，潮水正在回落。趁风还在，把船队送出港湾。',
+       options:['抛锚','升满帆'],side:1,clue:'别让退潮把船留在沙洲上。',result:'最后一面帆越过了防波堤。'},
     ],
   },
   summit: {
     name:'双曦分光镜',seal:'双曦棱印',
     stages:[
-      {task:'琥珀厅训练，蓝晶厅留作验证。同一张照片的翻转副本放哪边？',
-       options:['与原图同组','与原图分开'],side:0,clue:'两份几乎相同的照片会泄露验证信息。',result:'同源样本一起分组，避免数据泄漏。'},
-      {task:'两厅的照片都要标准化。用哪一组计算均值？',
-       options:['合并两厅','只用训练组'],side:1,clue:'验证数据不参与拟合。',result:'用训练均值处理两组。'},
-      {task:'琥珀厅负责更新模型。哪一组只用来比较候选模型？',
-       options:['验证组','训练组'],side:0,clue:'用没参与本轮训练的数据评估泛化。',result:'选定模型后，再用独立测试组评估。'},
+      {task:'第一缕晨光落在东壁。转动铜镜，接住这道光。',
+       options:['镜面朝东','镜面朝西'],side:0,clue:'朝向日出的山口。',result:'一道金线沿着镜缘亮起。'},
+      {task:'镜背浮现一片海蓝色的羽纹。让同色的棱镜承接晨光。',
+       options:['琥珀棱镜','蓝晶棱镜'],side:1,clue:'蓝晶与海水的颜色相同。',result:'蓝晶投下了半只羽翼。'},
+      {task:'另一片羽翼还藏在影子里。把两道光合成一只展翅的鸟。',
+       options:['合拢镜翼','分开镜翼'],side:0,clue:'让两片翅膀在镜心相接。',result:'羽影穿过镜心，飞向云海。'},
     ],
   },
   orrery: {
-    name:'星轨配准仪',seal:'月轨星印',
+    name:'月轨星仪',seal:'月轨星印',
     stages:[
-      {task:'两颗星落在数轴 2 和 8 上，把它们的均值标在环上。',
-       options:['刻度 6','刻度 5'],side:1,clue:'两颗星的位置相加，再除以 2。',result:'星环中心落在刻度 5。'},
-      {task:'将 5 移到原点。原来位于 2 的星现在在哪？',
-       options:['−3','＋3'],side:0,clue:'每个坐标都减去同一个均值。',result:'两颗星的新坐标是 −3 和 ＋3。'},
-      {task:'两颗星的坐标都除以 3，再读出它们的间距。',
-       options:['2 格','6 格'],side:0,clue:'从 −1 到 ＋1 跨过两个单位。',result:'等比例缩放改变了距离，次序没变。'},
+      {task:'月轮从云底探出一角，外环刻着与它相同的银弧。',
+       options:['推动内环','推动外环'],side:1,clue:'银弧刻在最外侧。',result:'银弧接住了月光。'},
+      {task:'星图缺了一角，北方的星芒正在闪动。将指针移到缺口。',
+       options:['指向北方','指向南方'],side:0,clue:'北边的星芒闪得最亮。',result:'北星回到了月轨上。'},
+      {task:'内外两环已经重合。趁星影还在一起，固定星轨。',
+       options:['扣下星锁','松开星锁'],side:0,clue:'星锁能让两环停在此刻。',result:'星锁扣合，穹顶映出了整条银河。'},
     ],
   },
   tempest: {
-    name:'雷芯稳压阵',seal:'鸣雷晶印',
+    name:'雷芯引流阵',seal:'鸣雷晶印',
     stages:[
-      {task:'调节能量 w，让 (w−3)² 最小。现在 w 是 5。',
-       options:['升高','降低'],side:1,clue:'让能量靠近 3，误差就会变小。',result:'在 5 处梯度为 4，沿反方向调整。'},
-      {task:'w 为 5，梯度为 4，学习率为 0.5。做一步梯度下降。',
-       options:['调至 3','调至 7'],side:0,clue:'从 5 减去 0.5 × 4。',result:'误差降到了 0。'},
-      {task:'此时 w 为 3，梯度为 0。再按相同规则调一次。',
-       options:['调至 1','保持 3'],side:1,clue:'学习率乘以零，改变量也为零。',result:'雷芯稳定在这个二次函数的最低点。'},
+      {task:'乌云压城，雷光在塔尖游走。把引雷针升到屋脊上方。',
+       options:['放低引雷针','升起引雷针'],side:1,clue:'引雷针要高过屋脊。',result:'第一束雷光落上了针尖。'},
+      {task:'引流槽亮起一道金纹。接通同色的铜链，让雷光流向晶柱。',
+       options:['扣上金链','扣上银链'],side:0,clue:'金链上也有一道金纹。',result:'雷光沿着铜链流入晶柱。'},
+      {task:'晶柱已经蓄满，余电正沿石缝蔓延。引它沉入大地。',
+       options:['接回塔尖','接上地桩'],side:1,clue:'地桩埋在岩层深处。',result:'石缝暗了下来，晶柱仍在发光。'},
     ],
   },
 };

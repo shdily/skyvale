@@ -59,17 +59,17 @@ try {
   await page.locator('.field-bearing').first().tap();
   await tap('查找地点');
   const search=page.getByRole('searchbox',{name:'查找地点'});
-  await search.fill('晴帆花坡');
-  await page.getByRole('dialog',{name:'地点索引'}).getByRole('button',{name:/晴帆花坡/}).tap();
-  await tap('传送至晴帆花坡');
+  await search.fill('朝岚花坡');
+  await page.getByRole('dialog',{name:'地点索引'}).getByRole('button',{name:/朝岚花坡/}).tap();
+  await tap('传送至朝岚花坡');
   await page.waitForFunction(()=>Math.abs(window.__worldPerf.x+65)<.01 && !document.querySelector('.world__loading'));
   await page.waitForTimeout(900);
   await check(page,meadow,'chart-return');
   await page.locator('.field-bearing').first().tap();
   await tap('查找地点');
-  await search.fill('晴帆花坡');
+  await search.fill('朝岚花坡');
   await search.press('Enter');
-  await page.getByRole('button',{name:'传送至晴帆花坡'}).waitFor();
+  await page.getByRole('button',{name:'传送至朝岚花坡'}).waitFor();
   assert.equal(await page.getByRole('dialog',{name:'地点索引'}).count(),0);
   await page.close();
   for(const [name,legacy,expected] of [

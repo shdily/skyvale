@@ -95,7 +95,7 @@ export function StartPage() {
             <>
               <Button variant="primary" size="lg" onClick={() => navigate('/world')}>
                 <Icon name="compass" size={15} />
-                前往晴岚群岛
+                前往御风群岛
               </Button>
               <Button variant="ghost" size="lg" onClick={() => navigate('/chapter/1.3')}>
                 直接进入第 1.3 章
@@ -189,7 +189,7 @@ export function StartPage() {
           <SectionHead
             kicker="OVERVIEW"
             title={`完整路线：三阶 ${ATLAS_CHAPTERS.length} 章`}
-            note="全部 21 章均已在「晴岚群岛」拥有专属立体模型与随堂检验；带「可动手」标记的更有完整专题 3D 实验。"
+            note="全部 21 章均已在「御风群岛」拥有专属立体模型与随堂检验；带「可动手」标记的更有完整专题 3D 实验。"
           />
 
           <div className="syllabus">

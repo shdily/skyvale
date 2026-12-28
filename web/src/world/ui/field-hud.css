@@ -508,6 +508,137 @@
   :root:not([data-motion=reduced]) .world[data-field-ui] :is(.field-pet .party-medallion,.voyage-icon) { transition:scale 100ms ease-out; }
 }
 
+/* The landscape HUD starts with side panels folded. Keep travel, hints
+   and the quest counter on a single row below the region, clear of the
+   party rail. Opening the travel drawer still hides the whole tracker. */
+:root .world.world--adventure[data-field-ui][data-panels=folded] {
+  --mission-left: calc(var(--l-edge) + var(--key-size) + 8px);
+  --mission-room: max(166px, 50vw - var(--mission-left) - 4px);
+
+  & .world__hud-top:not([data-room]):has(.world__travel-toggle[aria-expanded=false]) .world__center-stack:has(> .world__mission) {
+    pointer-events: none;
+    & > .world__main-objective.world__mission {
+      position: fixed;
+      inset: calc(var(--t-edge) + 54px) auto auto var(--mission-left);
+      display: grid;
+      grid-template-columns: 52px minmax(0,1fr) 44px;
+      grid-template-rows: 44px;
+      grid-auto-rows: 44px;
+      align-items: center;
+      box-sizing: border-box;
+      width: min(186px, var(--mission-room));
+      max-width: none;
+      min-width: 0;
+      max-height: none;
+      margin: 0;
+      padding: 2px 3px;
+      gap: 2px 4px;
+      pointer-events: auto;
+      overflow: visible;
+      background: var(--sky-glass);
+      border: var(--sky-rim);
+      border-radius: 16px;
+      box-shadow: var(--story-shadow);
+      color: #f5fffc;
+      font: 700 11.5px/1.25 var(--story-font);
+
+      & > button, & .world__objective-actions > button {
+        box-sizing: border-box;
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-touch-callout: none;
+        &:focus-visible { outline: 2px solid #fff1bb; outline-offset: -3px; }
+      }
+      & > .world__mission-bearing {
+        grid-area: 1 / 1;
+        display: flex;
+        width: 100%;
+        justify-content: center;
+        align-items: center;
+        gap: 2px;
+        white-space: normal;
+        word-break: keep-all;
+        font: inherit;
+        color: #ffdf98;
+        & .route-chevron { display: block; width: 10px; }
+        /* The compass already gives the direction. The old full-card hit
+           area must not intercept the two independent touch buttons. */
+        & .world__objective-arrow { display: none; }
+        &::after { content: none; }
+      }
+      & > .world__mission-switch {
+        grid-area: 1 / 3;
+        display: block;
+        width: 44px;
+        background: #78e0c81a;
+        border: 1px solid #91e4da55;
+        border-radius: 12px;
+        color: #c4fff1;
+        font: inherit;
+        &[aria-expanded=true], &:active { background: var(--story-gold); color: var(--story-ink); }
+      }
+      & > .world__objective-actions {
+        display: flex;
+        grid-area: 1 / 2;
+        & > button { flex: 1; border-radius: 12px; font: inherit; white-space: nowrap; }
+      }
+      & > .world__mission-notes, & > .world__mission-route { display: none; }
+      & > .world__mission-route {
+        grid-area: 1 / 2;
+        padding: 0;
+        max-width: none;
+        overflow-x: auto;
+        scrollbar-width: none;
+        overscroll-behavior: contain;
+        touch-action: pan-x;
+        & strong, & small { font: inherit; line-height: 14px; color: inherit; white-space: nowrap; }
+        & strong > span { display: inline; }
+        & small:not(.world__detour-cue) { color: #a8ede4; }
+        & small > .route-target { white-space: nowrap; }
+      }
+      &:has(> .world__mission-bearing[aria-expanded=true]) {
+        width: min(248px, var(--mission-room));
+        & > .world__mission-route { display: block; }
+        & > .world__objective-actions { grid-area: 2 / 1 / auto / -1; }
+      }
+      &:has(> .world__mission-switch[aria-expanded=true]) {
+        & > .world__mission-route { display: block; }
+        & > .world__objective-actions { display: none; }
+        & > .world__mission-notes {
+          display: block;
+          grid-area: 2 / 1 / auto / -1;
+          max-height: 44px;
+          padding-inline: 4px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          touch-action: pan-y;
+          color: #f5fffc;
+          & small { font: 500 11.5px/14px var(--story-font); }
+        }
+      }
+    }
+    & > .world__mission ~ .world__target-bar:not(.is-engaged,.is-broken) {
+      position: fixed;
+      inset: calc(var(--t-edge) + 54px) var(--r-edge) auto auto;
+      width: min(43vw, 304px, 50vw - var(--r-edge) - 4px);
+      pointer-events: auto;
+    }
+  }
+
+  /* A fanned party temporarily owns this row. Restore the same quest state
+     on collapse. Camp progress can use the second row while it is free. */
+  &:has(.field-party[data-fold=false]) .world__mission { visibility: hidden; }
+  &:has(.world__mission) .camp-record {
+    top: calc(var(--t-edge) + 108px);
+    left: var(--mission-left);
+    max-width: var(--mission-room);
+  }
+  &:has(.world__mission > button[aria-expanded=true]) .camp-record { visibility: hidden; }
+}
+
 /* Directions ribbon below compass capsule */
 :root .world.world--adventure:is([data-field-ui],[data-panels=folded]) {
   & .field-guide {

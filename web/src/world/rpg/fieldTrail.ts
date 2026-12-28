@@ -1,10 +1,12 @@
 import { expandedSpeciesById } from './petStats';
-import { regionById, speciesRegion, TIME_SLOTS, type TimeSlotId } from './wildEncounter';
+import { availableIn, regionById, speciesRegion, TIME_SLOTS, type TimeSlotId } from './wildEncounter';
+import type { WeatherPreset } from '../render/look';
 
 /** Time of day is locked when the sign is found. A dusk trail can finish at night. */
 export interface FieldTrail {
   speciesId: string;
   timeSlot: TimeSlotId;
+  weather?: WeatherPreset;
   steps: number;
 }
 
@@ -15,18 +17,19 @@ export function trailLength(speciesId: string): number {
   return TRACK_LENGTH[expandedSpeciesById(speciesId)?.rarity ?? 'common'];
 }
 
-export function trailSlot(speciesId: string, timeSlot: TimeSlotId, level: number) {
+export function trailSlot(speciesId: string, timeSlot: TimeSlotId, level: number, weather?: WeatherPreset) {
   const region = regionById(speciesRegion(speciesId));
   if (!region || region.requiredLevel > level || !TIME_SLOTS.includes(timeSlot)) return;
-  return region.slots.find(slot => slot.speciesId === speciesId && (!slot.slots || slot.slots.includes(timeSlot)));
+  return region.slots.find(slot => slot.speciesId === speciesId && availableIn(slot, timeSlot, weather));
 }
 
 export function readTrail(raw: unknown): FieldTrail | undefined {
   if (!raw || typeof raw !== 'object') return;
-  const { speciesId, timeSlot, steps } = raw as Partial<FieldTrail>;
-  if (!speciesId || !timeSlot || !trailSlot(speciesId, timeSlot, Infinity)) return;
+  const { speciesId, timeSlot, weather, steps } = raw as Partial<FieldTrail>;
+  if (weather !== undefined && !['clear','sunset','rain','snow','storm'].includes(weather)) return;
+  if (!speciesId || !timeSlot || !trailSlot(speciesId, timeSlot, Infinity, weather)) return;
   return {
-    speciesId, timeSlot,
+    speciesId, timeSlot, ...(weather && { weather }),
     steps: typeof steps === 'number' && Number.isFinite(steps)
       ? Math.min(trailLength(speciesId), Math.max(0, Math.floor(steps))) : 0,
   };

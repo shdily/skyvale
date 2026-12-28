@@ -3,16 +3,22 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import * as THREE from 'three';
 import {writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 const file=process.argv[2];
-assert(file);
 const report={walks:[],surfaces:[],checks:0,errors:[]};
-const vite=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',publicDir:false,optimizeDeps:{noDiscovery:true,include:[]}});
+const vite=await createServer({
+  root:fileURLToPath(new URL('../../',import.meta.url)),configFile:false,
+  resolve:{alias:{'@':fileURLToPath(new URL('../../src',import.meta.url))}},
+  server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',publicDir:false,
+  optimizeDeps:{noDiscovery:true,include:[]},
+});
 try{
   const load=name=>vite.ssrLoadModule('/src/world/'+name+'.ts');
   const {GroundTravelController}=await load('render/GroundTravelController');
   const {sampleContinentHeight}=await load('render/macroTerrain');
   const {WindCity}=await load('render/WindCity');
-  const {SPANS,GALLERIES,WATCHES,INSTRUMENTS,PLATES,windInstrument,windDeck,windStep,readWind}=await load('graph/windReach');
+  const {SPANS,GALLERIES,WATCHES,INSTRUMENTS,PLATES,windInstrument,windDeck,windStep,
+    windObjective,windActionLabel,windBearing,readWind}=await load('graph/windReach');
   globalThis.window=new EventTarget();
   globalThis.document={createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})};
   const city=new WindCity();
@@ -57,8 +63,9 @@ try{
   }
   traverse('upper-pass',[[120,-112],foot,bend,gate,center,west,center,east,center,[198,-284]]);
   traverse('return',[[198,-284],center,gate,bend,foot,[120,-112]]);
-  traverse('west-first',[[198,-195.4],gate,center,west,center,east,center,[198,-281.75],[193.8,-281.75],[202.2,-281.75]]);
-  traverse('east-first',[[198,-195.4],gate,center,east,center,west,center,[198,-281.75]]);
+  const sun=[193.8,-281.75],star=[198,-281.75],moon=[202.2,-281.75];
+  traverse('west-first',[[198,-195.4],gate,center,west,center,east,center,star,sun,moon,star]);
+  traverse('east-first',[[198,-195.4],gate,center,east,center,west,center,star,moon,sun,star]);
   for(const p of [...GALLERIES.flatMap(g=>g.columns),...WATCHES,...INSTRUMENTS]){
     check(!actor.isFree(p.x,p.z),'wall',p.x,p.z);
   }
@@ -89,23 +96,65 @@ try{
     check(!row.holes&&!row.under&&row.peak<.09,'bridge',row);
     console.log(row.bridge,row.holes,row.under,row.peak.toFixed(4));
   }
-  for(const code of [null,undefined,5,-1,'7',8])check(readWind(code)===0,'legacy',code);
-  for(const order of [[0,1],[1,0]]){
-    let current=0;
-    const act=action=>{current=windStep(readWind(current),action).next;return current};
+  const valid=[0,1,2,3,11,19,27,7];
+  for(const code of [null,undefined,5,-1,'7',8,9,15,16,18,23,28,31,Infinity,NaN])check(readWind(code)===0,'invalid',code);
+  for(const code of valid){
+    check(readWind(code)===code,'legacy or in-progress receipt',code);
+    for(const action of [...INSTRUMENTS,...PLATES]){
+      const {next,feedback}=windStep(code,action);
+      check(valid.includes(next),'invalid transition',code,action.id,next);
+      check(code===7?next===7:next===7?code===27&&action.sigil==='star':(code&next)===code,'lost state',code,action.id,next);
+      check(!/均值|风速|样本|平均|[×÷=]|答题/.test(feedback+windObjective(code)+windActionLabel(action,code)),'numeric lesson',code,action.id);
+    }
+  }
+  for(const order of [[0,1],[1,0]])for(const seals of [[0,2],[2,0]]){
+    let current=0,rewards=0;
+    const act=action=>{
+      const prior=readWind(JSON.parse(JSON.stringify(current)));
+      current=windStep(prior,action).next;
+      if(current!==prior&&current===7)rewards++;
+      return current;
+    };
     check(act(PLATES[1])===0,'no bypass');
     check(act(INSTRUMENTS[order[0]])===(1<<order[0]),'first');
     const first=current;
     check(act(INSTRUMENTS[order[0]])===first,'repeat');
     check(act(INSTRUMENTS[order[1]])===3,'second');
-    check(act(PLATES[0])===3&&act(PLATES[2])===3,'incorrect');
-    check(act(PLATES[1])===7&&act(PLATES[1])===7,'correct');
+    check(act(PLATES[1])===3,'star before seals');
+    const partial=seals[0]===0?11:19;
+    check(act(PLATES[seals[0]])===partial,'first seal');
+    check(act(PLATES[seals[0]])===partial&&act(PLATES[1])===partial,'partial revisit');
+    check(windBearing(...star,current)===PLATES[seals[1]],'second seal bearing');
+    check(act(PLATES[seals[1]])===27&&windBearing(...star,current)===PLATES[1],'star bearing');
+    check(act(PLATES[1])===7&&act(PLATES[1])===7&&rewards===1,'first clear reward');
   }
+  // Verify the actual north court mesh and its tint update with no WebGL context.
+  const north=city.group.getObjectByName('cloud-north').geometry;
+  const {position,normal,tint}=north.attributes;
+  const vertexGroups=PLATES.map(plate=>{
+    const vertices=[];
+    for(let i=0;i<position.count;i++){
+      if(Math.abs(position.getY(i)-85.277)>.0001)continue;
+      if(Math.hypot(position.getX(i)-plate.x,position.getZ(i)-plate.z)>1.23)continue;
+      vertices.push(i);
+    }
+    check(vertices.length>20&&vertices.every(i=>normal.getY(i)>.999),'seal normals',plate.id,vertices.length);
+    return vertices;
+  });
+  const before=tint.array.slice();
+  for(const [code,lit] of [[3,[]],[11,[0]],[19,[2]],[27,[0,2]],[7,[0,1,2]],[0,[]]]){
+    city.setSignals(code);
+    for(const [j,vertices] of vertexGroups.entries()){
+      check(vertices.every(i=>(tint.getX(i)!==before[i*3])===lit.includes(j)),'seal light',code,j);
+    }
+  }
+  check(tint.array.every((v,i)=>v===before[i]),'restore original glass');
+  console.log('seal vertices',vertexGroups.map(group=>group.length),'states',valid.length,'routes',4);
   actor.dispose();
   city.dispose();
   console.log(report.checks,report.errors.slice(0,4));
   assert.equal(report.errors.length,0);
 }finally{
-  await writeFile(file,JSON.stringify(report,null,2));
+  if(file)await writeFile(file,JSON.stringify(report,null,2));
   await vite.close();
 }

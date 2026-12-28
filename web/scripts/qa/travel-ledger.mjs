@@ -51,7 +51,7 @@ try {
       const index=log.getByRole('dialog',{name:'地点索引'});
       await index.getByRole('searchbox').fill('集市东口');
       await shot('index');
-      await press(index.getByRole('button',{name:/铃帆集/}));
+      await press(index.getByRole('button',{name:/归帆集/}));
       await details.waitFor();
       await shot('detail');
       assert.equal(await log.locator('.travel-chart__pin[aria-pressed=true]').getAttribute('data-site'),'bell-market');

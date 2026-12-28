@@ -1,5 +1,5 @@
 /**
- * 道具定义与背包纯函数（晴岚物语 · 道具系统）。
+ * 道具定义与背包纯函数（苍岚之境 · 道具系统）。
  *
  * 本模块保持零游戏状态依赖：目录、效果判别联合、背包纯运算、
  * 战斗使用裁决（resolveItemUse）全部可单测。持久化读写见 inventory.ts。
@@ -99,7 +99,7 @@ const CATALOG = {
     type: 'capture', price: 150, battleUsable: false, effect: { kind: 'capture', tier: 'boss', rateBonus: 0.4 },
   },
   'chip-knowledge': {
-    name: '知识芯片', desc: '植入临时知识回路，战斗中提升攻击 40%，持续 3 回合。',
+    name: '锋芒结晶', desc: '让星芒附着在爪牙与羽翼上，攻击提升 40%，持续 3 回合。',
     type: 'boost', price: 35, battleUsable: true, effect: { kind: 'boost', stat: 'attack', multiplier: 1.4, turns: 3 },
   },
   'crystal-guard': {

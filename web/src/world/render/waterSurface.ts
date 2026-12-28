@@ -1,7 +1,7 @@
 import { PAINTED_WATER } from './painterly/water';
 import * as THREE from 'three';
 
-export const WATER_LEVEL = -1.35;
+export { WATER_LEVEL } from './waterLevel';
 
 export const WATER_SWELL_GLSL = /* glsl */ `
   float waterSwell(vec2 p, float t) {

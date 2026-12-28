@@ -1,5 +1,5 @@
 /**
- * 晴岚物语 · 进化流程状态机。
+ * 苍岚之境 · 进化流程状态机。
  *
  * 流程：idle →（满足条件）ready → confirming（玩家确认/切换分支）
  *       → animating（逐段演出）→ complete；

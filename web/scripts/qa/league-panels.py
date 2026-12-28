@@ -42,7 +42,7 @@ const root = Client.createRoot(document.querySelector('#root'));
 window.tearDown = () => root.unmount();
 root.render(React.createElement(App, {
   onClose: window.tearDown,
-  onFusionChange: id => window.calls.push(id),
+  onPartnerChange: (id, action) => window.calls.push([id, action]),
   game: getGameSnapshot(),
   onBeat: (beat, impact, finish) => {
     setTimeout(() => { impact(); setTimeout(finish, 40); }, 40);
@@ -68,10 +68,18 @@ def check(page, mode):
     key = page.locator(".challenge-fusion")
     key.wait_for()
     page.wait_for_function("window.calls.length > 0")
-    assert page.evaluate("window.calls") == ["foundation"]
+    assert page.evaluate("window.calls") == [["foundation", "cheer"]]
+    cue = key.locator(".fusion-crest[data-partner-id=foundation]")
+    cue.locator(".partner-cue__hand").wait_for()
+    cue.locator(".partner-cue__paw").wait_for()
+    assert cue.get_attribute("data-partner-action") == "cheer"
+    assert "共鸣技" in key.inner_text() and "合体" not in key.inner_text()
     assert key.is_disabled()
-    for _ in range(3):
+    for turn in range(1, 4):
         page.locator("[data-skill=shelter]").click()
+        page.wait_for_function("turn => window.calls.length === turn + 1", arg=turn)
+        assert page.evaluate("window.calls.at(-1)") == ["foundation", "guard"]
+        assert cue.get_attribute("data-partner-action") == "guard"
     page.wait_for_function("document.querySelector('.challenge-fusion:enabled') !== null")
     for width, height in [(1280, 720), (844, 390), (390, 844), (568, 320)]:
         page.set_viewport_size({"width": width, "height": height})
@@ -84,6 +92,7 @@ def check(page, mode):
         }""")
         assert visible, (mode, width, height)
     key.press("Enter")
+    page.wait_for_function("window.calls.some(([id, action]) => id === 'foundation' && action === 'highFive')")
     page.wait_for_function("""() => !document.querySelector('.challenge-fusion') ||
         (document.querySelector('.challenge-fusion:disabled') &&
          document.activeElement.matches('button[data-skill=pulse]:enabled'))""")
@@ -100,10 +109,15 @@ def check(page, mode):
                 break
             page.locator("[data-skill=pulse]").click()
         page.locator(".prk-panel summary").wait_for()
-    page.wait_for_function("window.calls.at(-1) === null")
+    page.wait_for_function("window.calls.at(-1)?.[0] === null")
     calls = page.evaluate("window.calls")
-    assert calls.count(None) == 1
-    assert all(a != b for a, b in zip(calls, calls[1:]))
+    # Repeated casts by the same creature should produce exactly one response
+    # per turn. A remount or a stale callback must never double-release it.
+    assert calls[:5] == [["foundation", "cheer"]] + [["foundation", "guard"]] * 3 + [["foundation", "highFive"]]
+    assert sum(partner is None for partner, _ in calls) == 1
+    assert calls[-1][1] in ("highFive", "cheer")
+    if mode != "pvp":
+        assert len(calls) == 6
     print("PASS", mode, "cast, keyboard focus, four viewport sizes, transitions", calls)
 
 

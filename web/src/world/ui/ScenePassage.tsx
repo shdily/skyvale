@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BRAND } from '@/app/brand';
+import { ModeButton } from '@/app/ModeChoice';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import type { Scene3DManager } from '@/scene3d/manager/Scene3DManager';
 import { phonePortrait } from './fullscreenPlay';
@@ -69,8 +71,8 @@ function PassagePoster({ destination, revealed }: { destination?: string; reveal
         <circle cx="90" cy="19" r="11" strokeWidth=".7"/>
         <path d="m90 0 2.6 16 13 3-13 3L90 38l-2.6-16-13-3 13-3Z" fill="currentColor"/>
       </svg>
-      <strong>{destination ?? '晴岚物语'}</strong>
-      <span>{destination ? '晴岚物语' : 'Skyvale'}</span>
+      <strong>{destination ?? BRAND.zh}</strong>
+      <span>{destination ? BRAND.zh : BRAND.en}</span>
     </div>
   </>;
 }
@@ -121,7 +123,7 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
     : percent < 32 ? '准备群岛航线' : percent < 58 ? '绘制海岸与山川'
     : percent < 92 ? '唤醒精灵与遗迹' : '点亮天空与水面';
   const tip = percent < 58
-    ? ['探索群岛', '在旅图选地标，传送到遗迹，解开机关收集知识。']
+    ? ['探索群岛', '在旅图上找一处遗迹，解开封印，点亮回家的航路。']
     : ['伙伴同行', '派精灵出战，或乘飞行伙伴越过山谷。落地恢复体力。'];
   const action = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -140,6 +142,7 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
   return (
     <div ref={rootRef} className={'sea-passage' + (opening ? ' world__loading' : cancel ? ' world__crossing' : '') + (revealed ? ' sea-passage--landed' : '')}
       aria-hidden={revealed || undefined} data-destination={destination}>
+      {opening && !revealed && <div className="passage-switch"><ModeButton mode="study" /></div>}
       <PassagePoster key={destination} destination={opening ? undefined : destination} revealed={revealed} />
       <div onKeyDown={e => { if (cancel && e.key === 'Tab') e.preventDefault(); }} className="sea-passage__actions" role={cancel ? 'group' : undefined} aria-label={cancel ? '秘境通行' : undefined}>
         <div className="passage-panel">

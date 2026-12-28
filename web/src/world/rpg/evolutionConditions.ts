@@ -7,7 +7,7 @@ import {
 } from './evolutionData';
 
 /**
- * 晴岚物语 · 进化条件检查层。
+ * 苍岚之境 · 进化条件检查层。
  *
  * 设计：
  * - 每种条件类型对应一个 ConditionChecker，注册在 checkers 表中；

@@ -25,7 +25,17 @@ try {
       window.__THREE_DEVTOOLS__=new EventTarget();
       window.__THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
         if(!r.isWebGLRenderer)return;
-        let pet,wing,shadow,hooves,hips,left,right,saddle;
+        let actor,pet,wing,shadow,hooves,hips,left,right,saddle,seat,hd;
+        const visible=o=>{
+          if(!o)return false;
+          for(let p=o;p;p=p.parent)if(!p.visible)return false;
+          return true;
+        };
+        const hasSkin=root=>{
+          let drawn=false;
+          root.traverseVisible(node=>{if(node.isSkinnedMesh)drawn=true;});
+          return drawn;
+        };
         const draw=r.render;
         window.samples=[];
         r.render=function(scene,camera){
@@ -33,42 +43,55 @@ try {
           const result=draw.apply(this,arguments);
           if(hdr && window.phase) {
             if(!pet){
-              pet=scene.getObjectByName('foundation-companion');
-              wing=pet.getObjectByName('starter-left-wing');
-              shadow=pet.getObjectByName('starter-contact');
-              hips=pet.parent.getObjectByName('hips');
-              left=hips.getObjectByName('upper_leg_l');
-              right=hips.getObjectByName('upper_leg_r');
-              saddle=pet.getObjectByName('starter-saddle');
-              hooves=[];
-              pet.traverse(o=>{if(o.name==='starter-hoof')hooves.push(o);});
+              actor=scene.getObjectByName('player-adventurer');
+              if(!actor)return result;
+              pet=actor.getObjectByName('foundation-companion');
+              if(!pet || pet.parent!==actor)throw Error('Missing independent starter');
+              seat=actor.getObjectByName('hd-attachment-socket_seat');
+              hd=!!seat;
+              shadow=pet.getObjectByName(hd?'hd-contact':'starter-contact');
+              saddle=pet.getObjectByName(hd?'hd-attachment-socket_saddle':'starter-saddle');
+              if(hd) {
+                // These are the runtime sockets of the dominant LOD, after IK.
+                hooves=['fl','fr','bl','br'].map(side=>pet.getObjectByName('hd-attachment-socket_paw_'+side));
+              } else {
+                wing=pet.getObjectByName('starter-left-wing');
+                hips=actor.getObjectByName('hips');
+                left=hips.getObjectByName('upper_leg_l');
+                right=hips.getObjectByName('upper_leg_r');
+                hooves=[];
+                pet.traverse(o=>{if(o.name==='starter-hoof')hooves.push(o);});
+              }
             }
-            const armor=hips.getObjectByName('fusion-armor');
-            if(!pet.visible) {
-              const wing=hips.getObjectByName('fusion-wing');
-              window.samples.push({phase:window.phase,x:pet.parent.position.x,height:pet.parent.position.y,
-                splay:Math.max(Math.abs(left.rotation.z),Math.abs(right.rotation.z)),
-                armor:!!armor?.visible,wing:!!wing?.visible,spread:wing?.scale.x,tilt:wing?.rotation.z,
-                fused:window.__worldPerf.fusionAbility,petVisible:false});
-              return result;
-            }
+            const perf=window.__worldPerf;
+            const a=(seat??hips).matrixWorld.elements, b=saddle.matrixWorld.elements;
+            const gap=Math.hypot(a[12]-b[12],a[13]-b[13],a[14]-b[14]);
+            const petVisible=visible(saddle) && (!hd || hasSkin(saddle.parent));
+            const travellerVisible=visible(seat??hips) && (!hd || hasSkin(seat.parent));
+            const origin=actor.matrixWorld.elements;
+            let nearest=Infinity;
             const y=hooves.map(o=>{
               const m=o.matrixWorld.elements;
+              if(hd) {
+                nearest=Math.min(nearest,Math.hypot(m[12]-origin[12],m[14]-origin[14]));
+                return m[13];
+              }
               return m[13]-Math.hypot(m[1],m[5],m[9]);
             });
-            const m=pet.parent.matrixWorld.clone().invert().multiply(wing.matrixWorld).elements;
-            const positions=wing.children[0].geometry.attributes.position;
-            let nearest=Infinity;
-            for(let i=0;i<positions.count;i++){
-              // A roaming pet can circle behind the player. Measure horizontal
-              // clearance from the body axis, even after the wing turns.
-              const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
-              nearest=Math.min(nearest,Math.hypot(m[0]*x+m[4]*y+m[8]*z+m[12],m[2]*x+m[6]*y+m[10]*z+m[14]));
+            if(!hd){
+              const m=actor.matrixWorld.clone().invert().multiply(wing.matrixWorld).elements;
+              const positions=wing.children[0].geometry.attributes.position;
+              for(let i=0;i<positions.count;i++){
+                const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+                nearest=Math.min(nearest,Math.hypot(m[0]*x+m[4]*y+m[8]*z+m[12],m[2]*x+m[6]*y+m[10]*z+m[14]));
+              }
             }
-            window.samples.push({phase:window.phase,x:pet.parent.position.x,y,nearest,contact:shadow.visible,petVisible:true,armor:!!armor?.visible,
-              seat:hips.matrixWorld.elements[13]-saddle.matrixWorld.elements[13]-saddle.matrixWorld.elements[5],
-              splay:Math.max(Math.abs(left.rotation.z),Math.abs(right.rotation.z)),
-              lateral:Math.abs(pet.position.x),scale:pet.scale.x,tilt:wing.rotation.z,fold:wing.rotation.y,height:pet.parent.position.y});
+            window.samples.push({phase:window.phase,hd,x:actor.position.x,y,nearest,contact:visible(shadow),gap,
+              petVisible,travellerVisible,reported:perf.companionVisible===true && perf.travellerVisible===true,
+              armor:visible(actor.getObjectByName('fusion-armor')) || visible(actor.getObjectByName('fusion-wing')),
+              partner:perf.partnerId,ability:perf.partnerAbility,
+              seat:hd?gap:a[13]-b[13]-b[5],splay:hd?null:Math.max(Math.abs(left.rotation.z),Math.abs(right.rotation.z)),
+              lateral:Math.abs(pet.position.x),scale:pet.scale.x,tilt:hd?pet.position.y:wing.rotation.z,height:actor.position.y});
           }
           return result;
         };
@@ -97,7 +120,7 @@ try {
     try{await page.waitForFunction(()=>window.__worldPerf.x<=-92,null,{timeout:8000});}
     finally{await page.keyboard.up('w');}
     await phase('mount');
-    await ride(/基座骑行/);
+    await ride(/伙伴骑行/);
     await page.waitForFunction(()=>window.samples.at(-1)?.scale>.97,null,{timeout:6000});
     await page.waitForTimeout(600);
     await shot('mounted');
@@ -125,7 +148,8 @@ try {
     const frames=await page.evaluate(()=>window.samples);
     await page.close();
     const still=frames.filter(f=>f.phase==='rest'),walk=frames.filter(f=>f.phase==='walk');
-    const air=frames.filter(f=>f.height>2);
+    const air=frames.filter(f=>f.phase==='flight' && f.height>2);
+    const hd=frames[0].hd;
     const info={tag,frames:frames.length,walking:walk.length,airFrames:air.length,x:frames.at(-1).x,
       clearance:Math.min(...still.concat(walk).map(f=>f.nearest)),
       // Idle roaming can start during the rest sample. The trotting
@@ -134,21 +158,24 @@ try {
       supports:Math.min(...still.map(f=>f.y.filter(y=>Math.abs(y-.33)<.01).length)),
       stroke:Math.max(...air.map(f=>f.tilt))-Math.min(...air.map(f=>f.tilt))};
     for(const key of ['mount','dismount','flight','land']){
-      const f=frames.findLast(f=>f.phase===key && (key!=='flight'||(f.height>2 && f.wing)));
-      info[key]={seat:f.seat,splay:f.splay};
+      const f=frames.findLast(f=>f.phase===key && (key!=='flight'||f.height>2));
+      info[key]={seat:f.seat,splay:f.splay,gap:f.gap,lateral:f.lateral};
     }
-    const seated=frames.filter(f=>f.phase==='mount' && f.splay>.1 && f.lateral<.01);
-    info.maxSeatError=Math.max(...seated.map(f=>Math.abs(f.seat-.105)));
+    const seated=frames.filter(f=>f.phase==='mount' && f.scale>.97 && f.lateral<.01 && (hd || f.splay>.1));
+    info.maxSeatError=Math.max(...seated.map(f=>Math.abs(f.seat-(hd?0:.105))));
+    info.minSeparation=Math.min(...air.map(f=>f.gap));
     console.log(info);
     report.runs.push({...info,samples:frames});
     assert.ok(seated.some(f=>f.phase==='mount') && info.maxSeatError<.001);
-    assert.ok(info.land.splay<.001 && info.dismount.splay<.001);
+    if(hd)assert.ok(info.land.gap>.65 && info.dismount.gap>.65);
+    else assert.ok(info.land.splay<.001 && info.dismount.splay<.001);
     assert.ok(still.length>10 && walk.length>4 && air.length>8);
     assert.ok(still.every(f=>f.y.length===4 && f.contact) && info.error<.01 && info.supports>=2);
     assert.ok(still.some(f=>f.y.every(y=>Math.abs(y-.33)<.01)));
-    assert.ok(air.every(f=>f.armor && f.wing && !f.petVisible && f.fused==='flight'));
-    assert.ok(air.some(f=>f.spread>.99 && f.splay<.01) && info.stroke>.05);
-    assert.ok(frames.filter(f=>f.phase==='land').every(f=>f.petVisible && !f.armor));
+    assert.ok(frames.every(f=>f.petVisible && f.travellerVisible && f.reported && !f.armor));
+    assert.ok(air.every(f=>f.partner==='foundation' && f.ability==='flight'));
+    assert.ok(info.minSeparation>.8 && air.some(f=>f.lateral>1.5 && (hd || f.splay<.01)) && info.stroke>.05);
+    assert.ok(frames.some(f=>f.phase==='land' && f.partner===null && f.ability===null));
     assert.ok(frames.some(f=>f.phase==='mount' && f.scale>.97));
     assert.ok(info.clearance>.26 && info.x < -110);
   }

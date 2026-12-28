@@ -146,8 +146,8 @@ try{
       assert.equal(row.from.z,row.to.z);
       assert.ok(row.from.y>row.to.y);
       assert.equal(row.documents,1);
-      await page.evaluate(()=>{location.hash='/';});
-      await wait(()=>!document.fullscreenElement && !document.querySelector('.world__canvas') &&
+      await page.evaluate(()=>{location.hash='#/start';});
+      await wait(()=>document.querySelector('.journey-start') && !document.fullscreenElement && !document.querySelector('.world__canvas') &&
         !document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
       assert.deepEqual(row.errors,[]);
       row.passed=true;

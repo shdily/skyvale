@@ -10,8 +10,8 @@ export const FRONTIER_BOUNDS = { minX: -552, maxX: 982, minZ: -634, maxZ: 634 } 
 
 // The same approach roads drive the chart, terrain grading and arrivals.
 export const SETTLEMENTS = [
-  { id:'bell-market', name:'铃帆集', sectorId:'sector-start', x:-331, z:124, y:39,
-    halfX:126, halfZ:76, landing:{x:-206,z:124,name:'集市东口'}, hint:'从东边的风铃驿站出发，沿长街经过钟楼和远帆商会，西街尽头是花房与果园。' },
+  { id:'bell-market', name:'归帆集', sectorId:'sector-start', x:-331, z:124, y:39,
+    halfX:126, halfZ:76, landing:{x:-206,z:124,name:'集市东口'}, hint:'从东边的归帆驿站出发，沿长街经过钟楼和远帆商会，西街尽头是花房与果园。' },
   { id:'cloud-crown', name:'云冠王城', sectorId:'sector-deep', x:747, z:-104, y:62,
     halfX:142, halfZ:128, landing:{x:747,z:19,name:'王城南门'}, hint:'从南门沿中轴进入内城。东侧有练武场和书院，西侧有花苑和飞羽台，北面是星辉圣堂。' },
 ] as const;
@@ -40,7 +40,7 @@ export const FAR_SITES = [
   { id:'polar-orbit', name:'北辰天文台', sectorId:'sector-start', x:-68, z:-582, y:103, yaw:0,
     tilt:-.18, zoom:21.5, hint:'沿雾凇灯林以东的雪线登顶，仰望铜环与行星绕着星核缓缓转动。' },
   { id:'whale-fjord', name:'云鲸峡', sectorId:'sector-arch', x:230, z:-557, y:57, yaw:0,
-    tilt:-.18, zoom:10.5, hint:'从霜铃丘东坡进入峡谷，抬头看云鲸掠过两侧的雪峰。' },
+    tilt:-.18, zoom:10.5, hint:'从霜晶丘东坡进入峡谷，抬头看云鲸掠过两侧的雪峰。' },
   { id:'ice-arch', name:'冰羽拱门', sectorId:'sector-deep', x:730, z:-566, y:85, yaw:0,
     tilt:-.18, zoom:15, hint:'自寒星哨塔向西北攀登。冰川在风口留下了一座可以穿行的冰拱。' },
   { id:'glow-cap', name:'流萤菌林', sectorId:'sector-start', x:-388, z:552, y:22, yaw:Math.PI,
@@ -77,7 +77,7 @@ export const RIDGE_SITES: readonly FrontierSite[] = [
   { id:'west-light', name:'长风灯岬', sectorId:'sector-start', x:-506, z:143, y:29, yaw:2.6 },
   { id:'orchard', name:'杏花梯田', sectorId:'sector-start', x:-420, z:388, y:54, yaw:.7 },
   { id:'cloud-dial', name:'极星石环', sectorId:'sector-start', x:-448, z:-402, y:82, yaw:-.08 },
-  { id:'glass-hill', name:'霜铃丘', sectorId:'sector-arch', x:164, z:-435, y:68, yaw:2.6 },
+  { id:'glass-hill', name:'霜晶丘', sectorId:'sector-arch', x:164, z:-435, y:68, yaw:2.6 },
   { id:'sun-hill', name:'风轮原', sectorId:'sector-arch', x:265, z:422, y:59, yaw:-.61 },
   { id:'red-quarry', name:'朱砂岭', sectorId:'sector-deep', x:898, z:335, y:72, yaw:-.44 },
   { id:'glacier-beacon', name:'寒星哨塔', sectorId:'sector-deep', x:890, z:-378, y:99, yaw:2.96 },

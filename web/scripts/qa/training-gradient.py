@@ -10,8 +10,15 @@ sys.path.insert(0, str(Path('基座架构/micrograd').resolve()))
 from micrograd.engine import Value
 
 source = r"""
-import { TRAINING_DATASETS, TRAINING_FAMILIES, simulateCompanionTraining }
-  from './src/world/learning/companionTraining.ts';
+// Mirror the Vite TypeScript import resolution in this standalone Node check.
+import { build } from 'esbuild';
+const {outputFiles} = await build({
+  entryPoints: ['./src/world/learning/companionTraining.ts'], bundle: true,
+  platform: 'node', format: 'esm', target: 'es2022', write: false, logLevel: 'error'
+});
+const { TRAINING_DATASETS, TRAINING_FAMILIES, simulateCompanionTraining } =
+  await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+
 const cases=[];
 for(const family of Object.keys(TRAINING_FAMILIES))
   for(const {id: datasetId} of TRAINING_DATASETS)

@@ -134,11 +134,63 @@
   border-color:var(--stroke);
   background:linear-gradient(122deg,color-mix(in srgb,var(--stroke) 37%,#0f3343),#143643);
 }
-.duel__moves button:focus-visible { outline:2px solid var(--gold); outline-offset:1px; }
+.duel button:focus-visible { outline:2px solid var(--gold); outline-offset:1px; }
 @media (max-width:640px) {
   .duel__gems {gap:2px;}
   .duel__gems i {width:6px;height:10px;}
 }
 @media (pointer:coarse) {
   .duel__tools button, .duel__outcome button, .duel__team button { min-height:44px; }
+}
+
+/* The battle forecast occupies the move description slot. Keep the same
+   four buttons and keyboard order while it is open on a desktop. */
+.story-duel .duel__detail,
+.story-duel .duel__status b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.story-duel .duel__status strong { flex: none; }
+:root .world.world--adventure:not([data-field-ui]) .story-duel[role=dialog] {
+  & .duel__tools small { margin-right: auto; }
+  & .duel__status:has(> .partner-cue) {
+    position: relative;
+    padding-left: 58px;
+    & > .partner-cue {
+      position: absolute;
+      display: block;
+      top: 50%;
+      left: 6px;
+      width: 46px;
+      height: 46px;
+      margin-top: -23px;
+    }
+  }
+  @media (max-width: 570px) {
+    & .duel__status:has(> .partner-cue) {
+      padding-left: 8px;
+      & > div:first-of-type { padding-left: 25px; }
+      & > .partner-cue { left: 4px; top: 3px; width: 26px; height: 24px; margin: 0; }
+    }
+  }
+  & [aria-pressed=true] { background: var(--voyage-selected); border-color: var(--teal); }
+  & [data-risk=down], & [data-risk=down] small { color: #a23120; }
+  & .duel__commands[data-preview] .duel__moves button {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    gap: 2px 8px;
+    & .duel__rune { grid-area: 1/1/3; }
+    & > span:not(.duel__forecast) small { display: none; }
+    & .duel__forecast { grid-area: 2/2; font-size: 12px; font-variant-numeric: tabular-nums; }
+    & em { grid-area: 1/3/3; }
+  }
+  @media (max-width: 900px) {
+    & .duel__commands[data-preview] .duel__moves button {
+      grid-template-columns: minmax(0,1fr) auto;
+      & .duel__rune { display: none; }
+      & .duel__forecast { grid-area: 2/1/3/3; }
+      & em { grid-area: 1/2; }
+    }
+  }
 }

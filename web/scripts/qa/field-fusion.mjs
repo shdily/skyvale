@@ -45,21 +45,35 @@ try {
     try {
       if(ability==='guard') await action.click();
       else await page.keyboard.press('e');
-      await page.waitForFunction(id=>window.__worldPerf.fusionId===id,id,{timeout:4000});
-      assert.equal(await action.getAttribute('data-fusion'),ability);
-      assert.equal(await page.evaluate(()=>window.__worldPerf.companionVisible),false);
+      await page.waitForFunction(([id,ability])=>{
+        const p=window.__worldPerf;
+        return p.partnerId===id && p.partnerAbility===ability && p.partnerAction===ability &&
+          !!document.querySelector('.world__companion-ability[data-assist="'+ability+'"]');
+      },[id,ability],{timeout:4000});
+      assert.equal(await action.getAttribute('data-assist'),ability);
+      assert.equal(await action.getAttribute('data-fusion'),null);
+      const pair=()=>page.evaluate(()=>{
+        const p=window.__worldPerf;
+        return [p.travellerVisible,p.companionVisible,p.partnerId,p.partnerAbility];
+      });
+      assert.deepEqual(await pair(),[true,true,id,ability]);
       if (ability==='assist'){
         await page.waitForTimeout(500);
         const boosted=await speed();
+        assert.deepEqual(await pair(),[true,true,id,ability]);
         console.log('ground speed m/s',pace.toFixed(2),boosted.toFixed(2));
         assert.ok(pace>0 && boosted/pace>1.25 && boosted/pace<1.6);
       }
     } finally {
       await page.keyboard.up('w');
     }
-    await page.waitForFunction(()=>!window.__worldPerf.fusionId && window.__worldPerf.companionVisible,
-      null,{timeout:11500});
-    assert.equal(await action.getAttribute('data-fusion'),null);
+    await page.waitForFunction(()=>{
+      const p=window.__worldPerf;
+      return p.partnerId===null && p.partnerAbility===null && p.partnerAction===null &&
+        p.companionVisible===true && p.travellerVisible===true &&
+        !document.querySelector('.world__companion-ability[data-assist]');
+    },null,{timeout:11500});
+    assert.equal(await action.getAttribute('data-assist'),null);
     assert.deepEqual(errors,[]);
     console.log('PASS',id,ability,'activation and restoration');
     await context.close();

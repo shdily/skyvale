@@ -7,11 +7,11 @@ import {
 } from './terrainAtlas';
 import { courtMarkers, tideCourtFloor } from './painterly/tideCourt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createBoulder, createShoreSlab } from './painterly/boulder';
+import { createBoulder, createShoreSlab, createMossStoneMaterial } from './painterly/boulder';
 import { terrainNoise } from './terrainNoise';
 import { BRIDGE_X, BRIDGE_Z, HALF_SPAN, RAIL_OFFSET, bridgeBanks } from './rainBridge';
-import { createPainterlySolid, paintSolid } from './painterly/paint';
-import { AIR, painterlyAir } from './painterly/air';
+import { paintSolid } from './painterly/paint';
+import { AIR } from './painterly/air';
 import { createCrownDepthMaterial, createCrownMaterial } from './painterly/crowns';
 import * as THREE from 'three';
 import { PaintedRiverbed } from './painterly/riverbed';
@@ -22,11 +22,15 @@ import { gradeCourt, LAKE_HALL, LAKE_AXIS, LAKE_BANK, LAKE_PATH, pathLength, LAK
 import { ECHO_TREE_GROVES, HERO_PAVING, SUMMIT } from './heroSites';
 import type { FrustumScheduler } from './FrustumScheduler';
 import { groveTiles } from './groveTiles';
+import { batchStones } from './staticBatches';
 import { createBrushedBronzeMaterial, createWeatheredStoneMaterial } from './pbrMaterials';
 import { createAaaMaterial, syncAaaMaterialWeather } from './aaaMaterials';
 import { buildAlpineSpruceGeometry, buildBroadleafTreeGeometry, buildUnderstoryBushGeometry, createBarkMaterial, createBotanicalFoliageMaterial } from './BotanicalFoliage';
 import { PAINTED_WATER } from './painterly/water';
 import { attachHarborReflection } from './painterly/harborReflection';
+import { worldUniforms } from './painterly/worldUniforms';
+import { bayDepth, OCEAN_VERTEX, refineStormBay } from './stormSea';
+import { createStormSurf } from './stormSurf';
 import { CREEK_WATER, creekDepthMap } from './painterly/creek';
 import { sectorTerrain } from './terrainSectors';
 import { terrainPlane } from './terrainPlane';
@@ -718,6 +722,9 @@ export function bakeTerrainAtlas(): Uint8Array {
 export class MacroContinentTerrain {
   readonly group = new THREE.Group();
   private waterMat: THREE.ShaderMaterial;
+  private readonly seaTravel = new THREE.Vector2();
+  private readonly selectSwell: ((storm: boolean) => void) | undefined;
+  private readonly surf: THREE.Group;
   readonly reflection: ReturnType<typeof attachHarborReflection>;
   readonly riverbed: PaintedRiverbed | null;
   private clock = 0;
@@ -753,14 +760,21 @@ export class MacroContinentTerrain {
     const waterGeo = new THREE.PlaneGeometry(TERRAIN_W, TERRAIN_D,
       softwareRendering ? 1 : Math.ceil(TERRAIN_W / 9), softwareRendering ? 1 : Math.ceil(TERRAIN_D / 9));
     waterGeo.rotateX(-Math.PI / 2);
+    const renderedBed = terrainSampler(geo,sampleContinentHeight);
+    const atlasDepth = bayDepth(dataTex,HEIGHT_MIN,HEIGHT_MAX);
+    // A steep crag may cover a wet atlas pixel. Anchor only where both the
+    // fragment's wet mask and the rendered terrain triangles permit water.
+    const depthAt = (x: number,z: number) => Math.min(atlasDepth(x,z), WATER_LEVEL-renderedBed(x,z));
+    if (!softwareRendering) this.selectSwell = refineStormBay(waterGeo,depthAt);
     this.waterMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       uniforms: {
-        ...painterlyAir().uniforms,
+        ...worldUniforms(),
         uTime: { value: 0 },
+        uSeaTravel: { value: this.seaTravel },
         uDataTex: { value: dataTex },
-        uCreekDepth: { value: creekDepthMap(terrainSampler(geo,sampleContinentHeight), WATER_LEVEL) },
+        uCreekDepth: { value: creekDepthMap(renderedBed, WATER_LEVEL) },
         uWaterLevel: { value: WATER_LEVEL },
         uDeep: { value: new THREE.Color('#073d5c') },
         uShallow: { value: new THREE.Color('#168277') },
@@ -769,9 +783,6 @@ export class MacroContinentTerrain {
         uSkyHorizon: { value: look.skyHorizon.clone() },
         uSunDir: { value: look.sunDir.clone() },
         uSunColor: { value: look.sunColor.clone() },
-        uFogColor: { value: look.fogColor.clone() },
-        uFogDensity: { value: look.fogDensity },
-        uWetnessAmount: { value: look.wetnessAmount },
         uSunGlowWarmth: { value: look.sunGlowWarmth },
         uBankBed: { value: this.riverbed?.color },
         uBankRelief: { value: this.riverbed?.relief },
@@ -779,11 +790,20 @@ export class MacroContinentTerrain {
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldPos;
+        varying vec4 vOcean;
+        attribute float aShoal;
         uniform float uTime;
         ${WATER_SWELL_GLSL}
+        ${OCEAN_VERTEX}
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          ${softwareRendering ? '' : 'wp.y += waterSwell(wp.xz, uTime) * 0.49;'}
+          vOcean = vec4(0.);
+          ${softwareRendering ? '' : `
+          if (uSquall > .001 && aShoal > 0.) {
+            vOcean = oceanWave(wp.xz);
+            vOcean.xyz *= aShoal;
+          }
+          wp.y += waterSwell(wp.xz, uTime) * .49 + vOcean.x;`}
           vWorldPos = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
@@ -800,8 +820,6 @@ export class MacroContinentTerrain {
         uniform vec3 uSkyHorizon;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
-        uniform vec3 uFogColor;
-        uniform float uFogDensity;
         uniform float uWetnessAmount;
         uniform float uSunGlowWarmth;
         ${this.riverbed ? 'uniform sampler2D uBankBed, uBankRelief; uniform float uBankReady;' : ''}
@@ -822,13 +840,13 @@ export class MacroContinentTerrain {
         uniform float uHarborVisibility;
         uniform float uLakeVisibility;
         uniform vec4 uStrokes[6];
-        vec3 harborInk(vec2 xz, vec2 slope, vec3 sky) {
+        vec4 harborInk(vec2 xz, vec2 slope, vec3 sky) {
           vec4 clip = uHarborProjection * vec4(xz.x, -xz.y, 0.0, 1.0);
-          if (clip.w <= 0.0) return sky;
+          if (clip.w <= 0.0) return vec4(sky,0.);
           vec2 uv = clip.xy / clip.w;
           float nearWave = 1.0 - smoothstep(14.0, 90.0, distance(cameraPosition.xz, xz));
           uv += slope * vec2(0.052, 0.074) * (0.45 + 0.55 * nearWave);
-          return texture2D(uHarborReflection, clamp(uv, 0.002, 0.998)).rgb;
+          return vec4(texture2D(uHarborReflection, clamp(uv, 0.002, 0.998)).rgb,1.);
         }
         vec4 riverSample(vec2 p) {
           vec2 uv = (p-vec2(${TERRAIN_CX.toFixed(1)},0.))/vec2(${TERRAIN_W.toFixed(1)},${TERRAIN_D.toFixed(1)}) + .5;
@@ -853,9 +871,15 @@ export class MacroContinentTerrain {
           vec2 p = vWorldPos.xz;
           // The three retained river cuts start at z=129. Their existing water shading follows below.
           if (p.y < 120.0) {
-            vec3 surface = paintWater(vWorldPos,uTime,depth,uShallow,uDeep,uSkyHorizon,uSkyZenith,normalize(uSunDir),uSunColor);
-            // The distant river and its banks share a single atmospheric path.
-            gl_FragColor = vec4(air(surface,vWorldPos),smoothstep(0.0,0.34,depth));
+            vec4 reflection;
+            vec3 surface = paintWater(vWorldPos,uTime,depth,uShallow,uDeep,uSkyHorizon,uSkyZenith,normalize(uSunDir),uSunColor,reflection);
+            // The virtual camera has already integrated air along the mirror path.
+            #ifdef SKYVALE_MIRROR_AIR
+              surface = airWithReflection(surface,vWorldPos,reflection);
+            #else
+              surface = air(surface,vWorldPos);
+            #endif
+            gl_FragColor = vec4(surface,smoothstep(0.0,0.34,depth));
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
             return;
@@ -901,11 +925,12 @@ export class MacroContinentTerrain {
           float shoreFoam = (1.0 - smoothstep(0.07, 0.32, depth)) * smoothstep(0.51, 0.83, foamBreaks);
           col = mix(col, uFoam, shoreFoam * 0.26);
           col *= mix(1.0, 0.48, uWetnessAmount);
+          col += stormLight(vWorldPos,N)*.18;
 
-          // Matching Exponential Height Fog
-          float dist = length(cameraPosition - vWorldPos);
-          float hFog = 1.0 - exp(-max(0.0, dist - 12.0) * uFogDensity * 1.52);
-          col = mix(col, uFogColor, clamp(hFog, 0.0, 0.94));
+          // This reach uses an analytic sky, so its entire radiance takes
+          // the same eye-to-surface column as the adjacent banks. Retain
+          // the coastal sea spray independently of the valley fog.
+          col = air(col,vWorldPos);
           ${compact || softwareRendering ? '' : 'col = scatterHarborAir(col, cameraPosition, vWorldPos, L, uSunColor, uSunGlowWarmth);'}
 
           float edgeAlpha = smoothstep(0.0, 0.38, depth);
@@ -919,6 +944,9 @@ export class MacroContinentTerrain {
     const waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     waterMesh.name = 'continent-water';
     waterMesh.position.set(TERRAIN_CX, WATER_LEVEL, 0);
+    this.surf = createStormSurf(depthAt,this.waterMat.uniforms);
+    this.surf.position.set(-TERRAIN_CX,-WATER_LEVEL,0);
+    waterMesh.add(this.surf);
     this.reflection = attachHarborReflection(waterMesh, WATER_LEVEL, compact || softwareRendering);
     this.group.add(waterMesh);
 
@@ -933,9 +961,6 @@ export class MacroContinentTerrain {
     (u.uSkyHorizon.value as THREE.Color).copy(look.skyHorizon);
     (u.uSunDir.value as THREE.Vector3).copy(look.sunDir);
     (u.uSunColor.value as THREE.Color).copy(look.sunColor);
-    (u.uFogColor.value as THREE.Color).copy(look.fogColor);
-    u.uFogDensity.value = look.fogDensity;
-    u.uWetnessAmount.value = look.wetnessAmount;
     u.uSunGlowWarmth.value = look.sunGlowWarmth;
 
   }
@@ -945,8 +970,18 @@ export class MacroContinentTerrain {
   }
 
   update(dt: number, _cameraPos?: THREE.Vector3): void {
-    if (!this.reduceMotion) this.clock += dt;
-    this.waterMat.uniforms.uTime.value = this.clock;
+    const u = this.waterMat.uniforms;
+    if (!this.reduceMotion) {
+      this.clock += dt;
+      const wind: THREE.Vector4 = u.uWind.value;
+      const speed = 2.7 * wind.z * u.uHighland.value * dt;
+      this.seaTravel.x += wind.x * speed;
+      this.seaTravel.y += wind.y * speed;
+    }
+    u.uTime.value = this.clock;
+    const storm = u.uSquall.value > .001;
+    this.selectSwell?.(storm);
+    this.surf.visible = storm;
 
   }
 
@@ -2367,8 +2402,9 @@ export class PineAndCrystalGroves {
       trunkInst.instanceMatrix.needsUpdate = true;
       leafInst.instanceMatrix.needsUpdate = true;
       if (leafInst.instanceColor) leafInst.instanceColor.needsUpdate = true;
-      trunkInst.computeBoundingSphere();
-      trunkInst.computeBoundingBox();
+      // These are already 68 m tiles. Keep the original object referenced
+      // by the LOD scheduler and register it for both cameras' packed draws.
+      groveTiles(trunkInst, Infinity);
       // Split dense stands into quadrants. Sparse stands gain little from
       // the extra draws, especially with the distant needle cards.
       const { bounds, tiles } = groveTiles(leafInst, list.length < 8 ? 68 : 34, this.coniferCards[1]);
@@ -2407,7 +2443,7 @@ export class PineAndCrystalGroves {
         });
         trunkInst.instanceMatrix.needsUpdate = true;
         leafInst.instanceMatrix.needsUpdate = true;
-        trunkInst.computeBoundingSphere();
+        groveTiles(trunkInst, Infinity);
         buckets[secIdx].add(trunkInst, ...groveTiles(leafInst, 24).tiles);
       });
     }
@@ -2501,7 +2537,7 @@ export class PineAndCrystalGroves {
 
     // Merge independently kneaded rocks per region so frustum culling and draw counts stay regional.
     if (boulderPositions.length || coastalRocks.length) {
-      const material = createPainterlySolid(painterlyAir());
+      const material = createMossStoneMaterial();
       this.clonedMats.push(material);
       const regions: THREE.BufferGeometry[][] = [[], [], []];
       boulderPositions.forEach(({x, y, z, sx, sy, sz, yaw}, index) => {
@@ -2529,7 +2565,7 @@ export class PineAndCrystalGroves {
       }
       regions.forEach((stones, sector) => {
         if (!stones.length) return;
-        const mesh = new THREE.Mesh(mergeGeometries(stones)!, material);
+        const mesh = batchStones(stones, material);
         mesh.name = 'field-boulders';
         mesh.castShadow = mesh.receiveShadow = !softwareRendering;
         addProp(sector,mesh);
@@ -2663,6 +2699,10 @@ export class PineAndCrystalGroves {
   dispose(): void {
     for (const m of this.clonedMats) m.dispose();
     this.clonedMats.length = 0;
+    for (const {mesh} of this.groveProps) if (mesh instanceof THREE.BatchedMesh) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
     const usedCards = new Set(this.coniferBatches.flatMap(({ crowns }) => crowns.map(crown => crown.geometry)));
     for (const geometry of this.coniferCards) if (!usedCards.has(geometry)) geometry.dispose();
     disposeSubtree(this.group);

@@ -10,7 +10,7 @@ import { ITEM_TYPE_LABELS } from '../state/items';
 import './econ-panels.css';
 
 /**
- * 晴岚物语 · 商店面板（经济线修复 P1-3 的 UI 接线）。
+ * 苍岚之境 · 商店面板（经济线修复 P1-3 的 UI 接线）。
  *
  * 消费 inventory.ts 的 listShop / buyItem（shopContent.json 价目表），
  * 货币为回响碎片（game.cores）。购买成功后 refreshGameState 刷新快照；

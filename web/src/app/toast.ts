@@ -9,6 +9,8 @@ export interface ToastItem {
 }
 
 interface ToastState {
+  outlet: HTMLDivElement | null;
+  setOutlet: (outlet: HTMLDivElement | null) => void;
   items: ToastItem[];
   journal: ToastItem[];
   recording: boolean;
@@ -19,6 +21,8 @@ interface ToastState {
 let seq = 0;
 
 export const useToasts = create<ToastState>((set) => ({
+  outlet: null,
+  setOutlet: outlet => set({ outlet }),
   items: [],
   journal: [],
   recording: false,

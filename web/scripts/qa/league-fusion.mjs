@@ -35,20 +35,25 @@ const session = (pet, turn) => ({
 
 for (const [pet, damage, hp] of [[wind, 48, 40], [tide, 40, 65], [rock, 42, 50]]) {
   const { name } = fusionArt(pet.element);
+  const expectedCast = pet.name + ' · 共鸣技 · ' + name;
   const unready = { ...pet, charge: 2 };
   const start = { ...base, team: [pet], roster: [opponent(pet)] };
   assert.deepEqual(trainer.playTrainerTurn({ ...start, team: [unready] }, 'fusion'), []);
   const beats = trainer.playTrainerTurn(start, 'fusion');
   const end = beats.at(-1).state;
   assert.equal(beats[0].source, pet === wind ? 'player' : 'trainer');
-  assert.ok(beats.find(beat => beat.source === 'player').text.includes(name));
+  const player = beats.filter(beat => beat.source === 'player');
+  assert.equal(player.length, 1);
+  assert.equal(player[0].skill, 'fusion');
+  assert.ok(player[0].text.startsWith(expectedCast));
   assert.equal(end.team[0].hp, hp);
   assert.equal(end.roster[0].hp, 100 - damage);
   assert.equal(end.team[0].charge, 0);
   assert.deepEqual(end.team[0].uses, pet.uses);
   assert.equal(gym.stepGymChallenge(session(unready, 1), 'fusion'), null);
   const outcome = gym.stepGymChallenge(session(pet, 1), 'fusion');
-  assert.ok(outcome.events.some(text => text.includes(name)));
+  assert.equal(outcome.playerSkill, 'fusion');
+  assert.equal(outcome.events.filter(text => text.startsWith(expectedCast)).length, 1);
   assert.equal(outcome.session.battle.team[0].hp, hp);
   assert.equal(outcome.session.battle.foes[0].hp, 100 - damage);
   assert.equal(outcome.session.battle.team[0].charge, 0);
@@ -59,6 +64,11 @@ for (const [pet, damage, hp] of [[wind, 48, 40], [tide, 40, 65], [rock, 42, 50]]
   const final = history.at(-1).state;
   assert.deepEqual(history, pvp.playPvpTurn(match, 'fusion'));
   assert.equal(history[0].side, pet === wind ? 'player' : 'rival');
+  const cast = history.filter(beat => beat.side === 'player');
+  assert.equal(cast.length, 1);
+  assert.equal(cast[0].skill, 'fusion');
+  assert.equal(cast[0].actor, pet.id);
+  assert.ok(cast[0].text.startsWith(expectedCast));
   assert.equal(final.player.team[0].hp, hp);
   assert.equal(final.player.team[0].charge, 0);
   assert.equal(final.rival.team[0].hp, 100 - damage);
@@ -73,6 +83,8 @@ assert.equal(blocked.session.battle.team[0].charge, 3);
 assert.equal(blocked.session.battle.team[0].hp, 40);
 assert.equal(blocked.session.battle.foes[0].hp, 100);
 assert.ok(blocked.events.some(text => text.includes('无法行动')));
+assert.equal(blocked.playerSkill, undefined);
+assert.equal(blocked.events.some(text => text.includes(' · 共鸣技 · ')), false);
 const capped = gym.stepGymChallenge(session({ ...tide, hp: 99, speed: 90 }, 1), 'fusion');
 assert.equal(capped.session.battle.team[0].hp, 74);
 assert.ok(capped.events.some(text => text.includes('回复 1')));
@@ -82,7 +94,12 @@ const reserve = { ...rock, charge: 1 };
 const replacement = trainer.playTrainerTurn({
   ...base, team: [weakened, reserve], roster: [opponent(tide)],
 }, 'fusion').at(-1);
-assert.ok(replacement.text.includes(`改与${reserve.name}合体`));
+assert.ok(replacement.text.endsWith(reserve.name + '接替出战'));
+assert.equal(replacement.skill, undefined);
+const knockedOut = gym.stepGymChallenge(session(weakened, 1), 'fusion');
+assert.equal(knockedOut.playerSkill, undefined);
+assert.equal(knockedOut.session.battle.team[0].charge, 3);
+assert.ok(knockedOut.events.includes(wind.name + '接替出战'));
 assert.equal(replacement.state.playerActive, 1);
 assert.equal(replacement.state.team[0].charge, 3);
 assert.equal(replacement.state.team[1].charge, 1);
@@ -95,5 +112,25 @@ assert.equal(rivalFirst[0].side, 'rival');
 assert.equal(rivalFirst[0].state.player.active, 1);
 assert.equal(rivalFirst[0].state.rival.team[0].charge, 0);
 assert.equal(rivalFirst[0].state.player.team[0].charge, 3);
-assert.ok(rivalFirst[0].text.includes(fusionArt(wind.element).name));
+assert.equal(rivalFirst[0].skill, 'fusion');
+assert.ok(rivalFirst[0].text.startsWith(wind.name + ' · 共鸣技 · ' + fusionArt(wind.element).name));
+assert.ok(rivalFirst[0].text.endsWith(reserve.name + '接替出战'));
+
+// A call-in must not play a skill cue. A regular action needs its own cue, too.
+const call = wind.name + '应声上场 · 本回合不出招';
+const swappedGym = gym.stepGymChallenge(session(rock, 1), { swap: 1 });
+assert.equal(swappedGym.playerSkill, undefined);
+assert.equal(swappedGym.events[0], call);
+const party = [rock, wind];
+const practice = { ...base, team: party, roster: [opponent(rock)] };
+const ladder = pvp.beginPvpBattle('A', 'B', party, practice.roster, 3);
+for (const change of [trainer.playTrainerTurn(practice, { swap: 1 }), pvp.playPvpTurn(ladder, { swap: 1 })]) {
+  assert.equal(change[0].text, call);
+  assert.equal(change[0].skill, undefined);
+}
+for (const skill of ['pulse', 'signature', 'shelter', 'resonance']) {
+  assert.equal(gym.stepGymChallenge(session(rock, 1), skill).playerSkill, skill);
+  assert.equal(trainer.playTrainerTurn(practice, skill).find(b => b.source === 'player').skill, skill);
+  assert.equal(pvp.playPvpTurn(ladder, skill).find(b => b.side === 'player').skill, skill);
+}
 console.log('PASS skip, healing cap, replacement, rival priority, independent charge and replay');

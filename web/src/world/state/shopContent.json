@@ -7,7 +7,7 @@
       "npcId": "npc-turing",
       "npcName": "苔灯 · 守林人",
       "title": "苔灯的补给站",
-      "hint": "基础补给，铃风原野的旅人常备。",
+      "hint": "基础补给，听风原野的旅人常备。",
       "entries": [
         { "itemId": "heal-low", "price": 15 },
         { "itemId": "heal-high", "price": 40 },

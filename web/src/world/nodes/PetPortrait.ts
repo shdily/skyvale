@@ -1,10 +1,73 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { unpackMesh } from './art/meshpack';
-import pets from './art/pets.mesh.json';
-import { figurePaint } from '../render/painterly/figure';
+import { getHdModel } from './assetRegistry';
+import { acquireHd, type HdHandle } from './hdActors';
+import type { HdModel } from './hdContract';
+import type { CompanionRoam } from './CompanionRoam';
+import type { GroundTravelController } from '../render/GroundTravelController';
 
-type Point = [number, number, number];
+export { starterPortrait } from './coarseStarterPortrait';
+export type PetAction = 'attack' | 'hit' | 'startle' | 'shake';
+
+/** A covered pet never touches the packed sculpt, including while its first pose warms up. */
+export class HdPet {
+  private action?: PetAction;
+  private remaining = 0;
+  private readonly floor = new THREE.Vector3();
+
+  private constructor(readonly handle: HdHandle, readonly model: HdModel) {}
+
+  static acquire(id: string, group: THREE.Group): HdPet | undefined {
+    const handle = acquireHd(id, group);
+    return handle ? new HdPet(handle, getHdModel(id)!) : undefined;
+  }
+
+  get grounded() {
+    return this.model.rig === 'quadruped' || this.model.rig === 'biped';
+  }
+
+  playAction(action: PetAction, seconds = .7) {
+    if (!this.model.clips.includes(action)) return;
+    this.action = action;
+    this.remaining = seconds;
+  }
+
+  /** Root follows the local surface. The pooled skeleton handles individual paws. */
+  settle(group: THREE.Group, surface: Pick<GroundTravelController, 'sampleVisualGround'>) {
+    if (!group.parent) return;
+    group.getWorldPosition(this.floor);
+    const y = surface.sampleVisualGround(this.floor.x, this.floor.z);
+    if (!Number.isFinite(y) || Math.abs(y - this.floor.y) > .62) return;
+    this.floor.y = y;
+    group.position.y = group.parent.worldToLocal(this.floor).y;
+  }
+
+  private clip(roam: CompanionRoam, speed: number, flying: boolean): string {
+    const { rig, clips } = this.model;
+    if (this.action && this.remaining > 0) return this.action;
+    if (roam.activity === 'looking') {
+      if (roam.bow > .05 && clips.includes('sniff')) return 'sniff';
+      if (clips.includes('look')) return 'look';
+    }
+    if (rig === 'winged') return flying && speed > 4 ? 'glide' : 'fly';
+    if (rig === 'aquatic' || rig === 'serpentine') {
+      return speed > .08 || flying ? 'swim' : clips.includes('pulse') ? 'pulse' : 'idle';
+    }
+    if (flying) return clips.includes('glide') ? 'glide' : clips.includes('fly') ? 'fly' : 'idle';
+    return speed > 3 ? 'run' : speed > .08 ? 'walk' : 'idle';
+  }
+
+  update(dt: number, reduced: boolean, roam: CompanionRoam, speed: number, flying: boolean) {
+    const pace = roam.pace || speed;
+    const clip = this.clip(roam, pace, flying);
+    // The paw solver needs real elapsed time while moving. Freeze decorative
+    // idle motion without sliding the feet or stalling an explicit action.
+    const moving = clip === 'walk' || clip === 'run' || (pace > .08 &&
+      (clip === 'swim' || clip === 'glide' || clip === 'fly'));
+    this.handle.update(reduced && !moving && this.remaining <= 0 ? 0 : dt, clip, undefined, pace);
+    this.remaining = Math.max(0, this.remaining - dt);
+  }
+}
 
 /** Only combine rigid siblings. Never include a wing, the eyes, or a named interaction anchor. */
 export function joinOrnaments(parent: THREE.Group, material: THREE.Material) {
@@ -32,33 +95,4 @@ export function eyeOpening(time: number) {
   const d = Math.min(Math.abs(cycle - 2.76), Math.abs(cycle - 6.65),
     Math.abs(cycle - 6.97), Math.abs(cycle - 9.84));
   return .048 + .952 * THREE.MathUtils.smoothstep(d, .012, .114);
-}
-
-// Local origins correspond to the empty objects in scripts/art/pets.py.
-// Decode once at assembly. The eyes, paired ear hinges and tail keep their
-// independent motion; both ears share one immutable indexed surface.
-export function starterPortrait(body: THREE.Group) {
-  const head = new THREE.Group();
-  head.name = 'starter-head';
-  head.position.set(0, 1.425, .954);
-  body.add(head);
-  const paint = figurePaint('#ffffff', 'story', { vertexColors: true });
-  const part = (parent: THREE.Group, geometry: THREE.BufferGeometry, name: string, xyz: Point) => {
-    const m = new THREE.Mesh(geometry, paint);
-    m.name = name;
-    m.position.set(...xyz);
-    m.castShadow = m.receiveShadow = true;
-    parent.add(m);
-    return m;
-  };
-  part(head, unpackMesh(pets.cubHead), 'starter-mask', [0,0,0]);
-  const gaze = part(head, unpackMesh(pets.cubGaze,{ iris:'#28dacc' }), 'starter-gaze', [0,.037,0]);
-  const pinna = unpackMesh(pets.cubEar);
-  const ears = [-1,1].map(side => {
-    const ear = part(head, pinna, side < 0 ? 'starter-left-ear' : 'starter-right-ear', [side*.313,.246,-.071]);
-    ear.scale.x = side;
-    return ear;
-  });
-  const brush = part(body, unpackMesh(pets.cubTail), 'starter-tail', [0,.731,-.796]);
-  return { head, ears, gaze, brush, paint };
 }

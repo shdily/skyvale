@@ -3,7 +3,8 @@ import { SkillTrails, type TrailHint } from './SkillTrails';
 import type { GameSnapshot } from '@/app/gameState';
 import type { EnemyUnit } from '../nodes/EnemySystem';
 import { PlayerAdventurer } from '../nodes/PlayerAdventurer';
-import { companionById } from '../rpg/modelCompanions';
+import { DuelPartner, type PartnerPose } from './DuelPartner';
+import { PARTNER_ACTION_SECONDS, type PartnerAction } from '../nodes/partnerActions';
 import type { CombatEngine } from './CombatEngine';
 import { moveInfo, type BattleBeat, type PetBattle } from './petBattle';
 import { skillById } from './battleMechanics';
@@ -29,7 +30,14 @@ export class DuelView {
   private readonly fighter: PlayerAdventurer;
   private readonly stance = new THREE.Vector3(0,-1,0);
   private readonly standing = {speed:0,boosting:false,flying:false,strafe:0,climb:0,yawRate:0};
-  get fusion() { return this.fighter.fusion; }
+  private actor?: DuelPartner;
+  private incoming?: DuelPartner;
+  private harmony?: SkillTrails;
+  private readonly home = new THREE.Vector3();
+  private closed = false;
+  private commanded = false;
+  private celebration = 0;
+  get partner() { return this.actor?.info; }
   private readonly before:THREE.PerspectiveCamera;
   private readonly bearing = new THREE.Vector3();
   private readonly point = new THREE.Vector3();
@@ -37,6 +45,7 @@ export class DuelView {
   private readonly origin = new THREE.Vector3();
   private readonly wasVisible:boolean;
   private viewAspect=0;
+  private viewFov=0;
   private shortArena=false;
   private travel=.36;
   private time=0;
@@ -74,10 +83,10 @@ export class DuelView {
   /** Hoisted empty enemy list — update() must not allocate per frame. */
   private readonly noFoes:EnemyUnit[]=[];
 
-  get playing() { return !!this.beat; }
+  get playing() { return !this.closed && (!!this.beat || this.celebration>0 || !this.root.visible); }
 
-  constructor(private camera:THREE.PerspectiveCamera,scene:THREE.Scene,private trainer:THREE.Group,
-    readonly enemy:EnemyUnit, game:GameSnapshot, private effects:CombatEngine, initial:PetBattle,
+  constructor(private camera:THREE.PerspectiveCamera,private scene:THREE.Scene,private trainer:THREE.Group,
+    readonly enemy:EnemyUnit, private game:GameSnapshot, private effects:CombatEngine, initial:PetBattle,
     private clear:(from:THREE.Vector3,to:THREE.Vector3,radius:number)=>boolean) {
     this.fighter=new PlayerAdventurer(false,game.travellerId);
     this.before=camera.clone(false);
@@ -86,22 +95,30 @@ export class DuelView {
     this.bearing.subVectors(this.origin,enemy.group.position).setY(0);
     if (this.bearing.lengthSq()<.01) this.bearing.set(0,0,1);
     this.bearing.normalize();
-    this.root.name = 'duel-fusion';
+    this.root.name = 'duel-traveller';
     this.root.add(this.fighter.group);
     scene.add(this.root, this.trails.mesh);
-    trainer.visible=false;
+    // The fighter is posed in camera space. It has no terrain below its feet.
+    this.fighter.hd?.setGroundSampler(() => NaN);
+    this.root.visible=false;
+    this.actor=this.createPartner(initial);
     enemy.group.visible=true;
     enemy.resetAttack();
-    this.select(initial);
   }
 
-  private select(s:PetBattle) {
-    const pet=companionById(s.team[s.active].id)!;
-    const ability=s.team[s.active].role ?? pet.ability;
-    this.fighter.setFusion({id:pet.id,accent:pet.accent,ability});
+  private createPartner(s:PetBattle) {
+    const next=new DuelPartner(s.team[s.active],this.game);
+    this.scene.add(next.group);
+    return next;
   }
 
   animate(beat:BattleBeat, impact?:()=>void, finish?:()=>void) {
+    if(this.closed) return;
+    this.fighter.cancelPartnerAction();
+    this.commanded=false;
+    this.celebration=0;
+    this.incoming?.dispose();
+    this.incoming=beat.source==='swap' ? this.createPartner(beat.state) : undefined;
     this.impact=impact;
     this.finish=finish;
     this.beat=beat;
@@ -112,11 +129,24 @@ export class DuelView {
     this.recoilT=-1;
     this.recoil=0;
     this.prepare(beat);
-    if(beat.source==='swap') this.select(beat.state);
-    if(beat.source==='pet' && beat.skill) {
-      if (beat.damage>0) this.fighter.triggerFire();
-      if (beat.skill==='shelter' || beat.skill==='fusion') this.fighter.triggerShieldFlash(this.fusion?.accent ?? '#afffff',1);
+    if(beat.skill==='fusion' && !this.harmony) {
+      this.harmony=new SkillTrails();
+      this.harmony.mesh.name='duel-resonance';
+      this.scene.add(this.harmony.mesh);
     }
+  }
+
+  // A command starts only after the pose barrier. The traveller gestures at
+  // the real companion, whose centre is already in world coordinates.
+  private command(beat: BattleBeat, actor: DuelPartner, reduced: boolean) {
+    let action: PartnerAction | undefined;
+    if (beat.source==='swap' || beat.skill==='fusion') action='cheer';
+    else if (beat.guarded || this.actHeal) action='guard';
+    else if (beat.source==='pet' && beat.skill) {
+      action=beat.skill==='resonance' ? (actor.info.ability==='flight' ? 'flight' : 'cheer') : 'assist';
+    }
+    if (action) this.fighter.interactWithPartner(action,actor.group,0);
+    if (!reduced && (this.actHeal || beat.skill==='fusion')) this.fighter.triggerShieldFlash(actor.info.accent,.75);
   }
 
   /**
@@ -196,7 +226,7 @@ export class DuelView {
       scaleSpark(1.35);
       this.actRecoil=.08+.1*tier;
     } else if(info.kind==='attack' && !expanded && beat.skill!=='pulse') {
-      // Knowledge-battle elemental strike (wind-blade/tide-surge/rock-break …):
+      // Elemental strike (wind-blade/tide-surge/rock-break …):
       // no skillsExpanded entry exists, so derive the motion archetype from the
       // pet's element — 岩 crouches & explodes, 潮 raises & gathers, 风 dashes.
       if(p.element==='岩') {
@@ -252,8 +282,10 @@ export class DuelView {
     camera.translateY(-halfH*offset);
     camera.updateMatrixWorld();
     const depth=distance*.54;
-    this.point.set(-span*.42*.54,halfH*.54*(camera.aspect>1.6?.06:.03),-depth);
-    this.point.applyMatrix4(camera.matrixWorld);
+    // Separate screen lanes. The adventurer holds the rear line while the
+    // companion has a clear corridor to lunge toward the actual enemy.
+    this.home.set(-span*.665*.54,halfH*.54*.045,-depth).applyMatrix4(camera.matrixWorld);
+    this.point.set(-span*.235*.54,-halfH*.54*.09,-depth).applyMatrix4(camera.matrixWorld);
   }
 
   private compose(halfH:number) {
@@ -270,7 +302,8 @@ export class DuelView {
         const yaw=start+Math.ceil(i/2)*(i%2?1:-1)*Math.PI/8;
         this.frame(yaw,height,halfH);
         const a=this.clear(camera.position,this.target,halfH*.25);
-        const b=this.clear(camera.position,this.point,halfH*.20);
+        const b=this.clear(camera.position,this.point,halfH*.18);
+        const c=this.clear(camera.position,this.home,halfH*.24);
         // A clear starting pose can still send the pet behind an arch on impact.
         let steps=0;
         while(b && steps<3) {
@@ -278,27 +311,116 @@ export class DuelView {
           if(!this.clear(camera.position,strike,halfH*.20)) break;
           steps++;
         }
-        if(a && steps===3) { this.travel=.36; return; }
-        const score=(a?2:0)+(b?3:0)+steps*.32-i*.02-height;
+        if(a && c && steps===3) { this.travel=.36; return; }
+        const score=(a?3:0)+(b?3:0)+(c?3:0)+steps*.32-i*.02-height;
         if(score>best){best=score;angle=yaw;lift=height;this.travel=steps*.12;}
       }
     }
     this.frame(angle,lift,halfH);
   }
 
+  private posePartner(beat: BattleBeat | undefined, dt: number, p: number, contact: number,
+    halfH: number, reduced: boolean) {
+    const swap=beat?.source==='swap';
+    if (swap && p>=contact && this.incoming) {
+      // Both rigs are ready. Exchange them on the same frame as the HUD.
+      this.fighter.cancelPartnerAction();
+      this.actor?.dispose();
+      this.actor=this.incoming;
+      this.incoming=undefined;
+      this.commanded=false;
+    }
+    const actor=this.actor;
+    if (!actor) return this.point;
+    const node=actor.group;
+    node.visible=true;
+    node.position.copy(this.point);
+    let pose: PartnerPose='idle', phase=p;
+    let size=actor.size(halfH,this.camera.aspect);
+    const after=THREE.MathUtils.clamp((p-contact)/(1-contact),0,1);
+    const down=beat?.state.result==='replace' || beat?.state.result==='lost';
+    const guarded=beat?.guarded || this.actHeal && !!beat;
+    const struck=beat && beat.damage>0 && (beat.source==='foe' ? !beat.statusTick : !beat.skill);
+    let facing=Math.atan2(this.target.x-this.point.x,this.target.z-this.point.z);
+    if (!beat && this.celebration>0) {
+      pose='cheer';
+      phase=1-this.celebration/PARTNER_ACTION_SECONDS.cheer;
+      if (!reduced) {
+        const salute=Math.sin(phase*Math.PI)**2;
+        const turn=Math.atan2(this.home.x-this.point.x,this.home.z-this.point.z)-facing;
+        facing+=Math.atan2(Math.sin(turn),Math.cos(turn))*.66*salute;
+        node.position.lerp(this.home,.15*salute);
+        node.position.y+=size*.18*Math.abs(Math.sin(phase*Math.PI*2));
+      }
+    } else if (swap || down && after>.4) {
+      const entering=swap && p>=contact;
+      phase=swap ? (entering ? after : p/contact) : (after-.4)/.6;
+      pose=entering ? 'enter' : 'leave';
+      if (!reduced) {
+        const withdraw=THREE.MathUtils.smoothstep(entering ? 1-phase : phase,0,1);
+        node.position.lerp(this.home,.43*withdraw);
+        node.position.y+=size*(.32*Math.sin(Math.PI*phase)-.26*withdraw);
+        size*=1-.93*withdraw;
+      }
+    } else if (guarded) {
+      pose='guard';
+      if (!reduced) node.position.lerp(this.target,this.travel*.25*Math.sin(p*Math.PI));
+    } else if (struck && p>=contact) {
+      pose='hit';
+      phase=down ? Math.min(1,after/.4) : after;
+      if (!reduced) {
+        const recoil=Math.sin(Math.PI*Math.sqrt(phase));
+        node.position.y-=size*recoil*this.actSink;
+        node.position.addScaledVector(this.bearing,size*recoil*this.actFlinch);
+      }
+    } else if (beat?.source==='pet' && beat.skill && !this.actHeal) {
+      pose='attack';
+      phase=p<contact ? .5*p/contact : .5+.5*after;
+      if (!reduced) {
+        if (this.actWind>0 && p<this.actWind) {
+          const gather=Math.sin(Math.PI*p/this.actWind);
+          node.position.lerp(this.home,gather*this.actWindAmp*.31);
+          node.position.y+=size*gather*this.actLift;
+        } else {
+          const lunge=this.lungeAt(p);
+          node.position.lerp(this.target,Math.min(1,lunge*.7)*this.travel);
+          node.position.y+=size*lunge*(actor.info.ability==='flight' ? .38 : .15);
+        }
+      }
+    }
+    if (!reduced && pose==='idle') node.position.y+=size*Math.sin(this.time*2.6)*.037;
+    node.rotation.y=facing;
+    node.scale.setScalar(size);
+    actor.pose(dt,reduced,pose,phase);
+    if (beat && !this.commanded && (!swap || p>=contact)) {
+      this.commanded=true;
+      this.command(beat,actor,reduced);
+    }
+    return node.position;
+  }
+
   update(dt:number,reduced:boolean) {
-    this.time+=dt;
-    // Hit-stop: a crit holds the beat clock still for ~70ms at impact.
-    if(this.freeze>0) this.freeze-=dt; else this.elapsed+=dt;
+    // A late model never advances the hit clock or blanks the old silhouette.
+    if (this.closed || !this.fighter.ready || this.actor?.ready===false || this.incoming?.ready===false) return;
+    if (!this.root.visible) {
+      this.root.visible=true;
+      this.trainer.visible=false;
+    }
+    if (reduced) { this.freeze=0; this.shakeAmp=0; this.recoilT=-1; this.recoil=0; }
+    const stopped=this.freeze>0;
+    const step=stopped ? 0 : dt;
+    this.time+=step;
+    this.celebration=Math.max(0,this.celebration-step);
+    if(stopped) this.freeze-=dt; else this.elapsed+=dt;
     const {camera,enemy,beat}=this;
     const framing = enemy.def.archetype==='overlord-boss' ? 24 : enemy.def.isBoss ? 19 : 5.8;
-    // The two touch panels occupy 190px even on a 320px high phone.
     const compact = enemy.isGuardian && window.innerHeight <= 350;
     const halfH=framing*Math.max(compact ? 1.14 : 1,.93/camera.aspect);
-    if(this.viewAspect!==camera.aspect || this.shortArena!==compact){
+    if(this.viewAspect!==camera.aspect || this.shortArena!==compact || this.viewFov!==camera.fov){
       this.shortArena=compact;
       this.compose(halfH);
       this.viewAspect=camera.aspect;
+      this.viewFov=camera.fov;
       this.camBase.copy(camera.position);
     }
     // Crit micro-shake translates from the composed base — it can never drift.
@@ -322,76 +444,75 @@ export class DuelView {
     }
     this.target.copy(enemy.group.position);
     if(this.recoil>0) this.target.addScaledVector(this.bearing,this.recoil);
-    const progress=Math.min(1,this.elapsed/(reduced ? .39:this.actDur));
-    const attacking=!reduced && !!beat && beat.source==='pet' && beat.damage>0 && !!beat.skill && !this.actHeal;
-    const lunge=attacking ? this.lungeAt(progress) : 0;
-    const sink=reduced || !beat || !beat.damage ? 0 : Math.sin(progress*Math.PI)**2;
-    this.root.position.copy(this.point);
-    if(attacking && this.actWind>0 && progress<this.actWind) {
-      // Wind-up: lean back and rise while gathering power.
-      const w=Math.sin(Math.PI*(progress/Math.max(1e-4,this.actWind)));
-      this.root.position.lerp(this.target,-w*this.actWindAmp*this.travel);
-      this.root.position.y+=w*this.actLift;
-    } else if(beat?.source==='pet' && attacking) {
-      this.root.position.lerp(this.target,lunge*this.travel);
-    }
-    if(beat?.source==='foe') {
-      this.root.position.y-=sink*this.actSink;
-      this.root.position.addScaledVector(this.bearing,sink*this.actFlinch);
-    } else if(beat?.source==='pet' && !attacking && beat.damage>0) {
-      // Status drain / shudder ticks: hurt in place, no attack lunge.
-      this.root.position.y-=sink*.12;
-      this.root.position.addScaledVector(this.bearing,sink*this.actFlinch);
-    }
-    if(!reduced) this.root.position.y+=Math.sin(this.time*2.6)*.065;
-    this.root.rotation.y=Math.atan2(this.target.x-this.point.x,this.target.z-this.point.z);
-    this.root.scale.setScalar(halfH*.31*Math.min(1,camera.aspect*1.45));
+    const progress=beat ? Math.min(1,this.elapsed/(reduced ? .39:this.actDur)) : 0;
+    const contact=reduced ? .12 : this.actImpactAt;
+    this.root.position.copy(this.home);
+    this.root.rotation.y=Math.atan2(this.target.x-this.home.x,this.target.z-this.home.z);
+    this.root.scale.setScalar(halfH*.225*Math.min(1,camera.aspect*1.2));
     this.fighter.setReduceMotion(reduced);
-    this.fighter.updateGround(dt,this.stance,0,this.standing,false,false,false,0,true);
-    enemy.update(dt,this.root.position,true,true);
-    if (beat) this.trails.draw(beat, this.root.position, this.target, camera, halfH, progress, reduced, this.fxHint);
-    if(beat && !this.hit && progress>=(reduced ? .12:this.actImpactAt)){
-      this.impact?.();
+    const pet=this.posePartner(beat,step,progress,contact,halfH,reduced);
+    this.fighter.lookAt(this.target);
+    this.fighter.updateGround(step,this.stance,0,this.standing,false,!!beat?.guarded,false,0,true);
+    const counter=beat?.source==='foe' && !beat.statusTick && (beat.damage>0 || !!beat.guarded);
+    enemy.poseDuel(counter ? progress : undefined,contact);
+    enemy.update(step,pet,true,true);
+    // Only real casts travel across the scene. A status tick stays on its victim.
+    if (beat && (beat.skill || counter || beat.source==='swap')) {
+      const charge=beat.skill==='fusion' && !reduced ? .29 : 0;
+      const phase=progress<contact ? .49*Math.max(0,progress-charge)/(contact-charge)
+        : .49+.51*(progress-contact)/(1-contact);
+      if (this.harmony && charge>0) {
+        this.harmony.draw(beat,this.root.position,pet,camera,halfH*.52,Math.min(1,progress/charge),false);
+      } else if (this.harmony) this.harmony.mesh.visible=false;
+      if (progress>=charge) this.trails.draw(beat,pet,this.target,camera,halfH,phase,reduced,this.fxHint);
+      else this.trails.mesh.visible=false;
+    } else {
+      this.trails.mesh.visible=false;
+      if (this.harmony) this.harmony.mesh.visible=false;
+    }
+    if(beat && !this.hit && progress>=contact){
       this.hit=true;
+      this.impact?.();
+      if (this.closed) return;
       if(!reduced) {
         if(this.actHitstop>0) this.freeze=this.actHitstop;
         if(this.actShake>0){this.shakeAmp=1;this.shakeT=0;}
         if(this.actRecoil>0 && beat.source==='pet') this.recoilT=0;
       }
-      const p=beat.state.team[beat.state.active];
-      const accent=companionById(p.id)!.accent;
-      const foe=beat.source==='foe';
-      if (foe && beat.guarded) this.fighter.triggerShieldFlash(accent,1);
-      if (!reduced) {
-        const at=!foe && beat.damage>0 ? this.target : this.root.position;
-        this.effects.spawnSeededBurst(at,foe?enemy.def.accent:accent,
+      const accent=this.partner?.accent ?? '#afffff';
+      const hurtEnemy=beat.source==='foe' ? !!beat.statusTick : !!beat.skill && !this.actHeal;
+      const at=hurtEnemy ? this.target : pet;
+      if (counter && beat.guarded) this.fighter.triggerShieldFlash(accent,reduced ? .3 : 1);
+      if (!reduced && (beat.damage>0 || beat.guarded || beat.skill || beat.source==='swap' || beat.statusTick)) {
+        this.effects.spawnSeededBurst(at,counter ? enemy.def.accent : accent,
           this.actSparkCount,this.actSparkSpeed,this.actSparkSeed);
-        if(beat.crit && !foe && beat.damage>0) {
-          // Crit: gold shrapnel + ground shockwave on top of the trail's golden rings.
+        if(beat.crit && hurtEnemy && beat.damage>0) {
           this.effects.spawnSeededBurst(this.target,'#ffd76a',Math.max(8,Math.round(this.actSparkCount*.7)),
             this.actSparkSpeed*1.3,(this.actSparkSeed^0x5bf03635)>>>0);
           this.effects.spawnRingPulse(this.target,'#ffd76a',halfH*.38,.85,2.0,.45);
         }
         if(beat.status) {
-          // Status landed on the hit side: colored shards + aura ring.
           const hex=statusHex[beat.status];
-          const where=foe?this.root.position:this.target;
-          this.effects.spawnSeededBurst(where,hex,9,this.actSparkSpeed*.9,(this.actSparkSeed^0x1f3b7c27)>>>0);
-          this.effects.spawnRingPulse(where,hex,halfH*.3,.65,1.8,.5);
+          this.effects.spawnSeededBurst(at,hex,9,this.actSparkSpeed*.9,(this.actSparkSeed^0x1f3b7c27)>>>0);
+          this.effects.spawnRingPulse(at,hex,halfH*.3,.65,1.8,.5);
         }
-        if(this.fxHint.heal && !foe) {
-          // Heal/support: a soft rising ring around the pet.
-          this.effects.spawnRingPulse(this.root.position,'#8ef0a8',
+        if(this.actHeal || beat.guarded) {
+          this.effects.spawnRingPulse(pet,this.fxHint.heal ? '#8ef0a8' : accent,
             Math.max(.5,this.root.scale.x*1.15),.7,1.7,.6,.55);
         }
       }
-      // Fatal beat included: showDuelHealth(0) fires hitFlash + broken state +
-      // breakRing, so the killing blow always lands visible feedback on the foe.
-      enemy.showDuelHealth(beat.state.foe.hp);
+      enemy.showDuelHealth(beat.state.foe.hp, beat.brokeWard === true);
     }
-    this.effects.update(dt,this.origin,this.noFoes);
+    this.effects.update(step,this.origin,this.noFoes);
     if (beat && progress>=1) {
-      if (beat.state.result==='replace' || beat.state.result==='lost') this.fighter.setFusion();
+      if (beat.state.result==='replace' || beat.state.result==='lost') {
+        this.fighter.cancelPartnerAction();
+        this.actor?.dispose();
+        this.actor=undefined;
+      } else if (beat.state.result==='won' && this.actor) {
+        this.celebration=PARTNER_ACTION_SECONDS.cheer;
+        this.fighter.interactWithPartner('cheer',this.actor.group,0);
+      }
       this.beat=undefined;
       const done=this.finish;
       this.impact=this.finish=undefined;
@@ -400,12 +521,22 @@ export class DuelView {
   }
 
   dispose() {
+    if (this.closed) return;
+    this.closed=true;
+    this.beat=undefined;
+    this.impact=this.finish=undefined;
+    this.fighter.cancelPartnerAction();
+    this.actor?.dispose();
+    this.incoming?.dispose();
+    this.actor=this.incoming=undefined;
+    this.enemy.poseDuel(undefined, this.actImpactAt);
     this.camera.position.copy(this.before.position);
     this.camera.quaternion.copy(this.before.quaternion);
     this.camera.updateMatrixWorld();
     this.trainer.visible=this.wasVisible;
     this.trails.dispose();
-    this.root.removeFromParent();
+    this.harmony?.dispose();
     this.fighter.dispose();
+    this.root.removeFromParent();
   }
 }

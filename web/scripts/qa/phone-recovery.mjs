@@ -93,6 +93,7 @@ try{
   await page.waitForTimeout(780);
   const back=await shot('resumed');
   assert.ok(back.frames>walked.frames&&back.same);
+  assert.deepEqual(back.dims,first.dims);
   if(option==='restore'){
     const available=await page.evaluate(()=>{
       const ext=window.probe.canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
@@ -107,8 +108,33 @@ try{
     await page.waitForFunction(n=>window.probe.restored===1&&window.probe.draws>n+4,lost.frames,{timeout:70000});
     await page.waitForTimeout(500);
     const recovered=await shot('recovered');
-    assert.ok(recovered.dims[0]*recovered.dims[1]<=1280*720);
+    assert.deepEqual(recovered.dims,first.dims);
+    assert.ok(recovered.dims[0]*recovered.dims[1]<=limit);
+    assert.equal(recovered.warnings,undefined);
+    assert.equal(recovered.passages,back.passages);
     assert.ok(recovered.same&&Math.hypot(back.x-recovered.x,back.z-recovered.z)<.07);
+    // After a second loss while a menu owns pause, replace only its retained
+    // frame. Do not run movement, dismiss the menu or reload the document.
+    const menu=page.getByRole('button',{name:'展开菜单',exact:true});
+    await menu.tap();
+    const close=page.getByRole('button',{name:'收起菜单',exact:true});
+    await close.waitFor();
+    const held=await read();
+    await page.evaluate(()=>{
+      const p=window.probe;
+      p.ext=p.canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+      p.ext.loseContext();
+    });
+    await page.waitForFunction(()=>window.probe.lost===2 && document.querySelector('.world__context-note'));
+    await page.evaluate(()=>window.probe.ext.restoreContext());
+    await page.waitForFunction(()=>window.probe.restored===2&&!document.querySelector('.world__context-note'),null,{timeout:70000});
+    const paused=await shot('paused-restored');
+    assert.deepEqual(paused.dims,first.dims);
+    assert.equal(paused.frames,held.frames+1);
+    assert.ok(paused.same&&paused.worlds===1&&Math.hypot(held.x-paused.x,held.z-paused.z)<.07);
+    assert.ok(await close.isVisible());
+    await close.tap();
+    await page.waitForFunction(n=>window.probe.draws>n+4,paused.frames);
   }
   await page.locator('.field-bearing').first().tap();
   await page.locator('.travel-chart canvas[data-painted=true]').first().waitFor({timeout:32000});

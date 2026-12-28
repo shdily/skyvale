@@ -25,7 +25,7 @@ export function NotFoundPage({ path }: { path: string }) {
         <Section>
           <div className="grid grid--3">
             {[
-              { title: '从第一章开始', desc: '三步入门：看动画 → 动手实验 → 自检', path: '/start' },
+              { title: '从第一章开始', desc: '三步入门：看动画 → 动手实验 → 自检', path: '/start?guide=1' },
               { title: '知识地图', desc: '20 张知识卡与参数速查', path: '/atlas' },
               { title: '自由实验区', desc: '真实训练 MNIST 与双月', path: '/lab' },
             ].map((item) => (

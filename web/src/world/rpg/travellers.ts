@@ -3,7 +3,7 @@ import { palettes } from '../nodes/art/travellers.bind.json';
 /** Visual identity only. Movement, collision, teams and saves never depend on an outfit. */
 export const TRAVELLERS = [
   {
-    id: 'rowan', name: '岚音', role: '风铃信使', detail: '红斗篷 · 星星发夹',
+    id: 'rowan', name: '岚音', role: '逐风信使', detail: '红斗篷 · 星芒发夹',
     ...palettes.rowan,
   },
   {
@@ -19,7 +19,7 @@ export const TRAVELLERS = [
     ...palettes.dusk,
   },
   {
-    id: 'alder', name: '森羽', role: '青藤游侠', detail: '藤编长弓 · 肩上叶龙',
+    id: 'alder', name: '森羽', role: '青藤游侠', detail: '藤编长弓 · 肩上翠叶龙',
     ...palettes.alder,
   },
 ] as const;

@@ -1,8 +1,8 @@
 // ============================================================================
-// 扩展宠物参战桥接（RosterFighter 适配器）
+// 野外精灵参战桥接（RosterFighter 适配器）
 // ----------------------------------------------------------------------------
 // 把 PetInstance + roster 技能状态（loadout / 技能书）适配为 petBattle.PetFighter
-// 兼容对象，让 51 物种扩展宠物（uid 索引）能进入回合制战斗循环。
+// 兼容对象，让 51 物种野外精灵（uid 索引）能进入回合制战斗循环。
 // 对应 docs/world-rpg-architecture §1.2 的预留设计。
 //
 // 设计要点：
@@ -32,7 +32,7 @@ import { equippedIds, type SkillLoadout } from './skillLoadout';
 import type { SkillBook } from './skillLearning';
 import { combatSkillOf, skillLevel, type SkillUpgradeState } from './skillUpgrade';
 
-/** 扩展宠物定位（与知识伙伴 CompanionAbility 同义：协力/飞行/护盾）。 */
+/** 野外精灵定位（与知识伙伴 CompanionAbility 同义：协力/飞行/护盾）。 */
 export type RosterRole = 'assist' | 'flight' | 'guard';
 
 /**
@@ -48,7 +48,7 @@ export function inferRole(base: BaseStats): RosterRole {
   return 'assist';
 }
 
-/** worldBattle 构造 BattleUnit / STAB 判定所需的扩展宠物元数据。 */
+/** worldBattle 构造 BattleUnit / STAB 判定所需的野外精灵元数据。 */
 export interface RosterCombatMeta {
   speciesId: string;
   /** 含性格/个体值/努力值的六维（petStatsOf 口径）。 */
@@ -65,7 +65,7 @@ export interface RosterCombatMeta {
   skillLevels: Readonly<Record<string, number>>;
 }
 
-/** PetFighter + 扩展宠物元数据（结构 superset，可直接喂给 worldBattle）。 */
+/** PetFighter + 野外精灵元数据（结构 superset，可直接喂给 worldBattle）。 */
 export interface RosterFighter extends PetFighter {
   speciesId: string;
   meta: RosterCombatMeta;
@@ -77,7 +77,7 @@ const CORE_USES: Readonly<Record<string, number>> = {
 };
 
 /**
- * 适配一只扩展宠物为战斗对象。
+ * 适配一只野外精灵为战斗对象。
  *
  * @param pet      宠物实例（roster.instances）。
  * @param loadout  技能配置（slot.loadout）；传入且已装备 skillsExpanded 技能时，
@@ -130,7 +130,7 @@ export function prepareRosterFighter(
     uses,
     slots: slotIds,
     afflictions: [],
-    // 扩展宠物暂无亲密度暴击来源（petPark 只认知识伙伴），恒 0。
+    // 野外精灵暂无亲密度暴击来源（petPark 只认知识伙伴），恒 0。
     crit: 0,
     role,
     level: pet.level,

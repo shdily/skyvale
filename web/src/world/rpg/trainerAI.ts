@@ -1,6 +1,7 @@
+import type { ChallengeAction } from './challengeMoves';
 import type { GameSnapshot } from '@/app/gameState';
 import {
-  beginTrainerBattle, trainerById,
+  beginTrainerBattle, trainerById, playTrainerTurn, forecastTrainerAction,
   type TrainerBattle, type TrainerDef,
 } from './trainerBattle';
 
@@ -10,7 +11,7 @@ import {
  * - 多策略决策：攻击型 / 防御型 / 平衡型，由训练师 id 确定性派生（不用随机数）。
  * - 对话系统：战前 / 战中（HP 阈值触发）/ 战后（胜负两套台词）。
  * - rematch：击败解锁再战，再战强度按胜场温和缩放。
- * - 解锁条件：道馆馆主需对应知识节点；流浪训练师需等级或已有对战经历。
+ * - 解锁条件：试炼者可随时切磋，流浪训练师需等级或已有对战经历。
  *
  * 所有函数均为纯函数 + 不可变状态，不修改传入对象。
  */
@@ -37,7 +38,7 @@ function hashId(id: string): number {
   return h >>> 0;
 }
 
-/** 由训练师身份确定性派生策略画像：馆主偏攻击，流浪者偏平衡。 */
+/** 由训练师身份确定性派生策略画像：庭主偏攻击，流浪者偏平衡。 */
 export function strategyFor(trainer: TrainerDef): StrategyProfile {
   const h = hashId(trainer.id) % 3;
   const base: TrainerStrategy = trainer.type === 'gym'
@@ -99,11 +100,11 @@ export function skillDecision(battle: TrainerBattle, profile: StrategyProfile): 
       if (petRatio < 0.3) return { kind: 'swift', scale: 0.9 * profile.attack, name: '疾突' };
       return { kind: 'attack', scale: 1.15 * profile.attack, name: '挥击' };
     case 'defensive':
-      if (petRatio < 0.45) return { kind: 'shelter', scale: 0, name: '蓄力守御' };
+      if (foeRatio < 0.45 && battle.turn % 2 === 0) return { kind: 'shelter', scale: 0, name: '蓄力守御' };
       if (foeRatio < 0.3) return { kind: 'swift', scale: 0.9, name: '疾突' };
       return { kind: 'attack', scale: profile.attack, name: '挥击' };
     default:
-      if (foeRatio < 0.35) return { kind: 'shelter', scale: 0, name: '蓄力守御' };
+      if (foeRatio < 0.35 && battle.turn % 3 === 0) return { kind: 'shelter', scale: 0, name: '蓄力守御' };
       if (petRatio < 0.4) return { kind: 'swift', scale: 0.9, name: '疾突' };
       if (petRatio > 0.7) return { kind: 'attack', scale: 1.3 * profile.attack, name: '全力一击' };
       return { kind: 'attack', scale: profile.attack, name: '挥击' };
@@ -148,7 +149,7 @@ export function postLine(trainer: TrainerDef, playerWon: boolean): string {
 /** 战前台词：首次见面用 greet，再战用 preBattle 并附再战标记。 */
 export function preLine(trainer: TrainerDef, rematchWins: number): string {
   if (rematchWins <= 0) return trainer.dialogue.greet;
-  return `${trainer.dialogue.preBattle}（第 ${rematchWins + 1} 次再战）`;
+  return `${trainer.dialogue.preBattle}（再战）`;
 }
 
 /* ------------------------------------------------- 扩展战斗 / rematch / 解锁 */
@@ -204,6 +205,22 @@ export function beginTrainerBattleExtended(
   };
 }
 
+/** The visible rival, its decision and the preview share one deterministic strategy. */
+export function playTravellerTurn(battle: TrainerBattle, action: ChallengeAction) {
+  const profile = strategyFor(battle.trainer);
+  const choose = (state: TrainerBattle) => {
+    const current = state.roster[state.active];
+    // Keep the advertised lead until it is wounded. No invisible first-turn swap.
+    if (current.hp / current.max >= profile.switchAt) return state.active;
+    return chooseUnit(state, profile);
+  };
+  return playTrainerTurn(battle, action, choose, state => skillDecision(state, profile));
+}
+
+export function forecastTravellerAction(battle: TrainerBattle, action: ChallengeAction) {
+  return forecastTrainerAction(battle, action, playTravellerTurn);
+}
+
 export interface RematchInfo {
   available: boolean;
   reason: string;
@@ -228,18 +245,14 @@ export interface UnlockCheck {
 
 /**
  * 训练师解锁条件：
- * - 道馆馆主：需先掌握其知识主题节点（knowledgeTheme）。
+ * - 试炼者随时接受挑战。
  * - 流浪训练师：等级 ≥2 或已击败过任意训练师。
  * - 已击败过的训练师始终可重复挑战（走 rematch 流程）。
  */
 export function trainerUnlock(trainer: TrainerDef, game: GameSnapshot): UnlockCheck {
   if (game.defeatedEnemies[trainer.id]) return { unlocked: true, reason: '已交手，可再次挑战' };
   if (trainer.type === 'gym') {
-    const theme = trainer.knowledgeTheme;
-    if (theme && !(theme in game.knowledge)) {
-      return { unlocked: false, reason: `需先掌握「${theme}」知识节点` };
-    }
-    return { unlocked: true, reason: '知识准备就绪，可以挑战' };
+    return { unlocked: true, reason: '可以挑战' };
   }
   const beatenAny = Object.keys(game.defeatedEnemies).length > 0;
   if (game.level < 2 && !beatenAny) {

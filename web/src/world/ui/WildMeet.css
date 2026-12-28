@@ -1,0 +1,130 @@
+/* One interactive nameplate, aligned to the world camera in CSS pixels. */
+.world .wild-meet-hud {
+  position:absolute;
+  inset:0;
+  z-index:7;
+  overflow:hidden;
+  pointer-events:none;
+  user-select:none;
+  color:#fffce7;
+  font:700 14px/1.2 system-ui,sans-serif;
+  --outline:#172f45;
+  --glow:#fff1ad;
+  --edge:0 1px 1px #0c253f,0 -1px 1px #0c253f,1px 0 1px #0c253f,-1px 0 1px #0c253f,0 2px 4px #1a213e99;
+}
+.world .wild-meet-hud[hidden],
+.world .wild-meet-hud [hidden],
+.world[data-photo="active"] .wild-meet-hud,
+.world[data-wild="active"] .wild-meet-hud { display:none; }
+
+.wild-meet-hud__label {
+  position:absolute;
+  left:0;
+  top:0;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+  text-shadow:var(--edge);
+}
+.world .wild-meet-hud button {
+  pointer-events:auto;
+  cursor:pointer;
+  touch-action:manipulation;
+  font:inherit;
+  padding:0 5px;
+  min-height:40px;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  border:0;
+  color:inherit;
+  text-shadow:inherit;
+  border-radius:12px;
+  background:radial-gradient(ellipse,#0e2b434d,transparent 72%);
+}
+.world .wild-meet-hud button:focus-visible { outline:2px solid var(--glow); }
+.world .wild-meet-hud button[aria-pressed="true"] { color:var(--glow); }
+.world .wild-meet-hud .wild-meet-hud__quiet {
+  min-width:44px;
+  justify-content:center;
+  color:#e6fff6;
+  font-size:12px;
+}
+.wild-meet-hud__quiet::before {
+  content:"";
+  width:9px;
+  height:12px;
+  border-radius:9px 0 9px 0;
+  box-shadow:0 0 2px #042334;
+  background:linear-gradient(135deg,#8fe6a7 45%,#1e4955 47% 51%,#d8fabe 55%);
+}
+.wild-meet-hud__level {
+  font-variant-numeric:tabular-nums;
+  color:var(--glow);
+  font-size:12px;
+}
+.wild-meet-hud__lock::before {
+  content:"";
+  width:8px;
+  height:8px;
+  transform:rotate(45deg);
+  border:1.5px solid currentColor;
+  box-shadow:0 0 2px #112939,inset 0 0 1px #112939;
+}
+.wild-meet-hud__lock[aria-pressed="true"]::before { background:var(--glow); }
+.wild-meet-hud[data-shiny="true"] .wild-meet-hud__lock { color:#ffdcfb; }
+.wild-meet-hud__note {
+  position:absolute;
+  bottom:calc(100% - 5px);
+  left:50%;
+  transform:translateX(-50%);
+  font-size:12px;
+  color:#ddffed;
+}
+.wild-meet-hud__aim {
+  position:absolute;
+  left:0;
+  top:0;
+  width:44px;
+  height:44px;
+  background:
+    linear-gradient(var(--glow),var(--glow)) center top / 2px 7px,
+    linear-gradient(var(--glow),var(--glow)) center bottom / 2px 7px,
+    linear-gradient(var(--glow),var(--glow)) left center / 7px 2px,
+    linear-gradient(var(--glow),var(--glow)) right center / 7px 2px;
+  background-repeat:no-repeat;
+  filter:drop-shadow(0 1px 1px #12314a);
+}
+.wild-meet-hud__aim::after {
+  content:"";
+  position:absolute;
+  inset:4px;
+  border:1.6px solid var(--glow);
+  border-radius:50%;
+  mask:conic-gradient(black 0deg 25deg,transparent 25deg 65deg,black 65deg 115deg,transparent 115deg 155deg,black 155deg 205deg,transparent 205deg 245deg,black 245deg 295deg,transparent 295deg 335deg,black 335deg);
+}
+@media (pointer:coarse) {
+  .world .wild-meet-hud button { min-height:44px; }
+}
+@media (hover:hover) {
+  .world .wild-meet-hud button:hover { background:#153651ab; }
+}
+.wild-meet-panel__sky {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:10px;
+  margin:0 0 3px;
+  color:inherit;
+  font-size:12px;
+}
+.wild-meet-panel__sky strong {
+  color:#592c60;
+  background:linear-gradient(115deg,#fff2b7,#ffd9f0);
+  border-radius:12px 5px;
+  padding:3px 10px;
+}
+.wild-meet-panel[data-shiny] .wild-encounter__foe-glyph {
+  filter:hue-rotate(108deg) saturate(1.18) drop-shadow(0 0 6px #fff1ac);
+}

@@ -2292,29 +2292,31 @@ export class SanctuaryStage {
     } else if (this.def.id === 'dawn-cavern') {
       requiredAbility = 'assist';
       if (clearedBarriers < totalBarriers) currentHint = `协击破障 [E] · 击碎晶壁 (${clearedBarriers}/${totalBarriers})`;
-      else if (!this.mechanismReady) currentHint = '踩亮中央绿环 · 稳住梯度下坡晶轨';
+      else if (!this.mechanismReady) currentHint = '踩亮中央绿环 · 引萤晶滑入轨道';
       else currentHint = `迎战${this.def.eliteEnemy.name} · 派出精灵对战`;
     } else if (this.def.id === 'waterfall-grotto') {
       requiredAbility = 'flight';
-      if (!this.mechanismReady) currentHint = '乘风越隙 [E] 飞越礁渊 · 激活 3×3 卷积焦散';
+      if (!this.mechanismReady) currentHint = '踩亮绿环或金环 · 再乘风 [E] 飞越礁渊';
       else currentHint = `乘风飞至深礁台 · 净化${this.def.eliteEnemy.name}`;
     } else if (this.def.id === 'mirror-illusion') {
       requiredAbility = 'guard';
       if (clearedBarriers < totalBarriers) currentHint = `护罩穿棘 [E] · 穿过棘光幕 (${clearedBarriers}/${totalBarriers})`;
-      else if (!this.mechanismReady) currentHint = '踩亮青色符环 · 连通跨距自注意力折光';
+      else if (!this.mechanismReady) currentHint = '踩亮青环或金环 · 让镜光相连';
       else currentHint = `净化${this.def.eliteEnemy.name} · 靠近后派出精灵`;
     } else {
       const wallDone = this.barriers[0]?.cleared;
       const stormDone = this.barriers[1]?.cleared;
       if (!wallDone) {
         requiredAbility = 'assist';
-        currentHint = '残响台 I · 协击 [E] 击碎过拟合尖壁';
+        currentHint = '残响台 I · 协击 [E] 击碎赤晶岩壁';
       } else if (!stormDone) {
         requiredAbility = 'guard';
-        currentHint = '残响台 II · 护罩 [E] 穿越梯度爆炸风暴';
+        currentHint = '残响台 II · 护罩 [E] 穿过星尘风暴';
       } else {
         requiredAbility = 'flight';
-        currentHint = `残响台 III · 载飞 [E] 越过断隙迎战${this.def.eliteEnemy.name}`;
+        currentHint = this.mechanismReady
+          ? `残响台 III · 迎战${this.def.eliteEnemy.name}`
+          : '残响台 III · 乘风 [E] 越过断隙，踩亮右侧金环';
       }
     }
 

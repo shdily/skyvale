@@ -1,5 +1,6 @@
 import type { Bookmark, SubtitleCue, TerrainKind } from '@/shared/types';
-import { Dialog, HelpChip, Segmented, Slider, Tag, Term } from '@/ui/components';
+import { Dialog, Segmented, Slider, Tag, Term } from '@/ui/components';
+import { HelpChip } from '@/ui/components/HelpChip';
 import type { SimSample } from '@/scene3d/scenes/lossTerrain/simulation';
 import type { TimelineSnapshot } from '@/app/TimelineController';
 import { LossChart } from './LossChart';

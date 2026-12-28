@@ -2,12 +2,16 @@ import type { GameSnapshot } from '@/app/gameState';
 import { elemFactor } from './gymRules';
 import trainers from './trainerContent.json' with { type: 'json' };
 import { companionById, type CompanionId } from './modelCompanions';
-import { fighterModifiers, species, type PetFighter } from '@/world/combat/petBattle';
+import { species, type PetFighter } from '@/world/combat/petBattle';
 import { battleParty } from './battleParty';
-import { challengeMove, challengeMoveReady, resolveChallengeMove, type ChallengeSkill } from './challengeMoves';
+import { partnerEntry } from '../combat/fusionArts';
+import {
+  challengeActionReady, challengeFighter, challengeMove, challengePreview, resolveChallengeMove,
+  type ChallengeAction, type ChallengeSkill,
+} from './challengeMoves';
 
 /**
- * 训练师 / 道馆挑战。复用 petBattle 的回合裁决：训练师队伍映射为敌方多只宠物，
+ * 训练师 / 星曜试炼庭。复用 petBattle 的回合裁决：训练师队伍映射为敌方多只宠物，
  * 每回合由训练师 AI 选择状态最好的成员出战并决策技能。击败记录写入现有
  * defeatedEnemies 注册表（训练师 id），徽章写入 gameState.gymBadges。
  */
@@ -23,7 +27,8 @@ export interface TrainerDef {
   regionName: string;
   type: TrainerType;
   element: string;
-  knowledgeTheme: string;
+  /** Optional legacy metadata. Never read by the challenge. */
+  knowledgeTheme?: string;
   position: [number, number];
   accent: string;
   dialogue: { greet: string; preBattle: string; defeat: string; victory: string };
@@ -78,22 +83,11 @@ export function beginTrainerBattle(trainerId: string, game: GameSnapshot): Train
   if (!trainer) return null;
   const roster = trainer.team.map(m => buildUnit(m, game)).filter(Boolean) as TrainerUnit[];
   if (!roster.length) return null;
-  // 使用知识伙伴队伍的前三席，包括玩家指定的首发。
+  // 使用旅途小队的前三席，包括玩家指定的首发。
   const team: PetFighter[] = [];
   for (const id of battleParty(game.companions, game.activeCompanion, game.battleOrder)) {
-    const pet = companionById(id);
-    if (!pet) continue;
-    const [element, signature] = species[pet.id];
-    const rank = game.companions[id];
-    const mods = fighterModifiers(game, id);
-    team.push({
-      id: pet.id, name: pet.name, rank, element: element as PetFighter['element'], signature,
-      hp: 100 + rank * 20, max: 100 + rank * 20,
-      power: Math.round((20 + rank * 8 + game.cannonDamage * 0.3) * mods.power),
-      speed: Math.round((7 + game.level + rank) * mods.speed), charge: 0,
-      uses: { pulse: Infinity, signature: 4, shelter: 3, resonance: 2 },
-      slots: [], afflictions: [],
-    });
+    const fighter = challengeFighter(game, id);
+    if (fighter) team.push(fighter);
     if (team.length >= 3) break;
   }
   if (!team.length) return null;
@@ -120,6 +114,7 @@ function trainerChooseUnit(b: TrainerBattle): number {
 export interface TrainerBeat {
   state: TrainerBattle;
   source: 'player' | 'trainer' | 'switch';
+  skill?: ChallengeSkill;
   text: string;
   damage: number;
 }
@@ -134,8 +129,11 @@ function trainerSkill(b: TrainerBattle): { kind: 'attack' | 'swift' | 'shelter';
 }
 
 /** 结算一个回合：玩家选技能，训练师 AI 应招。返回不可变 beat 序列供 UI 回放。 */
-export function playTrainerTurn(initial: TrainerBattle, playerSkill: ChallengeSkill): TrainerBeat[] {
-  if (initial.result !== 'choose' || !challengeMoveReady(activePet(initial), playerSkill)) return [];
+export function playTrainerTurn(
+  initial: TrainerBattle, action: ChallengeAction,
+  chooseFoe = trainerChooseUnit, chooseMove = trainerSkill,
+): TrainerBeat[] {
+  if (initial.result !== 'choose' || !challengeActionReady(initial.team, initial.playerActive, action)) return [];
   const beats: TrainerBeat[] = [];
   let b = initial;
   const pet = () => b.team[b.playerActive];
@@ -143,31 +141,35 @@ export function playTrainerTurn(initial: TrainerBattle, playerSkill: ChallengeSk
   const setPet = (p: PetFighter) => { b = { ...b, team: b.team.map((v, i) => i === b.playerActive ? p : v) }; };
   const setFoe = (hp: number) => { b = { ...b, roster: b.roster.map((v, i) => i === b.active ? { ...v, hp } : v) }; };
 
-  // 训练师先决定出战成员。
-  const choose = trainerChooseUnit(b);
+  if (typeof action !== 'string') {
+    b = { ...b, playerActive: action.swap };
+    beats.push({ state: b, source: 'switch', text: partnerEntry(pet().name, 'call') + ' · 本回合不出招', damage: 0 });
+  }
+  const incoming = b.playerActive;
+  const choose = chooseFoe(b);
   if (choose >= 0 && choose !== b.active) {
     b = { ...b, active: choose };
     beats.push({ state: b, source: 'switch', text: `${b.trainer.name} 派出 ${b.roster[choose].name}`, damage: 0 });
   }
 
-  const move = challengeMove(pet(), playerSkill);
-  const tSkill = trainerSkill(b);
+  const move = typeof action === 'string' ? challengeMove(pet(), action) : null;
+  const tSkill = chooseMove(b);
 
   // 速度决定先后（玩家宠物 vs 训练师成员）。
-  const playerFirst = move.priority > 0 || playerSkill === 'shelter' || pet().speed >= foe().speed;
+  const playerFirst = !move || move.priority > 0 || action === 'shelter' || pet().speed >= foe().speed;
   const doPlayer = () => {
-    if (pet().hp <= 0) return;
+    if (!move || pet().hp <= 0) return;
     const { fighter, damage, text } = resolveChallengeMove(pet(), move, foe(), tSkill.kind === 'shelter' ? .5 : 1);
     setPet(fighter);
     if (damage) setFoe(foe().hp - damage);
-    beats.push({ state: b, source: 'player', text, damage });
+    beats.push({ state: b, source: 'player', skill: move.skill, text, damage });
   };
   const doTrainer = () => {
     if (foe().hp <= 0 || pet().hp <= 0) return;
     if (tSkill.kind === 'shelter') {
       beats.push({ state: b, source: 'trainer', text: `${foe().name} 蓄力守御`, damage: 0 });
     } else {
-      const dmg = Math.min(pet().hp, Math.max(1, Math.round(foe().power * tSkill.scale * elemFactor(foe().element, pet().element) * move.guard)));
+      const dmg = Math.min(pet().hp, Math.max(1, Math.round(foe().power * tSkill.scale * elemFactor(foe().element, pet().element) * (move?.guard ?? 1))));
       setPet({ ...pet(), hp: pet().hp - dmg });
       beats.push({ state: b, source: 'trainer', text: `${foe().name} ${tSkill.name} · ${pet().name} −${dmg}`, damage: dmg });
     }
@@ -184,7 +186,7 @@ export function playTrainerTurn(initial: TrainerBattle, playerSkill: ChallengeSk
   else if (playerDown) result = 'lost';
   else {
     if (foe().hp <= 0) {
-      b = { ...b, active: trainerChooseUnit(b) };
+      b = { ...b, active: chooseFoe(b) };
       beats.push({ state: b, source: 'switch', text: b.trainer.name + ' 派出 ' + foe().name, damage: 0 });
     }
     // 玩家当前宠物倒下 → 自动换下一只存活宠物。
@@ -195,10 +197,20 @@ export function playTrainerTurn(initial: TrainerBattle, playerSkill: ChallengeSk
   }
   const last = beats[beats.length - 1];
   if (last) {
-    if (initial.playerActive !== b.playerActive) last.text += ` · 你改与${pet().name}合体`;
+    if (incoming !== b.playerActive) last.text += ' · ' + partnerEntry(pet().name, 'replace');
     last.state = { ...b, turn: b.turn + 1, result };
   }
   return beats;
+}
+
+export function forecastTrainerAction(
+  battle: TrainerBattle, action: ChallengeAction, resolve = playTrainerTurn,
+) {
+  const beats = resolve(battle, action);
+  const next = beats.at(-1)?.state;
+  if (next) return challengePreview(
+    { ...battle, foes: battle.roster }, action, { ...next, foes: next.roster }, beats.map(beat => beat.text),
+  );
 }
 
 /** 训练师战奖励摘要（供 UI 与 gameState 结算）。 */

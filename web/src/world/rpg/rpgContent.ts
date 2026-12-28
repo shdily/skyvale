@@ -1,13 +1,9 @@
-import { knowledgeById, type KnowledgeId } from '@/world/learning/knowledge';
 import type { GameSnapshot } from '@/app/gameState';
 import residents from './residents.json' with { type: 'json' };
 import adversaries from './adversaries.json' with { type: 'json' };
 import questPath from './mainQuestPath.json' with { type: 'json' };
 
-/**
- * Residents, manifestations of failed experiments, and the main quest path
- * of the Echo Isles. IDs also identify progress in existing local saves.
- */
+/** Local names may change. Save files and map markers refer to stable IDs. */
 
 /* ================================================================ 3D NPCs */
 
@@ -74,8 +70,6 @@ export interface WorldEnemyDef {
   rewardXp: number;
   rewardCores: number;
   lore: string;
-  /** Normal monsters have 1 knowledge break; Sector Bosses have 2 escalating phases! */
-  breakPhases: BreakQuiz[];
 }
 
 export const WORLD_ENEMIES = adversaries as unknown as WorldEnemyDef[];
@@ -87,26 +81,13 @@ export interface MainQuestDef {
   step: number;
   title: string;
   desc: string;
-  theme: KnowledgeId;
+  theme: string;
   trialChapter: string;
   target: { type: 'npc' | 'enemy' | 'station' | 'upgrade'; id: string; label: string };
   isDone: (snap: GameSnapshot) => boolean;
 }
 
-type AuthoredTheme = Pick<MainQuestDef, 'theme' | 'title' | 'desc' | 'trialChapter'>;
-
-function knowledgeQuest(id: KnowledgeId, chapter: AuthoredTheme): Omit<MainQuestDef, 'step'> {
-  const node = knowledgeById(id)!;
-  return {
-    id: 'learn-' + id,
-    ...chapter,
-    target: { type: 'station', id: node.stationChapter, label: node.title },
-    isDone: snap => snap.legacyLearningPath || snap.knowledge[id] === true,
-  };
-}
-
-type AuthoredQuest = Omit<MainQuestDef, 'step' | 'isDone'> & { requiresKnowledge?: KnowledgeId };
-type AuthoredStep = AuthoredQuest | (AuthoredTheme & { knowledge: KnowledgeId });
+type AuthoredQuest = Omit<MainQuestDef, 'step' | 'isDone'>;
 
 function questTargetCompleted(target: MainQuestDef['target'], game: GameSnapshot): boolean {
   switch (target.type) {
@@ -120,20 +101,14 @@ function questTargetCompleted(target: MainQuestDef['target'], game: GameSnapshot
   }
 }
 
-export const MAIN_QUESTS: MainQuestDef[] = (questPath as AuthoredStep[]).map((entry, index) => {
-  const step = index + 1;
-  if ('knowledge' in entry) {
-    const { knowledge, ...chapter } = entry;
-    return { ...knowledgeQuest(knowledge, chapter), step };
-  }
-  const { requiresKnowledge, ...quest } = entry;
-  return {
-    ...quest,
-    step,
-    isDone: game => (!requiresKnowledge || game.legacyLearningPath || game.knowledge[requiresKnowledge] === true)
-      && questTargetCompleted(quest.target, game),
-  };
-});
+export const MAIN_QUESTS: MainQuestDef[] = (questPath as AuthoredQuest[]).map((quest, index) => ({
+  ...quest,
+  step: index + 1,
+  // The oldest saves skipped these six steps. Keep their place without granting
+  // exploration credit, paying out a reward, or changing the gate requirements.
+  isDone: game => questTargetCompleted(quest.target, game)
+    || (game.legacyLearningPath === true && quest.id.startsWith('learn-')),
+}));
 
 export function activeMainQuest(snap: GameSnapshot): MainQuestDef | null {
   return MAIN_QUESTS.find((q) => !q.isDone(snap)) ?? null;

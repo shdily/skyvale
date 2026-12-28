@@ -1,4 +1,9 @@
 # Dependencies & Web builds
+/model/
+/docs/modeling-guide/
+/web/private-assets/
+/web/public/hd-pack/
+tripo_convert_*.glb
 node_modules/
 web/node_modules/
 web/dist/

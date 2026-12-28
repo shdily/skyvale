@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { STREAM_BANK } from '../bankStreams';
 import { INNER_BOUNDS } from '../../graph/outerRanges';
 import { SHARED_AAA_WEATHER } from '../aaaMaterials';
-import { ALPINE_SNOW, MEADOW, painterlyAir } from './air';
+import { painterlyAir } from './air';
+import { MEADOW_TURF } from './meadowTurf';
 import { GORGE_BEDS } from './gorgeBeds';
 import { shadowed, SOLID_LIGHT } from './paint';
 
@@ -26,9 +27,8 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
       vSlope = inverseTransformDirection(normalize(transformedNormal), viewMatrix);
       vCoast = aCoast;
       vWetBank = aGorgeWetness;`,
-    fragmentPars: `${varyings}${STREAM_BANK}${ALPINE_SNOW}${MEADOW}${SOLID_LIGHT}${GORGE_BEDS}
+    fragmentPars: `${varyings}${STREAM_BANK}${MEADOW_TURF}${SOLID_LIGHT}${GORGE_BEDS}
       uniform sampler2D landData, growthTexture;
-      uniform float uWetnessAmount;
       uniform vec4 growthMap;`,
     fragment: `
         vec3 n=normalize(vSlope);
@@ -151,14 +151,18 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
         float bank = max(shore, vWetBank);
         vec2 grassUv = (xz - growthMap.xy) * growthMap.z;
         float inMap = step(0.0,grassUv.x) * step(grassUv.x,1.0) * step(0.0,grassUv.y) * step(grassUv.y,1.0);
-        float grow = smoothstep(0.3,0.7,texture2D(growthTexture,grassUv).g * inMap);
+        float field = texture2D(growthTexture,grassUv).g * inMap;
         float margin = streamBank(xz);
-        grow *= (1.0 - exposureFace)*smoothstep(-.12,.39,margin);
+        // A soft moss fringe precedes the first blades (.30). Allow for
+        // the width of a long-range ribbon on a 3.28 m growth texel. The
+        // actual stone, path and creek bed retain their dry brush strokes.
+        float grow = smoothstep(.045,.25,field)*smoothstep(-.12,.09,margin);
+        grow *= 1.-exposureFace*(1.-smoothstep(.09,.25,field));
         float exposure = cliff * (1.0 - bank);
         float reach = sunReach();
-        float sun = smoothstep(-0.05, 0.5, dot(n,uSun)) * reach;
-        float sky = 0.35 + 0.65 * (n.y * 0.5 + 0.5);
-        vec3 lamp = lamps(vLand);
+        vec2 sunlight = meadowLight(n,reach);
+        float sun = sunlight.x, sky = sunlight.y;
+        vec3 lamp = meadowLocalLight(vLand,n);
         float snow = max(uFrost, alpineSnow(vLand,patchTone));
         vec3 frost = vec3(${new THREE.Color('#dff2ff').toArray().join(',')});
         // Wind-blown streaks break at exposed beds, especially near the crest.
@@ -185,11 +189,11 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           frost = mix(frost,coldSnow,uFrost);
         }
 
-        // Full turf replaces the entire soil pass. The stream's gravel
-        // overlay still uses dry brush fields, even on a fully grown bank.
+        // Fully grown grass has its own snow catchment. Leave the layered
+        // stone and river shading intact wherever the soil can show through.
         vec3 col = vec3(0.);
         float scratches = 0., wash = 0., hatch = 0., chip = 0.;
-        if (grow != 1. || margin < .58) {
+        if (grow < 1.) {
           vec3 alb=mix(soil,stone,cliff);
           vec3 earth = vec3(${new THREE.Color('#d4a468').toArray().join(',')});
           alb *= 0.76 + 0.28 * ground.b;
@@ -279,35 +283,16 @@ export function paintedGround(continent: THREE.DataTexture, centerX: number, wid
           }
         }
         if (grow > 0.0) {
-          vec3 root, tip;
-          meadow(xz,root,tip);
-          vec3 turf = mix(root * 1.2, tip * 0.8, smoothstep(5.0,44.0,distance(vLand,cameraPosition)));
-          // In long shots the blade field resolves to the painted soil.
-          // Break up the broad meadow wash with two scales of dry brush
-          // anchored to the ground, thinning the fine strokes below a pixel.
-          vec2 swath = mat2(.82,.57,-.57,.82) * xz;
-          // Let the brush climb the bank instead of stretching an XZ
-          // stamp across a near-vertical face.
-          swath += vec2(.39,-.72) * vLand.y;
-          float clump = aNoise(swath * vec2(.39,.56) + patchTone * 1.1);
-          float tuft = aNoise(swath * vec2(1.32,2.12) + vec2(clump,patchTone)*1.45);
-          float flecks = smoothstep(.56,.74,tuft) * (1.-smoothstep(.30,1.2,dryPixel));
-          float lightEdge = smoothstep(.32,.72,clump + .13*flecks);
-          vec3 washTurf = mix(turf*vec3(.60,.72,.80),turf*vec3(1.10,1.04,.92),lightEdge);
-          washTurf += .15 * flecks * mix(uG1,uG3,lightEdge);
-          turf = mix(turf,washTurf,smoothstep(10.,32.,distance(vLand,cameraPosition)));
-          turf *= mix(vec3(1.),vec3(.49,.61,.73),snow);
-          turf = mix(turf,vec3(.096,.152,.137)*(.76+.42*lightEdge),snow*ridge*.75);
-          turf = mix(turf,frost,coverage * .9);
-          col = mix(col, lit(turf,sun,sky) + turf * lamp, grow);
+          vec3 turf=meadowTurf(vLand,n,reach,lamp,0.,vec2(1.,0.));
+          col=mix(col,turf,grow);
         }
-        if (margin < .58) {
+        if (margin < .58 && grow < 1.) {
           // Sandy patches and shale show through the spring water. Keep
           // the wet edge narrow, even when the terrain grid is coarse.
           float wetBank = 1.-smoothstep(-.05,.24+.28*wash,margin);
           vec3 gravel = mix(vec3(.062,.084,.086),vec3(.34,.286,.174),.53*wash+.47*scratches);
           gravel *= .76+.24*hatch+.45*chip;
-          col = mix(col,lit(gravel,sun,.87)+gravel*lamp,wetBank*.93);
+          col = mix(col,lit(gravel,sun,.87)+gravel*lamp,wetBank*.93*(1.-grow));
         }
         gl_FragColor = vec4(air(col,vLand),1.0);`,
   });

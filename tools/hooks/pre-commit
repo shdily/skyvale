@@ -1,0 +1,5 @@
+#!/bin/sh
+# The audit inspects staged blobs, including files changed after git add.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+exec node tools/verify_oss_clean.mjs --tracked-only

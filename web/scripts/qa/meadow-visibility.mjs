@@ -1,15 +1,25 @@
 // Exercise the production block list with independent point projection.
 // Include tile seams, negative coordinates, rolled and off-axis views.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { transform } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { build } from 'esbuild';
 import * as THREE from 'three';
 
+const { values } = parseArgs({ options: { root: { type: 'string' } } });
+const web = resolve(values.root || fileURLToPath(new URL('../../', import.meta.url)));
 async function moduleAt(file) {
-  const src = await readFile(new URL('../../src/world/render/painterly/' + file + '.ts', import.meta.url), 'utf8');
-  const {code} = await transform(src, {loader:'ts', format:'esm'});
-  const bundled = code.replace(/from "three"/g, 'from ' + JSON.stringify(import.meta.resolve('three')));
-  return import('data:text/javascript;base64,' + Buffer.from(bundled).toString('base64'));
+  // Resolve relative imports before loading the in-memory module. Share
+  // the test's Three instance so all cameras and meshes use the same classes.
+  const { outputFiles } = await build({
+    absWorkingDir: web, entryPoints: ['src/world/render/painterly/' + file + '.ts'],
+    bundle: true, write: false, platform: 'node', format: 'esm',
+    plugins: [{ name: 'shared-three', setup(api) {
+      api.onResolve({filter:/^three$/}, () => ({path:import.meta.resolve('three'), external:true}));
+    }}],
+  });
+  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
 const {groupRoots} = await moduleAt('meadowPlacement');
 const {meadowBlocks,GrowthMask} = await moduleAt('meadowBlocks');

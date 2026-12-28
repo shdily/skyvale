@@ -1,79 +1,8 @@
-import { useSyncExternalStore } from 'react';
+// Reader and study routes only. The adventure map imports ./map directly.
+import { getLang, useLang, type Lang } from './language';
+import { MAP_TEXT } from './map';
 
-/**
- * i18n — 界面语言三层记忆：显式选择 → localStorage → 浏览器语言。
- * 选择一次，永久生效（用户要求："默认选择后长期记忆到浏览器中"）。
- *
- * 范围说明：v1 覆盖界面骨架（导航/首页/开始页/地图页头/404/页脚/控件）；
- * 章节字幕与知识卡正文仍是中文，随版本逐步翻译（见 README 路线图）。
- */
-
-export type Lang = 'zh' | 'en' | 'ja';
-
-export const LANG_LABEL: Record<Lang, string> = {
-  zh: '中文',
-  en: 'English',
-  ja: '日本語',
-};
-
-const STORAGE_KEY = 'mtlab.lang.v1';
-const SUPPORTED: Lang[] = ['zh', 'en', 'ja'];
-
-let current: Lang = detect();
-const listeners = new Set<() => void>();
-
-function detect(): Lang {
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY) as Lang | null;
-      if (stored && SUPPORTED.includes(stored)) return stored;
-    } catch {
-      /* ignore */
-    }
-  }
-  if (typeof navigator !== 'undefined') {
-    const primary = (navigator.language || 'zh-CN').toLowerCase();
-    if (primary.startsWith('zh')) return 'zh';
-    if (primary.startsWith('ja')) return 'ja';
-    if (primary.startsWith('en')) return 'en';
-  }
-  return 'zh';
-}
-
-function emit(): void {
-  for (const listener of listeners) listener();
-}
-
-export function getLang(): Lang {
-  return current;
-}
-
-export function setLang(lang: Lang): void {
-  if (!SUPPORTED.includes(lang) || lang === current) return;
-  current = lang;
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(STORAGE_KEY, lang);
-    } catch {
-      /* ignore */
-    }
-  }
-  if (typeof document !== 'undefined') document.documentElement.lang = lang;
-  emit();
-}
-
-export function useLang(): Lang {
-  return useSyncExternalStore(
-    (callback) => {
-      listeners.add(callback);
-      return () => listeners.delete(callback);
-    },
-    () => current,
-    () => 'zh' as Lang,
-  );
-}
-
-/* ------------------------------------------------------------ dictionaries */
+export { getLang, setLang, useLang, LANG_LABEL, type Lang } from './language';
 
 type Dict = Record<string, string>;
 
@@ -127,12 +56,7 @@ const zh: Dict = {
   'world.sr.status': '当前位置：起步群岛海域，前方是梯度峡谷岛。',
   'world.sr.done': '该章自检已完成，航路已点亮。',
   'world.sr.todo': '该章尚未完成，进岛即可开始学习。',
-  'world.fallback.title': '晴岚物语 · 轻量地图',
-  'world.fallback.body': '当前浏览器无法绘制三维场景。可以在地图上选课，学习进度会保留。',
-  'world.fallback.software': '当前使用软件绘制。地图可直接选课，探索与宠物对战需进入三维世界。',
-  'world.fallback.chapter': '进入章节',
-  'world.fallback.retry': '尝试三维模式',
-  'world.fallback.home': '回到首页',
+  ...MAP_TEXT.zh,
   'world.phase.cockpit': '驾驶舱',
   'world.sector.desc': '三片海域对应三阶课程。打开航海日志选一座岛，或沿发光航路自由巡航——每完成一章，海面就多一片秩序。',
   'world.action.pick': '打开航海日志',
@@ -209,12 +133,7 @@ const en: Dict = {
   'world.sr.status': 'You are in the Starter Archipelago. Gradient Canyon Island lies ahead.',
   'world.sr.done': 'Chapter self-check complete — the route is lit.',
   'world.sr.todo': 'Chapter not yet complete. Enter the island to start learning.',
-  'world.fallback.title': 'Skyvale · Map',
-  'world.fallback.body': '3D rendering is unavailable. Pick a chapter here to continue learning.',
-  'world.fallback.software': 'Software rendering detected. Pick a chapter here or try 3D for exploration and pet battles.',
-  'world.fallback.chapter': 'Open chapter',
-  'world.fallback.retry': 'Try 3D',
-  'world.fallback.home': 'Back home',
+  ...MAP_TEXT.en,
   'world.phase.cockpit': 'Cockpit',
   'world.sector.desc': 'Three seas, three course stages. Pick an island from the voyage log, or cruise the glowing currents — every completed chapter turns chaos into order.',
   'world.action.pick': 'Open voyage log',
@@ -291,12 +210,7 @@ const ja: Dict = {
   'world.sr.status': '現在地：スタート群島海域。前方に勾配峡谷の島があります。',
   'world.sr.done': 'この章のセルフチェックは完了済み。航路が点灯しています。',
   'world.sr.todo': 'この章は未完了です。島に入って学習を始められます。',
-  'world.fallback.title': '晴嵐物語 · 軽量マップ',
-  'world.fallback.body': '3D 描画を利用できません。地図で章を選ぶと学習を続けられます。',
-  'world.fallback.software': 'ソフトウェア描画を使用中です。探索とペットバトルには3Dモードが必要です。',
-  'world.fallback.chapter': '章を開く',
-  'world.fallback.retry': '3Dモードを試す',
-  'world.fallback.home': 'ホームへ',
+  ...MAP_TEXT.ja,
   'world.phase.cockpit': 'コックピット',
   'world.sector.desc': '三つの海は三つのステージ。航海日誌から島を選ぶか、光る航路を巡航しよう。章を完了するたびに、混沌が秩序に変わります。',
   'world.action.pick': '航海日誌を開く',
@@ -325,7 +239,7 @@ const ja: Dict = {
 
 const DICTS: Record<Lang, Dict> = { zh, en, ja };
 
-export function t(key: string, lang: Lang = current): string {
+export function t(key: string, lang: Lang = getLang()): string {
   return DICTS[lang][key] ?? DICTS.zh[key] ?? key;
 }
 

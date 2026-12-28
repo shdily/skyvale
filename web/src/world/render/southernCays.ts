@@ -1,6 +1,7 @@
 import { Craft, LAMP, STONE, TILE, WOOD, type Point } from './marketCraft';
 import { brass, circle, fireflies, ivory, lantern, litGold, midnight, pi, tau, type ScenicPlan } from './farScenery';
 import { WATER_LEVEL } from './waterSurface';
+import { islandPlum } from './painterly/islandTrees';
 import { PAGODA_OFFSET } from '../graph/outerRanges';
 export { redSails } from './redSails';
 
@@ -69,20 +70,16 @@ function floweringPlum(plan:ScenicPlan,x:number,z:number,phase:number,size:numbe
   plan.paint.push(({fixed:c})=>{
     const origin:Point=[x,y-.3,z];
     const joint=circle(x,y+2.5*size,z,.34*size,phase);
-    c.beam(ink,origin,joint,.71*size);
+    const plum=islandPlum(c,origin,joint,size);
     const colors=['#b94369','#ed6085','#ff8d9b','#ffafbf','#ffe2ce'];
+    const bloom=[0,1,2,1,3,2,4];
     for(let i=0;i<7;i++){
       const a=phase+i*2.39996;
       const t=(i+1)/7,h=(4.35+t*2.5)*size;
       const bend=circle(x,y+.69*h,z,(1.42-t*.88)*size,a);
       const tip=circle(x,y+h,z,(3.17-2.52*t*t)*size,a+.32);
-      c.beam(ink,joint,bend,.24*size);
-      c.beam('#6c3649',bend,tip,.145*size);
+      plum.spray(bend,tip,a,colors[bloom[i]]);
       const [u,b,v]=tip;
-      for(let k=0;k<5;k++){
-        const point=circle(u,b+size*(k*.31-.57),v,(k===4?.23:.8)*size,a+k*2.4);
-        c.jewel(colors[Math.min(k,i%2===0?3:4)],...point,1.11*size,.97*size,1.24*size);
-      }
       for(let j=0;j<(c.compact?9:28);j++){
         const r=1.32+.44*Math.sin(j*4);
         const [px,py,pz]=circle(u,b+size*Math.sin(j*2.22),v,r*size,a+2.4*j);
@@ -94,6 +91,7 @@ function floweringPlum(plan:ScenicPlan,x:number,z:number,phase:number,size:numbe
         }
       }
     }
+    plum.finish();
   });
 }
 

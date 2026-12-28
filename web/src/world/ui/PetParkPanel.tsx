@@ -3,6 +3,8 @@ import { Button, Card, CardHead, Tag } from '@/ui/components';
 import { toast } from '@/app/toast';
 import { refreshGameState, useGameState } from '@/app/gameState';
 import { cx } from '@/shared/utils';
+import { PartnerMark } from './PartnerMark';
+import { CareFeedback, CarePose, useCareResponse, type CareGesture, type CareProps } from './CareResponse';
 import { companionById, MODEL_COMPANIONS, type CompanionId } from '../rpg/modelCompanions';
 import {
   BOND_MAX,
@@ -32,18 +34,18 @@ import {
 import './pet-park.css';
 
 /**
- * 晴岚物语 · 宠物公园面板（青岚式公园互动入口）。
+ * 苍岚之境 · 栖风牧原面板（群岛式公园互动入口）。
  *
- * - petId 命名空间 = 知识伙伴 CompanionId（petPark 内部以 companionById 校验，
- *   与扩展宠物 uid 是两套 id 空间，绝不混排）。
+ * - petId 命名空间 = 旅途伙伴 CompanionId（petPark 内部以 companionById 校验，
+ *   与野外精灵 uid 是两套 id 空间，绝不混排）。
  * - 落盘机制：feedPet/buyFood/playWithPet/restPet/startCatchGame/finishCatchGame
  *   内部都直接 commit → writeSaveRecord('game')（内存即时生效），但不会通知
  *   gameState 订阅者；因此每次互动后必须 refreshGameState() 重建快照，
  *   本面板通过 useGameState 订阅自动重渲染，状态展示一律读快照 game.petPark。
  * - 接球小游戏是确定性玩法：startCatchGame 落盘 seed，catchRound(seed) 可完整
- *   重建题目（含跨会话续局）；UI 不引入任何 Math.random / Date.now。
- *   玩法为「记忆飞行路线 → 依次选道」：peek 展示整条路线，收起后逐题选道，
- *   选满 CATCH_THROWS 题自动 finishCatchGame 结算（命中数换回响碎片 + 亲密度）。
+ *   重建路线（含跨会话续局）；UI 不引入任何 Math.random / Date.now。
+ *   玩法为「记忆飞行路线 → 依次选道」：peek 展示整条路线，收起后逐球选道，
+ *   选满 CATCH_THROWS 球自动 finishCatchGame 结算（命中数换回响碎片 + 亲密度）。
  * - 每日上限（喂养/玩耍/休息/接球）由逻辑层裁决；UI 在达上限时禁用按钮并提示，
  *   其余失败原因（体力不足/库存不足等）走 toast 透传逻辑层 message。
  * - 事件驱动渲染，无每帧分配；R5：面板卸载即随伙伴中心 Dialog 一起销毁。
@@ -53,57 +55,69 @@ const LANE_LABELS = ['左道', '中道', '右道'] as const;
 const LANE_ICONS = ['←', '↑', '→'] as const;
 const FOOD_STOCK_CAP = 9;
 
-export function PetParkPanel({ onClose }: { onClose: () => void }) {
+export function PetParkPanel({ onClose, onCareAction }: CareProps & { onClose: () => void }) {
   const game = useGameState();
-  const [selected, setSelected] = useState<CompanionId | null>(null);
+  const [chosen, setChosen] = useState<CompanionId | null>(() => companionById(game.petPark?.pendingCatch?.petId)?.id ?? null);
   /** 接球对局已提交的选道（0..2）；对局持久化在 pendingCatch，选道仅存内存。 */
   const [picks, setPicks] = useState<readonly number[]>([]);
   /** 接球「偷看飞行路线」阶段开关。 */
   const [peek, setPeek] = useState(false);
-  const [message, setMessage] = useState('');
 
   const park = useMemo(() => game.petPark ?? emptyParkState(), [game.petPark]);
   const pending = park.pendingCatch;
-  /** 确定性重建进行中/上一局的题目（seed 随对局落盘，答案不落地）。 */
+  // A resumed round belongs to the original player, even if the dialog was closed mid-game.
+  const selected = companionById(pending?.petId)?.id ?? chosen;
+  const { response, respond, clear } = useCareResponse(selected ?? '', onCareAction);
+  const feedback = (section: string) => <CareFeedback response={response} section={section}>
+    {selected && <PartnerMark id={selected}/>}
+  </CareFeedback>;
+  /** 确定性重建进行中/上一局的路线（seed 随对局落盘，选道不落地）。 */
   const round: CatchRound | null = useMemo(
     () => (pending ? catchRound(pending.seed) : null),
     [pending],
   );
+  const caught = picks.length > 0 && round?.throws[picks.length - 1]?.lane === picks[picks.length - 1];
 
   const feedsLeft = Math.max(0, FEED_DAILY_LIMIT - park.daily.feeds);
   const playsLeft = Math.max(0, PLAY_DAILY_LIMIT - park.daily.plays);
   const restsLeft = Math.max(0, REST_DAILY_LIMIT - park.daily.rests);
   const gamesLeft = Math.max(0, CATCH_DAILY_LIMIT - park.daily.games);
 
-  const run = (result: { ok: boolean; message: string }) => {
-    setMessage(result.message);
+  const run = (result: { ok: boolean; message: string }, gesture?: CareGesture, section = '') => {
     toast(result.message, result.ok ? 'success' : 'warning');
     refreshGameState();
+    respond(result, gesture, section);
   };
 
-  const handleFeed = (foodId: string) => { if (selected) run(feedPet(selected, foodId)); };
-  const handlePlay = (toyId: string) => { if (selected) run(playWithPet(selected, toyId)); };
-  const handleRest = () => { if (selected) run(restPet(selected)); };
+  const handleFeed = (foodId: string) => { if (selected) run(feedPet(selected, foodId), 'feed', 'food'); };
+  const handlePlay = (toyId: string) => {
+    if (selected) run(playWithPet(selected, toyId),
+      toyId === 'bounce-ball' ? 'ball' : toyId === 'breeze-kite' ? 'kite' : 'feather', 'play');
+  };
+  const handleRest = () => { if (selected) run(restPet(selected), 'nap', 'rest'); };
 
   const handleStartCatch = () => {
-    if (!selected) return;
-    run(startCatchGame(selected));
+    if (!selected || pending) return;
+    const result = startCatchGame(selected);
+    run(result, undefined, 'catch');
+    if (!result.ok) return;
     setPicks([]);
     setPeek(false);
   };
   const handlePick = (lane: number) => {
-    if (!round || picks.length >= round.throws.length) return;
+    if (!round || !pending || peek || picks.length >= round.throws.length) return;
     const next = [...picks, lane];
     setPeek(false);
     if (next.length === round.throws.length) {
-      run(finishCatchGame(next));
+      const result = finishCatchGame(next);
+      run(result, result.hits ? 'ball' : undefined, 'catch');
       setPicks([]);
     } else {
       setPicks(next);
     }
   };
   const handleCancelCatch = () => {
-    run(cancelCatchGame());
+    run(cancelCatchGame(), undefined, 'catch');
     setPicks([]);
     setPeek(false);
   };
@@ -117,25 +131,25 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
   return (
     <Card className="park">
       <CardHead
-        title="宠物公园"
-        meta={<Tag tone="quiet">安全区 · 不会遇到野怪</Tag>}
-        action={<Button size="sm" variant="quiet" onClick={onClose}>关闭公园</Button>}
+        title="栖风牧原"
+        meta={<Tag tone="quiet">安全区 · 不会遇到野外异象</Tag>}
+        action={<Button size="sm" variant="quiet" onClick={onClose}>离开牧原</Button>}
       />
 
       <div className="park__body">
         {!park.unlocked ? (
-          <section className="park__locked" aria-label="公园尚未开放">
-            <p className="park__locked-title">公园的大门还紧闭着</p>
+          <section className="park__locked" aria-label="牧原尚未开放">
+            <p className="park__locked-title">牧原的大门还紧闭着</p>
             <p className="park__locked-hint">{parkUnlockHint()}</p>
-            <Button variant="primary" onClick={() => run(unlockPark())}>打开公园大门</Button>
+            <Button variant="primary" onClick={() => run(unlockPark())}>打开牧原大门</Button>
           </section>
         ) : (
           <>
             <section className="park__section" aria-label="选择伙伴">
               <div className="park__head">
                 <h4>我的伙伴</h4>
-                {selected && (
-                  <Button size="sm" variant="quiet" onClick={() => setSelected(null)}>重选伙伴</Button>
+                {pending ? <Tag tone="quiet">接球结束后可换伙伴</Tag> : selected && (
+                  <Button size="sm" variant="quiet" onClick={() => { setChosen(null); clear(); }}>重选伙伴</Button>
                 )}
               </div>
               <div className="park__chips">
@@ -147,9 +161,9 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                       key={pet.id}
                       type="button"
                       className={cx('park__chip', selected === pet.id && 'is-on')}
-                      disabled={!owned}
+                      disabled={!owned || !!pending}
                       title={owned ? pet.role : '尚未收服——去野外交朋友吧'}
-                      onClick={() => { setSelected(pet.id); setPicks([]); setPeek(false); }}
+                      onClick={() => { setChosen(pet.id); clear(); setPicks([]); setPeek(false); }}
                     >
                       {pet.name}
                       {owned && bond > 0 && <em>亲密 {bond}</em>}
@@ -236,7 +250,7 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                               variant="ghost"
                               disabled={stock >= FOOD_STOCK_CAP || game.cores < food.cost}
                               title={stock >= FOOD_STOCK_CAP ? `库存已满（每种最多 ${FOOD_STOCK_CAP} 份）` : `用回响碎片购买（${food.cost} 枚）`}
-                              onClick={() => run(buyFood(food.id))}
+                              onClick={() => run(buyFood(food.id), undefined, 'food')}
                             >
                               购买 · {food.cost}
                             </Button>
@@ -244,6 +258,7 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                         </div>
                       );
                     })}
+                    {feedback('food')}
                   </section>
 
                   <section className="park__section" aria-label="玩耍">
@@ -275,6 +290,7 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                         </div>
                       </div>
                     ))}
+                    {feedback('play')}
                   </section>
 
                   <section className="park__section" aria-label="休息">
@@ -301,6 +317,7 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                         </Button>
                       </div>
                     </div>
+                    {feedback('rest')}
                   </section>
 
                   <section className="park__section" aria-label="接球小游戏">
@@ -313,10 +330,15 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                     </div>
                     {round && pending ? (
                       <div className="park__catch">
-                        <p className="park__catch-note">
-                          {companionById(pending.petId)?.name ?? '伙伴'} 的接球 ·{' '}
-                          第 {Math.min(picks.length + 1, round.throws.length)}/{round.throws.length} 球
-                        </p>
+                        <div className="care-catch">
+                          <CarePose response={{ serial: picks.length, gesture: caught ? 'ball' : undefined }}>
+                            <PartnerMark id={selected}/>
+                          </CarePose>
+                          <p className="park__catch-note" role="status">
+                            {petDef.name} 的接球 · 第 {Math.min(picks.length + 1, round.throws.length)}/{round.throws.length} 球
+                            {picks.length > 0 && <><br/>{caught ? '接住了！' : '差一点，再试一球。'}</>}
+                          </p>
+                        </div>
                         {peek ? (
                           <>
                             <div className="park__seq">
@@ -376,12 +398,13 @@ export function PetParkPanel({ onClose }: { onClose: () => void }) {
                         </Button>
                       </>
                     )}
+                    {feedback('catch')}
                   </section>
                 </div>
               </>
             )}
 
-            {message && <p className="park__status" role="status">{message}</p>}
+            {response?.section === '' && <p className="park__status" role="status">{response.message}</p>}
           </>
         )}
       </div>

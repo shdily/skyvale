@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { WORLD_ISLANDS, type WorldIslandDef } from '@/world/graph/worldContent';
+import { WORLD_ISLANDS, type WorldIslandDef, type StationChallenge } from '@/world/graph/worldContent';
 import { CHAPTER_SIM_SPECS, type SimControlSpec } from './chapterSimSpecs';
 import type { ExhibitState } from './StationExhibit';
 import './station-lesson.css';
 
 interface LessonProps {
-  station: WorldIslandDef;
+  station: WorldIslandDef & { challenge: StationChallenge };
   reducedMotion: boolean;
   mastered: boolean;
   onSelect: (chapterId: string) => void;

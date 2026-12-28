@@ -1,3 +1,5 @@
+import { HdTraveller } from './hdTraveller';
+import { getHdModel } from './assetRegistry';
 import { dressTraveller } from './art/travellerMesh';
 import { palettes } from './art/travellers.bind.json';
 import { figurePaint } from '../render/painterly/figure';
@@ -7,6 +9,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { disposeSubtree } from '@/scene3d/shared/studioKit';
 import { sampleContinentHeight } from '@/world/render/macroTerrain';
 import type { WorldNpcDef } from '@/world/rpg/rpgContent';
+
+const standing = { speed: 0, boosting: false, flying: false, strafe: 0, climb: 0, yawRate: 0 };
 
 interface ResidentLook {
   coat: string;
@@ -76,12 +80,14 @@ export class NpcNode {
   readonly labelAnchor = new THREE.Vector3();
 
   private readonly bodyRoot = new THREE.Group();
-  private readonly head: THREE.Group;
-  private readonly gaze: THREE.Group;
-  private readonly leftArm: THREE.Group;
-  private readonly rightArm: THREE.Group;
-  private readonly mouth: THREE.Group;
-  private readonly lids: THREE.Group;
+  private readonly hd?: HdTraveller;
+  private wasTalking = false;
+  private readonly head!: THREE.Group;
+  private readonly gaze!: THREE.Group;
+  private readonly leftArm!: THREE.Group;
+  private readonly rightArm!: THREE.Group;
+  private readonly mouth!: THREE.Group;
+  private readonly lids!: THREE.Group;
   private readonly marker: THREE.Mesh;
   private readonly markerMat = relicPaint('bronze', '#eac17b', '#c27626', 0.62);
   private readonly markerY: number;
@@ -90,58 +96,68 @@ export class NpcNode {
   private exposition = 0;
   private gesture = 0;
 
-  constructor(readonly def: WorldNpcDef, private reduceMotion: boolean, compact = false) {
+  constructor(readonly def: WorldNpcDef, private reduceMotion: boolean, compact = false, ground = sampleContinentHeight) {
     const look = RESIDENTS[def.id] ?? RESIDENTS['npc-turing'];
-    const groundY = sampleContinentHeight(def.position[0], def.position[2]);
+    const groundY = ground(def.position[0], def.position[2]);
     this.group.name = def.id;
     this.group.position.set(def.position[0], groundY, def.position[2]);
-    this.labelAnchor.set(def.position[0], groundY + 3.65 * look.height, def.position[2]);
-    this.bodyRoot.scale.setScalar(1.11*look.height);
     this.group.add(this.bodyRoot);
-    const style = look.hairStyle === 'crop' ? 'reef' : look.hairStyle === 'bun' ? 'rowan'
-      : look.prop === 'satchel' ? 'clover' : 'dusk';
-    const palette = { ...palettes[style], skin: look.skin, hair: look.hair, trim: look.trim,
-      cape: look.coat, coat: look.coat, lining: '#26374a', boot: '#664338' };
-    const paint = figurePaint('#ffffff', 'story', { vertexColors: true, side: THREE.DoubleSide });
-    const rig = dressTraveller(this.bodyRoot,style,paint,palette);
-    this.head = rig.head;
-    this.gaze = rig.eyes;
-    this.lids = rig.lids;
-    this.lids.visible = false;
-    this.mouth = rig.mouth;
-    this.leftArm = rig.upper_arm_l;
-    this.rightArm = rig.upper_arm_r;
-    this.leftArm.rotation.z = -.245;
-    this.rightArm.rotation.z = .245;
-    rig.forearm_l.rotation.x = look.prop === 'folio' ? -1.29 : -.23;
-    rig.forearm_r.rotation.x = look.prop === 'staff' ? -.54 : -.21;
-    const trim = figurePaint(look.trim,'story');
-    const leather = figurePaint('#623830','story');
-    const props = new FigureParts(compact);
-    if (look.hairStyle === 'bun') {
-      props.oval(figurePaint(look.hair,'story'),0,.987,-.235,.267,.222,.244);
-      props.taper(trim,0,.99,-.235,.267,.27,.047);
-      props.mount(this.head);
-    }
-    if (look.prop === 'folio') {
-      props.block(leather,-.041,.056,.072,.263,.327,.089,.116);
-      props.block(figurePaint('#f1dfc4','story'),-.042,.053,.086,.237,.302,.095,.116);
-      props.block(figurePaint(look.coat,'story'),-.042,.055,.133,.263,.326,.019,.116);
-      props.block(trim,-.041,.056,.147,.258,.023,.016,.116);
-      props.mount(rig.hand_l);
-    } else if (look.prop === 'staff') {
-      props.taper(leather,.014,-.047,.03,.021,.025,1.249);
-      props.oval(trim,.014,.587,.03,.079,.097,.084);
-      props.taper(trim,.014,.47,.03,.033,.037,.092);
-      props.mount(rig.hand_r);
+    const packed = getHdModel(def.id);
+    if (packed) {
+      this.hd = new HdTraveller(this.bodyRoot, packed);
+      const actor = this.hd.handle;
+      actor.setGroundSampler(ground);
+      // Children arrive after the body is attached. Route hits on both LODs.
+      void actor.ready.then(() => actor.root.traverse(object => {
+        if (object instanceof THREE.Mesh) object.userData.npcId = def.id;
+      }), () => { /* Reported by the world asset barrier. */ });
     } else {
-      props.block(leather,-.238,-.051,.12,.181,.212,.108,-.18);
-      props.block(trim,-.238,-.012,.182,.178,.029,.018,-.18);
-      props.mount(rig.hips);
+      this.bodyRoot.scale.setScalar(1.11*look.height);
+      const style = look.hairStyle === 'crop' ? 'reef' : look.hairStyle === 'bun' ? 'rowan'
+        : look.prop === 'satchel' ? 'clover' : 'dusk';
+      const palette = { ...palettes[style], skin: look.skin, hair: look.hair, trim: look.trim,
+        cape: look.coat, coat: look.coat, lining: '#26374a', boot: '#664338' };
+      const paint = figurePaint('#ffffff', 'story', { vertexColors: true, side: THREE.DoubleSide });
+      const rig = dressTraveller(this.bodyRoot,style,paint,palette);
+      this.head = rig.head;
+      this.gaze = rig.eyes;
+      this.lids = rig.lids;
+      this.lids.visible = false;
+      this.mouth = rig.mouth;
+      this.leftArm = rig.upper_arm_l;
+      this.rightArm = rig.upper_arm_r;
+      this.leftArm.rotation.z = -.245;
+      this.rightArm.rotation.z = .245;
+      rig.forearm_l.rotation.x = look.prop === 'folio' ? -1.29 : -.23;
+      rig.forearm_r.rotation.x = look.prop === 'staff' ? -.54 : -.21;
+      const trim = figurePaint(look.trim,'story');
+      const leather = figurePaint('#623830','story');
+      const props = new FigureParts(compact);
+      if (look.hairStyle === 'bun') {
+        props.oval(figurePaint(look.hair,'story'),0,.987,-.235,.267,.222,.244);
+        props.taper(trim,0,.99,-.235,.267,.27,.047);
+        props.mount(this.head);
+      }
+      if (look.prop === 'folio') {
+        props.block(leather,-.041,.056,.072,.263,.327,.089,.116);
+        props.block(figurePaint('#f1dfc4','story'),-.042,.053,.086,.237,.302,.095,.116);
+        props.block(figurePaint(look.coat,'story'),-.042,.055,.133,.263,.326,.019,.116);
+        props.block(trim,-.041,.056,.147,.258,.023,.016,.116);
+        props.mount(rig.hand_l);
+      } else if (look.prop === 'staff') {
+        props.taper(leather,.014,-.047,.03,.021,.025,1.249);
+        props.oval(trim,.014,.587,.03,.079,.097,.084);
+        props.taper(trim,.014,.47,.03,.033,.037,.092);
+        props.mount(rig.hand_r);
+      } else {
+        props.block(leather,-.238,-.051,.12,.181,.212,.108,-.18);
+        props.block(trim,-.238,-.012,.182,.178,.029,.018,-.18);
+        props.mount(rig.hips);
+      }
+      if (!this.head.children.some(child => child instanceof THREE.Mesh)) throw Error('Missing resident sculpt');
     }
-    if (!this.head.children.some(child => child instanceof THREE.Mesh)) throw Error('Missing resident sculpt');
-    this.markerY = 3.27 * look.height;
-    this.labelAnchor.y = groundY + 3.68 * look.height;
+    this.markerY = packed ? packed.heightM + .39 : 3.27 * look.height;
+    this.labelAnchor.set(def.position[0], groundY + this.markerY + .41 * look.height, def.position[2]);
     this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.149), this.markerMat);
     this.marker.scale.y = 1.31;
     this.marker.position.y = this.markerY;
@@ -161,8 +177,12 @@ export class NpcNode {
     const center = this.group.position.clone();
     return {
       position: center.clone().add(new THREE.Vector3(4.4, 2.65, 6.25)),
-      lookAt: center.add(new THREE.Vector3(0, 1.59, 0)),
+      lookAt: this.eyePosition(center),
     };
+  }
+
+  eyePosition(out: THREE.Vector3) {
+    return this.hd ? this.hd.eyePosition(out) : this.gaze.getWorldPosition(out);
   }
 
   setReduceMotion(value: boolean): void {
@@ -170,6 +190,10 @@ export class NpcNode {
     if (!value) return;
     this.marker.position.y = this.markerY;
     this.marker.rotation.y = 0;
+    if (this.hd) {
+      this.hd.cancelGesture();
+      return;
+    }
     this.head.rotation.z = 0;
     this.head.rotation.x = 0;
     this.gaze.scale.y = 1;
@@ -180,26 +204,35 @@ export class NpcNode {
     this.rightArm.rotation.x = 0;
   }
 
-  emphasize(): void { this.gesture = 1; }
+  emphasize(): void {
+    if (this.reduceMotion) return;
+    this.gesture = 1;
+    this.hd?.play('interact');
+  }
 
-  update(dt: number, playerPosition: THREE.Vector3, teaching = false): void {
-    this.exposition = THREE.MathUtils.damp(this.exposition, teaching ? 1 : 0, 7.5, dt);
+  update(dt: number, playerPosition: THREE.Vector3, talking = false, playerEye?: THREE.Vector3): void {
+    if (talking && !this.wasTalking) this.emphasize();
+    if (!talking && this.wasTalking) this.hd?.cancelGesture();
+    this.wasTalking = talking;
+    this.exposition = THREE.MathUtils.damp(this.exposition, talking ? 1 : 0, 7.5, dt);
     if (!this.reduceMotion) {
       this.clock += dt;
       const breath = Math.sin(this.clock * 1.7);
       this.gesture = Math.max(0, this.gesture - dt * 0.73);
       const emphasis = Math.sin(Math.PI * this.gesture) * this.exposition;
-      this.bodyRoot.scale.y = this.bodyRoot.scale.x * (1 + breath * 0.006);
-      this.leftArm.rotation.x = 0.052 * breath - this.exposition * 0.18;
-      this.rightArm.rotation.x = 0.035 * Math.sin(this.clock * 1.4 + 1.1) - 0.62 * emphasis;
-      this.rightArm.rotation.z = 0.245 + this.exposition * 0.15 + 0.16 * emphasis;
-      this.head.rotation.z = 0.025 * Math.sin(this.clock * 0.77) + 0.05 * emphasis;
-      this.head.rotation.x = .05 + .022 * breath + .095 * emphasis;
-      const blink = Math.abs(((this.clock + this.def.position[0] * .01 + 4) % 4.2) - 2);
-      this.gaze.scale.y = .78 + .22 * THREE.MathUtils.smoothstep(blink, .052, .098);
-      this.lids.visible = blink < .052;
-      this.gaze.visible = !this.lids.visible;
-      this.mouth.scale.y = .88 + Math.max(0, Math.sin(this.clock * 22.0) * Math.sin(this.clock * 8.0)) * .85 * emphasis;
+      if (!this.hd) {
+        this.bodyRoot.scale.y = this.bodyRoot.scale.x * (1 + breath * 0.006);
+        this.leftArm.rotation.x = 0.052 * breath - this.exposition * 0.18;
+        this.rightArm.rotation.x = 0.035 * Math.sin(this.clock * 1.4 + 1.1) - 0.62 * emphasis;
+        this.rightArm.rotation.z = 0.245 + this.exposition * 0.15 + 0.16 * emphasis;
+        this.head.rotation.z = 0.025 * Math.sin(this.clock * 0.77) + 0.05 * emphasis;
+        this.head.rotation.x = .05 + .022 * breath + .095 * emphasis;
+        const blink = Math.abs(((this.clock + this.def.position[0] * .01 + 4) % 4.2) - 2);
+        this.gaze.scale.y = .78 + .22 * THREE.MathUtils.smoothstep(blink, .052, .098);
+        this.lids.visible = blink < .052;
+        this.gaze.visible = !this.lids.visible;
+        this.mouth.scale.y = .88 + Math.max(0, Math.sin(this.clock * 22.0) * Math.sin(this.clock * 8.0)) * .85 * emphasis;
+      }
       this.marker.rotation.y += dt * 0.85;
       this.marker.position.y = this.markerY + 0.062 * Math.sin(this.clock * 1.65);
     }
@@ -211,9 +244,16 @@ export class NpcNode {
       const delta = THREE.MathUtils.euclideanModulo(wantedYaw - this.bodyRoot.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
       this.bodyRoot.rotation.y += delta * Math.min(1, dt * 4.4);
     }
+    if (this.hd) {
+      // The greeting runs once. A long dialogue returns to the breathing
+      // and blink loop while the eyes continue tracking the listener.
+      this.hd.lookAt(talking ? playerEye ?? playerPosition : undefined);
+      this.hd.update(this.reduceMotion ? 0 : Math.min(dt,.12),standing,false,false,0,this.reduceMotion,false);
+    }
   }
 
   dispose(): void {
+    this.hd?.release();
     disposeSubtree(this.group);
   }
 }

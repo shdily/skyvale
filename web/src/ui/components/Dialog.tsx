@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from '@/shared/utils';
 import { IconButton } from './IconButton';
@@ -16,6 +16,8 @@ interface DialogProps {
   dismissible?: boolean;
   bodyScroll?: boolean;
   keepMounted?: boolean;
+  /** Stable focus destination for transient openers such as roaming creatures. */
+  returnFocusRef?: RefObject<HTMLElement>;
 }
 
 export function Dialog({
@@ -30,6 +32,7 @@ export function Dialog({
   dismissible = true,
   bodyScroll = false,
   keepMounted = false,
+  returnFocusRef,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -67,9 +70,9 @@ export function Dialog({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      previous?.focus({ preventScroll: true });
+      (returnFocusRef?.current ?? previous)?.focus({ preventScroll: true });
     };
-  }, [open, dismissible]);
+  }, [open, dismissible, returnFocusRef]);
 
   if (!open && !keepMounted) return null;
 

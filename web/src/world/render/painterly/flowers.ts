@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { ALPINE_SNOW, MEADOW_REGIONS, type PainterlyAir } from './air';
 import { shadowed } from './paint';
 import { meadowBlocks, ROOT_LOOKUP, ROOT_PARS } from './meadowBlocks';
-import { groupRoots, LEAN, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
+import { groupRoots, LEAN, MEADOW_WIND, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
 import { MEADOW_SURFACE } from './meadowSurface';
+import { PLANT_LIGHT, PLANT_VARYINGS } from './meadowTurf';
 
 export function flowerSeeds(count: number, seed: number) {
   const data = new Float32Array(count * 4);
@@ -61,6 +62,10 @@ export const FLOWER = /* glsl */ `
   // Thread smaller, ivory daisies between the warm drifts on the high
   // plateau. This choice also feeds the stems and butterfly perches.
   if (fPick < .52*region.z) fKind = fDrift < .35 ? 2. : fZone < .65 ? 3. : 0.;
+  // Interleaved buttercups and violets follow the same windrows even when
+  // the flower tiling wraps. Preserve the rarer white and pink colonies.
+  if (fPick < .46 && fDrift > .32 && fDrift < .76)
+    fKind = fDrift+.15*fZone+.06*region.x < .61 ? 3. : 1.;
   float frost = max(uFrost,alpineSnow(vec3(gW.x,gGround.r,gW.y),fZone));
   // Leave small colonies in sheltered hollows. Stems, heads and perches
   // must agree about which plants are out of season.
@@ -70,7 +75,8 @@ export const FLOWER = /* glsl */ `
   vec3 fTop = vec3(gW.x, gGround.r, gW.y); fTop.xz += gLean * 0.42 * fTall; fTop.y += fTall * (1.0 - 0.12 * gLL * gLL);
 `;
 
-export const flowerPlacementPars = ALPINE_SNOW + MEADOW_REGIONS + MEADOW_SURFACE + 'attribute vec4 seed; uniform vec2 uTile; uniform vec4 uFade; uniform vec4 uMap; uniform sampler2D tGround;';
+export const flowerPlacementPars = ALPINE_SNOW + MEADOW_REGIONS + MEADOW_SURFACE + MEADOW_WIND
+  + 'attribute vec4 seed; uniform vec2 uTile; uniform vec4 uFade; uniform vec4 uMap; uniform sampler2D tGround;';
 
 export function flowerUniforms(texture: THREE.DataTexture, map: THREE.Vector4) {
   return {
@@ -91,7 +97,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   const own = {
     ...blocks.uniforms,
     ...placement,
-    uPetal: { value: ['#d95359', '#5378cc', '#fff3dc', '#ecc15e', '#e695c4'].map(c => new THREE.Color(c)) },
+    uPetal: { value: ['#eb806c', '#9272dc', '#fff3dc', '#ffd759', '#e695c4'].map(c => new THREE.Color(c)) },
   };
   const common = flowerPlacementPars.replace('attribute vec4 seed;', ROOT_PARS);
   // --- stems ---
@@ -101,16 +107,18 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   sg.addEventListener('dispose', blocks.dispose);
   const stemM = shadowed(air, {
     side: THREE.DoubleSide, key: 'stem',
-    vertexPars: common + 'varying vec3 vWorld; varying float vT;',
+    vertexPars: common + PLANT_VARYINGS,
     vertex: ROOT_LOOKUP + VISIBLE_FLOWER + LEAN + FLOWER + /* glsl */ `
   vec2 fToEye = normalize(cameraPosition.xz - gW + 1e-4), fSq = vec2(-fToEye.y, fToEye.x);
   float fT = position.y;
-  vec3 transformed = vec3(gW.x, gGround.r - 0.015*(1.-fT), gW.y);
-  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * 0.007 * smoothstep(.02, .18, fTall);
+  vec2 offset = fSq * position.x * 0.007 * smoothstep(.02, .18, fTall);
+  vec3 transformed = meadowBase(vec3(gW.x,gGround.r,gW.y),offset,fT,vMeadowNormal);
+  transformedNormal = normalMatrix * normalize(vMeadowNormal);
+  transformed.xz += gLean * 0.42 * fTall * fT * fT;
   transformed.y += fTall * (1.0 - 0.12 * gLL * gLL) * fT;
   vWorld = transformed; vT = fT;`,
-    fragmentPars: 'varying vec3 vWorld; varying float vT;',
-    fragment: /* glsl */ `gl_FragColor = vec4(air(lit(uG4 * (0.55 + 0.5 * vT), sunReach() * (0.5 + 0.5 * vT), 0.4 + 0.6 * vT), vWorld), 1.0);`,
+    fragmentPars: PLANT_LIGHT,
+    fragment: /* glsl */ `gl_FragColor = vec4(air(litPlant(vec2(.79,.036)),vWorld),1.);`,
   });
   // --- heads ---
   const hg = new THREE.InstancedBufferGeometry();
@@ -125,7 +133,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   vC = position.xy; vKind = vec3(fKind < 0.5 ? 4.0 : fKind < 1.5 ? 8.0 : fKind < 2.5 ? 13.0 : fKind < 3.5 ? 5.0 : 1.0, seed.z, fSize);
   // The cup is tilted by the stem. Bend the rim towards the viewer only
   // enough to keep edge-on blossoms legible on the far side of a hill.
-  vec2 facing=.48*gLean+.57*gFace-.12*uWind.xy;
+  vec2 facing=.48*gLean+.57*gFace-.12*uWind.xy*gWind;
   vec3 cup=normalize(vec3(facing.x,.87,facing.y));
   vec3 eye=normalize(cameraPosition-fTop+vec3(.00001));
   vec3 face=normalize(cup+eye*(.94+.38*seed.w-min(0.,dot(cup,eye))));
@@ -137,11 +145,12 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   // Raspberry to peach, periwinkle to cornflower. Keep each patch
   // recognisable, without a single clipped channel across an entire bank.
   if(fKind<.5)tone=mix(vec3(.428,.038,.098),tone+vec3(.022,.081,.016),seed.z);
-  else if(fKind<1.5)tone=mix(vec3(.159,.106,.47),tone+vec3(.023,.054,.089),seed.z);
-  if (fKind>0.5 && fKind<1.5) tone=mix(tone,vec3(.219,.234,.678),region.x*.46);
+  else if(fKind<1.5)tone=mix(vec3(.224,.104,.56),tone+vec3(.09,.069,.105),seed.z);
+  if (fKind>0.5 && fKind<1.5) tone=mix(tone,vec3(.253,.191,.698),region.x*.46);
   if (fKind>2.5 && fKind<3.5) tone=mix(tone,vec3(.898,.301,.048),region.z*.54);
   tone=mix(tone,vec3(.61,.694,.907),frost*.74);
-  vCol=tone*(.84+.23*seed.w+.068*gGust); vWorld=transformed;`,
+  transformedNormal=normalMatrix*cup;
+  vCol=tone*(.93+.17*seed.w+.068*gGust); vWorld=transformed;`,
     fragmentPars: 'varying vec2 vC; flat varying vec3 vKind; varying vec3 vCol; varying vec3 vWorld;',
     fragment: HEAD + /* glsl */ `
   float pixel=max(.002,max(fwidth(vC.x),fwidth(vC.y)));
@@ -172,7 +181,8 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   float sunlight=sunReach();
   float through=max(dot(-fV,uSun),0.);
   vec3 fC=lit(fAlb,sunlight*(.51+.35*vKind.z),.81)
-    +fAlb*cloudSun()*(.213*through*through*sunlight)+fAlb*lamps(vWorld);
+    +fAlb*cloudSun()*(.29*through*through*sunlight)
+    +fAlb*(lamps(vWorld)+stormLight(vWorld,vec3(0.,1.,0.)));
   gl_FragColor=vec4(air(fC,vWorld),fA);`,
   });
 

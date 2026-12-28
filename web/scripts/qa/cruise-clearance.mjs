@@ -7,7 +7,7 @@ import { createWorldServer } from './world-test-server.mjs';
 const vite = await createWorldServer();
 const load = file => vite.ssrLoadModule('/world/' + file + '.ts');
 try {
-  const { GroundTravelController } = await load('render/GroundTravelController');
+  const { GroundTravelController, glideSeconds } = await load('render/GroundTravelController');
   const { sampleContinentHeight } = await load('render/macroTerrain');
   const { CRUISE } = await load('graph/worldContent');
   const { INNER_BOUNDS } = await load('graph/outerRanges');
@@ -88,7 +88,10 @@ try {
     rider.getPlayerPosition(p);
     console.log('20s distance', (p.x-bridge.x).toFixed(2));
     assert.ok(p.x > bridge.x + 320 && rider.gliding);
-    wait(15);
+    // Cross the full-stamina boundary by one update before timing touchdown.
+    wait(glideSeconds(28) - 20 + dt);
+    assert.ok(rider.landing && rider.stamina === 0, 'Exhaustion starts a forced landing at ' + fps + ' Hz');
+    wait(3);
     rider.getPlayerPosition(p);
     assert.ok(!rider.gliding && p.x>=minX && p.x<=maxX && p.z>=minZ && p.z<=maxZ);
     const seal = {visible:true};

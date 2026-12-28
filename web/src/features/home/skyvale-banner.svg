@@ -40,6 +40,6 @@
   <circle cx="480" cy="438" r="7" fill="#f4c878" stroke="#0d2233" stroke-width="2.5"/>
   <!-- Cartographic corner frame -->
   <rect x="20" y="20" width="920" height="500" rx="14" fill="none" stroke="#7de0ce" stroke-opacity="0.38" stroke-width="1.5"/>
-  <text x="48" y="72" fill="#e9fcf8" font-family="system-ui,sans-serif" font-size="24" font-weight="800" letter-spacing="2">SKYVALE · 青岚物语</text>
+  <text x="48" y="72" fill="#e9fcf8" font-family="system-ui,sans-serif" font-size="24" font-weight="800" letter-spacing="2">Skyvale · 苍岚之境</text>
   <text x="48" y="98" fill="#7de0ce" font-family="system-ui,sans-serif" font-size="13" font-weight="600" letter-spacing="1.2">PAINTERLY OPEN-WORLD COMPANION RPG &amp; 3D ML TRAINING LAB</text>
 </svg>

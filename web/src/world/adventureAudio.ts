@@ -1,4 +1,6 @@
 import type { WeatherPreset } from './render/look';
+import type { GroundTelemetry } from './render/GroundTravelController';
+import { TravelAudio } from './travelAudio';
 
 export type WorldSound = 'ui' | 'strike' | 'hit' | 'dodge' | 'ability' | 'learn' | 'evolve' | 'thunder' | 'drip';
 export type WorldVolumes = { master: number; music: number; effects: number };
@@ -12,6 +14,7 @@ const RHYTHM = [0, 2, 4, 3, 5, 4, 2, 1];
 const hz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
 
 export class AdventureAudio {
+  private movement?: TravelAudio;
   private audio: AudioContext | null = null;
   private pending: AudioContext | null = null;
   private ambienceBuffer: AudioBuffer | null = null;
@@ -55,6 +58,7 @@ export class AdventureAudio {
   }
 
   setScene(region: string, weather: WeatherPreset): void {
+    if (this.region !== region || this.weather !== weather) this.movement?.cancel();
     if (this.region !== region) this.beat = 0;
     this.region = region;
     this.weather = weather;
@@ -84,6 +88,7 @@ export class AdventureAudio {
 
   cue(sound: WorldSound): void {
     if (this.audio?.state !== 'running' || !this.effects) return;
+    if (sound === 'thunder') return this.thunder(0);
     const out = this.effects;
     if (sound === 'learn' || sound === 'evolve') {
       const motif = sound === 'learn' ? [60, 64, 67, 72] : [48, 55, 60, 64, 67, 72, 76, 79];
@@ -96,18 +101,28 @@ export class AdventureAudio {
       hit: [140, 56, 0.23, 0.22],
       dodge: [415, 184, 0.16, 0.09],
       ability: [308, 682, 0.37, 0.12],
-      thunder: [59, 24, 1.12, 0.23],
       drip: [1280, 1810, 0.11, 0.07],
     }[sound];
     this.tone(out, cue[0], cue[1], 0, cue[2], cue[3], sound === 'hit' || sound === 'strike' ? 'triangle' : 'sine');
   }
 
+  travel(dt: number, telemetry: GroundTelemetry, paused = false): void {
+    this.movement?.travel(dt, telemetry, paused);
+  }
+
+  thunder(distance: number): void {
+    this.movement?.thunder(distance);
+  }
+
   setHidden(hidden: boolean): void {
+    if (hidden) this.movement?.cancel();
     if (!this.audio || !this.master) return;
     this.master.gain.setTargetAtTime(hidden ? 0 : this.volumes.master ** 2, this.audio.currentTime, 0.10);
   }
 
   dispose(): void {
+    this.movement?.dispose();
+    this.movement = undefined;
     if (this.scoreTimer) clearInterval(this.scoreTimer);
     this.scoreTimer = null;
     if (this.audio && this.audio.state !== 'closed') void this.audio.close().catch(() => undefined);
@@ -143,12 +158,8 @@ export class AdventureAudio {
     this.airFilter.type = 'lowpass';
     this.airFilter.connect(this.air).connect(this.effects);
     const texture = this.ambienceBuffer ?? this.makeAmbience(audio);
+    this.movement = new TravelAudio(audio, this.effects, texture, this.airFilter);
     this.ambienceBuffer = null;
-    const ambience = audio.createBufferSource();
-    ambience.buffer = texture;
-    ambience.loop = true;
-    ambience.connect(this.airFilter);
-    ambience.start();
     this.setVolumes(this.volumes);
     this.setScene(this.region, this.weather);
   }

@@ -61,9 +61,13 @@ for (const mode of ['pointer','keyboard','activation-only','silent-exit']) {
       assert.equal(active.starts.filter(s=>s.type==='AudioBufferSourceNode').length,1);
       if(mode==='activation-only') assert.ok(active.contexts[0].activation);
     }
-    await page.evaluate(()=>{location.hash='#/';});
-    await page.waitForFunction(()=>!document.querySelector('.world__canvas') && window.auditSound().contexts.every(c=>c.state==='closed'));
+    // The default adventure home (#/) keeps WorldRoute mounted.
+    await page.evaluate(()=>{location.hash='#/start';});
+    await page.waitForFunction(()=>document.querySelector('.journey-start') &&
+      !document.querySelector('.world__canvas') && window.auditSound().contexts.every(c=>c.state==='closed'));
     const after = await page.evaluate(()=>window.auditSound());
+    assert.equal(after.contexts.length,active.contexts.length);
+    assert.equal(after.starts.filter(s=>s.type==='AudioBufferSourceNode').length,mode==='silent-exit'?0:1);
     assert.deepEqual(errors,[]);
     results.push({mode,before,active,after,errors});
     console.log(mode,active.contexts,after.contexts.map(c=>c.state));

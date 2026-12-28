@@ -64,26 +64,22 @@ try {
         wrap(context, name);
       }
     }
-    const texImage2D = WebGL2RenderingContext.prototype.texImage2D;
-    WebGL2RenderingContext.prototype.texImage2D = function (...args) {
-      const started = performance.now();
-      const result = texImage2D.apply(this, args);
-      bump('texImage2D', performance.now() - started);
-      return result;
-    };
     window.__THREE_DEVTOOLS__ = new EventTarget();
     window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail: renderer }) => {
       if (!renderer.isWebGLRenderer || window.__probeRenderer) return;
       window.__probeRenderer = renderer;
       const original = renderer.render;
       renderer.render = function (...args) {
+        // tone.ts uses a bare Camera with clip-space vertices. The presented
+        // colour pass consumes the completed HDR target via tDrawn.
+        const screen = !this.getRenderTarget() && !!args[0]?.children[0]?.material?.uniforms?.tDrawn?.value;
         const before = new Map(Object.entries(stats.calls).map(([k, v]) => [k, v.ms]));
         const started = performance.now();
         const result = original.apply(this, args);
         const elapsed = performance.now() - started;
         const delta = {};
         for (const [k, v] of Object.entries(stats.calls)) delta[k] = Math.round(v.ms - (before.get(k) ?? 0));
-        stats.timeline.push({ t: Math.round(started), ms: Math.round(elapsed), delta,
+        stats.timeline.push({ t: started, ms: elapsed, screen, delta,
           calls: this.info.render.calls, programs: this.info.programs?.length ?? 0 });
         return result;
       };
@@ -102,6 +98,10 @@ try {
         && window.__worldPerf.weather === 'sunset') break;
     }
   }, shot);
+  // Several non-presenting passes share a frame. A gap between two Bloom
+  // passes measures neither throughput nor the displayed camera cadence.
+  await page.waitForFunction(() => window.__glStats.timeline.filter(s=>s.screen).length>=40,
+    null,{timeout:90000});
   await page.waitForTimeout(8000);
   const data = await page.evaluate(() => {
     const stats = window.__glStats;
@@ -109,10 +109,12 @@ try {
     const totals = Object.entries(stats.calls)
       .map(([k, v]) => ({ call: k, count: v.count, totalMs: Math.round(v.ms), maxMs: Math.round(v.maxMs) }))
       .sort((a, b) => b.totalMs - a.totalMs);
-    const steady = stats.timeline.slice(-40);
+    const steady = stats.timeline.filter(r => r.screen).slice(-40);
     const steadyMs = steady.slice(1).map((r, i) => r.t - steady[i].t).sort((a, b) => a - b);
     return {
       totals,
+      presentedFrames: steady.length,
+      steadyRenders: steady,
       slowestRenders: slow,
       steadyFrameP50Ms: steadyMs[Math.floor(steadyMs.length * 0.5)] ?? null,
       steadyFrameP95Ms: steadyMs[Math.floor(steadyMs.length * 0.95)] ?? null,
@@ -122,6 +124,8 @@ try {
   });
   const result = { base, distDir, viewport, ...data, errors };
   await mkdir(dirname(reportFile), { recursive: true });
+  assert.equal(data.presentedFrames, 40);
+  assert.ok(data.steadyFrameP50Ms > 0 && data.steadyFrameP95Ms >= data.steadyFrameP50Ms);
   await writeFile(reportFile, JSON.stringify(result, null, 2));
   console.log(JSON.stringify({ parallelCompile: data.parallelCompile, steadyFrameP50Ms: data.steadyFrameP50Ms,
     steadyRenderCallMs: data.steadyRenderCallMs, errors }, null, 1));

@@ -8,14 +8,14 @@ import {
 } from '@/world/rpg/petCapture';
 import { regionById, TIME_SLOT_LABELS, type WildEncounter } from '@/world/rpg/wildEncounter';
 import { expandedSpeciesById } from '@/world/rpg/petStats';
-import { ivStars, ivTotal, RARITY_LABELS } from '@/world/rpg/petIV';
+import { IV_TOTAL_MAX, ivStars, ivTotal, RARITY_LABELS } from '@/world/rpg/petIV';
 import type { Inventory } from '@/world/state/items';
 import { cx } from '@/shared/utils';
 import { SpeciesPortrait } from './SpeciesPortrait';
 import './wild-encounter.css';
 
 /**
- * 晴岚物语 · 野外遭遇面板（WildEncounterPanel）。
+ * 苍岚之境 · 野外遭遇面板（WildEncounterPanel）。
  *
  * 受控展示组件：遭遇对象（WildEncounter）与背包由父组件注入，
  * 捕捉判定走 petCapture 纯函数（同 seed 可复现），动画按
@@ -162,7 +162,7 @@ export function WildEncounterPanel({
               {RARITY_LABELS[species?.rarity ?? 'common']}
             </span>
             <span className="we-badge">{species?.element}系</span>
-            <span className="we-badge we-badge--iv" title={`个体总和 ${ivTotal(encounter.ivs)}/186`}>
+            <span className="we-badge we-badge--iv" title={`个体总和 ${ivTotal(encounter.ivs)}/${IV_TOTAL_MAX}`}>
               {starText(ivStars(encounter.ivs))}
             </span>
           </span>
@@ -227,7 +227,7 @@ export function WildEncounterPanel({
 
           {boxFull && <p role="status">仓库已满，请先到巡野营地整理伙伴。</p>}
           <footer className="wild-encounter__actions">
-            {onBattle && <Button variant="subtle" disabled={busy} onClick={onBattle}>与伙伴合体应战</Button>}
+            {onBattle && <Button variant="subtle" data-partner-battle="" disabled={busy} onClick={onBattle}>与伙伴并肩应战</Button>}
             <Button variant="primary" disabled={busy || boxFull} onClick={handleThrow}>
               {itemId === BARE_HAND_ID ? '徒手捕捉' : `投掷${items.find(o => o.id === itemId)?.name ?? '道具'}`}
             </Button>

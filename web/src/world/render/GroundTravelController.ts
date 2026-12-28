@@ -1,4 +1,7 @@
 import { DEFAULT_KEYS, type WorldKeys } from '../ui/worldPreferenceStore';
+import { sampleSkyCurrent, SKY_PASSAGES, type SkyCurrent } from './skyPassages';
+import { FlightDynamics, FollowLens, type FlightPose, type SkyRingPass, type TravelSurface } from './flightDynamics';
+import { onHarborDeck } from './terrainSampler';
 import fight from '../combat/adventureCombat.json' with { type: 'json' };
 import * as THREE from 'three';
 import type { ShipTelemetry } from '@/world/nodes/PlayerShip';
@@ -12,6 +15,7 @@ import { bridgeFloor, hitsBridgeRail } from './rainBridge';
 import { heroFooting, hitsHeroStructure } from './heroSites';
 import { settlementAt } from '../graph/outerRanges';
 import { hitsMarket, marketFloor, marketRoof } from './marketLayout';
+import { blocksWalkingCitizen } from './citizens';
 import { hitsHighCastle, highCastleFloor, highCastleRoof } from './highCastleLayout';
 import { hitsLodge, lodgeApproach, lodgeFloor, nearLodge, underLodge, type LodgeSite } from './lodgeSites';
 import { hitsStronghold, insideHall, nearStronghold, strongholdFloor, strongholdRoof } from './strongholdSites';
@@ -27,6 +31,12 @@ const STAMINA_REFILL_SECONDS = 4;
 export interface GroundTelemetry extends ShipTelemetry {
   /** Zero off the dodge, otherwise normalized time through the dash. */
   dodgeProgress?: number;
+  /** Live pose and contacts are omitted by arena and portrait controllers. */
+  flightPose?: Readonly<FlightPose>;
+  surface?: TravelSurface;
+  walked?: number;
+  travelEpoch?: number;
+  mounted?: boolean;
 }
 
 interface GroundTravelOptions {
@@ -81,8 +91,9 @@ interface Guide {
 
 interface CompanionFlight {
   glide?: {
+    current?: SkyCurrent;
     altitude: number; landing: boolean; surface?: number; approach?: number;
-    corridor?: { x: number; z: number; yaw: number; height: number };
+    corridor?: { x: number; z: number; yaw: number; height: number; lift: number };
   };
   from: THREE.Vector3;
   to: THREE.Vector3;
@@ -100,6 +111,10 @@ const MAX_LANDING_GRADE = 1.1;
 const CRUISE_SPEED = 19.8;
 const FAST_CRUISE_SPEED = 24.8;
 const FLIGHT_LOOKAHEAD = 46;
+// Steps, stair thresholds and traction are calibrated at 60 Hz. Faster
+// flight uses half steps so even a boosted dive advances under 34 cm.
+const WALK_STEP = 1 / 60;
+const FLIGHT_STEP = 1 / 120;
 // Guide around the outer corners. Keep the flat door front accessible
 // on foot instead of pushing the player out to this entire circle.
 function guideRadius(obstacle: Exclusion): number {
@@ -166,6 +181,26 @@ export class GroundTravelController {
   get stamina() { return this.energy; }
   get gliding() { return !!this.companionFlight?.glide; }
   get landing() { return this.companionFlight?.glide?.landing === true; }
+  get skyRingPass(): SkyRingPass | null {
+    return this.gliding && !this.landing ? this.ringPass : null;
+  }
+  /** A physics tick may start a landing after the last ring in the same
+   * display frame. Hold that hit until the challenge has observed it once. */
+  consumeSkyRingPass(): SkyRingPass | null {
+    if (!this.ringPass || this.consumedPass === this.ringPass.serial) return null;
+    this.consumedPass = this.ringPass.serial;
+    return this.ringPass;
+  }
+  private consumedPass = 0;
+  private ringPass: SkyRingPass | null = null;
+  private passSerial = 0;
+  private readonly flightMotion = new FlightDynamics();
+  private readonly lens = new FollowLens();
+  private readonly previousFeet = new THREE.Vector3();
+  private readonly previousLens = new THREE.Vector3();
+  private accumulator = 0;
+  private interval = WALK_STEP;
+  private interpolating = false;
   private companionFlight: CompanionFlight | null = null;
   private exclusions: readonly Exclusion[] = [];
   private readonly rockFootprints = new Set<Exclusion>();
@@ -194,7 +229,7 @@ export class GroundTravelController {
   private pinch: { id:number; x:number; y:number; span:number; zoom:number } | null = null;
   private touchPointer = false;
   private speedMultiplier = 1;
-  fusionStride = false;
+  assistedStride = false;
   private readonly velocity = new THREE.Vector3();
   private readonly desiredVelocity = new THREE.Vector3();
   private readonly dodgeDirection = new THREE.Vector3();
@@ -219,6 +254,10 @@ export class GroundTravelController {
   private shoreDetour: { target: string; from: WalkPoint; waypoint: WalkPoint | null } | null = null;
 
   readonly telemetry: GroundTelemetry = {
+    flightPose: this.flightMotion.pose,
+    surface: 'grass',
+    walked: 0,
+    travelEpoch: 0,
     speed: 0,
     boosting: false,
     flying: false,
@@ -377,6 +416,11 @@ export class GroundTravelController {
 
   /** Predict only for streaming. Collision, navigation and saves use the feet. */
   previewPosition(target: THREE.Vector3): THREE.Vector3 {
+    if (this.gliding) {
+      const distance = Math.min(26, this.telemetry.speed * 1.35);
+      return target.copy(this.feet).setX(this.feet.x - Math.sin(this.facingYaw)*distance)
+        .setZ(this.feet.z - Math.cos(this.facingYaw)*distance);
+    }
     const speed = this.velocity.length();
     return target.copy(this.feet).addScaledVector(this.velocity,
       this.telemetry.speed > .5 ? Math.min(2.2, 22 / Math.max(1, speed)) : 0);
@@ -385,6 +429,9 @@ export class GroundTravelController {
   /** Seat the rig on the rendered terrain without changing walking or flight coordinates. */
   getVisualPlayerPosition(target: THREE.Vector3): THREE.Vector3 {
     target.copy(this.feet);
+    if (this.interpolating && !this.reducedMotion && !this.sanctuaryConfig) {
+      target.lerp(this.previousFeet, 1 - this.accumulator / this.interval);
+    }
     if (!this.companionFlight) {
       if (this.sanctuaryConfig) {
         const gScale = this.sanctuaryConfig.gravityScale ?? 1;
@@ -396,8 +443,9 @@ export class GroundTravelController {
         }
         target.y = this.sanctuaryConfig.heightAt(this.feet.x, this.feet.z) + floatLift;
       } else {
-        target.y = this.inWater || this.jumping || this.elevated ? this.feet.y :
-          Math.max(MIN_LAND_HEIGHT, this.contactGround(this.feet.x, this.feet.z, this.feet.y));
+        if (!this.inWater && !this.jumping && !this.elevated) {
+          target.y = Math.max(MIN_LAND_HEIGHT, this.contactGround(target.x, target.z, target.y));
+        }
       }
     }
     return target;
@@ -577,7 +625,14 @@ export class GroundTravelController {
 
   setReduceMotion(reduceMotion: boolean): void {
     this.reducedMotion = reduceMotion;
+    if (reduceMotion) this.lens.reset(this.camera);
     if (reduceMotion && this.guide) this.finishGuide(this.guide);
+  }
+
+  shakeThunder(distance: number): void {
+    if (!this.reducedMotion && this.following && !this.sanctuaryConfig && Number.isFinite(distance)) {
+      this.lens.thunder(distance);
+    }
   }
 
   lockInput({ pauseFlight = false } = {}): void {
@@ -695,6 +750,8 @@ export class GroundTravelController {
     const {x,y,z} = this.feet;
     if (!this.elevated && (underLodge(x,z) || insideHall(x,z) || this.flightRoof(x,z,BODY_RADIUS)>y+.1)) return false;
     if (!this.inWater && !this.elevated && !this.saveOnBank) this.entryBank.copy(this.feet);
+    this.ringPass = null;
+    this.flightMotion.launch(this.telemetry.speed);
     this.companionFlight = {
       from: this.entryBank.clone(), to: this.feet.clone(), lift: 6.5,
       duration: glideSeconds(range), elapsed: 0,
@@ -710,6 +767,17 @@ export class GroundTravelController {
   /** The keyboard and stick can be used together. Captured touches are
    * independent of the keyboard so lifting one hand cannot release the other. */
   private touchClimbing = false;
+  private touchDiving = false;
+
+  get diving() {
+    return this.gliding && !this.landing && !this.climbing &&
+      (this.touchDiving || this.keys.has(this.bindings.dodge) || this.keys.has('control')
+       || (this.tilt > .48 && this.touchMove.y > .35));
+  }
+
+  setDiving(active: boolean) {
+    this.touchDiving = active && this.gliding && !this.landing && !this.inputLocked;
+  }
   get climbing() {
     return this.gliding && !this.landing && (this.touchClimbing || this.keys.has(' '));
   }
@@ -740,6 +808,9 @@ export class GroundTravelController {
     const glide = this.companionFlight?.glide;
     if (!glide) return false;
     glide.landing = true;
+    this.touchDiving = false;
+    this.keys.delete(this.bindings.dodge);
+    this.keys.delete('control');
     return true;
   }
 
@@ -758,7 +829,8 @@ export class GroundTravelController {
   private cruiseHeight(glide: NonNullable<CompanionFlight['glide']>, dx: number, dz: number, lift: number) {
     const {x,z} = this.feet;
     const prior = glide.corridor;
-    if (prior && (x-prior.x)**2+(z-prior.z)**2 < 2.25 && Math.abs(this.facingYaw-prior.yaw)<.045) {
+    if (prior && (x-prior.x)**2+(z-prior.z)**2 < 2.25 && Math.abs(this.facingYaw-prior.yaw)<.045
+        && Math.abs(lift-prior.lift) < .25) {
       return prior.height;
     }
     const bounds = CRUISE.bounds;
@@ -789,7 +861,7 @@ export class GroundTravelController {
       const distance = along - Math.sqrt(radius*radius-across*across);
       height = Math.max(height, this.obstacleCrown(obstacle)+2.2 - Math.max(0,distance-8)*.85);
     }
-    glide.corridor = { x,z,yaw:this.facingYaw,height };
+    glide.corridor = { x,z,yaw:this.facingYaw,height,lift };
     return height;
   }
 
@@ -885,9 +957,13 @@ export class GroundTravelController {
     const glide = flight.glide!;
     flight.elapsed += dt;
     const oldY = this.feet.y;
+    let surfaceY = oldY;
     if (!glide.landing) {
       this.energy = Math.max(0, this.energy - dt / flight.duration);
-      if (this.energy <= 0) glide.landing = true;
+      if (this.energy < 1e-10) {
+        this.energy = 0;
+        this.landGlide();
+      }
     }
     if (glide.landing) {
       // X/Z are fixed at the actual position on the landing input (or
@@ -897,6 +973,7 @@ export class GroundTravelController {
         if (this.pointer === null) glide.approach = this.clearDescentView(glide.surface);
       }
       const floor = glide.surface;
+      surfaceY = floor;
       if (glide.approach !== undefined) {
         const speed = THREE.MathUtils.clamp((oldY-floor)*1.8,8.8,52);
         const blend = this.reducedMotion ? 1 : Math.min(1,dt*speed/Math.max(.01,oldY-floor));
@@ -909,6 +986,7 @@ export class GroundTravelController {
       if (this.feet.y <= floor) {
         this.companionFlight = null;
         this.telemetry.flying = false;
+        this.lens.touchdown(Math.max(8.8, -this.flightMotion.pose.verticalSpeed));
         this.finishDescent(floor);
         // Keep the held movement keys and captured stick. Otherwise a
         // stationary thumb cannot move again until a new pointer event.
@@ -928,31 +1006,58 @@ export class GroundTravelController {
       const sprint = this.touchSprint || this.keys.has(this.bindings.sprint);
       const cruise = sprint ? FAST_CRUISE_SPEED :
         THREE.MathUtils.lerp(12.4,CRUISE_SPEED,THREE.MathUtils.smoothstep(flight.elapsed,2,5.5));
-      const speed = rising && !piloting ? 0 : cruise*THREE.MathUtils.smoothstep(flight.elapsed,0,.82);
+      const current = glide.current ?? sampleSkyCurrent(glide, this.feet, 0);
+      const dive = this.diving ? (this.touchDiving || this.keys.has(this.bindings.dodge)
+        || this.keys.has('control') ? 1 : THREE.MathUtils.smoothstep(this.tilt,.48,.79)) : 0;
+      if (dive > 0) glide.altitude = -Infinity;
+      const speed = this.flightMotion.speed(cruise, flight.elapsed, rising && !piloting, dive, dt) * current.speed;
+      const plunge = this.flightMotion.pose.dive;
+      const clearance = THREE.MathUtils.lerp(flight.lift, 1.12, plunge);
       const dx = -Math.sin(this.facingYaw), dz = -Math.cos(this.facingYaw);
       const { minX,maxX,minZ,maxZ } = CRUISE.bounds;
       const nx = THREE.MathUtils.clamp(this.feet.x+dx*speed*dt,minX,maxX);
       const nz = THREE.MathUtils.clamp(this.feet.z+dz*speed*dt,minZ,maxZ);
       const ground = Math.max(this.flightFloor(nx,nz),this.visibleGround(nx,nz));
       const roof = this.flightRoof(nx,nz,BODY_RADIUS);
-      const ahead = speed > 0 ? this.cruiseHeight(glide,dx,dz,flight.lift) : -Infinity;
+      const ahead = speed > 0 ? this.cruiseHeight(glide,dx,dz,clearance) : -Infinity;
       if (rising) glide.altitude = Math.max(oldY,glide.altitude) + dt*10.5;
-      const goal = Math.max(glide.altitude,ground+flight.lift,roof+2.2,ahead);
-      const lift = rising ? Math.max(10.5,(goal-oldY)*4.5) : (goal-oldY)*4.5;
-      this.feet.y += THREE.MathUtils.clamp(lift, -10, speed>0 ? 26 : 13)*dt;
+      const goal = Math.max(glide.altitude,ground+clearance,roof+2.2,ahead,current.floor);
+      const lift = (goal-oldY) * (4.5 + plunge * 1.8);
+      this.feet.y += THREE.MathUtils.clamp(rising ? Math.max(10.5,lift) : lift,
+        -10-15*plunge, speed>0 ? 26+10*plunge : 13)*dt;
       if(rising) glide.altitude=this.feet.y;
       this.telemetry.speed = 0;
       this.telemetry.boosting = false;
+      surfaceY = ground;
+      const previousX = this.feet.x, previousZ = this.feet.z;
       if (speed > 0 && this.feet.y >= ground && this.isFree(nx,nz,null,this.feet.y)
           && this.isFree(nx,nz,null,this.feet.y+2.2)) {
         this.telemetry.speed = Math.hypot(nx-this.feet.x,nz-this.feet.z)/dt;
-        this.telemetry.boosting = sprint && this.telemetry.speed > .25;
+        this.telemetry.boosting = (sprint || current.speed > 1.01 || plunge > .45) && this.telemetry.speed > .25;
         this.feet.x = nx;
         this.feet.z = nz;
       }
+      // Sweep the exact movement, including the final step before pressing
+      // land. Only a forward intersection counts towards an ordered chain.
+      const priorRing = current.lastRing, priorBoost = current.boost;
+      sampleSkyCurrent(glide, this.feet, dt);
+      if (current.lastRing && (current.lastRing !== priorRing || current.boost > priorBoost)) {
+        for (const path of SKY_PASSAGES) {
+          const index = path.rings.indexOf(current.lastRing);
+          if (index < 0) continue;
+          if ((this.feet.x-previousX)*path.dx + (this.feet.z-previousZ)*path.dz > 0) {
+            this.ringPass = { serial: ++this.passSerial, flight: this.flightMotion.pose.flight,
+              pathId: path.id, index, total: path.rings.length };
+          }
+          break;
+        }
+      }
     }
     this.telemetry.climb = this.companionFlight ? THREE.MathUtils.clamp((this.feet.y-oldY)/(dt*12),-1,1) : 0;
-    this.updateFollowCamera(dt);
+    if (this.companionFlight) {
+      this.flightMotion.update(dt, this.telemetry.speed, (this.feet.y-oldY)/dt, this.telemetry.yawRate,
+        this.feet.y-surfaceY, glide.landing, this.telemetry.boosting);
+    } else this.flightMotion.reset();
   }
 
   startBattleLift(): boolean {
@@ -999,10 +1104,17 @@ export class GroundTravelController {
   }
 
   cancelCompanionFlight(): boolean {
+    this.ringPass = null;
     const flight = this.companionFlight;
     if (!flight) return false;
     const { x, z } = this.feet;
     this.touchClimbing = false;
+    this.touchDiving = false;
+    this.flightMotion.reset();
+    this.lens.reset(this.camera);
+    this.interpolating = false;
+    this.keys.delete(this.bindings.dodge);
+    this.keys.delete('control');
     this.keys.delete(' ');
     this.companionFlight = null;
     this.telemetry.flying = false;
@@ -1118,6 +1230,11 @@ export class GroundTravelController {
   }
 
   private resetFollowPose(yaw: number): void {
+    this.telemetry.travelEpoch!++;
+    this.ringPass = null;
+    this.accumulator = 0;
+    this.interpolating = false;
+    this.lens.reset(this.camera);
     this.verticalSpeed = null;
     this.elevated = false;
     this.saveOnBank = false;
@@ -1192,7 +1309,7 @@ export class GroundTravelController {
 
   /** Drag in viewport pixels. Exposed for a touch look control as well as the canvas. */
   lookBy(deltaX: number, deltaY: number): void {
-    if (!this.enabled || this.inputLocked) return;
+    if (!this.enabled || this.inputLocked || !Number.isFinite(deltaX + deltaY)) return;
     this.resumeFollow();
     if (this.companionFlight?.glide) this.companionFlight.glide.approach = undefined;
     const sensitivity = 0.004 * this.lookSensitivity;
@@ -1202,12 +1319,9 @@ export class GroundTravelController {
 
   update(dt: number): void {
     if (!this.enabled || !Number.isFinite(dt) || dt <= 0) return;
-    const step = Math.min(dt, 0.05);
-    if (this.companionFlight) {
-      this.updateCompanionFlight(this.companionFlight, step);
-      return;
-    }
-    if (!this.jumping && !this.guide && this.following) this.energy = Math.min(1, this.energy + step/STAMINA_REFILL_SECONDS);
+    // A late display frame can consume several small contact steps. Guide
+    // cameras have no collision simulation and advance on the display clock.
+    const step = Math.min(dt, .1);
     const guide = this.guide;
     if (guide) {
       guide.elapsed += step;
@@ -1221,9 +1335,45 @@ export class GroundTravelController {
       return;
     }
     if (!this.following) return;
-    this.updateMovement(step);
-    this.stepGravity(step);
+    const interval = this.interval = this.companionFlight ? FLIGHT_STEP : WALK_STEP;
+    this.accumulator += step;
+    const ticks = Math.floor((this.accumulator + 1e-10) / interval);
+    this.accumulator = Math.max(0, this.accumulator - ticks * interval);
+    for (let i = 0; i < ticks; i++) {
+      this.previousFeet.copy(this.feet);
+      this.interpolating = true;
+      if (this.companionFlight) {
+        this.updateCompanionFlight(this.companionFlight, interval);
+        // Keep XZ fixed for the whole touchdown frame. A held stick becomes
+        // live again on the next display frame.
+        if (!this.companionFlight) {
+          this.interpolating = false;
+          break;
+        }
+        continue;
+      }
+      if (!this.jumping) this.energy = Math.min(1, this.energy + interval/STAMINA_REFILL_SECONDS);
+      this.updateMovement(interval);
+      this.stepGravity(interval);
+      if (!this.jumping && this.telemetry.speed > .1 && !this.dodgeTime) {
+        this.telemetry.walked! += this.telemetry.speed * interval;
+      }
+    }
+    this.telemetry.mounted = this.mounted;
+    this.telemetry.surface = this.travelSurface();
     this.updateFollowCamera(step);
+  }
+
+  private travelSurface(): TravelSurface {
+    if (this.sanctuaryConfig) return 'stone';
+    const {x,y,z} = this.feet;
+    if (bridgeFloor(x,z) !== undefined || onHarborDeck(x,z) || lodgeFloor(x,z) !== undefined) return 'timber';
+    if (this.inWater || (this.gliding && y-this.flightMotion.pose.height <= waterSurfaceAt(x,z)+.06)) return 'water';
+    if (z < -485 || y-this.flightMotion.pose.height > 112) return 'snow';
+    if ((x > 340 && x < 500 && z > 43 && z < 215)
+        || y-this.flightMotion.pose.height < WATER_LEVEL + 1.1) return 'sand';
+    if (settlementAt(x,z) || windDeck(x,z) !== undefined || strongholdFloor(x,z) !== undefined) return 'stone';
+    return 'grass';
   }
 
   private flightLandingHeight(x: number, z: number): number | null {
@@ -1285,7 +1435,6 @@ export class GroundTravelController {
     this.feet.lerpVectors(flight.from, flight.to, along);
     this.feet.y += flight.lift * Math.sin(Math.PI * along);
     this.telemetry.climb = THREE.MathUtils.clamp((this.feet.y - oldY) / (dt * 12), -1, 1);
-    this.updateFollowCamera(dt);
     if (flight.elapsed >= flight.duration) {
       this.companionFlight = null;
       this.telemetry.flying = false;
@@ -1317,7 +1466,7 @@ export class GroundTravelController {
     const gScale = this.sanctuaryConfig?.gravityScale ?? 1;
     this.floatPhase += dt * (gScale < 0.9 ? 1.45 : 1);
     const dreamSpeedBoost = gScale < 0.9 ? 1.14 : 1;
-    const footSpeed = (sprint ? RUN_SPEED : WALK_SPEED) * (this.fusionStride ? 1.42 : 1);
+    const footSpeed = (sprint ? RUN_SPEED : WALK_SPEED) * (this.assistedStride ? 1.42 : 1);
     const onLand = (this.mounted ? (sprint ? 15.6 : 12.3) : footSpeed) * this.speedMultiplier * dreamSpeedBoost;
     const swimming = THREE.MathUtils.smoothstep(this.immersion, .12, 1.18);
     const speed = THREE.MathUtils.lerp(onLand, sprint ? 4.35 : 3.05, swimming) / Math.max(1, length);
@@ -1468,7 +1617,8 @@ export class GroundTravelController {
       const margin = this.gliding ? clearance : 0;
       if(eyeY <= this.flightRoof(x,z,margin)+margin) return false;
     } else if (!stage && (hitsLodge(x,z,clearance,eyeY) || hitsStronghold(x, z, clearance, eyeY)
-      || hitsMarket(x,z,clearance,eyeY) || hitsHighCastle(x,z,clearance,eyeY))) return false;
+      || hitsMarket(x,z,clearance,eyeY) || blocksWalkingCitizen(x,z,clearance,eyeY)
+      || hitsHighCastle(x,z,clearance,eyeY))) return false;
     if (!stage && hitsBridgeRail(x, z, clearance, eyeY)) return false;
     if (!stage && !airborne && hitsHeroStructure(x, z, clearance)) return false;
     if (!stage && hitsLakeStructure(x, z, clearance, eyeY)) return false;
@@ -1569,13 +1719,15 @@ export class GroundTravelController {
   }
 
   private updateFollowCamera(dt: number, snap = false): void {
+    const pose = this.flightMotion.pose;
+    this.lens.frame(this.camera, dt, pose, this.telemetry.speed, this.reducedMotion);
     this.getVisualPlayerPosition(this.pivot);
     this.pivot.y += EYE_HEIGHT + (this.mounted ? 0.54 : 0) + this.immersion * .55;
     const sine = Math.sin(this.orbitYaw);
     const cosine = Math.cos(this.orbitYaw);
     // Restore exactly the selected walking distance after dismounting.
     if (this.phoneView) {
-      const extra = this.companionFlight ? 1.56 : this.mounted ? .98 : 0;
+      const extra = this.companionFlight ? (this.gliding && !this.reducedMotion ? 0 : 1.56) : this.mounted ? .98 : 0;
       this.ridingOffset = THREE.MathUtils.lerp(this.ridingOffset, extra,
         this.reducedMotion || snap ? 1 : 1 - Math.exp(-dt * 5));
     }
@@ -1614,8 +1766,8 @@ export class GroundTravelController {
       const t=THREE.MathUtils.smoothstep(moved,1.5,13);
       this.zoom=Math.min(this.zoom,THREE.MathUtils.lerp(view.appliedZoom,view.zoom,t));
     }
-    const reach = THREE.MathUtils.lerp(this.zoom + this.ridingOffset, Math.min(this.zoom, 5.38), entry);
-    const pitch = THREE.MathUtils.lerp(this.tilt, .038, entry);
+    const reach = THREE.MathUtils.lerp(this.zoom + this.ridingOffset + this.lens.extension, Math.min(this.zoom, 5.38), entry);
+    const pitch = THREE.MathUtils.lerp(this.tilt + this.lens.elevation, .038, entry);
     const horizontal = reach * Math.cos(pitch);
     const shoulder = (this.phoneView ? .38 : CAMERA_SHOULDER) * Math.min(1, this.camera.aspect) * (1-entry);
     const verticalOffset = Math.max(-0.55, Math.sin(pitch) * reach);
@@ -1660,6 +1812,8 @@ export class GroundTravelController {
     if (!this.sanctuaryConfig && this.trunkLimit) {
       armFraction = Math.min(armFraction, this.trunkLimit(this.pivot, this.cameraOffset));
     }
+    const obstructed = armFraction < 1;
+    armFraction = this.lens.clearance(armFraction, dt, snap || this.reducedMotion);
     this.lookGoal.x += cosine * shoulder * armFraction;
     this.lookGoal.z -= sine * shoulder * armFraction;
     this.cameraGoal.copy(this.pivot).addScaledVector(this.cameraOffset, armFraction);
@@ -1715,21 +1869,32 @@ export class GroundTravelController {
       if(this.phoneView) this.lookGoal.y -= 1.2 * (1-lo);
     }
     const farFromWalker = this.camera.position.distanceToSquared(this.pivot) > (Math.max(MAX_CAMERA_DISTANCE, reach) + 10) ** 2;
-    const cameraBlend = this.reducedMotion || snap || farFromWalker || armFraction < 1 ? 1 : 1 - Math.exp(-dt * 13);
-    this.followPivot.lerp(this.pivot, cameraBlend);
-    if (this.touchTurn) {
-      // Apply rotation immediately while keeping the same walking spring on
-      // frames with and without touch samples. Snapping both to the walker
-      // caused a jump on every swipe, especially at uneven input rates.
-      this.camera.position.copy(this.cameraGoal);
-      this.look.copy(this.lookGoal);
-      if (!nearGate && cameraBlend < 1) {
-        this.camera.position.add(this.followPivot).sub(this.pivot);
-        this.look.add(this.followPivot).sub(this.pivot);
+    const instant = this.reducedMotion || snap || farFromWalker;
+    this.lens.follow(this.followPivot, this.pivot, dt, instant, this.gliding);
+    this.previousLens.copy(this.camera.position);
+    // Solve translation independently of user rotation. At 20 Hz pointer
+    // delivery the chase still advances every displayed frame.
+    this.camera.position.copy(this.cameraGoal);
+    this.look.copy(this.lookGoal);
+    if (!instant && !nearGate) {
+      const lag = THREE.MathUtils.smoothstep(armFraction, .15, .84);
+      this.camera.position.addScaledVector(this.followPivot, lag).addScaledVector(this.pivot,-lag);
+      this.look.addScaledVector(this.followPivot, lag).addScaledVector(this.pivot,-lag);
+    }
+    // A damped arm can still overlap a post before it has fully compressed.
+    // Backtrack the swept lens to the last clear point on that frame.
+    if (!instant && (obstructed || armFraction < 1 || this.touchTurn) && this.lensBlocked(this.camera.position)) {
+      const priorClear = !this.lensBlocked(this.previousLens);
+      this.cameraGoal.copy(this.camera.position);
+      const origin = priorClear ? this.previousLens : this.pivot;
+      let lo = 0, hi = 1;
+      for (let i=0; i<7; i++) {
+        const t = (lo+hi)/2;
+        this.camera.position.lerpVectors(origin, this.cameraGoal, t);
+        if (this.lensBlocked(this.camera.position)) hi = t;
+        else lo = t;
       }
-    } else {
-      this.camera.position.lerp(this.cameraGoal, cameraBlend);
-      this.look.lerp(this.lookGoal, dt === 0 ? 1 : cameraBlend);
+      this.camera.position.lerpVectors(origin, this.cameraGoal,lo);
     }
     this.touchTurn = false;
     this.camera.position.y = Math.max(this.camera.position.y, this.cameraFloor(this.camera.position));
@@ -1754,6 +1919,12 @@ export class GroundTravelController {
       }
     }
     this.camera.lookAt(this.look);
+    this.lens.orient(this.camera);
+  }
+
+  private lensBlocked(point: THREE.Vector3) {
+    return this.sanctuaryConfig?.blocksCamera?.(point) ||
+      !this.isFree(point.x,point.z,this.sanctuaryConfig,point.y,.17,this.phoneView);
   }
 
   private gateArmLimit(): number {
@@ -1799,6 +1970,7 @@ export class GroundTravelController {
 
   private clearInput(preserveTouchMovement = false): void {
     this.touchClimbing = false;
+    this.touchDiving = false;
     this.keys.clear();
     if (!preserveTouchMovement) {
       this.touchMove.set(0, 0);
@@ -1823,9 +1995,16 @@ export class GroundTravelController {
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
-    if (!this.enabled || this.inputLocked || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!this.enabled || this.inputLocked || event.defaultPrevented || event.altKey || event.metaKey) return;
     if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable],[role="slider"]')) return;
     const key = event.key.toLowerCase();
+    if ((key === ' ' || key === 'enter') && event.target instanceof HTMLElement && event.target.closest('button')) return;
+    if (this.gliding && (key === 'control' || (!event.ctrlKey && key === this.bindings.dodge))) {
+      if (!this.landing) this.keys.add(key);
+      if (key !== 'control') event.preventDefault();
+      return;
+    }
+    if (event.ctrlKey) return;
     if ((key === ' ' || event.code === 'Space') && this.gliding) {
       event.preventDefault();
       if (!this.landing) this.keys.add(' ');
@@ -1934,6 +2113,7 @@ export class GroundTravelController {
   };
 
   dispose(): void {
+    this.lens.reset(this.camera);
     this.clearInput();
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);

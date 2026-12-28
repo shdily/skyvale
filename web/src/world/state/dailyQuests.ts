@@ -1,5 +1,5 @@
 /**
- * 日常任务引擎（青岚式每日委托）— 纯函数、零 AI 服务。
+ * 日常任务引擎（每日委托）。
  *
  * 每日 0 点（东八区）刷新：按日期种子确定性抽取 3-5 个日常任务，
  * 进度独立于主线（quests.ts），事件计数驱动，完成即自动发放回响碎片。
@@ -7,7 +7,7 @@
  */
 
 /** 日常事件类型：与游戏内真实行为一一对应。 */
-export type DailyEventKind = 'capture' | 'train' | 'battle' | 'feed' | 'knowledge';
+export type DailyEventKind = 'capture' | 'train' | 'battle' | 'feed' | 'ruin';
 
 export interface DailyQuestDef {
   id: string;
@@ -23,13 +23,13 @@ export interface DailyQuestDef {
 
 /** 日常任务池：每日从中确定性抽取若干条。 */
 export const DAILY_QUEST_POOL: readonly DailyQuestDef[] = [
-  { id: 'dq-capture-1', title: '野生伙伴入队', desc: '收服 1 只野生伙伴（栖息地收服或Boss源招募）', icon: '🐾', kind: 'capture', target: 1, reward: 12 },
-  { id: 'dq-train-1', title: '今日特训', desc: '完成 1 次伙伴训练', icon: '🏋', kind: 'train', target: 1, reward: 10 },
-  { id: 'dq-train-2', title: '勤勉加练', desc: '完成 2 次伙伴训练', icon: '📿', kind: 'train', target: 2, reward: 18 },
+  { id: 'dq-capture-1', title: '野生伙伴入队', desc: '收服 1 只野生伙伴（栖息地结伴或击败首领后招募）', icon: '🐾', kind: 'capture', target: 1, reward: 12 },
+  { id: 'dq-train-1', title: '今日特训', desc: '完成 1 次灵能特训', icon: '🏋', kind: 'train', target: 1, reward: 10 },
+  { id: 'dq-train-2', title: '勤勉加练', desc: '完成 2 次灵能特训', icon: '📿', kind: 'train', target: 2, reward: 18 },
   { id: 'dq-battle-1', title: '小试身手', desc: '赢得 1 场对战', icon: '⚔', kind: 'battle', target: 1, reward: 8 },
   { id: 'dq-battle-2', title: '连战连捷', desc: '赢得 2 场对战', icon: '🛡', kind: 'battle', target: 2, reward: 14 },
   { id: 'dq-feed-1', title: '暖心喂养', desc: '喂养宠物 1 次，提升亲密度', icon: '🍙', kind: 'feed', target: 1, reward: 8 },
-  { id: 'dq-knowledge-1', title: '学问修行', desc: '掌握 1 个知识主题', icon: '📖', kind: 'knowledge', target: 1, reward: 15 },
+  { id: 'dq-knowledge-1', title: '古迹寻光', desc: '点亮 1 处遗迹', icon: '🔆', kind: 'ruin', target: 1, reward: 15 },
 ];
 
 const POOL_BY_ID = new Map(DAILY_QUEST_POOL.map((quest) => [quest.id, quest]));
@@ -44,7 +44,8 @@ export interface DailyState {
   /** 当日抽取的任务 id（确定性，重进游戏不变）。 */
   quests: string[];
   /** 当日事件计数（跨任务共享，按 kind 匹配）。 */
-  counts: Partial<Record<DailyEventKind, number>>;
+  // Keep the old counter for round-tripping existing same-day saves.
+  counts: Partial<Record<DailyEventKind | 'knowledge', number>>;
   /** 已完成并发放奖励的任务（防重复发放）。 */
   claimed: Record<string, true>;
 }
@@ -102,10 +103,12 @@ export function normalizeDaily(raw: unknown, dayKey: string, count = 4): DailySt
     ? saved.quests.filter((id): id is string => typeof id === 'string' && POOL_BY_ID.has(id))
     : [];
   const counts: DailyState['counts'] = {};
-  for (const kind of ['capture', 'train', 'battle', 'feed', 'knowledge'] as const) {
+  for (const kind of ['capture', 'train', 'battle', 'feed', 'ruin', 'knowledge'] as const) {
     const value = readCount(saved.counts?.[kind]);
     if (value > 0) counts[kind] = value;
   }
+  // The task ID remains stable. A previously paid task cannot pay twice.
+  if (saved.claimed?.['dq-knowledge-1'] && !counts.ruin) counts.ruin = 1;
   const claimed: Record<string, true> = {};
   for (const id of quests) {
     if (saved.claimed?.[id] === true) claimed[id] = true;

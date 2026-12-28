@@ -41,7 +41,7 @@ try {
       await page.setViewportSize({width:height,height:width});
     }
     await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.__worldPerf?.active>0,null,{timeout:60000});
-    await page.getByText('正在绘制晴岚物语…').waitFor({state:'hidden',timeout:60000});
+    await page.getByText('正在绘制苍岚之境…').waitFor({state:'hidden',timeout:60000});
     const hud = page.locator('.world__hud-top');
     const menu = hud.locator('.world__travel-toggle');
     const actions = hud.locator('.world__hud-actions');

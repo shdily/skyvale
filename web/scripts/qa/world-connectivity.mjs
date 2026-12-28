@@ -11,12 +11,37 @@ assert.ok(out, 'node scripts/qa/world-connectivity.mjs REPORT.json');
 const vite=await createWorldServer();
 const load = file => vite.ssrLoadModule('/world/' + file + '.ts');
 const content = async file => JSON.parse(await readFile('src/world/rpg/' + file + '.json','utf8'));
-const report = { step: 1.5, fps: 60, routes: [], patrols: [], structures: [] };
+const report = { step: 1.5, fps: 60, routes: [], patrols: [], structures: [], landings: [], treasures: [] };
 
 // Keep route existence separate from what a traveller following the live HUD
 // would do. No search path or relocation is supplied to walkingWaypoint.
 const {windBearing}=await load('graph/windReach');
-function followCompass(actor, origin, destination, reach, route) {
+const { compassRoute, expeditionWaypoint, WALKING_APPROACHES } = await load('graph/compassRoutes');
+
+// GroundTravelController uses a 45 cm body. Sample the closest point on
+// the whole segment so a post between distant trail vertices cannot slip by.
+function checkRoadside(paths, posts, chests) {
+  const fixtures=[...posts,...chests];
+  let clearance=Infinity;
+  for (const [name,path] of paths) {
+    for (let i=1;i<path.length;i++) {
+      const [x,z]=path[i-1], dx=path[i][0]-x, dz=path[i][1]-z;
+      const lengthSq=dx*dx+dz*dz;
+      if (!lengthSq) continue;
+      for (const p of fixtures) {
+        const t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.z-z)*dz)/lengthSq));
+        const gap=Math.hypot(p.x-x-t*dx,p.z-z-t*dz)-p.radius-.45;
+        assert.ok(gap>=0,name+' segment '+i+' obstructed at '+[p.x,p.z]);
+        clearance=Math.min(clearance,gap);
+      }
+    }
+  }
+  for (const p of posts) for (const q of chests) {
+    assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>=p.radius+q.radius,'post overlaps treasure at '+[q.x,q.z]);
+  }
+  return {paths:paths.length,posts:posts.length,treasures:chests.length,clearance};
+}
+function followCompass(actor, origin, destination, reach, key, expedition) {
   if (!actor.restoreGroundPosition(origin.x,origin.z,0)) return {passed:false,invalidOrigin:true};
   const samples = [];
   const feet = new THREE.Vector3();
@@ -25,7 +50,8 @@ function followCompass(actor, origin, destination, reach, route) {
     const range = Math.hypot(destination.x-feet.x,destination.z-feet.z);
     if (range <= reach) return {passed:true, frames:frame, samples, arrival:{ x:feet.x, z:feet.z }};
     const connected = destination.id==='sky-windward' ? windBearing(feet.x,feet.z,0) : undefined;
-    const guide = connected ?? actor.walkingWaypoint(destination,reach,destination.id,route) ?? destination;
+    const waymark = expedition ? expeditionWaypoint(expedition, feet.z) : destination;
+    const guide = connected ?? actor.walkingWaypoint(waymark,reach,destination.id,compassRoute(key,feet.x)) ?? waymark;
     if (frame%8 === 0) {
       const dx = guide.x-feet.x, dz = guide.z-feet.z;
       const d = Math.hypot(dx,dz) || 1;
@@ -137,19 +163,30 @@ try {
   const { GroundTravelController, glideSeconds } = await load('render/GroundTravelController');
   const { WORLD_ISLANDS, WORLD_ROUTES } = await load('graph/worldContent');
   const { EXPEDITION_PLACES } = await load('graph/expeditionLayout');
-  const { ADVENTURE_CAMPS, ADVENTURE_GATES } = await load('render/adventureLocations');
+  const { ADVENTURE_CAMPS, ADVENTURE_GATES, HARBOR_MEADOW } = await load('render/adventureLocations');
+  const { createLandmark } = await load('nodes/FrontierMonuments');
+  const { stationApproachView } = await load('render/stationApproach');
   const { SUMMIT, ECHO_TREE_GROVES } = await load('render/heroSites');
   const { AdventureCommons } = await load('render/AdventureCommons');
   const { SanctuaryPortals } = await load('render/SanctuaryPortals');
   const { ExpeditionVistas } = await load('render/ExpeditionVistas');
   const { GorgeRockRims } = await load('render/GorgeRockRims');
-  const { SANCTUARIES } = await load('rpg/sanctuaries');
-  const { crowdsLodge } = await load('render/lodgeSites');
+  const { SANCTUARIES, sanctuaryApproach } = await load('rpg/sanctuaries');
+  const { crowdsLodge, deskAt } = await load('render/lodgeSites');
   const { FarRanges } = await load('render/FarRanges');
   const { FrontierLandmarks } = await load('render/FrontierLandmarks');
-  const { citizenObstacles } = await load('render/citizens');
-  const { SETTLEMENTS } = await load('graph/outerRanges');
-  const { MacroContinentTerrain, PineAndCrystalGroves, BossCombatArenas, SectorWarpGates } = await load('render/macroTerrain');
+  const { citizenObstacles, citizenAt } = await load('render/citizens');
+  const { CITY_VISITS, COURSES } = await load('graph/cityGuide');
+  const { TRAIL_ROUTES } = await load('render/explorationTrails');
+  const { SETTLEMENTS, FRONTIER_SITES } = await load('graph/outerRanges');
+  const { springObstacles } = await load('render/springTrail');
+  const { TreasureWorld } = await load('render/TreasureWorld');
+  const { TREASURE_SITES } = await load('rpg/treasureSites');
+  const { WILD_HABITATS } = await load('rpg/wildHabitats');
+  const { FIELD_TRIALS } = await load('rpg/fieldTrials');
+  const { RIDGE_HIKE } = await load('rpg/ridgeHike');
+  const { ROAMING_SPOTS } = await load('render/roamingCatalog');
+  const { MacroContinentTerrain, PineAndCrystalGroves, BossCombatArenas, SectorWarpGates, sampleContinentHeight } = await load('render/macroTerrain');
   const { computeLook } = await load('render/look');
   const { renderedGround } = await load('render/renderedGround');
   const { WORLD_NPCS, WORLD_ENEMIES } = await load('rpg/rpgContent');
@@ -157,8 +194,10 @@ try {
   globalThis.document = { createElementNS: () => new EventTarget(), createElement: () => ({
     getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }),
   }) };
-  const stations = WORLD_ISLANDS.map(def => ({ id:def.id, sectorId:def.sectorId,
-    x:def.position[0],z:def.position[2],radius:def.kind === 'terrain' ? def.size*0.85 : 16 }));
+  const stations = WORLD_ISLANDS.map(({id,sectorId,position:[x,,z],kind,size}) => ({
+    id,sectorId,x,z,radius:kind==='terrain' ? size*.85 : 16,
+    coping:{ y:sampleContinentHeight(x,z)+1.65, radius:kind==='terrain' ? size*.74 : 13.35 },
+  }));
   const neighbors = WORLD_NPCS.map(n => ({id:n.id,sectorId:n.sectorId,x:n.position[0],z:n.position[2],radius:0.62}));
   const goals = [];
   const add = (p, reach) => goals.push({ id:p.id,sectorId:p.sectorId,x:p.x,z:p.z,reach });
@@ -188,23 +227,106 @@ try {
     const visibleGround = renderedGround(terrain.group);
     const portals = new SanctuaryPortals(true,compact);
     const rocks = new GorgeRockRims(visibleGround,compact);
-    const groves = new PineAndCrystalGroves(compact,[],visibleGround,SANCTUARIES,crowdsLodge);
+    // Use the game's camera clearings, arena floor and ordered exclusions.
+    // A raw terrain sample misses the sidewalk and the raised rim of 2.5.
+    const arenas = new BossCombatArenas(true), gates = new SectorWarpGates(true);
+    const landmarks = WORLD_ISLANDS.map(def => createLandmark({def, reduceMotion:true}));
+    const barriers = [...arenas.paving,...rocks.outcrops];
+    const views = WORLD_ISLANDS.map((def,i) => stationApproachView(def,landmarks[i].approachView(),barriers));
+    const groves = new PineAndCrystalGroves(compact,views,visibleGround,SANCTUARIES,crowdsLodge);
+    const commons = new AdventureCommons(visibleGround,compact);
+    const expedition = new ExpeditionVistas(EXPEDITION_PLACES,visibleGround);
     const frontier = new FrontierLandmarks(visibleGround,compact);
     const farRanges = new FarRanges(visibleGround,compact);
-    const obstacles = [...frontier.obstacles,...farRanges.obstacles,...citizenObstacles,...stations,...new AdventureCommons(visibleGround,compact).obstacles,...neighbors,
-      ...new ExpeditionVistas(EXPEDITION_PLACES,visibleGround).obstacles,
-      ...rocks.obstacles,...portals.obstacles,
-      ...new BossCombatArenas(true).obstacles,...new SectorWarpGates(true).obstacles];
+    const feetHeight = (x,z) => commons.lane.heightAt(x,z,arenas.standingHeight(x,z,visibleGround(x,z)));
+    const treasure = new TreasureWorld(feetHeight,true);
+    const obstacles = [...stations,...commons.obstacles,...frontier.obstacles,...farRanges.obstacles,
+      ...citizenObstacles,...springObstacles,...treasure.obstacles,...neighbors,...expedition.obstacles,
+      ...rocks.obstacles,...portals.obstacles,...arenas.obstacles,...gates.obstacles];
     const create = () => {
-      const controller = new GroundTravelController({camera:new THREE.PerspectiveCamera(),
-        domElement:new EventTarget(),reduceMotion:true,visibleGround,
+      const controller = new GroundTravelController({camera:new THREE.PerspectiveCamera(49,compact?844/390:16/9,.5,1500),
+        domElement:new EventTarget(),reduceMotion:true,visibleGround:feetHeight,
+        trunkLimit:(eye,boom)=>groves.trunkLimit(eye,boom),
         groveTop:(x,z,pad)=>groves.obstacleTop(x,z,pad),
         rockSurface:(x,z)=>rocks.surface.heightAt(x,z),
         portalFloor:(x,z,h)=>portals.floor.standingHeight(x,z,h)});
       controller.setExclusions(obstacles);
+      if (compact) controller.usePhoneCamera();
       return controller;
     };
     const planner = create(), actor = create();
+    const release = () => {
+      for (const part of [planner,actor,treasure,groves,...landmarks,expedition,farRanges,
+        frontier,commons,gates,arenas,rocks,portals,terrain]) part.dispose();
+    };
+    if (process.argv.includes('--destinations')) {
+      // The layout is shared across terrain resolutions.
+      report.roadside ??= checkRoadside([
+        ...Object.entries(WALKING_APPROACHES),...Object.entries(COURSES),
+        ...TRAIL_ROUTES.map(({region,path},i)=>[region+'-'+i,path]),
+      ],springObstacles,treasure.obstacles);
+      const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+      // Check the actual dry pose. outdoorLanding may search up to 60 m,
+      // but the chart rejects a displaced doorway, shop or camp.
+      function landing(id,point) {
+        assert.ok(point && actor.restoreGroundPosition(point.x,point.z,0),id+' blocked landing');
+        const feet = actor.getPlayerPosition();
+        const chest = treasure.nearby(feet);
+        assert.ok(!chest,id+' landing captured by '+chest?.id);
+        report.landings.push({compact,id,x:feet.x,y:feet.y,z:feet.z});
+        return feet;
+      }
+      function fixed(id,entry) {
+        const p = actor.outdoorLanding(entry.x,entry.z,0);
+        assert.ok(p && distance(entry,p)<=.321,id+' displaced doorway');
+        return landing(id,p);
+      }
+      for (const [id,c] of Object.entries(ADVENTURE_CAMPS)) fixed(id,{x:c.x+1.65,z:c.z+c.arrivalOffsetZ});
+      fixed(HARBOR_MEADOW.id,HARBOR_MEADOW);
+      for (const s of [...SETTLEMENTS,...HALL_STOPS,CITY_WARP]) fixed(s.id,s.landing);
+      for (const s of CITY_VISITS) {
+        const p = fixed(s.id,s);
+        assert.equal(citizenAt(p.x,p.z)?.id,s.npc.id,s.id+' wrong host');
+      }
+      for (const s of SANCTUARIES) fixed(s.id,sanctuaryApproach(s,3.5));
+      const approach = (s,r,yaw=0) => landing(s.id,actor.outdoorApproach(s.x,s.z,r,yaw));
+      ADVENTURE_GATES.forEach((g,i)=>approach({...g,id:'gate-'+i},7.5,-Math.PI/2));
+      for (const s of [...WILD_HABITATS,...FIELD_TRIALS]) approach(s,4.5);
+      for (const s of EXPEDITION_PLACES) approach(s,4,s.arrivalYaw);
+      for (const s of FRONTIER_SITES) approach(s,4,s.yaw);
+      for (const s of RIDGE_HIKE) approach(s,4);
+      for (const s of ROAMING_SPOTS) approach(s,3,s.facing);
+      for (const s of neighbors) approach(s,5);
+      // Match the selected ruin's edge and prefer the quiet side of it,
+      // including the fallback used when every entrance has a nearby prompt.
+      const quiet = (x,z) => !deskAt(x,z)
+        && !FIELD_TRIALS.some(s=>distance({x,z},s)<=5)
+        && !ADVENTURE_GATES.some(s=>distance({x,z},s)<=10)
+        && !WILD_HABITATS.some(s=>distance({x,z},s)<=29)
+        && !neighbors.some(s=>distance({x,z},s)<=9.5)
+        && !SANCTUARIES.some(s=>Math.hypot(x-s.entryX,z-s.entryZ)<=8.5
+          || (s.hiddenTrigger && distance({x,z},s.hiddenTrigger)<=s.hiddenTrigger.radius));
+      for (const [i,s] of stations.entries()) {
+        const eye=views[i].position, yaw=Math.atan2(eye.x-s.x,eye.z-s.z);
+        const matches=(x,z)=>stations.every((other,j)=> {
+          const delta=distance({x,z},other)-other.radius-(distance({x,z},s)-s.radius);
+          return delta>0 || (delta===0 && j<=i);
+        });
+        const probe = accept => actor.outdoorApproach(s.x,s.z,s.radius+6,yaw,accept);
+        landing(s.id,probe((x,z)=>matches(x,z)&&quiet(x,z)) ?? probe(matches));
+      }
+
+      // A treasure is usable only from a dry place on the correct vertical
+      // layer. Proximity on the other side of a cliff is not sufficient.
+      for (const s of TREASURE_SITES) {
+        const p=actor.outdoorApproach(s.x,s.z,3.6,s.yaw,(x,z)=>{
+          if (!planner.restoreGroundPosition(x,z,0)) return false;
+          return treasure.nearby(planner.getPlayerPosition())?.id===s.id && !citizenAt(x,z);
+        });
+        assert.ok(p,s.id+' no reachable interaction');
+        report.treasures.push({compact,id:s.id,x:p.x,z:p.z});
+      }
+    }
     if (process.argv.includes('--glide')) {
       report.glides ??= [];
       for (const [x,z,range,dryRun] of [[-53,227,28,true],[-53,227,46,true],[222,-36,28,false]]) {
@@ -303,8 +425,7 @@ try {
     report.lake.push({compact,closest});
     actor.setMoveInput(0,0);
     if (process.argv.includes('--lake-only')) {
-      planner.dispose();
-      actor.dispose();
+      release();
       continue;
     }
     // Reopen saves from the dry face before the new spurs existed.
@@ -318,7 +439,6 @@ try {
       report.headwall.push({compact,x,z,landing,distance:Math.hypot(x-landing.x,z-landing.z)});
     }
     // An entrance can pass the proximity test while its forecourt is blocked.
-    const { sanctuaryApproach } = await load('rpg/sanctuaries');
     report.forecourts ??= [];
     for (const def of await content('sanctuaryContent')) {
       const route = [];
@@ -381,8 +501,9 @@ try {
 
     if (process.argv.includes('--compass') || process.argv.includes('--destinations')) {
       report.compass ??= [];
-      const paths = JSON.parse(await readFile('src/world/graph/walkingApproaches.json','utf8'));
       const indexed = new Map(goals.map(g => [g.id,g]));
+      const expeditions = new Map(EXPEDITION_PLACES.map(place => [place.id,place]));
+      const rooms = new Set((await content('sanctuaryContent')).map(s => s.id));
       const runs = [
         [{x:-34.782560316244094,z:-51.36370397476069},'dawn-cavern'],
         [{x:-32.099060444274485,z:-44.97196375272432},'dawn-cavern'],
@@ -404,11 +525,22 @@ try {
           const camp=ADVENTURE_CAMPS[stop.sectorId];
           runs.push([{x:camp.x+1.65,z:camp.z+camp.arrivalOffsetZ},stop.id],[stop.landing,stop.id]);
         }
-        const rooms = new Set((await content('sanctuaryContent')).map(s => s.id));
+        for (const stop of EXPEDITION_PLACES) {
+          const camp = ADVENTURE_CAMPS[stop.sectorId];
+          runs.push([{x:camp.x+1.65,z:camp.z+camp.arrivalOffsetZ},stop.id]);
+        }
         for (const goal of goals) {
           if (!goal.id.startsWith('island-') && !rooms.has(goal.id)) continue;
           const camp = ADVENTURE_CAMPS[goal.sectorId];
           runs.push([{ x: camp.x + 1.65, z: camp.z + camp.arrivalOffsetZ }, goal.id]);
+        }
+        // The same portal can be a main-story waypoint (8 m) or a
+        // hand-picked chart target (5 m). Exercise both stopping radii.
+        for (const room of SANCTUARIES) {
+          const camp=ADVENTURE_CAMPS[room.sectorId];
+          const from={x:camp.x+1.65,z:camp.z+camp.arrivalOffsetZ};
+          const result=followCompass(actor,from,indexed.get(room.id),5,'sanctuary-'+room.id);
+          report.compass.push({compact,from,id:room.id,tracked:true,...result});
         }
       }
       for (const [origin,...targets] of runs) {
@@ -416,11 +548,11 @@ try {
         for (const id of targets) {
           const goal = indexed.get(id);
           const key = id.startsWith('island-') ? id.slice(7).replace('-','.')
-            : id.startsWith('gate-') ? 'gate-'+(Number(id.split('-')[1])-1) : id.startsWith('hall-')||id===CITY_WARP.id ? id : 'sanctuary-'+id;
-          const route = paths[key]?.map(([x,z]) => ({x,z}));
+            : id.startsWith('gate-') ? 'gate-'+(Number(id.split('-')[1])-1) : rooms.has(id) ? 'sanctuary-'+id : id;
+          const expedition = expeditions.get(id);
           const reach = id.startsWith('island') ? goal.reach+3 : id.startsWith('gate') ? 10
-            : id.startsWith('boss') ? 20 : id.startsWith('hall-') ? HALL_REACH : id===CITY_WARP.id ? 5 : 8;
-          const result = followCompass(actor,from,goal,reach,route);
+            : id.startsWith('boss') ? 20 : id.startsWith('hall-') ? HALL_REACH : id===CITY_WARP.id || expedition ? 5 : 8;
+          const result = followCompass(actor,from,goal,reach,key,expedition);
           console.log('HUD',compact,id,result.passed,result.samples?.at(-1)?.range);
           report.compass.push({compact,from,id,...result});
           if (!result.passed) break;
@@ -468,11 +600,7 @@ try {
       console.log('link',compact,from,to,last.passed,last.frames ?? last.rejectedEdges);
     }
     await writeFile(out,JSON.stringify(report));
-    planner.dispose();
-    actor.dispose();
-    farRanges.dispose();
-    frontier.dispose();
-    groves.dispose();
+    release();
   }
   if (process.argv.includes('--lake-only')) {
     await writeFile(out,JSON.stringify(report));

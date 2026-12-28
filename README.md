@@ -1,26 +1,32 @@
 <div align="center">
 
-# Skyvale · 晴岚物语
+# Skyvale · 苍岚之境｜御风群岛与灵契纪行
 
-**Fly across the islands with a spirit companion and train your first model along the way.**
+**Befriend wild spirits and ride the wind across the islands.**
 
 [简体中文](./README.zh-CN.md) · [Play locally](#quick-start) · [Island guide](#island-guide) · [Training lab](#training-lab)
+
+[Display names and stable IDs](./docs/contracts/names.md)
 
 </div>
 
 ![A traveller and a blue spirit among wildflowers, overlooking a lakeside castle and sailing ships at sunset](./docs/showcase/journey/harbor-meadow.webp)
 
-*Harbor Meadow at sunset. New journeys start on this hillside. To visit from an existing save, search the travel chart for 晴帆花坡 and select 传送.*
+*Dawn Meadow at sunset. New journeys start on this hillside. To visit from an existing save, search the travel chart for 朝岚花坡 and select 传送.*
 
 ## Your first expedition
 
-Skyvale is an open-source 3D adventure RPG. Follow the compass for about 62 metres to meet your mentor in Bellwind.
+Skyvale is an open-source 3D adventure RPG. In Adventure mode, the default mode, follow your compass from Dawn Meadow to Windward Fields.
 
-A set of photos shows the same stone bridge from almost identical angles. If you put some of those photos in your training set and the rest in your test set, can you trust the result? Solve the field trial, then change your companion’s training examples and see how its abilities change.
+Pick up a letter at Homeward Market and ride through the streets with your companion. In Cloud Crown, take off from the falconry and fly through eight golden rings.
 
-Or follow the coast first. The two towns have 62 residents and 12 commissions between them. Wild spirits make their homes at 28 landmarks. Watch them up close, challenge them and choose who travels with you.
+The two towns have 62 residents and 12 commissions between them. Look for 51 species at [68 wildlife observation spots](./docs/contracts/names.md#野外出没地). Some spirits appear only at a particular time of day or in the right weather.
 
-| Follow the pennants through Bellwind Market | Meet a wild spirit under the blossoms |
+Open **旅行行囊 → 伙伴** to see the companion roster (伙伴名册). On your current companion’s card, choose **互动**. You can pet them (抚摸), offer fruit (递果子), high-five (击掌) or cheer them on (加油). The traveller and the companion move independently and respond to each other.
+
+Choose **乘风飞行** to fly side by side (伴飞), **展开护罩** for a protective shield (协防), or **协力追击** for a follow-up attack. Each fighter keeps their own resonance when you switch. At three points, they can use a **Resonance Art** (共鸣技). See the [companion and battle guide](./docs/progress/fusion.md) for controls and checks.
+
+| Follow the pennants through Homeward Market | Meet a wild spirit under the blossoms |
 | :---: | :---: |
 | ![The traveller and companion on a market street lined with colourful stalls](./docs/progress/spring/street.webp) | ![A small blue and white spirit approaches the party under a flowering tree](./docs/progress/spring/wild.webp) |
 
@@ -31,16 +37,16 @@ Look for red sails along the southern shore and a flying whale between the snowy
 | Red Sails Anchorage | Snowfall in Cloudwhale Fjord |
 | :---: | :---: |
 | ![Two red-sailed vessels beneath a bright blue sky](./docs/showcase/journey/red-sails.webp) | ![A whale gliding between snowy cliffs above the pines](./docs/showcase/journey/sky-whale.webp) |
-| **The lantern bridge to the pagoda** | **The reflecting pool in Mirror Illusion** |
+| **The lantern bridge to the pagoda** | **The reflecting pool in Moonmirror Gallery** |
 | ![Rows of lanterns and pink blossoms leading to a pagoda at dusk](./docs/showcase/journey/lanterns.webp) | ![Arches and hanging blossoms reflected in a starlit sanctuary](./web/public/art/sanctuary-illusion-ocean.webp) |
 | **Above the falls at Golden Rim** | **Flying over Cloud Crown by moonlight** |
-| ![A traveller with blue wings flying past cascades in a mountain valley](./docs/showcase/journey/canyon-flight.webp) | ![A traveller in flight above the castle spires under a blue-green aurora](./docs/showcase/journey/aurora.webp) |
+| ![An earlier flight scene above the waterfalls of Golden Rim](./docs/showcase/journey/canyon-flight.webp) | ![A view above the castle spires under a blue-green aurora](./docs/showcase/journey/aurora.webp) |
 
-These are Web edition scenes with the controls hidden for the landscape shots. See the [capture notes and six full-resolution scenes](./docs/showcase/MANIFEST.md) and [more views of the towns and their quests](./docs/progress/threejs-handoff.md#本次实景).
+These Web edition landscapes have the controls hidden. The two flight images show an earlier version of the character animations. See the [capture notes and six full-resolution scenes](./docs/showcase/MANIFEST.md) and [more views of the towns and their quests](./docs/progress/threejs-handoff.md#本次实景).
 
 ## Training lab
 
-The Web edition has **20 guided chapters and an open lab**. Follow the questions you encounter in the story or jump straight into an experiment. Make a prediction, change one setting and check your idea against the plot.
+Optional study mode includes **20 guided chapters and an open lab**. Choose a topic or jump straight into an experiment. Make a prediction, change one setting and check your idea against the plot.
 
 | Two moons · Watch the decision boundary bend | Attention · Pick a word and follow its connections |
 | :---: | :---: |
@@ -70,7 +76,7 @@ Use the address printed by Vite. These shortcuts work on the default port, 5173.
 | Explore with the gates open. Some encounters still require a minimum level. | [Playtest](http://127.0.0.1:5173/?playtest=1#/world) |
 | Go straight to an experiment | [Two moons](http://127.0.0.1:5173/#/lab?tab=moons) · [Attention](http://127.0.0.1:5173/#/lab?tab=attention) · [Autograd](http://127.0.0.1:5173/#/lab?tab=autograd) · [Pipeline](http://127.0.0.1:5173/#/pipeline) |
 
-**On desktop**, move with `W A S D`, drag to look around and press `E` to fly with your companion.
+**On desktop**, move with `W A S D` and drag to look around. Press `E` to use your current companion’s ability. With a flight companion, press `E` to take off, hold Space to climb and press `E` again to land.
 
 **On a phone**, turn to landscape. Touch the lower left to anchor the joystick, drag to walk and release to stop. The next touch sets a new centre. Swipe on the right to look around and pinch to zoom.
 

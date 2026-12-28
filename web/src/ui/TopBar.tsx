@@ -1,3 +1,4 @@
+import { BRAND } from '@/app/brand';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSettings, type MotionPref, type ThemePref, type UiEffectsPref } from '@/app/settings';
 import { useRoute } from '@/app/router';
@@ -78,7 +79,7 @@ export function TopBar({ breadcrumb, keepNav = false, actions }: TopBarProps) {
           <div className="topbar__left">
             <a href="#/" className="brand" aria-label="回到首页">
               <span className="brand__mark"><BrandMark size={21} /></span>
-              <span className="brand__name">晴岚物语 <span className="brand__badge">SKYVALE</span></span>
+              <span className="brand__name">{BRAND.zh} <span className="brand__badge">{BRAND.en}</span></span>
             </a>
 
             {showMainNav ? (

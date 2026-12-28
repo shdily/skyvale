@@ -1,33 +1,7 @@
-/* ============================================================================
-   宠物互动 / 特训面板（PetInteractionPanel / PetTrainingPanel，T05 最小补齐）。
-   —— 面板表面复用 .card / .stat / .btn 基础样式（components.css），本文件只做
-      两件事：① 给悬空的 .pet-interaction-panel / .pet-training-panel 类名一个
-      最小落点；② 收纳原先内联硬编码的颜色钩子（亲密度衰减提示、训练体力条）。
-   —— 配色一律走 tokens.css / amber-surfaces.css 变量，不硬编码主题色。
-   ========================================================================== */
-
 .pet-interaction-panel,
 .pet-training-panel {
   color: var(--text);
   font-size: 13px;
-}
-
-/* 训练体力条（PetTrainingPanel）：轨道 + 填充；体力 < 25 时转低量色。 */
-.pet-care__meter {
-  height: 8px;
-  margin-top: 6px;
-  border-radius: 4px;
-  background: var(--line);
-}
-
-.pet-care__meter-fill {
-  height: 100%;
-  border-radius: 4px;
-  background: var(--c-val);
-}
-
-.pet-care__meter-fill.is-low {
-  background: var(--c-loss);
 }
 
 /* 亲密度衰减提示（PetInteractionPanel）。 */
@@ -35,4 +9,144 @@
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--c-loss);
+}
+.pet-care__actions,
+.pet-care__growth {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  align-items: center;
+}
+.pet-care__growth {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  color: var(--text-2);
+}
+.pet-care__growth strong {
+  color: var(--accent-strong);
+}
+.pet-care__message {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 12px;
+  background: var(--voyage-card, var(--surface-1));
+  border-inline-start: 3px solid var(--accent-strong);
+  border-radius: 6px;
+}
+.pet-interaction-panel button.btn {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+
+.pet-care__body {
+  display: grid;
+  gap: 14px;
+  padding: 12px;
+}
+
+.pet-care__body p {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.pet-care__body progress {
+  display: block;
+  width: 100%;
+  height: 11px;
+  margin-top: 5px;
+  accent-color: var(--pc-sea, var(--c-val));
+}
+
+.pet-care__friend, .pet-care__select {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pet-care__select select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding-inline: 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--voyage-card, var(--surface-1));
+}
+
+.pet-care__friend > div { flex: 1; }
+.pet-care__portrait {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--voyage-card, var(--surface-1));
+}
+
+.pet-care__portrait[data-shiny] {
+  box-shadow: 0 0 0 2px var(--pc-gold, var(--accent-strong));
+}
+
+.pet-care__portrait svg { width: 92%; height: auto; }
+.pet-care__portrait[data-shiny] svg { filter: hue-rotate(58deg) saturate(1.22); }
+
+.pet-care__options,
+.pet-care__bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pet-care__options .btn {
+  min-height: 54px;
+  white-space: normal;
+}
+
+.pet-care__options small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 450;
+}
+
+.pet-care__body button.btn { min-height: 44px; touch-action: manipulation; }
+.pet-care__body .pet-care__options .btn { min-height: 54px; }
+.pet-care__relay .pet-care__actions { justify-content: space-between; margin: 0; }
+.pet-care__notes, .pet-care__chimes {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  text-align: center;
+}
+.pet-care__notes { grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; }
+.pet-care__notes li {
+  padding: 6px 0;
+  border-bottom: 2px solid var(--line);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.pet-care__notes [data-hit] { color: var(--pc-sea, var(--c-val)); }
+.pet-care__notes [aria-current] {
+  font-weight: 700;
+  color: var(--accent-strong);
+  border-color: currentColor;
+}
+.pet-care__chimes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pet-care__body .pet-care__chimes .btn {
+  flex-direction: column;
+  min-height: 72px;
+  gap: 3px;
+}
+@media (max-height: 540px) {
+  .pet-care__body { gap: 8px; padding: 6px; }
+  .pet-care__notes, .pet-care__chimes { margin: 5px 0; }
+  .pet-care__body .pet-care__chimes .btn { min-height: 48px; flex-direction: row; }
 }

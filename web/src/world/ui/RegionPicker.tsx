@@ -2,12 +2,15 @@ import { useMemo, type ReactNode } from 'react';
 import { Dialog, Icon } from '@/ui/components';
 import { availableRegions } from '../rpg/sectorRegions';
 import {
-  ENCOUNTER_REGIONS, encounterOdds, timeSlotAt, TIME_SLOT_LABELS,
+  ENCOUNTER_REGIONS, encounterOdds, timeSlotAt, TIME_SLOT_LABELS, type TimeSlotId, wildSky, WILD_WEATHER_LABELS,
 } from '../rpg/wildEncounter';
+import type { WeatherPreset } from '../render/look';
 import { RARITY_LABELS } from '../rpg/petIV';
 import './survey-map.css';
 
 export interface RegionPickerProps {
+  time?: TimeSlotId;
+  weather?: WeatherPreset;
   level: number;
   onPick: (regionId: string) => void;
   onClose: () => void;
@@ -76,20 +79,20 @@ const plates: Record<string, ReactNode> = {
   </>,
 };
 
-export function RegionPicker({ level, onPick, onClose }: RegionPickerProps) {
-  const timeSlot = timeSlotAt(new Date());
+export function RegionPicker({ level, time, weather, onPick, onClose }: RegionPickerProps) {
+  const timeSlot = time ?? timeSlotAt(new Date());
   const unlockedIds = useMemo(
     () => new Set(availableRegions(level).map((region) => region.id)),
     [level],
   );
   const rows = useMemo(
-    () => ENCOUNTER_REGIONS.map((region) => ({ region, odds: encounterOdds(region.id, timeSlot) })),
-    [timeSlot],
+    () => ENCOUNTER_REGIONS.map((region) => ({ region, odds: encounterOdds(region.id, timeSlot, weather) })),
+    [timeSlot, weather],
   );
 
   return (
     <Dialog open onClose={onClose} title="野外探索" wide
-      eyebrow={`当地时段 · ${TIME_SLOT_LABELS[timeSlot]}　可前往 ${unlockedIds.size}/${rows.length}　驯灵师 Lv.${level}`} bodyScroll>
+      eyebrow={`${TIME_SLOT_LABELS[timeSlot]}${weather ? ' · ' + WILD_WEATHER_LABELS[wildSky(timeSlot, weather)] : ''}　可前往 ${unlockedIds.size}/${rows.length}　驯灵师 Lv.${level}`} bodyScroll>
       <div className="survey-map">
         {rows.map(({ region, odds }) => {
           const unlocked = unlockedIds.has(region.id);

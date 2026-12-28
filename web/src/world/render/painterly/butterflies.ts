@@ -85,11 +85,19 @@ export function createButterflies(air: PainterlyAir, ground: THREE.DataTexture, 
       landing.r = meadowHeight(dest);
       vec3 transformed = vec3(dest.x, mix(fTop.y + 0.014,
         landing.r + 0.30 + 1.30 * aNoise(vec2(phase, seed.z * 41.0)), flight), dest.y);
-      // Launch away from a passing foot, settle back on the same flower.
-      vec2 scatter = normalize(gW-uFoot.xz+.36*gFace+vec2(.0001));
-      transformed.xz += scatter * alarm * (.48+.55*seed.w);
-      transformed.y += alarm * (1.15+.56*seed.z);
-      flight = max(flight,alarm);
+      // LEAN supplies two independent offsets. A cleared footprint retains
+      // its last coordinates, so a rider's wake must use the flight origin.
+      if (alarm>0. && uHighland>0.) {
+        bool wake = uGroundMotion.w>0. && dot(relative,relative)<100.;
+        vec2 away = wake ? relative : fromFoot;
+        // Directly underneath the rider, fan out along each flower's lean.
+        // Elsewhere a little variation keeps neighbours from flying in lockstep.
+        vec2 outward = dot(away,away)>1e-8 ? normalize(away) : gFace;
+        vec2 scatter = normalize(outward+.27*gFace);
+        transformed.xz += scatter * alarm * (.48+.55*seed.w);
+        transformed.y += alarm * (1.15+.56*seed.z);
+        flight = max(flight,alarm);
+      }
       float present = smoothstep(.02,.17,fTall) * (1.-frost) * smoothstep(0.18, 0.27, min(gGround.b, landing.b)) * gIn * gKeep;
       float size = (0.097 + 0.046 * seed.z) * present;
       float wingBeat = mix(sin(uNow * 5.2 + seed.x * 90.0),

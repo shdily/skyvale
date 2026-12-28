@@ -21,18 +21,18 @@
       "summary": "护势上限 +25",
       "bonusShield": 25
     },
-    "knowledgeLabel": "梯度下坡晶轨",
+    "knowledgeLabel": "萤晶滑轨",
     "knowledgeModes": [
-      "η 过小 · 停滞",
-      "η 适中 · 稳降",
-      "η 过大 · 震荡"
+      "微光初醒",
+      "绿环引路",
+      "赤焰飞旋"
     ],
     "discoveryCue": "北崖碎石阵后透出青金晶光，顺着石堆火炬与滴水声可寻得洞口。",
-    "gateLinkLabel": "通关后助力开启第一渡门（铃风→银叶）",
+    "gateLinkLabel": "点亮听风原野任意三处遗迹并通关萤晶洞窟，开启第一渡门。",
     "eliteEnemy": {
       "id": "sanctuary-elite-cavern",
       "name": "晶背岩熊",
-      "codename": "LR-OVERSHOOT",
+      "codename": "CRYSTAL-BEAR",
       "sectorId": "sector-start",
       "chapterId": "1.3",
       "level": 3,
@@ -48,19 +48,7 @@
       "patrolRadius": 3.5,
       "rewardXp": 85,
       "rewardCores": 20,
-      "lore": "背上长着萤晶的岩熊。它常在狭谷里一跃过头，前爪落地时会震亮身后的晶簇。",
-      "breakPhases": [
-        {
-          "prompt": "观察晶轨：哪一档步长让晶球稳稳滑入谷底而非反复弹飞？",
-          "options": [
-            "过小步长",
-            "适中学习率",
-            "超大步长"
-          ],
-          "correct": 1,
-          "explain": "适中学习率能沿负梯度稳定下降至谷底。"
-        }
-      ]
+      "lore": "背上长着萤晶的岩熊。它常在狭谷里一跃过头，前爪落地时会震亮身后的晶簇。"
     }
   },
   {
@@ -90,18 +78,18 @@
       "summary": "行进速度 +12%",
       "bonusSpeed": 0.12
     },
-    "knowledgeLabel": "卷积焦散礁池",
+    "knowledgeLabel": "水帘映花阵",
     "knowledgeModes": [
-      "1×1 孤立点测",
-      "3×3 局部边缘核",
-      "2×2 池化降采样"
+      "一滴清露",
+      "碧波成花",
+      "金鳞满池"
     ],
     "discoveryCue": "镜泉叠崖南行途中，白沫飞溅的湿岩小径旁藏着通往瀑后的水帘入口。",
-    "gateLinkLabel": "通关可与月镜水廊任选其一解锁第二渡门",
+    "gateLinkLabel": "点亮银叶林海任意四处遗迹，再通关飞瀑花庭或月镜水廊，开启第二渡门。",
     "eliteEnemy": {
       "id": "sanctuary-elite-grotto",
-      "name": "铃潮飞鳐",
-      "codename": "ALIAS-VORTEX",
+      "name": "鸣潮飞鳐",
+      "codename": "SURF-GLIDER",
       "sectorId": "sector-arch",
       "chapterId": "2.2",
       "level": 5,
@@ -117,25 +105,13 @@
       "patrolRadius": 4,
       "rewardXp": 110,
       "rewardCores": 25,
-      "lore": "它乘着瀑布升起的气流滑翔。颔下的晶铃一响，水面上的光斑就会交叠。",
-      "breakPhases": [
-        {
-          "prompt": "水底礁阵中，3×3 卷积核滑过全图为何能提炼统一轮廓？",
-          "options": [
-            "每格参数独立乱猜",
-            "权重共享并提取局部相邻边缘",
-            "直接丢弃全部边缘"
-          ],
-          "correct": 1,
-          "explain": "同一 3×3 核跨位置共享权重，对局部轮廓保持平移等变。"
-        }
-      ]
+      "lore": "它乘瀑布升起的气流滑翔。颔下的晶石一响，整片礁池便漾开金色的花。"
     }
   },
   {
     "id": "mirror-illusion",
     "name": "月镜水廊",
-    "subtitle": "幻境秘境 · 低重镜湖",
+    "subtitle": "镜湖秘境 · 浮光倒影",
     "sectorId": "sector-arch",
     "form": "illusion",
     "entryX": 148,
@@ -154,19 +130,19 @@
       "summary": "伙伴技能冷却 -18%",
       "cooldownReduction": 0.18
     },
-    "knowledgeLabel": "自注意力折光阵",
+    "knowledgeLabel": "月镜折光阵",
     "knowledgeModes": [
-      "仅邻近盲连",
-      "跨距自注意力",
-      "多头并行折光"
+      "月弦初升",
+      "青辉连镜",
+      "金光交织"
     ],
     "discoveryCue": "银叶林海深处的浮空水镜拱门随两座遗迹亮起而泛起紫青涟漪。",
-    "gateLinkLabel": "通关后助力开启第二渡门（银叶→暮潮）",
+    "gateLinkLabel": "点亮银叶林海任意四处遗迹，再通关月镜水廊或飞瀑花庭，开启第二渡门。",
     "requiresMirrorRuins": 2,
     "eliteEnemy": {
       "id": "sanctuary-elite-illusion",
       "name": "月镜灵狐",
-      "codename": "CONTEXT-DRIFT",
+      "codename": "MOON-MIRROR",
       "sectorId": "sector-arch",
       "chapterId": "2.3",
       "level": 6,
@@ -182,19 +158,7 @@
       "patrolRadius": 4.2,
       "rewardXp": 130,
       "rewardCores": 30,
-      "lore": "常藏在月镜下的白尾灵狐。三尾同时摇动时，倒影会偏离它站立的石阶。",
-      "breakPhases": [
-        {
-          "prompt": "镜面折光阵显示：自注意力为何能直接连结相隔遥远的两座石柱？",
-          "options": [
-            "只看相邻一格",
-            "通过 Q·K 点积权重任意跨距直连",
-            "随机切断远距离边"
-          ],
-          "correct": 1,
-          "explain": "在这个全局注意力示例中，掩码允许的远近位置都能参与加权。位置编码和掩码仍会改变关联。"
-        }
-      ]
+      "lore": "常藏在月镜下的白尾灵狐。三尾同时摇动时，倒影会偏离它站立的石阶。"
     }
   },
   {
@@ -224,18 +188,18 @@
       "summary": "精灵灵力 +10",
       "bonusDamage": 10
     },
-    "knowledgeLabel": "三幕训练残响回廊",
+    "knowledgeLabel": "归航星盘",
     "knowledgeModes": [
-      "正则化平顺",
-      "LoRA 低秩旁路",
-      "收敛稳定态"
+      "赤星破岩",
+      "紫星护航",
+      "金星引渡"
     ],
-    "discoveryCue": "击败暮潮首领「长夜领主」后，巨城遗址前庭的古老星盘封印将重燃金紫光芒。",
+    "discoveryCue": "击败永夜司命，星落海岸北边的潮汐圣殿就会开启。带上协击、守护和飞行伙伴，去寻最后一枚星盘印。",
     "requiresBossId": "boss-entropy-overlord",
     "eliteEnemy": {
       "id": "sanctuary-elite-ruins",
       "name": "曜冠狮鹫",
-      "codename": "ENTROPY-ECHO",
+      "codename": "SUN-CREST",
       "sectorId": "sector-deep",
       "chapterId": "3.9",
       "level": 9,
@@ -251,19 +215,7 @@
       "patrolRadius": 4.5,
       "rewardXp": 200,
       "rewardCores": 45,
-      "lore": "守在第三座残响台上的狮鹫。它用赤金羽翼收拢回廊中的风，守护最后一枚星盘印。",
-      "breakPhases": [
-        {
-          "prompt": "回顾三座残响台：稳定微调大模型的正确组合是？",
-          "options": [
-            "放大噪声并全量乱改",
-            "正则防过拟合 + 低秩 LoRA 旁路 + 稳态收敛验证",
-            "跳过验证集只看训练误差"
-          ],
-          "correct": 1,
-          "explain": "正则约束、冻结主干配 LoRA 旁路与严格验证收敛构成完整工程闭环。"
-        }
-      ]
+      "lore": "守在第三座残响台上的狮鹫。它用赤金羽翼收拢回廊中的风，守护最后一枚星盘印。"
     }
   }
 ]

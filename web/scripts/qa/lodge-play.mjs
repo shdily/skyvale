@@ -90,7 +90,7 @@ try{
       const action=page.locator('.world__interact-prompt');
       await action.waitFor();
       await press(action);
-      const panel=page.locator(({forge:'[role=dialog][aria-label="旅人行装工坊"]',routes:'#travel-log',companions:mobile?'.album-roll button':'.companion-roster__card'})[a.use]).first();
+      const panel=page.locator(({forge:'[role=dialog][aria-label="行旅风物工坊"]',routes:'#travel-log',companions:mobile?'.album-roll button':'.companion-roster__card'})[a.use]).first();
       await panel.waitFor();
       await shot('opened');
       await page.keyboard.press('Escape');

@@ -1,14 +1,6 @@
 import config from './companionSpecies.json' with { type: 'json' };
-import { knowledgeById, type KnowledgeId, type KnowledgeProgress } from '@/world/learning/knowledge';
 
-/**
- * 知识主题进化系统：进化不是单纯升级，而是"知识理解的具象化"。
- * 掌握某知识主题 + 阶位达标 → 点亮进化纹路 → 形态升华（保留阶位与训练记录）。
- *
- * 数据源：companionSpecies.json 顶层 "evolution" 段（本模块是唯一权威出口）。
- * 本文件不导入 modelCompanions 的运行时值，避免循环依赖（modelCompanions 反向依赖本模块）。
- */
-
+/** 阶位来自碎片特训，亲密度来自喂养和互动。形态变更保留伙伴的原始 ID。 */
 export type PetId = keyof typeof config.species;
 export type PetAbility = 'assist' | 'flight' | 'guard';
 export type EvolutionBoostKey = 'damage' | 'guardMs' | 'flightDistance';
@@ -17,8 +9,8 @@ export type EvolutionBoost = Partial<Record<EvolutionBoostKey, number>>;
 export interface EvolutionCondition {
   /** 需要的伙伴阶位（1–3）。 */
   minRank: number;
-  /** 需要掌握的知识主题（knowledgeGraph.json 真实节点 ID）。 */
-  knowledgeThemes: KnowledgeId[];
+  /** 共享亲密度（0–10），公园互动也会提升。 */
+  minBond: number;
   /** 可选进化道具 ID；null 表示无需道具。 */
   item: string | null;
 }
@@ -57,8 +49,7 @@ export interface EvolutionCheck {
   missing: {
     /** 阶位不足时给出所需阶位。 */
     rank?: number;
-    /** 尚未掌握的主题。 */
-    themes?: KnowledgeId[];
+    bond?: number;
     /** 缺少的道具 ID。 */
     item?: string;
   };
@@ -78,14 +69,8 @@ const lines = (config as unknown as { evolution?: Record<string, EvolutionNode[]
 
 const chainCache = new Map<string, EvolutionStage[]>();
 
-function themeLabel(theme: KnowledgeId): string {
-  const node = knowledgeById(theme);
-  const title = node?.title ?? theme;
-  return title.split(' · ').at(-1) ?? title;
-}
-
 export function getEvolutionNodes(petId: string): readonly EvolutionNode[] {
-  return lines[petId] ?? [];
+  return Object.hasOwn(lines, petId) ? lines[petId] : [];
 }
 
 /** 最终阶数；0 表示该宠物没有进化链。 */
@@ -98,7 +83,7 @@ export function getEvolutionChain(petId: string): EvolutionStage[] {
   const cached = chainCache.get(petId);
   if (cached) return cached;
   const species = speciesById[petId];
-  if (!species) return [];
+  if (!Object.hasOwn(speciesById, petId)) return [];
   const stages: EvolutionStage[] = [{
     stage: 0,
     formId: petId,
@@ -133,7 +118,7 @@ export function getEvolutionChain(petId: string): EvolutionStage[] {
 export function evolutionStageView(petId: string, stage: number): EvolutionStage {
   const chain = getEvolutionChain(petId);
   if (!chain.length) return { stage: 0, formId: petId, formName: '', formAccent: '#ffffff', ability: 'assist', abilityBoost: {}, condition: null };
-  const clamped = Math.max(0, Math.min(stage, chain.length - 1));
+  const clamped = Number.isFinite(stage) ? Math.max(0, Math.min(Math.floor(stage), chain.length - 1)) : 0;
   return chain[clamped];
 }
 
@@ -152,18 +137,15 @@ export function nextEvolutionForm(petId: string, currentStage: number): string |
   return getEvolutionChain(petId)[currentStage + 1]?.formId ?? null;
 }
 
-/**
- * 判定是否满足进化条件（team-lead 规格签名，附加 currentStage 参数：
- * 进化逐阶进行，必须知道当前形态阶）。
- */
+/** 进化逐阶进行，每次仅判定下一形态。 */
 export function canEvolve(
   petId: string,
   rank: number,
   currentStage: number,
-  learned: KnowledgeProgress,
+  bond = 0,
   inventory?: Readonly<Record<string, number>>,
 ): boolean {
-  return checkEvolution(petId, rank, currentStage, learned, inventory).ok;
+  return checkEvolution(petId, rank, currentStage, bond, inventory).ok;
 }
 
 /** 进化判定 + 中文原因 + 缺失明细（UI 提示用）。 */
@@ -171,21 +153,20 @@ export function checkEvolution(
   petId: string,
   rank: number,
   currentStage: number,
-  learned: KnowledgeProgress,
+  bond = 0,
   inventory?: Readonly<Record<string, number>>,
 ): EvolutionCheck {
   const chain = getEvolutionChain(petId);
   const next = chain[currentStage + 1];
   if (!next?.condition) return { ok: false, reason: '已是完全体，没有更高的进化形态。', missing: {} };
-  const { minRank, knowledgeThemes, item } = next.condition;
+  const { minRank, minBond, item } = next.condition;
   const missing: EvolutionCheck['missing'] = {};
   if (!Number.isFinite(rank) || rank < minRank) missing.rank = minRank;
-  const unlearned = knowledgeThemes.filter((theme) => learned[theme] !== true);
-  if (unlearned.length) missing.themes = unlearned;
+  if (!Number.isFinite(bond) || bond < minBond) missing.bond = minBond;
   if (item && (inventory?.[item] ?? 0) < 1) missing.item = item;
   const reasons = [
     missing.rank !== undefined ? `阶位不足（需达到 ${missing.rank} 阶）` : '',
-    missing.themes?.length ? `尚未掌握「${missing.themes.map(themeLabel).join('、')}」` : '',
+    missing.bond !== undefined ? `亲密度需达到 ${missing.bond}，试试喂食或抚摸` : '',
     missing.item ? `缺少进化道具「${missing.item}」` : '',
   ].filter(Boolean);
   return reasons.length
@@ -193,17 +174,17 @@ export function checkEvolution(
     : { ok: true, reason: `纹路已点亮，可以进化为「${next.formName}」！`, missing: {} };
 }
 
-/** 扫描全部已拥有伙伴，返回当前可进化的机会列表（训练/知识试炼后检查用）。 */
+/** 扫描全部已拥有伙伴，返回当前可进化的机会列表。 */
 export function findEvolutionOpportunities(
   companions: Readonly<Record<string, number>>,
   stages: Readonly<Record<string, number>> | undefined,
-  knowledge: KnowledgeProgress,
+  bonds: Readonly<Record<string, number>> = {},
   inventory?: Readonly<Record<string, number>>,
 ): EvolutionOpportunity[] {
   const result: EvolutionOpportunity[] = [];
   for (const [petId, rank] of Object.entries(companions)) {
     const current = Math.max(0, Math.floor(stages?.[petId] ?? 0));
-    const check = checkEvolution(petId, rank, current, knowledge, inventory);
+    const check = checkEvolution(petId, rank, current, bonds[petId], inventory);
     if (!check.ok) continue;
     const next = getEvolutionChain(petId)[current + 1];
     if (next) result.push({ petId: petId as PetId, stage: current + 1, next, check });
@@ -215,13 +196,13 @@ export function findEvolutionOpportunities(
 export function evolutionNotice(
   companions: Readonly<Record<string, number>>,
   stages: Readonly<Record<string, number>> | undefined,
-  knowledge: KnowledgeProgress,
+  bonds: Readonly<Record<string, number>> = {},
   inventory?: Readonly<Record<string, number>>,
 ): string | null {
-  const [first] = findEvolutionOpportunities(companions, stages, knowledge, inventory);
+  const [first] = findEvolutionOpportunities(companions, stages, bonds, inventory);
   if (!first) return null;
   const base = getEvolutionChain(first.petId)[0];
-  return `你的「${base.formName}」知识纹路已点亮，可以进化为「${first.next.formName}」了！`;
+  return `你的「${base.formName}」星纹已点亮，可以进化为「${first.next.formName}」了！`;
 }
 
 /* ---------------- 进化特效接口（特效实现不在本模块范围） ---------------- */

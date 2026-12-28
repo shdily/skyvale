@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { gardenCrown, gardenBranch } from './painterly/gardenTrees';
+import { WaysideWonders } from './waysideWonders';
 import { RIDGE_SITES } from '../graph/outerRanges';
 import type { HeightAt } from './renderedGround';
 import { Craft, cream, ink, lamp, marketPaint, oak, slate, teal, trim, vermilion,
@@ -95,25 +97,25 @@ function blossomTerraces(stop:Stop) {
     const knot:Point=[x+.27*lean,y+1.12,z-.11];
     const fork:Point=[x-.16*lean,y+2.16*w,z+.24];
     const top:Point=[x+.82*lean,y+lift+5.71*w,z-.46];
-    c.beam(wood,[x,y-.45,z],knot,.51);
-    c.beam(wood,knot,fork,.41);
-    c.beam(wood,fork,top,.28);
-    c.jewel(rose[1+i%3],...top,1.8,1.37,1.54);
+    gardenBranch(c,wood,[x,y-.45,z],knot,.51);
+    gardenBranch(c,wood,knot,fork,.41);
+    gardenBranch(c,wood,fork,top,.28);
+    gardenCrown(c,rose[1+i%3],...top,1.8,1.37,1.54);
     for(let k=0;k<5;k++){
       const a=i*2.4+k*2*pi/5;
       const sx=Math.cos(a),sz=Math.sin(a),push=1.68+.36*Math.sin(a*3.4);
       const dx=x+sx*push*w,dz=z+sz*push*w;
       const h=y+lift+4.56+.62*Math.sin(3*a)+.43*lean;
       const joint:Point=[x+sx*w,y+lift+2.74+.61*Math.cos(2*a),z+sz*w];
-      c.beam(wood,k%2?knot:fork,joint,.218);
-      c.beam(wood,joint,[dx,h,dz],.152);
-      c.beam(wood,joint,[dx-sz*.96,h-.51,dz+sx*.96],.11);
+      gardenBranch(c,wood,k%2?knot:fork,joint,.218);
+      gardenBranch(c,wood,joint,[dx,h,dz],.152);
+      gardenBranch(c,wood,joint,[dx-sz*.96,h-.51,dz+sx*.96],.11);
       const u=x+sx*1.32,v=z+sz*1.32;
-      c.beam(wood,[x,y+.43,z],[u,stop.ground(u,v)-.1,v],.19);
+      gardenBranch(c,wood,[x,y+.43,z],[u,stop.ground(u,v)-.1,v],.19);
       // A loose, staggered crown reveals the forked branches between sprays.
-      c.jewel(rose[(k+i)%3],dx,h,dz,1.51,1.13,1.42);
-      c.jewel(rose[3+(k+i)%2],dx-.39*sx,h+.76,dz-.34*sz,1.72,1.07,1.61);
-      if(!c.compact)c.jewel(rose[1+(k+i)%3],dx-.94*sz,h-.36,dz+.94*sx,.95,.84,.96);
+      gardenCrown(c,rose[(k+i)%3],dx,h,dz,1.51,1.13,1.42);
+      gardenCrown(c,rose[3+(k+i)%2],dx-.39*sx,h+.76,dz-.34*sz,1.72,1.07,1.61);
+      if(!c.compact)gardenCrown(c,rose[1+(k+i)%3],dx-.94*sz,h-.36,dz+.94*sx,.95,.84,.96);
       const count=c.compact?4:9;
       for(let n=0;n<count;n++){
         const b=a+2.4*n,dy=Math.sin(1.35*n+i+.6*k);
@@ -300,9 +302,11 @@ export class FrontierLandmarks {
   private readonly paint=marketPaint();
   private readonly districts:THREE.Group[]=[];
   private rotor?:THREE.Mesh;
+  private readonly wayside:WaysideWonders;
 
   constructor(visibleGround:HeightAt,compact:boolean) {
     this.group.name='frontier-landmarks';
+    this.wayside=new WaysideWonders(this.group,visibleGround,compact,this.paint,this.obstacles);
     for(const site of RIDGE_SITES) {
       const stop=new Stop(site,visibleGround,this.obstacles,compact);
       const frame=new THREE.Group();
@@ -354,12 +358,14 @@ export class FrontierLandmarks {
   }
 
   update(dt:number,feet:THREE.Vector3) {
+    this.wayside.update(dt,feet);
     for(const frame of this.districts)frame.visible=frame.position.distanceToSquared(feet)<320*320;
     if(this.rotor?.parent?.visible)this.rotor.rotation.z-=dt*.34;
   }
 
   dispose() {
     this.group.traverse(o=>{ if(o instanceof THREE.Mesh)o.geometry.dispose(); });
+    this.wayside.dispose();
     this.paint.dispose();
     this.group.clear();
     this.districts.length=0;

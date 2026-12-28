@@ -1,10 +1,16 @@
 import { computeLook, lerpLook, type SectorMood, type WeatherPreset, type WorldLook } from './look';
 
-export type TimeOfDay='day'|'night';
+export type TimeOfDay='dawn'|'day'|'dusk'|'night';
 export const CLOCKS=[
+  {key:'dawn',name:'黎明',icon:'sunset'},
   {key:'day',name:'晴空',icon:'clear'},
+  {key:'dusk',name:'黄昏',icon:'sunset'},
   {key:'night',name:'黑夜',icon:'moon'}
 ] as const;
+export function readClock(value:unknown):TimeOfDay {
+  // 'clear' remains the persisted daytime key in existing saves.
+  return value==='night' || value==='dawn' || value==='dusk' ? value : 'day';
+}
 export interface LocalWeather {
   name:string;
   weather:WeatherPreset;
@@ -53,15 +59,46 @@ export function weatherAt(x:number,z:number,out=clearWeather()):LocalWeather {
   return out;
 }
 
+function localWeather(local:LocalWeather,time:TimeOfDay):WeatherPreset {
+  if(local.weather==='rain' || local.weather==='snow' || local.weather==='storm') return local.weather;
+  if(time==='dusk')return 'sunset';
+  return time==='day' ? local.weather : 'clear';
+}
+
 export function regionalLook(theme:WorldLook['theme'],mood:SectorMood,local:LocalWeather,time:TimeOfDay):WorldLook {
-  // A coloured west-facing coast has a single moon after dark. Rain,
-  // blizzards and lightning remain local regardless of the time.
-  const weather=time==='night'&&local.weather==='sunset'?'clear':local.weather;
-  let key=computeLook(theme,mood,weather);
-  if(weather!=='clear'&&local.weight<1){
-    const base=computeLook(theme,mood,'clear');
-    lerpLook(base,key,local.weight);
-    key=base;
+  // The clock controls the clear-sky light. Terrain-driven weather fades in
+  // over it, so walking out of a rain belt does not reset the time of day.
+  const weather=localWeather(local,time);
+  const sky=time==='dusk' ? 'sunset' : 'clear';
+  const key=computeLook(theme,mood,sky);
+  if(time==='dawn'){
+    key.skyZenith.set('#426eb2');
+    key.skyHorizon.set('#ffd6ac');
+    key.cloudTint.set('#ffebd3');
+    key.cloudShade.set('#778cb1');
+    key.sunDir.set(.85,.215,-.49).normalize();
+    key.sunColor.set('#ffe4bd').multiplyScalar(1.06);
+    key.sunDisk=1.23;
+    key.sunIntensity=Math.PI*.76;
+    key.sunGlowWarmth=.84;
+    key.fogDensity=.00225;
+    key.fogColor.set('#b4cbea');
+    key.hemiSky.set('#c1d4f9');
+    key.hemiGround.set('#71637a');
+    key.cloudLayers.x=.23;
+    key.stars=.065;
+  }
+  if(weather!==sky){
+    const regional=computeLook(theme,mood,weather);
+    if(time==='dawn' || time==='dusk'){
+      // Overcast skies attenuate the low sun without moving it to noon.
+      // Keep a trace of horizon colour so lookDistance also sees the clock change.
+      regional.sunDir.copy(key.sunDir);
+      regional.skyHorizon.lerp(key.skyHorizon,.12);
+      regional.sunIntensity += (key.sunIntensity-regional.sunIntensity)*.2;
+    }
+    lerpLook(key,regional,local.weight);
+    key.weather=weather;
   }
   if(time==='night'){
     key.moonlight=1;
@@ -96,7 +133,7 @@ export class RegionalSky {
   constructor(public time:TimeOfDay, public reference:WeatherPreset|null=null){}
   get weather():WeatherPreset {
     if(this.reference)return this.reference;
-    return this.time==='night'&&this.current.weather==='sunset'?'clear':this.current.weather;
+    return localWeather(this.current,this.time);
   }
   look(theme:WorldLook['theme'],mood:SectorMood){
     return this.reference?computeLook(theme,mood,this.reference):regionalLook(theme,mood,this.current,this.time);

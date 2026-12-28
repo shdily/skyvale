@@ -111,7 +111,7 @@ try {
       await snap('sealed');
       await press(item('手记'));
       await press(log.getByRole('navigation',{name:'营地快捷通行'}).getByRole('button',{name:'银叶林海'}));
-      await page.locator('.toast-stack').getByText(/先完成萤晶洞窟和铃风渡门条件/).waitFor();
+      await page.locator('.toast-stack').getByText(/先完成萤晶洞窟和听风渡门条件/).waitFor();
       await press(item('关闭旅图'));
       await log.waitFor({state:'hidden'});
       await open();

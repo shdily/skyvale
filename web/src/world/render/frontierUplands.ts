@@ -1,4 +1,5 @@
 import { ledge, type Stop } from './frontierCraft';
+import { gardenBranch, gardenCrown } from './painterly/gardenTrees';
 import { type Craft, type Point, cream, ink, lamp, oak, slate, teal, trim, vermilion,
   FABRIC, LAMP, WOOD } from './marketCraft';
 
@@ -12,36 +13,29 @@ function lantern(c:Craft,x:number,y:number,z:number,scale:number){
   c.pennant(vermilion,[x-.083,l-.38*scale,z],[x+.083,l-.38*scale,z],[x+.08,l-.92*scale,z]);
 }
 
-// A bent timber at the first stamp of the hike. Flat sprays hang from the
-// windward branches while the highest shoots bend above the hanging bells.
+// The cedar leans over the trail, with its lower roots following the slope.
 export function cedarPass(stop:Stop){
   const c=stop.craft,x=2.89,z=-7.53,y=stop.foot(x,z,1.64,7.9,[2.55,4.74]);
   const fork:Point=[x+.21,y+2.42,z+.16], elbow:Point=[x-.66,y+4.72,z-.12];
-  c.beam(ink,[x,y-.73,z],fork,.85);
-  c.beam(oak,fork,elbow,.63);
-  c.beam(oak,elbow,[x-1.64,y+7.21,z],.33);
+  gardenBranch(c,oak,[x,y-.73,z],fork,.85,.63);
+  gardenBranch(c,oak,fork,elbow,.63,.33);
+  gardenBranch(c,oak,elbow,[x-1.64,y+7.21,z],.33);
   for(let j=0;j<8;j++){
     const a=j*2.4,dx=Math.cos(a),dz=Math.sin(a);
     const u=x+1.46*dx,v=z+1.46*dz;
-    c.beam(ink,[x,y+1.33,z],[u,stop.ground(u,v)-.04,v],.32);
+    gardenBranch(c,oak,[x,y+1.33,z],[u,stop.ground(u,v)-.12,v],.32,.086);
   }
   for(let j=0;j<10;j++){
     const a=j*2.4,h=3.49+.384*j,r=2.73-.253*j;
     const dx=Math.cos(a),dz=Math.sin(a);
     const root:Point=[x+.21-j*.18,y+h-.63,z];
     const end:Point=[root[0]+r*dx,y+h,z+r*dz];
-    c.beam(oak,root,end,.28-.016*j);
+    gardenBranch(c,oak,root,end,.28-.016*j);
     for(const side of c.compact?[0]:[-1,1]){
       const u=end[0]+.45*dz*side,v=end[2]-.45*dx*side;
       const w=1.41-.064*j;
-      c.jewel(j%2?'#295e50':'#144f55',u,y+h,v,w,.5,w*.89);
-      for(let n=0;n<10;n++){
-        const leaf=(t:number,radius:number,b:number):Point=>
-          [u+radius*Math.sin(t),y+h+b,v+radius*.89*Math.cos(t)];
-        const angle=n*pi/5;
-        c.panel(n%2?'#639856':'#437750',0,leaf(0,0,.56),leaf(angle-.42,w*.89,.07),
-          leaf(angle,w*1.14,-.46+.21*Math.cos(n*5)),leaf(angle+.42,w*.89,.07));
-      }
+      gardenCrown(c,j%2?'#25846b':'#176169',u,y+h,v,w,.5,w*.89);
+      gardenCrown(c,j%2?'#69ae5b':'#469752',u+dx*w*.26,y+h+.26,v+dz*w*.26,w*.8,.413,w*.68);
     }
   }
   const a=6.24,b=-4.35,u=stop.foot(a,b,.58,3.72,[2.48,1.34]);

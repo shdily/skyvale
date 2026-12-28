@@ -4,13 +4,15 @@
 // 移植范围：共享 uniform、aNoise/aNoise3、air()、lit()。
 // 没有移植：法术相关部分（封印、灯、树木部件、Cleave、地面三张信息图）。
 // 与原版的差别：
-//   1. 共享颜色与浓度照原版，天气系统提供当时的光向与霜量。
+//   1. 天气系统提供光向、霜量和风速。天空、地面和倒影共用空气与云影。
 //   2. 晒到多少太阳改用 sunReach() 直接查阴影图。原版借用 Lambert 的 outgoingLight.g，
 //      那要求场景里只有一盏平行光；本项目有太阳、补光、轮廓光三盏平行光，借用会串味。
 //   3. 着色器片段插在 `void main() {` 之前而不是文件最前面，这样 sunReach() 能用上 three.js 的阴影声明。
 
 import * as THREE from 'three';
+import { CASCADE_REACH } from '../sunCascades';
 import { computeLook } from '../look';
+import { WATER_LEVEL } from '../waterLevel';
 import { SUNSET_BEAM, painterlyPalette, type PainterlyLookInput } from './palette';
 import { QUAY_LIGHT } from './quay';
 import { FieldMotion } from './fieldMotion';
@@ -23,6 +25,8 @@ export interface PainterlyAir {
   applyLook(look: PainterlyLookInput): void;
   setDischarge(source: THREE.Vector3, strength: number): void;
   setInterior(key: THREE.DirectionalLight | null, fog?: THREE.Color): void;
+  /** Reset transient outdoor effects on world teardown without replacing uniform references. */
+  resetScene(): void;
   /** 每一帧推进时钟（秒）。 */
   tick(seconds: number): void;
 }
@@ -40,7 +44,7 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
   const sunlit = {
     key: new THREE.Color('#ffdfb0').multiplyScalar(1.39),
     fill: new THREE.Color('#628dc8').multiplyScalar(.80),
-    haze: new THREE.Color('#76c6f7'), rim: new THREE.Color('#ffe3bf'),
+    haze: new THREE.Color('#99d3fa'), rim: new THREE.Color('#fff1d8'),
   };
   const rain = {
     key: new THREE.Color('#d7e5ff').multiplyScalar(.63),
@@ -59,6 +63,8 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
   };
   let indoors = false;
   let outside = look;
+  let lastTick: number | undefined;
+  const cloudDrift = new THREE.Vector2();
   const uniforms: Record<string, THREE.IUniform> = {
     uNow: { value: 0 },
     uFoot: { value: field.foot },
@@ -75,6 +81,8 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
     uHaze: { value: pal.haze.clone() },
     uHazeSun: { value: pal.hazeSun.clone() },
     uAirK: { value: pal.airK },
+    uValleyMist: { value: new THREE.Vector2() },
+    uCloudDrift: { value: cloudDrift },
     uG1: { value: pal.g1 },
     uG2: { value: pal.g2 },
     uG3: { value: pal.g3 },
@@ -89,7 +97,7 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
       for (const key of Object.keys(uniforms)) target.uniforms[key] = uniforms[key];
     },
     setDischarge(source, strength) {
-      uniforms.uStormArc.value.set(source.x,source.y,source.z,indoors ? 0 : strength);
+      uniforms.uStormArc.value.set(source.x,source.y,source.z,indoors ? 0 : THREE.MathUtils.clamp(strength,0,1));
     },
     applyLook(next) {
       outside = next;
@@ -100,6 +108,14 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
       const wet=next.cloudLayers?.y ?? 0;
       const frost=next.cloudLayers?.z ?? 0;
       uniforms.uClearDay.value = clear*(1-night);
+      const dusk = next.cloudLayers?.x ?? 0;
+      const storm = next.cloudLayers?.w ?? 0;
+      const lowLight = 1 - THREE.MathUtils.smoothstep(uniforms.uSun.value.y, .18, .59);
+      // The clear key is the morning meadow. A low sun during the transition
+      // out of moonlight thickens the valley layer without dimming the peaks.
+      const morning = clear * (1-night) * (.10 + .24*lowLight + .48*night);
+      uniforms.uValleyMist.value.set(morning + .064*night + .13*dusk + .19*wet + .15*frost + .35*storm, night);
+      uniforms.uAirK.value = pal.airK - .00104*uniforms.uClearDay.value;
       uniforms.uSunCol.value.copy(pal.sun).lerp(sunlit.key,clear)
         .lerp(rain.key,wet).lerp(snow.key,frost).lerp(moon.key,night);
       uniforms.uSkyCol.value.copy(pal.sky).lerp(sunlit.fill,clear)
@@ -110,8 +126,8 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
         .lerp(rain.rim,wet).lerp(snow.rim,frost).lerp(moon.rim,night);
       uniforms.uFrost.value = next.frostAmount ?? 0;
       uniforms.uNight.value = next.stars ?? 0;
-      uniforms.uDusk.value = next.cloudLayers?.x ?? 0;
-      uniforms.uSquall.value = next.cloudLayers?.w ?? 0;
+      uniforms.uDusk.value = dusk;
+      uniforms.uSquall.value = storm;
     },
     setInterior(key, fog) {
       field.clear();
@@ -129,6 +145,8 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
       // exterior must never paint frost on cave stone or the actor inside.
       uniforms.uFrost.value = 0;
       uniforms.uNight.value = 0;
+      uniforms.uAirK.value = pal.airK;
+      uniforms.uValleyMist.value.set(0,0);
       uniforms.uSun.value.subVectors(key.position, key.target.position).normalize();
       uniforms.uSunCol.value.copy(pal.sun).multiply(key.color).multiplyScalar(key.intensity / Math.PI);
       uniforms.uSkyCol.value.copy(pal.sky);
@@ -140,11 +158,39 @@ export function createPainterlyAir(look: PainterlyLookInput): PainterlyAir {
         uniforms.uSkyCol.value.lerp(fog, 0.26);
       }
     },
+    resetScene() {
+      lastTick = undefined;
+      indoors = false;
+      field.clear();
+      field.foot.set(0,-1000,0,0);
+      field.trail.set(0,-1000,0,0);
+      for (const ring of field.rings) ring.set(0,0,2,0);
+      uniforms.uHighland.value = 1;
+      uniforms.uNow.value = 0;
+      uniforms.uStormArc.value.set(0,0,0,0);
+      cloudDrift.set(0,0);
+      // A new WeatherSystem supplies the first frame's wind. In between
+      // sessions leave a unit heading and no residual strength or gust.
+      uniforms.uWind.value.set(.86,.50,0,0).normalize();
+      // worldUniforms extends the air lazily. A standalone preview can
+      // dispose its scene before those outdoor bindings have been added.
+      uniforms.uGroundOrigin?.value.set(0,0);
+      uniforms.uGroundMotion?.value.set(0,0,0,0);
+      if (uniforms.uWetnessAmount) uniforms.uWetnessAmount.value = 0;
+      this.applyLook(look);
+    },
     tick(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      // Integrate the velocity once, in world XZ metres. A forced material
+      // sweep or a second eye at the same instant cannot advance the cloud.
+      // Cap resumed-tab gaps so the whole sky never jumps after a pause.
+      const dt = Math.min(.25, Math.max(0, seconds - (lastTick ?? seconds)));
+      lastTick = seconds;
       uniforms.uNow.value = seconds;
-      const layers = outside.cloudLayers;
-      uniforms.uWind.value.z = .54 + .11 * Math.sin(seconds * .64)
-        + (layers ? .24 * layers.y + .12 * layers.z + .54 * layers.w : 0);
+      const wind: THREE.Vector4 = uniforms.uWind.value;
+      const travel = 1.7 * dt * wind.z * uniforms.uHighland.value;
+      cloudDrift.x += wind.x * travel;
+      cloudDrift.y += wind.y * travel;
     },
   };
   air.applyLook(look);
@@ -202,55 +248,87 @@ void meadow(vec2 xz, out vec3 root, out vec3 tip) {
 }
 `;
 
-// Filter the reference palette without replacing its clear-day colours.
-// On the unlit side, slate blue skylight meets a rose horizon. The forward
-// lobe changes hue only, leaving optical distance and density untouched.
+// The shared path is used by both hand-painted shaders and Three materials.
+// X integrates thinning above the tree line. Y integrates the transition
+// out of the valley mist. Each smoothstep has an exact quartic primitive.
 export const EVENING = /* glsl */ `
+#define SKYVALE_CLOUD_DRIFT 1
+uniform vec2 uCloudDrift;
+uniform vec2 uValleyMist;
 uniform float uDusk;
 uniform float uHighland;
 uniform float uClearDay;
-// The coastal haze is densest below the treeline. Integrate three
-// altitude samples along the view ray, with the original sea-level
-// extinction at both shores and the original interior fog in rooms.
-float airDistance(float distanceM, float endY) {
-  float eye = cameraPosition.y;
-  vec3 levels = vec3(eye, (eye+endY)*.5, endY);
-  vec3 thin = smoothstep(vec3(15.), vec3(73.), levels);
-  float fraction = dot(thin, vec3(1.,4.,1.))/6.;
-  // Start the altitude ramp at the eye. With a delayed ramp, on a level
-  // high ridge the optical path at 150 m was shorter than at 110 m.
-  float column = distanceM * (1.-.54*uHighland*fraction*smoothstep(0.,200.,distanceM));
-  // On clear days the first valley is more transparent than the horizon.
-  // Integrate a gradual return to the distant air mass, including in the lake.
-  float lowerAir = .24 + .21*smoothstep(8.,88.,distanceM);
-  return column * mix(1.,mix(lowerAir,1.,smoothstep(82.,308.,distanceM)),uClearDay);
-}
-// Broad shadows from the high cloud bank move across the same world-space
-// footprint in the main camera and the water reflection. Buildings, grass
-// and characters cross a penumbra together, independent of camera distance.
-vec3 cloudShadeAt(vec3 col, vec3 world, vec3 sun, float now) {
-  if (uClearDay < .001) return col;
-  vec2 p = world.xz - world.y * sun.xz / max(sun.y,.25);
-  vec2 crests = sin(vec2(dot(p,vec2(.087,.053)),dot(p,vec2(-.046,.153))) - now*vec2(.094,.037));
-  float shade = smoothstep(.12,1.06,crests.x+.56*crests.y)*uClearDay;
-  return col * (1.-vec3(.49,.31,.082)*shade);
-}
-vec3 lowSun(vec3 beam) {
-  return beam * mix(vec3(1.), vec3(${SUNSET_BEAM.toArray().join(',')}), uDusk);
-}
-vec3 eveningFill(vec3 sky) {
-  return sky * mix(vec3(1.), vec3(1.13,.80,.69), uDusk);
-}
-vec3 eveningHaze(vec3 haze, float mu) {
-  vec3 colour = mix(vec3(.083,.159,.419),vec3(.73,.268,.11),mu*mu*mu*.89);
-  return mix(haze, colour, uDusk);
-}
-`;
-
-export const AIR = /* glsl */ `
-${EVENING}
 uniform float uSquall;
 uniform vec4 uStormArc;
+const float airSea = ${WATER_LEVEL.toFixed(3)};
+const vec2 airBase = vec2(15., 2.);
+const vec2 airSpan = vec2(58., 23.);
+vec2 airPrimitive(float height) {
+  // A virtual eye below the lake traces a folded ray in real air. Both
+  // ramps start above the water, so the primitive at the plane is zero.
+  float y = height - airSea;
+  vec2 z = max(vec2(airSea + abs(y)) - airBase, vec2(0.));
+  vec2 t = min(z / airSpan, vec2(1.));
+  return sign(y) * (airSpan*t*t*t*(1.-.5*t) + max(z-airSpan,vec2(0.)));
+}
+float airDistance(float distanceM, float endY) {
+  if (uHighland < .001) return distanceM;
+  float eye = cameraPosition.y;
+  float dy = endY-eye;
+  vec2 thin;
+  if (abs(dy) < .5) {
+    // Avoid subtracting almost identical values along a level view ray.
+    float mid = airSea + abs((eye+endY)*.5-airSea);
+    thin = smoothstep(airBase,airBase+airSpan,vec2(mid));
+  } else {
+    thin = clamp((airPrimitive(endY)-airPrimitive(eye))/dy,vec2(0.),vec2(1.));
+  }
+  float column = 1.-.54*thin.x*smoothstep(0.,200.,distanceM);
+  float lowerAir = .24 + .21*smoothstep(8.,88.,distanceM);
+  column *= mix(1.,mix(lowerAir,1.,smoothstep(82.,308.,distanceM)),uClearDay);
+  column += uValleyMist.x * (1.-thin.y) * smoothstep(5.,60.,distanceM);
+  return distanceM * mix(1.,column,uHighland);
+}
+// Project the moving penumbra along the sun, independent of eye and LOD.
+// Drift shares the sky's integrated wind. Small changes of shape follow
+// the weather clock without moving the entire bank on a change of wind.
+vec3 cloudShadeAt(vec3 col, vec3 world, vec3 sun, float now) {
+  float amount = uClearDay + .36*uDusk;
+  if (amount < .001) return col;
+  vec2 p = world.xz - world.y * sun.xz / max(sun.y,.25) - uCloudDrift;
+  float curl = sin(dot(p,vec2(.042,-.061))+.028*now);
+  vec2 crests = sin(vec2(dot(p,vec2(.074,.039)),dot(p,vec2(-.046,.138))) + vec2(.63,.31)*curl);
+  float shade = smoothstep(.18,1.19,crests.x+.55*crests.y+.22*curl)*amount;
+  return col * (1.-vec3(.39,.256,.079)*shade);
+}
+vec3 lowSun(vec3 beam) {
+  return beam * mix(vec3(1.), vec3(${SUNSET_BEAM.toArray().join(',')}), uDusk)
+    * mix(vec3(1.),vec3(.47,.35,.33),uSquall);
+}
+vec3 eveningFill(vec3 sky) {
+  return sky * mix(vec3(1.), vec3(1.13,.80,.69), uDusk)
+    * mix(vec3(1.),vec3(.88,.84,.57),uSquall);
+}
+vec3 eveningHaze(vec3 haze, float mu) {
+  float phase = mu*mu*mu;
+  vec3 colour = mix(vec3(.101,.163,.382),vec3(.82,.31,.157),phase*.89);
+  vec3 storm = mix(vec3(.128,.166,.317),vec3(.52,.33,.24),.65*phase);
+  storm *= 1.-.53*uValleyMist.y;
+  return mix(mix(haze,colour,uDusk),storm,uSquall);
+}
+// Mirror RGB already includes its material weight and the entire reflected
+// atmospheric path. Only the transmitted and locally lit fractions of the
+// surface receive the shorter eye-to-water path.
+vec3 sharedAir(vec3 col, vec3 world, vec4 mirror, vec3 sun, vec3 haze,
+               vec3 sunHaze, float extinction, float now) {
+  vec3 v = world - cameraPosition;
+  float d = length(v);
+  float mu = clamp(dot(v,sun)/max(d,1e-3),0.,1.);
+  float f = (1.-exp(-airDistance(d,world.y)*extinction))*.97;
+  vec3 scatter = eveningHaze(mix(haze,sunHaze,.6*mu*mu*mu),mu);
+  vec3 pigment = cloudShadeAt(col-mirror.rgb,world,sun,now);
+  return mirror.rgb + mix(pigment,scatter*(1.-clamp(mirror.a,0.,1.)),f);
+}
 // Use the luminous body of the actual fork, not the viewer's position.
 // Soft cloud bounce wraps around the towers. The direct pulse grazes facets.
 vec3 stormLight(vec3 point, vec3 n) {
@@ -263,6 +341,10 @@ vec3 stormLight(vec3 point, vec3 n) {
   float bounce = .10 + .16*max(n.y,0.);
   return vec3(.61,.72,1.18) * (range*uStormArc.w*(bounce+.84*facet));
 }
+`;
+
+export const AIR = /* glsl */ `
+${EVENING}
 uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK;
 uniform vec3 uG1; uniform vec3 uG2; uniform vec3 uG3; uniform vec3 uG4; uniform vec4 uWind; uniform float uFrost;
 uniform vec4 uFoot, uTrail;
@@ -273,35 +355,24 @@ float aNoise3(vec3 p) {
   return mix(mix(mix(aHash3(i), aHash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(aHash3(i + vec3(0.0, 1.0, 0.0)), aHash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
              mix(mix(aHash3(i + vec3(0.0, 0.0, 1.0)), aHash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(aHash3(i + vec3(0.0, 1.0, 1.0)), aHash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
-// 眼睛与某处之间的空气：越远越淡越蓝，朝太阳的方向偏暖
+#define SKYVALE_MIRROR_AIR 1
+vec3 airWithReflection(vec3 col, vec3 world, vec4 mirror) {
+  return sharedAir(col,world,mirror,uSun,uHaze,uHazeSun,uAirK,uNow);
+}
 vec3 air(vec3 col, vec3 world) {
-  vec3 v = world - cameraPosition; float d = length(v);
-  float f = (1.0 - exp(-airDistance(d,world.y) * uAirK)) * 0.97;
-  float mu = max(dot(v / max(d, 1e-3), uSun), 0.0);
-  float phase = pow(mu, 3.0);
-  vec3 haze = eveningHaze(mix(uHaze, uHazeSun, phase * 0.6), mu);
-  // Weather changes the light scattered into the view, not the air thickness.
-  vec3 twilight = mix(vec3(.128,.166,.317),vec3(.52,.33,.24),
-      .65*phase);
-  return mix(cloudShadeAt(col,world,uSun,uNow), mix(haze,twilight,uSquall), f);
+  return airWithReflection(col,world,vec4(0.));
 }
 // 一件东西在「晒到这么多太阳」与「见到这么多天空」下的颜色
 // Filter the reference illuminants through the same lower bank as the sky.
-vec3 cloudSun() { return lowSun(uSunCol) * mix(vec3(1.),vec3(.47,.35,.33),uSquall); }
-vec3 cloudSky() { return eveningFill(uSkyCol) * mix(vec3(1.),vec3(.88,.84,.57),uSquall); }
+vec3 cloudSun() { return lowSun(uSunCol); }
+vec3 cloudSky() { return eveningFill(uSkyCol); }
 vec3 lit(vec3 albedo, float sun, float sky) { return albedo * (cloudSun() * sun + cloudSky() * (0.42 + 0.58 * sky)); }
 `;
 
 /** 只有片元能用的部分：直接查阴影图，得到这里晒到多少太阳（0 到 1）。 */
 export const AIR_FRAGMENT = /* glsl */ `
 float sunReach() {
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  if (!receiveShadow) return 1.0;
-  DirectionalLightShadow s = directionalLightShadows[0];
-  return getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]);
-#else
-  return 1.0;
-#endif
+${CASCADE_REACH}
 }
 `;
 

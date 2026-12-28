@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { axisLookup } from './terrainSampler';
+import { MirrorHorizon } from './mirrorHorizon';
 
 // A height field is continuous along every grid edge, even on the irregular
 // high-resolution strips next to paths. Test the original Float32 positions,
@@ -37,6 +38,7 @@ class RidgeScan {
 }
 
 export class TerrainHorizon {
+  readonly mirror: MirrorHorizon;
   private readonly xs: Grid;
   private readonly zs: Grid;
   private readonly east = new RidgeScan();
@@ -56,6 +58,7 @@ export class TerrainHorizon {
     const xyz = this.xyz = ground.geometry.attributes.position.array;
     this.xs = axisLookup(widthSegments, i => xyz[i * 3]);
     this.zs = axisLookup(heightSegments, i => xyz[i * (widthSegments + 1) * 3 + 2]);
+    this.mirror = new MirrorHorizon(ground,this.xs,this.zs);
   }
 
   prepare(camera: THREE.Camera) {
@@ -139,6 +142,19 @@ export function bindTerrainHorizon(camera: THREE.PerspectiveCamera, terrain: THR
   if (plane instanceof THREE.Mesh && plane.geometry instanceof THREE.PlaneGeometry) {
     horizons.set(camera, new TerrainHorizon(plane));
   }
+}
+
+/** Use only with bounds already expressed in world space. */
+export function worldHorizonFor(camera: THREE.Camera) {
+  const horizon = horizons.get(camera);
+  return horizon?.prepare(camera) ? horizon : undefined;
+}
+
+// Only a reflected colour pass explicitly associated with this outdoor
+// camera can use the shared grid. Never install it on a light or pick ray.
+export function mirrorHorizonFor(scene: THREE.Scene, primary: THREE.Camera, camera: THREE.Camera, clip: THREE.Frustum) {
+  const mirror = horizons.get(primary)?.mirror;
+  return primary !== camera && mirror?.prepare(scene,camera,clip) ? mirror : undefined;
 }
 
 export function horizonFor(camera: THREE.Camera, mesh: THREE.Mesh) {

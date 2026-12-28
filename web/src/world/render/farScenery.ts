@@ -49,6 +49,7 @@ export class ScenicBatch {
   readonly group=new THREE.Group();
   readonly fixed:Craft;
   private readonly motion:Animate[]=[];
+  private readonly cleanup: Array<() => void> = [];
   private time=0;
   constructor(readonly plan:ScenicPlan, readonly compact:boolean, private readonly material:THREE.Material) {
     const {site}=plan;
@@ -75,11 +76,14 @@ export class ScenicBatch {
     return mesh;
   }
   animate(tick:Animate) { this.motion.push(tick); }
+  onDispose(release: () => void) { this.cleanup.push(release); }
   update(dt:number,playerY:number) {
     this.time+=dt;
     for(const tick of this.motion)tick(this.time,playerY-this.plan.site.y);
   }
   dispose(){
+    for(const release of this.cleanup) release();
+    this.cleanup.length = 0;
     for(const o of this.group.children) if(o instanceof THREE.Mesh) o.geometry.dispose();
     this.group.clear();
     this.motion.length=0;

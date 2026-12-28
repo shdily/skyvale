@@ -1,0 +1,126 @@
+/* Keep feedback in its own row. The portrait/prop pair never intercepts input. */
+.care-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--voyage-card,var(--surface-1));
+  color: var(--text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.care-feedback > span:last-child { min-width: 0; }
+.care-catch { display: flex; align-items: center; gap: 8px; }
+.care-catch .care-pose:not([data-gesture]) .care-pose__face { inset-inline: 25%; }
+.care-pose {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  pointer-events: none;
+  width: clamp(68px,21vw,96px);
+  aspect-ratio: 3/2;
+  background: radial-gradient(ellipse,color-mix(in srgb,var(--accent-strong) 16%,transparent),transparent 72%);
+}
+.care-pose__face { position: absolute; inset: 12% 43% 12% 6%; transform-origin: 50% 85%; }
+:is(.spirit-practice__echo,.care-feedback,.care-catch) .care-pose .care-pose__face > svg,
+:is(.spirit-practice__echo,.care-feedback,.care-catch) .care-pose > svg.care-pose__props {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.care-pose__props { overflow: visible; }
+.care-pose__props > *, .care-pose__lid { transform-box: fill-box; transform-origin: center; }
+.care-pose[data-gesture=pet] .care-pose__hand { transform: translate(-29px,-13px) rotate(-84deg) scale(.82); }
+.spirit-practice__echo > .care-pose { position: absolute; inset: 16.666% 0; width: 100%; }
+.spirit-practice__echo .care-pose__face { inset: 1% 17%; }
+.spirit-practice__echo .care-pose[data-gesture] .care-pose__face { inset: 9% 38% 9% 7%; }
+.park .park__grid { grid-template-columns: repeat(auto-fit,minmax(min(300px,100%),1fr)); }
+.park .park__section, .park .park__body, .park .park__item-main { min-width: 0; }
+.park .park__lanes, .park .park__item-actions { flex-wrap: wrap; }
+.park .park__item-actions { max-width: 100%; }
+.park button { touch-action: manipulation; }
+@media (max-width:480px) {
+  .park .park__section { padding-inline: 8px; }
+  .park .park__item { flex-wrap: wrap; }
+  .park .park__item-main { flex-basis: 100%; }
+  .park .park__chip, .park button.btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .care-pose[data-gesture] {
+    & .care-pose__face, & .care-pose__props > *, & .care-pose__lid {
+      animation-duration: var(--care-time);
+      animation-timing-function: ease-in-out;
+      animation-fill-mode: both;
+    }
+    & .care-pose__face { animation-name: care-hop; }
+    &[data-gesture=nap] .care-pose__face, &[data-gesture=pet] .care-pose__face { animation-name: care-nuzzle; }
+    &[data-gesture=feed] .care-pose__face { animation-name: care-bite; }
+    & .care-pose__float { animation-name: care-float; }
+    & .care-pose__hand { animation-name: care-slap; }
+    &[data-gesture=pet] .care-pose__hand { animation-name: care-stroke; }
+    & .care-pose__paw { animation-name: care-paw; }
+    & .care-pose__lid { animation-name: care-unwrap; }
+    & .care-pose__berry { animation-name: care-eat; }
+    & .care-pose__ball { animation-name: care-catch; }
+    & .care-pose__spark { animation-name: care-spark; }
+  }
+}
+@keyframes care-hop {
+  22% { transform: scale(1.07,.9); }
+  48% { transform: translate(7%,-14%) rotate(8deg); }
+  68% { transform: scale(1.03,.96); }
+}
+@keyframes care-nuzzle {
+  24%,76% { transform: translateY(5%) rotate(9deg) scaleY(.92); }
+  49% { transform: translateY(-4%) rotate(-8deg); }
+}
+@keyframes care-bite {
+  40% { transform: translate(14%,-4%) rotate(7deg); }
+  53%,80% { transform: scaleY(.88); }
+  65% { transform: scaleY(1.04); }
+}
+@keyframes care-float {
+  0% { transform: translate(-9px,8px) scale(.45); opacity: 0; }
+  48% { transform: translateY(-8px) rotate(12deg); opacity: 1; }
+}
+@keyframes care-slap {
+  0% { transform: translate(8px,8px) rotate(14deg); }
+  46% { transform: translate(-9px,-3px) rotate(-12deg); }
+}
+@keyframes care-paw {
+  0%,10% { transform: translate(-12px,9px) scale(.6); }
+  46% { transform: translate(1px,-5px) rotate(8deg); }
+}
+@keyframes care-stroke {
+  0% { transform: translate(3px,-7px) rotate(-25deg) scale(.82); }
+  29%,73% { transform: translate(-42px,-14px) rotate(-96deg) scale(.82); }
+  50% { transform: translate(-25px,-15px) rotate(-79deg) scale(.82); }
+}
+@keyframes care-unwrap {
+  25% { transform: translateY(2px) rotate(6deg); }
+  51% { transform: translate(3px,-15px) rotate(21deg); }
+  85%,100% { transform: translate(5px,-7px) rotate(13deg); }
+}
+@keyframes care-eat {
+  0% { transform: translate(2px,4px) rotate(20deg); }
+  24% { transform: translate(-10px,-13px) rotate(-10deg); }
+  45% { transform: translate(-34px,-5px) scale(.75); }
+  63%,100% { transform: translate(-36px,-1px) scale(0); }
+}
+@keyframes care-catch {
+  0% { transform: translate(8px,6px) rotate(160deg); }
+  25% { transform: translate(-12px,-28px) rotate(70deg); }
+  50% { transform: translate(-26px,-10px) rotate(-60deg) scale(.85); }
+  77% { transform: translate(-20px,7px) rotate(-94deg); }
+  100% { transform: translate(-20px,3px) rotate(-110deg); }
+}
+@keyframes care-spark {
+  0%,40% { transform: scale(.38); opacity: 0; }
+  55% { transform: scale(1.12); opacity: 1; }
+  100% { transform: translateY(-5px) scale(.85); opacity: .8; }
+}

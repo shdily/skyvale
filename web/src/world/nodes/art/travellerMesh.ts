@@ -1,60 +1,88 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { unpackMesh } from './meshpack';
-import meshes from './travellers.mesh.json';
-import ranger from './ranger.mesh.json';
-import navigator from './navigator.mesh.json';
-import lunar from './lunar.mesh.json';
+import { getHdModel } from '../assetRegistry';
+import { prepareResidents, residentGeometry } from './residentMesh';
+import type { DecodedOutfit, Outfit } from './travellerDecode';
 import bind from './travellers.bind.json';
 import type { TravellerId } from '../../rpg/travellers';
+export { releaseResidentMeshCache } from './residentMesh';
 
 type Joint = keyof typeof bind.joints;
 export type AdventurerRig = Record<Joint, THREE.Group>;
 
-// Each shared part is decoded only on first use. Each actor owns its buffers,
-// including the common shapes, so a preview or a costume can be disposed alone.
 const remodels = {
-  reef: { meshes: navigator, leg: 1.112, torso: 1.073, scales: { head: [.373,.314,.346], hips: [.896,1,.948] } },
-  dusk: { meshes: lunar, leg: 1.226, torso: 1.125, scales: { head: [.33,.268,.291], hips: [.846,1,.915] } },
-  alder: { meshes: ranger, leg: 1.094, torso: 1.087, scales: { head: [.368,.318,.36], hips: [.914,1,.969] } },
+  reef: { leg: 1.112, torso: 1.073, scales: { head: [.373,.314,.346], hips: [.896,1,.948] } },
+  dusk: { leg: 1.226, torso: 1.125, scales: { head: [.33,.268,.291], hips: [.846,1,.915] } },
+  alder: { leg: 1.094, torso: 1.087, scales: { head: [.368,.318,.36], hips: [.914,1,.969] } },
 };
 
 function costume(style: TravellerId, player: boolean) {
   return player && (style === 'reef' || style === 'dusk' || style === 'alder') ? remodels[style] : undefined;
 }
-const shared = new Map<string, THREE.BufferGeometry>();
 
-export function releaseResidentMeshCache(): void {
-  for (const [key, geo] of shared) {
-    if (key.startsWith('town:')) {
-      geo.dispose();
-      shared.delete(key);
+// Keep the imports literal. The asset overlay filters the two classic suits at
+// build time and can discard each covered suit, including its shoulder pet.
+async function loadOutfit(id: TravellerId): Promise<Outfit> {
+  switch (id) {
+    case 'rowan': return { id, meshes: (await import('./travellers.mesh.json?style=rowan')).default };
+    case 'clover': return { id, meshes: (await import('./travellers.mesh.json?style=clover')).default };
+    case 'reef': return { id, meshes: (await import('./navigator.mesh.json')).default };
+    case 'dusk': return { id, meshes: (await import('./lunar.mesh.json')).default };
+    case 'alder': {
+      const [ranger, drake] = await Promise.all([import('./ranger.mesh.json'), import('./leafDrake.mesh.json')]);
+      return { id, meshes: ranger.default, drake: drake.default };
     }
   }
 }
-export function dollMesh(name: Joint, style: TravellerId, palette: Record<string, string>,
-  paint: THREE.MeshLambertMaterial, accessories = true) {
-  const parts: THREE.BufferGeometry[] = [];
-  const sourceSet: Record<string, Parameters<typeof unpackMesh>[0]> = costume(style, accessories)?.meshes ?? meshes;
-  const keys: string[] = [name, style + '_' + name];
-  if (name === 'head' && accessories) keys.push(style + '_accessories');
-  for (const key of keys) {
-    const source = sourceSet[key as keyof typeof sourceSet];
-    if (!source) continue;
-    const signature = (sourceSet === meshes ? "town:" : "hero:") + key + source.paints.map(ink => palette[ink] ?? ink).join('');
-    let shape = shared.get(signature);
-    if (!shape) {
-      shape = unpackMesh(source, palette);
-      shared.set(signature, shape);
-    }
-    parts.push(shape);
+async function decode(input: Outfit): Promise<DecodedOutfit> {
+  // CPU-only QA and the standalone offline portrait baker have no worker URL.
+  if (typeof Worker === 'undefined' || !import.meta.url) {
+    const { decodeOutfit } = await import('./travellerDecode');
+    return decodeOutfit(input);
   }
-  if (!parts.length) return;
-  const geometry = parts.length === 1 ? parts[0].clone() : mergeGeometries(parts);
-  if (!geometry) throw new Error('Incompatible traveller geometry on ' + name);
-  const node = new THREE.Mesh(geometry, paint);
-  node.castShadow = true;
-  return node;
+  const worker = new Worker(new URL('./travellerDecode.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise<DecodedOutfit>((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = event => reject(new Error(event.message || 'Outfit worker failed'));
+      worker.onmessageerror = () => reject(new Error('Invalid decoded outfit'));
+      worker.postMessage(input);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
+const outfits = new Map<TravellerId, DecodedOutfit>();
+const loading = new Map<TravellerId, Promise<void>>();
+
+/** Await after the registry, before constructing a player or committing a swap.
+ * Concurrent requests share the download. A rejected request may be retried. */
+async function prepareOutfit(id: TravellerId): Promise<void> {
+  if (getHdModel(id) || outfits.has(id)) return;
+  const pending = loading.get(id);
+  if (pending) return pending;
+  const task = loadOutfit(id).then(decode).then(data => { outfits.set(id, data); })
+    .finally(() => loading.delete(id));
+  loading.set(id, task);
+  return task;
+}
+
+export async function prepareTraveller(id: TravellerId): Promise<void> {
+  await Promise.all([prepareOutfit(id), prepareResidents()]);
+}
+
+export function travellerGeometry(id: TravellerId, name: string) {
+  const outfit = outfits.get(id);
+  if (!outfit) throw new Error('Await prepareTraveller before dressing ' + id);
+  const part = outfit[name];
+  if (!part) return;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(part.position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(part.color, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(part.uv, 2));
+  geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
+  return geometry;
 }
 
 export function dressTraveller(root: THREE.Group, style: TravellerId, paint: THREE.MeshLambertMaterial,
@@ -70,8 +98,8 @@ export function dressTraveller(root: THREE.Group, style: TravellerId, paint: THR
     const scale = scales[name];
     if (scale) joint.scale.fromArray(scale);
     (parent ? rig[parent] : root).add(joint);
-    if (resident && (name === 'trail_sabre' || name === 'ponytail')) continue;
-    const mesh = dollMesh(name, style, resident ?? bind.palettes[style], paint, !resident);
+    const geometry = resident ? residentGeometry(style, name, resident) : travellerGeometry(style, name);
+    const mesh = geometry && new THREE.Mesh(geometry, paint);
     // Lengthen the bones in their rest frame. The knee and ankle pivots must
     // follow the new hems, without scaling the boots or the rotation axes.
     if (suit) {
@@ -79,7 +107,10 @@ export function dressTraveller(root: THREE.Group, style: TravellerId, paint: THR
       if (name.startsWith('shin_') || name.startsWith('ankle_')) joint.position.y *= suit.leg;
       if (mesh && (name.startsWith('upper_leg_') || name.startsWith('shin_'))) mesh.scale.y = suit.leg;
     }
-    if (mesh) joint.add(mesh);
+    if (mesh) {
+      mesh.castShadow = true;
+      joint.add(mesh);
+    }
   }
   return rig;
 }

@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 
 const source = {
   trainer: 'rpg/trainerBattle', gym: 'rpg/gymChallenge', pvp: 'rpg/pvpBattle',
-  world: 'combat/worldBattle', core: 'combat/petBattle', species: 'rpg/modelCompanions',
+  arts: 'combat/fusionArts', world: 'combat/worldBattle', core: 'combat/petBattle', species: 'rpg/modelCompanions',
 };
 const bundle = await build({
   stdin: { resolveDir: process.cwd(), contents: [
@@ -14,8 +14,19 @@ const bundle = await build({
   platform: 'node', bundle: true, format: 'esm', write: false,
   define: { 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': '"production"' },
 });
-const { trainer, gym, pvp, world, core, save, gameState, species } = await import(
+const { trainer, gym, pvp, world, core, arts, save, gameState, species } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+assert.equal(arts.RESONANCE_COST, 3);
+assert.equal(arts.FUSION_COST, arts.RESONANCE_COST);
+assert.equal(arts.fusionArt, arts.resonanceArt);
+for (const [expected, signal, response, skills] of [
+  ['assist', '指向对手', '伙伴应声出击', ['pulse', 'signature', 'wind-dash']],
+  ['guard', '抬臂示警', '伙伴挺身掩护', ['shelter', 'rock-wall', 'tide-mirror']],
+  ['highFive', '伸出手掌', '伙伴击掌回应', ['fusion', 'resonance']],
+]) {
+  for (const skill of skills) assert.deepEqual(arts.partnerCue(skill), { action: expected, signal, response });
+}
+console.log('PASS partner attack, guard and high-five signals and replies');
 save.appSave.schedule = () => {};
 save.appSave.flush = async () => {};
 const game = {
@@ -139,9 +150,16 @@ for (const element of ['风','潮','岩']) {
   const turn = (patch,skill='fusion') => core.playTurn({...d,team:[{...unit,...patch}]},{skill});
   assert.deepEqual(turn({charge:2}),[]);
   assert.deepEqual(turn({afflictions:[{status:'silence',turns:1}]}),[]);
-  assert.equal(turn({afflictions:[{status:'sleep',turns:1}]}).at(-1).state.team[0].charge,3);
+  const sleeping = turn({afflictions:[{status:'sleep',turns:1}]});
+  assert.equal(sleeping.at(-1).state.team[0].charge,3);
+  assert.equal(sleeping.some(beat => beat.skill === 'fusion'), false);
   const beats=turn({});
   assert.deepEqual(beats,turn({}));
+  const casts = beats.filter(beat => beat.skill === 'fusion');
+  assert.equal(casts.length, 1);
+  assert.equal(casts[0].source, 'pet');
+  assert.equal(casts[0].cast, arts.resonanceArt(element).name);
+  assert.ok(casts[0].text.startsWith(unit.name + ' · 共鸣技 · ' + casts[0].cast));
   const final=beats.at(-1).state;
   assert.equal(beats[0].source,element==='风'?'pet':'foe');
   assert.equal(final.team[0].charge,0);
@@ -152,12 +170,15 @@ for (const element of ['风','潮','岩']) {
   assert.equal(unit.charge,3);
   if (element==='潮') assert.equal(turn({hp:99}).at(-1).state.team[0].hp,100);
 }
-console.log('PASS story fusion, 3 elements, silence and sleep, retained 2-point resonance');
+console.log('PASS story resonance arts, 3 elements, silence and sleep, retained 2-point resonance');
 
 const enemy = {name:'测试异象',archetype:'sentinel',maxHp:9999,level:3,isBoss:false};
 const ward=core.beginBattle(game,enemy,false,'guard');
 assert.equal(ward.openingWard,true);
-const blocked=core.playTurn(ward,{swap:1}).at(-1);
+const opening=core.playTurn(ward,{swap:1});
+assert.equal(opening[0].text, ward.team[1].name + '应声上场');
+const blocked=opening.at(-1);
+assert.equal(blocked.text, '伙伴的护盾挡下了' + core.nextIntent(ward).name);
 assert.equal(blocked.damage,0);
 assert.equal(blocked.guarded,true);
 assert.equal(blocked.state.openingWard,false);

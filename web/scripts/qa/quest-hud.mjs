@@ -55,7 +55,7 @@ try {
       const duel=page.getByRole('dialog',{name:'精灵对战'});
       await duel.waitFor();
       if(starter){
-        await duel.getByText(/小岚兽/).first().waitFor({timeout:5000});
+        await duel.getByText(/苍岚灵狐/).first().waitFor({timeout:5000});
         await page.waitForTimeout(650);
       }
       await step('challenge');
@@ -69,7 +69,7 @@ try {
       await page.goBack();
       await page.waitForFunction(()=>window.__worldPerf?.active>0,null,{timeout:50000});
       await quest.getByText(/主线 2\/14/).waitFor();
-      await page.getByText('正在绘制晴岚物语…').waitFor({state:'hidden',timeout:60000});
+      await page.getByText('正在绘制苍岚之境…').waitFor({state:'hidden',timeout:60000});
       await step('back');
       await page.close();
       continue;

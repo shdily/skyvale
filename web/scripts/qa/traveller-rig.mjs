@@ -1,42 +1,85 @@
 // Exercise the same joint hierarchy after each costume swap, including the
-// transition from ground stride to winged flight, swim and landing.
+// transition from ground stride to flight, swim and landing.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createWorldServer} from './world-test-server.mjs';
 const server = await createWorldServer();
 try {
   const {PlayerAdventurer} = await server.ssrLoadModule('/world/nodes/PlayerAdventurer.ts');
+  const {prepareTraveller, dressTraveller, releaseResidentMeshCache, travellerGeometry} =
+    await server.ssrLoadModule('/world/nodes/art/travellerMesh.ts');
   const {TRAVELLERS} = await server.ssrLoadModule('/world/rpg/travellers.ts');
+  const {PARTNER_ACTION_SECONDS} = await server.ssrLoadModule('/world/nodes/partnerActions.ts');
+  const {PartnerReactions} = await server.ssrLoadModule('/world/nodes/partnerReactions.ts');
+  // All town cuts must be dressable before any player outfit has been loaded.
+  const paint = new THREE.MeshLambertMaterial({vertexColors:true});
+  const heads = new Set();
+  const point = new THREE.Vector3();
+  let residentParts = 0;
+  for (const look of TRAVELLERS.filter(t => t.id !== 'alder')) {
+    const root = new THREE.Group();
+    const rig = dressTraveller(root, look.id, paint, {...look});
+    assert.throws(() => travellerGeometry(look.id, 'head'), /prepareTraveller/);
+    for (const joint of ['head','eyes','lids','mouth','forearm_l','forearm_r','ankle_l','ankle_r']) {
+      assert(rig[joint].children.some(part => part.isMesh), look.id+' missing '+joint);
+    }
+    heads.add(rig.head.children.find(part => part.isMesh).geometry.attributes.position.array);
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(root, true);
+    assert(Math.abs(bounds.min.y) < .001 && bounds.max.y > 2 && bounds.max.y < 2.5, look.id+' resident bounds');
+    root.traverse(part => {
+      if (!part.isMesh) return;
+      const g = part.geometry;
+      const {position,normal,color,uv} = g.attributes;
+      for (const attribute of [position,normal,color,uv]) {
+        assert.equal(attribute.count, position.count);
+        assert(attribute.array.every(Number.isFinite));
+      }
+      for (let i=0; i<normal.count; i++) {
+        assert(Math.abs(point.fromBufferAttribute(normal,i).lengthSq()-1) < .0001);
+      }
+      assert(g.index.array.every(i => i < position.count));
+      g.dispose();
+      residentParts++;
+    });
+  }
+  assert.equal(heads.size, 4);
+  paint.dispose();
+  releaseResidentMeshCache();
+  await Promise.all([prepareTraveller(TRAVELLERS[0].id), prepareTraveller(TRAVELLERS[0].id)]);
+  for (const {id} of TRAVELLERS.slice(1)) assert.throws(() => travellerGeometry(id,'head'), /prepareTraveller/);
+  console.log('PASS', heads.size, 'independent residents,', residentParts, 'joint meshes, default outfit isolated');
   globalThis.window = new EventTarget();
   globalThis.document = {createElement:()=>({getContext:()=>({
     createRadialGradient:()=>({addColorStop(){}}), fillRect(){}
   })})};
   const origin = new THREE.Vector3();
   const telemetry = { speed:0, boosting:false, strafe:0, yawRate:0, flying:false, climb:0 };
-  let frames = 0;
+  let frames = 0, sharedActions = 0, maxFootSlip = 0, maxPalmError = 0;
   for (const reduced of [false,true]) {
     const actor = new PlayerAdventurer(reduced);
-    actor.prepareFusion();
-    const wing = actor.group.getObjectByName('fusion-wing');
-    assert(wing && !wing.visible && !actor.fusion);
-    assert.equal(actor.group.getObjectByName('fusion-wave').visible, false);
-    let releases = 0;
-    wing.geometry.addEventListener('dispose', () => releases++);
+    const companion = new THREE.Group();
+    companion.name = 'test-partner';
+    companion.position.set(.85,1.53,-.34);
+    actor.group.add(companion);
+    const reactions = new PartnerReactions(companion);
+    const verifySeparate = () => {
+      assert.equal(companion.parent, actor.group);
+      assert(companion.visible);
+      for (const key of ['prepareFusion','setFusion','fusion']) assert(!(key in actor));
+      actor.group.traverse(o=>assert(!o.name.startsWith('fusion-'),'unexpected equipment '+o.name));
+    };
+    verifySeparate();
     for (const {id} of TRAVELLERS) {
+      await prepareTraveller(id);
       actor.setTraveller(id);
-      assert.equal(actor.group.getObjectByName('fusion-wing'), wing);
-      assert.equal(releases, 0, 'swapping rigs must retain warmed equipment');
-      const previous = actor.fusion;
-      if(previous) assert.equal(actor.group.getObjectByName('fusion-armor').visible,true);
-      actor.setFusion();
+      verifySeparate();
       const joint = name => actor.group.getObjectByName(name);
       let wave = 0, arc = 0;
       for (let i=0;i<420;i++) {
         if (i===0) actor.greet();
         if (i===104) actor.triggerFire();
         const riding = i>=210 && i<252, flying = i>=252 && i<296;
-        if(i===252) actor.setFusion({id:'foundation',accent:'#44bbdd',ability:'flight'});
-        if(i===296) actor.setFusion();
         const swimming = i>=296 && i<375;
         const speed = i>=144 && i<375 ? 7 : 0;
         actor.updateGround(1/60,origin,.18,{...telemetry,speed,boosting:speed>0,
@@ -44,11 +87,9 @@ try {
         if (riding) actor.alignRider(1);
         actor.group.updateMatrixWorld(true);
         if (riding) assert(Math.abs(joint('hips').position.y-1.105)<1e-4);
-        if(flying) {
-          assert.ok(joint('fusion-wing').visible && joint('fusion-armor').visible);
-          assert.equal(joint('fusion-wave').visible, !reduced && i<280);
-        }
-        if(swimming) assert.ok(!joint('fusion-wing').visible && !joint('fusion-armor').visible);
+        if (flying || swimming) verifySeparate();
+        if (i===285) assert(joint('hips').rotation.x>.6, 'missing flight posture');
+        if (i===352) assert(joint('hips').rotation.x>.55, 'missing swim stroke');
         actor.group.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),id+' '+o.name));
         assert.notEqual(joint('lids').visible, joint('eyes').visible);
         if (i<98) wave=Math.max(wave,Math.abs(joint('upper_arm_l').rotation.z));
@@ -69,6 +110,7 @@ try {
           joint('ankle_l').getWorldPosition(foot);
           if(Math.abs(foot.y-.10)>.00001){previousZ=undefined;continue;}
           if(previousZ!==undefined){
+            maxFootSlip = Math.max(maxFootSlip,Math.abs(foot.z-previousZ));
             assert.ok(Math.abs(foot.z-previousZ)<.001,id+' planted foot slid at '+speed);
             supports++;
           }
@@ -87,21 +129,54 @@ try {
       const heads=[];
       actor.group.traverse(o=>{if(o.name==='head') heads.push(o);});
       assert.equal(heads.length,1);
-      for (const ability of ['assist','guard']) {
-        actor.setFusion({id:ability,accent:'#c87940',ability});
-        actor.updateGround(1/60,origin,.18,telemetry);
-        assert.equal(joint('fusion-strike').visible,ability==='assist');
-        assert.equal(joint('fusion-guard').visible,ability==='guard');
-        assert.ok(!joint('fusion-wing').visible);
-        const seen=[];
-        actor.group.traverseVisible(o=>{if(o.name.startsWith('fusion-')) seen.push(o);});
-        assert.ok(seen.length<=6);
+      for (const [kind,duration] of Object.entries(PARTNER_ACTION_SECONDS)) {
+        const follow = companion.position.clone();
+        const lift = reactions.lift(kind);
+        assert(reactions.begin(kind,actor.group));
+        actor.interactWithPartner(kind,companion,lift);
+        const n = 2*Math.ceil(duration*30);
+        const dt = duration/n;
+        const near = joint('hand_r'), far = joint('hand_l');
+        const firstNear=near.getWorldPosition(new THREE.Vector3());
+        const firstFar=far.getWorldPosition(new THREE.Vector3());
+        let response=0, handMotion=0;
+        for (let frame=1;frame<=n;frame++) {
+          companion.position.copy(follow);
+          companion.rotation.set(0,0,0);
+          reactions.place(dt,reduced,false,kind==='flight');
+          actor.updateGround(dt,origin,0,telemetry);
+          actor.group.updateMatrixWorld(true);
+          verifySeparate();
+          response=Math.max(response,Math.abs(reactions.bow),Math.abs(reactions.wag),Math.abs(reactions.raise));
+          handMotion=Math.max(handMotion,near.getWorldPosition(point).distanceTo(firstNear),
+            far.getWorldPosition(point).distanceTo(firstFar));
+          if(frame===n/2 && ['pet','feed','highFive'].includes(kind)) {
+            const palm=near.getWorldPosition(new THREE.Vector3());
+            companion.getWorldPosition(point);
+            point.y += lift + (kind==='highFive' ? .10 : 0)
+              + (reduced ? .2 : 1)*(kind==='pet' ? .021 : kind==='feed' ? .042 : .088);
+            const error = palm.distanceTo(point);
+            maxPalmError = Math.max(maxPalmError,error);
+            assert(error < .001,JSON.stringify({kind,id,reduced,error}));
+          }
+          frames++;
+        }
+        assert(!reactions.active && response>.02 && handMotion>.065,JSON.stringify({kind,id,reduced,response,handMotion}));
+        assert(companion.position.distanceTo(follow)<1e-6);
+        sharedActions++;
       }
+      assert(reactions.begin('feed',actor.group));
+      actor.interactWithPartner('feed',companion);
+      reactions.reset();
+      actor.cancelPartnerAction();
+      actor.updateGround(1/60,origin,.18,telemetry);
+      verifySeparate();
     }
     actor.dispose();
-    assert.equal(releases, 1);
+    assert(!reactions.active);
   }
-  console.log('PASS',TRAVELLERS.length,'travellers,',frames,'frames, normal and reduced motion');
+  console.log('PASS',TRAVELLERS.length,'travellers,',frames,'frames, normal and reduced motion',
+    {sharedActions,maxFootSlip,maxPalmError});
 } finally {
   await server.close();
 }

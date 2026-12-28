@@ -3,10 +3,10 @@
   "regions": [
     {
       "id": "secret-forest",
-      "name": "秘境森林",
+      "name": "幽篁秘林",
       "element": "草",
       "subtitle": "帘幕垂绿的深处，虫鸣与树影交换着古老的口令",
-      "unlockHint": "获得 2 枚道馆徽章后，森之语者会为你掀开翠帘",
+      "unlockHint": "获得 2 枚星曜徽章后，森之语者会为你掀开翠帘",
       "sectorId": "sector-arch",
       "center": [268, 0, 96],
       "radius": 70,
@@ -70,26 +70,26 @@
         }
       ],
       "pets": [
-        { "id": "sprout-fawn", "name": "萌芽鹿", "element": "草", "rarity": "common", "level": [2, 6], "baseStats": { "hp": 42, "atk": 10, "def": 8, "spd": 9 }, "catchRate": 0.55, "desc": "角上顶着两片嫩叶的小鹿，受到威胁时会把叶子缩进脖颈。", "evolvesTo": { "at": 16, "into": "leaf-fox" } },
-        { "id": "vine-snail", "name": "藤壳蜗牛", "element": "草", "rarity": "common", "level": [2, 5], "baseStats": { "hp": 48, "atk": 7, "def": 12, "spd": 4 }, "catchRate": 0.6, "desc": "壳上寄生着活体藤蔓，慢吞吞却刀枪不入。", "evolvesTo": { "at": 18, "into": "moss-bear" } },
-        { "id": "mushroom-turtle", "name": "菌盖龟", "element": "草", "rarity": "common", "level": [3, 7], "baseStats": { "hp": 50, "atk": 8, "def": 11, "spd": 5 }, "catchRate": 0.55, "desc": "背着一朵发光蘑菇的乌龟，蘑菇会替它预警天敌。", "evolvesTo": { "at": 20, "into": "moss-bear" } },
-        { "id": "petal-moth", "name": "花瓣蛾", "element": "虫", "rarity": "common", "level": [3, 7], "baseStats": { "hp": 34, "atk": 9, "def": 6, "spd": 11 }, "catchRate": 0.6, "desc": "翅膀是一层压扁的花瓣，受惊时撒出催眠花粉。", "evolvesTo": { "at": 18, "into": "silk-weaver" } },
-        { "id": "leaf-fox", "name": "叶尾狐", "element": "草", "rarity": "uncommon", "level": [6, 10], "baseStats": { "hp": 46, "atk": 13, "def": 8, "spd": 13 }, "catchRate": 0.4, "desc": "尾巴是一束会在风中翻飞的柳条，跑起来像一道绿光。", "evolvesTo": { "at": 24, "into": "dryas-fairy" } },
-        { "id": "bloom-bunny", "name": "花冠兔", "element": "草", "rarity": "uncommon", "level": [7, 11], "baseStats": { "hp": 44, "atk": 11, "def": 9, "spd": 14 }, "catchRate": 0.4, "desc": "头顶花冠随季节变色，是树屋村落最受欢迎的宠物。" },
-        { "id": "thorn-hedgehog", "name": "荆棘刺猬", "element": "草", "rarity": "uncommon", "level": [8, 12], "baseStats": { "hp": 48, "atk": 12, "def": 13, "spd": 7 }, "catchRate": 0.38, "desc": "刺是硬化的藤刺，缩成一团时连岩石系都无从下口。" },
-        { "id": "firefly-lamp", "name": "萤灯", "element": "虫", "rarity": "uncommon", "level": [6, 10], "baseStats": { "hp": 38, "atk": 10, "def": 8, "spd": 12 }, "catchRate": 0.42, "desc": "尾部的灯笼里住着发光幼虫，迷路时它是唯一的向导。", "evolvesTo": { "at": 22, "into": "silk-weaver" } },
-        { "id": "beetle-knight", "name": "甲壳骑士", "element": "虫", "rarity": "rare", "level": [9, 13], "baseStats": { "hp": 55, "atk": 14, "def": 16, "spd": 8 }, "catchRate": 0.25, "desc": "举着树叶盾牌巡行的甲虫，有着不可动摇的骑士道。", "evolvesTo": { "at": 26, "into": "moss-bear" } },
-        { "id": "silk-weaver", "name": "织丝娘", "element": "虫", "rarity": "rare", "level": [10, 14], "baseStats": { "hp": 46, "atk": 13, "def": 10, "spd": 13 }, "catchRate": 0.22, "desc": "能在一夜之间织出捕住流星网的蜘蛛型宠，丝比钢缆还韧。" },
-        { "id": "moss-bear", "name": "苔藓熊", "element": "草", "rarity": "epic", "level": [14, 18], "baseStats": { "hp": 78, "atk": 16, "def": 18, "spd": 6 }, "catchRate": 0.12, "desc": "背上长着一整片苔原的巨熊，沉睡一个季节才醒来。" },
-        { "id": "dryas-fairy", "name": "德律阿德斯", "element": "草", "rarity": "legendary", "level": [16, 20], "baseStats": { "hp": 70, "atk": 18, "def": 14, "spd": 15 }, "catchRate": 0.06, "desc": "寄居于千年古树中的森林精灵，传说是秘境森林本身的化身。", "boss": true }
+        { "id": "sprout-fawn", "name": "春芽鹿", "element": "草", "rarity": "common", "level": [2, 6], "baseStats": { "hp": 42, "atk": 10, "def": 8, "spd": 9 }, "catchRate": 0.55, "desc": "角上顶着两片嫩叶的小鹿，受到威胁时会把叶子缩进脖颈。", "evolvesTo": { "at": 16, "into": "leaf-fox" } },
+        { "id": "vine-snail", "name": "蔓甲蜗", "element": "草", "rarity": "common", "level": [2, 5], "baseStats": { "hp": 48, "atk": 7, "def": 12, "spd": 4 }, "catchRate": 0.6, "desc": "壳上寄生着活体藤蔓，慢吞吞却刀枪不入。", "evolvesTo": { "at": 18, "into": "moss-bear" } },
+        { "id": "mushroom-turtle", "name": "月蕈龟", "element": "草", "rarity": "common", "level": [3, 7], "baseStats": { "hp": 50, "atk": 8, "def": 11, "spd": 5 }, "catchRate": 0.55, "desc": "背着一朵发光蘑菇的乌龟，蘑菇会替它预警天敌。", "evolvesTo": { "at": 20, "into": "moss-bear" } },
+        { "id": "petal-moth", "name": "绡花蛾", "element": "虫", "rarity": "common", "level": [3, 7], "baseStats": { "hp": 34, "atk": 9, "def": 6, "spd": 11 }, "catchRate": 0.6, "desc": "翅膀是一层压扁的花瓣，受惊时撒出催眠花粉。", "evolvesTo": { "at": 18, "into": "silk-weaver" } },
+        { "id": "leaf-fox", "name": "柳尾狐", "element": "草", "rarity": "uncommon", "level": [6, 10], "baseStats": { "hp": 46, "atk": 13, "def": 8, "spd": 13 }, "catchRate": 0.4, "desc": "尾巴是一束会在风中翻飞的柳条，跑起来像一道绿光。", "evolvesTo": { "at": 24, "into": "dryas-fairy" } },
+        { "id": "bloom-bunny", "name": "锦冠兔", "element": "草", "rarity": "uncommon", "level": [7, 11], "baseStats": { "hp": 44, "atk": 11, "def": 9, "spd": 14 }, "catchRate": 0.4, "desc": "头顶花冠随季节变色，是树屋村落最受欢迎的宠物。" },
+        { "id": "thorn-hedgehog", "name": "棘甲猬", "element": "草", "rarity": "uncommon", "level": [8, 12], "baseStats": { "hp": 48, "atk": 12, "def": 13, "spd": 7 }, "catchRate": 0.38, "desc": "刺是硬化的藤刺，缩成一团时连岩石系都无从下口。" },
+        { "id": "firefly-lamp", "name": "引路萤", "element": "虫", "rarity": "uncommon", "level": [6, 10], "baseStats": { "hp": 38, "atk": 10, "def": 8, "spd": 12 }, "catchRate": 0.42, "desc": "尾部的灯笼里住着发光幼虫，迷路时它是唯一的向导。", "evolvesTo": { "at": 22, "into": "silk-weaver" } },
+        { "id": "beetle-knight", "name": "碧甲卫", "element": "虫", "rarity": "rare", "level": [9, 13], "baseStats": { "hp": 55, "atk": 14, "def": 16, "spd": 8 }, "catchRate": 0.25, "desc": "举着树叶盾牌巡行的甲虫，有着不可动摇的骑士道。", "evolvesTo": { "at": 26, "into": "moss-bear" } },
+        { "id": "silk-weaver", "name": "织星蛛", "element": "虫", "rarity": "rare", "level": [10, 14], "baseStats": { "hp": 46, "atk": 13, "def": 10, "spd": 13 }, "catchRate": 0.22, "desc": "能在一夜之间织出捕住流星网的蜘蛛型宠，丝比钢缆还韧。" },
+        { "id": "moss-bear", "name": "青苔熊", "element": "草", "rarity": "epic", "level": [14, 18], "baseStats": { "hp": 78, "atk": 16, "def": 18, "spd": 6 }, "catchRate": 0.12, "desc": "背上长着一整片苔原的巨熊，沉睡一个季节才醒来。" },
+        { "id": "dryas-fairy", "name": "古树灵姬", "element": "草", "rarity": "legendary", "level": [16, 20], "baseStats": { "hp": 70, "atk": 18, "def": 14, "spd": 15 }, "catchRate": 0.06, "desc": "寄居于千年古树中的森林精灵，传说是幽篁秘林本身的化身。", "boss": true }
       ]
     },
     {
       "id": "ruins-desert",
-      "name": "遗迹沙漠",
+      "name": "砾金古漠",
       "element": "地面",
       "subtitle": "流沙之下，神庙的钟声被埋了一千年",
-      "unlockHint": "获得 4 枚道馆徽章后，考古队会邀请你穿越遗迹沙漠",
+      "unlockHint": "获得 4 枚星曜徽章后，考古队会邀请你穿越砾金古漠",
       "sectorId": "sector-deep",
       "center": [430, 0, 118],
       "radius": 74,
@@ -147,26 +147,26 @@
         }
       ],
       "pets": [
-        { "id": "sand-scorpion", "name": "沙蝎", "element": "地面", "rarity": "common", "level": [4, 8], "baseStats": { "hp": 40, "atk": 12, "def": 10, "spd": 8 }, "catchRate": 0.55, "desc": "尾钩淬着麻醉毒液的沙漠清道夫，钳子能夹碎陶罐。", "evolvesTo": { "at": 20, "into": "clay-golem" } },
-        { "id": "dune-lizard", "name": "沙丘蜥", "element": "地面", "rarity": "common", "level": [4, 8], "baseStats": { "hp": 38, "atk": 11, "def": 8, "spd": 12 }, "catchRate": 0.55, "desc": "能瞬间潜入沙下只露鼻尖，是沙漠最好的猎手。" },
-        { "id": "rock-tortoise", "name": "岩龟", "element": "岩石", "rarity": "common", "level": [5, 9], "baseStats": { "hp": 52, "atk": 8, "def": 14, "spd": 4 }, "catchRate": 0.5, "desc": "壳上天然生长着岩层纹路，据说是年轮的石头版本。", "evolvesTo": { "at": 22, "into": "golem-king" } },
+        { "id": "sand-scorpion", "name": "赤尾蝎", "element": "地面", "rarity": "common", "level": [4, 8], "baseStats": { "hp": 40, "atk": 12, "def": 10, "spd": 8 }, "catchRate": 0.55, "desc": "尾钩淬着麻醉毒液的沙漠清道夫，钳子能夹碎陶罐。", "evolvesTo": { "at": 20, "into": "clay-golem" } },
+        { "id": "dune-lizard", "name": "逐沙蜥", "element": "地面", "rarity": "common", "level": [4, 8], "baseStats": { "hp": 38, "atk": 11, "def": 8, "spd": 12 }, "catchRate": 0.55, "desc": "能瞬间潜入沙下只露鼻尖，是沙漠最好的猎手。" },
+        { "id": "rock-tortoise", "name": "斑岩陆龟", "element": "岩石", "rarity": "common", "level": [5, 9], "baseStats": { "hp": 52, "atk": 8, "def": 14, "spd": 4 }, "catchRate": 0.5, "desc": "壳上天然生长着岩层纹路，据说是年轮的石头版本。", "evolvesTo": { "at": 22, "into": "golem-king" } },
         { "id": "amber-bee", "name": "琥珀蜂", "element": "岩石", "rarity": "uncommon", "level": [7, 11], "baseStats": { "hp": 36, "atk": 12, "def": 9, "spd": 13 }, "catchRate": 0.42, "desc": "酿的蜜凝固成琥珀，里面偶有千年前花粉的气泡。" },
-        { "id": "stone-jackal", "name": "石豺", "element": "岩石", "rarity": "uncommon", "level": [9, 13], "baseStats": { "hp": 48, "atk": 14, "def": 11, "spd": 12 }, "catchRate": 0.35, "desc": "神庙的守门豺，牙齿是黑曜石，叫声像两块石头敲击。", "evolvesTo": { "at": 24, "into": "obsidian-roc" } },
-        { "id": "clay-golem", "name": "陶偶魔", "element": "岩石", "rarity": "rare", "level": [10, 14], "baseStats": { "hp": 62, "atk": 13, "def": 18, "spd": 5 }, "catchRate": 0.22, "desc": "古代工匠烧制的守墓陶人，夜里会活过来巡岗。", "evolvesTo": { "at": 28, "into": "golem-king" } },
-        { "id": "desert-lynx", "name": "荒漠猁", "element": "地面", "rarity": "uncommon", "level": [8, 12], "baseStats": { "hp": 46, "atk": 14, "def": 9, "spd": 15 }, "catchRate": 0.35, "desc": "耳簇能听见十米下蚂蚁的心跳，是沙海的游牧民。" },
-        { "id": "sand-wraith", "name": "沙灵", "element": "地面", "rarity": "rare", "level": [12, 16], "baseStats": { "hp": 50, "atk": 15, "def": 10, "spd": 14 }, "catchRate": 0.2, "desc": "沙暴凝聚的人形，据说是迷失商队的执念所化。" },
+        { "id": "stone-jackal", "name": "砾牙豺", "element": "岩石", "rarity": "uncommon", "level": [9, 13], "baseStats": { "hp": 48, "atk": 14, "def": 11, "spd": 12 }, "catchRate": 0.35, "desc": "神庙的守门豺，牙齿是黑曜石，叫声像两块石头敲击。", "evolvesTo": { "at": 24, "into": "obsidian-roc" } },
+        { "id": "clay-golem", "name": "赭陶灵", "element": "岩石", "rarity": "rare", "level": [10, 14], "baseStats": { "hp": 62, "atk": 13, "def": 18, "spd": 5 }, "catchRate": 0.22, "desc": "古代工匠烧制的守墓陶人，夜里会活过来巡岗。", "evolvesTo": { "at": 28, "into": "golem-king" } },
+        { "id": "desert-lynx", "name": "暮沙猞猁", "element": "地面", "rarity": "uncommon", "level": [8, 12], "baseStats": { "hp": 46, "atk": 14, "def": 9, "spd": 15 }, "catchRate": 0.35, "desc": "耳簇能听见十米下蚂蚁的心跳，是沙海的游牧民。" },
+        { "id": "sand-wraith", "name": "风蚀游魂", "element": "地面", "rarity": "rare", "level": [12, 16], "baseStats": { "hp": 50, "atk": 15, "def": 10, "spd": 14 }, "catchRate": 0.2, "desc": "沙暴凝聚的人形，据说是迷失商队的执念所化。" },
         { "id": "obsidian-roc", "name": "黑曜岩鹰", "element": "岩石", "rarity": "epic", "level": [15, 19], "baseStats": { "hp": 66, "atk": 18, "def": 14, "spd": 16 }, "catchRate": 0.1, "desc": "羽毛是锋利黑曜石片的巨鹰，巢穴铺满古董钱币。" },
-        { "id": "dune-serpent", "name": "沙丘蟒", "element": "地面", "rarity": "epic", "level": [16, 20], "baseStats": { "hp": 72, "atk": 17, "def": 13, "spd": 13 }, "catchRate": 0.09, "desc": "体长二十米的沙下巨蟒，翻身就能改变商队的路线。" },
-        { "id": "golem-king", "name": "岩巨王", "element": "岩石", "rarity": "epic", "level": [18, 22], "baseStats": { "hp": 90, "atk": 16, "def": 22, "spd": 4 }, "catchRate": 0.08, "desc": "由整块风蚀岩构成的巨像，王冠是半埋的沙丘。" },
-        { "id": "pharaoh-sphinx", "name": "陵寝斯芬克斯", "element": "岩石", "rarity": "legendary", "level": [20, 24], "baseStats": { "hp": 85, "atk": 20, "def": 18, "spd": 12 }, "catchRate": 0.05, "desc": "法老陵寝的守望者，谜语是它唯一的语言。", "boss": true }
+        { "id": "dune-serpent", "name": "金鳞蟒", "element": "地面", "rarity": "epic", "level": [16, 20], "baseStats": { "hp": 72, "atk": 17, "def": 13, "spd": 13 }, "catchRate": 0.09, "desc": "体长二十米的沙下巨蟒，翻身就能改变商队的路线。" },
+        { "id": "golem-king", "name": "岩庭巨像", "element": "岩石", "rarity": "epic", "level": [18, 22], "baseStats": { "hp": 90, "atk": 16, "def": 22, "spd": 4 }, "catchRate": 0.08, "desc": "由整块风蚀岩构成的巨像，王冠是半埋的沙丘。" },
+        { "id": "pharaoh-sphinx", "name": "守陵翼狮", "element": "岩石", "rarity": "legendary", "level": [20, 24], "baseStats": { "hp": 85, "atk": 20, "def": 18, "spd": 12 }, "catchRate": 0.05, "desc": "法老陵寝的守望者，谜语是它唯一的语言。", "boss": true }
       ]
     },
     {
       "id": "frostfield",
-      "name": "冰封雪原",
+      "name": "霜穹雪原",
       "element": "冰",
       "subtitle": "极光垂落的白色荒原，冰川记得所有冬天的名字",
-      "unlockHint": "获得 6 枚道馆徽章后，雪原猎才会为你破冰引路",
+      "unlockHint": "获得 6 枚星曜徽章后，雪原猎才会为你破冰引路",
       "sectorId": "sector-deep",
       "center": [520, 0, 40],
       "radius": 72,
@@ -230,18 +230,18 @@
         }
       ],
       "pets": [
-        { "id": "snow-bunny", "name": "雪兔", "element": "冰", "rarity": "common", "level": [6, 10], "baseStats": { "hp": 38, "atk": 9, "def": 7, "spd": 13 }, "catchRate": 0.55, "desc": "耳朵内侧是淡蓝色血管的雪兔，跑过会留下一串霜花。", "evolvesTo": { "at": 18, "into": "frost-fox" } },
-        { "id": "ice-seal", "name": "冰海豹", "element": "冰", "rarity": "common", "level": [7, 11], "baseStats": { "hp": 50, "atk": 9, "def": 11, "spd": 7 }, "catchRate": 0.5, "desc": "能在冰面滑行一百米不减速，胡须能测出冰层厚度。" },
-        { "id": "frost-fox", "name": "霜狐", "element": "冰", "rarity": "uncommon", "level": [9, 13], "baseStats": { "hp": 46, "atk": 13, "def": 9, "spd": 14 }, "catchRate": 0.38, "desc": "呼吸凝成冰雾的狐狸，尾巴尖永远结着一朵冰花。", "evolvesTo": { "at": 24, "into": "aurora-deer" } },
-        { "id": "snow-otter", "name": "雪獭", "element": "冰", "rarity": "common", "level": [8, 12], "baseStats": { "hp": 44, "atk": 10, "def": 9, "spd": 11 }, "catchRate": 0.45, "desc": "抱着冰块睡觉的水獭，冰块是它从冰川核心采的心材。" },
-        { "id": "ice-wisp", "name": "冰灵", "element": "冰", "rarity": "uncommon", "level": [11, 15], "baseStats": { "hp": 40, "atk": 14, "def": 8, "spd": 13 }, "catchRate": 0.32, "desc": "冰川裂缝里升起的蓝色火苗，温度比空气还低。" },
-        { "id": "frost-owl", "name": "霜鸮", "element": "冰", "rarity": "uncommon", "level": [12, 16], "baseStats": { "hp": 48, "atk": 14, "def": 10, "spd": 12 }, "catchRate": 0.3, "desc": "羽毛从不沾雪的巨鸮，目光能让猎物睫毛结冰。" },
-        { "id": "glacier-whelp", "name": "冰川幼兽", "element": "冰", "rarity": "rare", "level": [14, 18], "baseStats": { "hp": 60, "atk": 15, "def": 14, "spd": 8 }, "catchRate": 0.18, "desc": "在冰川 core 出生的幼兽，一生只认得出生地的冰。", "evolvesTo": { "at": 28, "into": "frost-monarch" } },
-        { "id": "snow-leopard", "name": "雪豹", "element": "冰", "rarity": "rare", "level": [13, 17], "baseStats": { "hp": 54, "atk": 16, "def": 11, "spd": 16 }, "catchRate": 0.18, "desc": "雪原顶级猎手，脚垫厚得像雪鞋，跳跃无声。" },
+        { "id": "snow-bunny", "name": "雪绒兔", "element": "冰", "rarity": "common", "level": [6, 10], "baseStats": { "hp": 38, "atk": 9, "def": 7, "spd": 13 }, "catchRate": 0.55, "desc": "耳朵内侧是淡蓝色血管的雪绒兔，跑过会留下一串霜花。", "evolvesTo": { "at": 18, "into": "frost-fox" } },
+        { "id": "ice-seal", "name": "浮冰海豹", "element": "冰", "rarity": "common", "level": [7, 11], "baseStats": { "hp": 50, "atk": 9, "def": 11, "spd": 7 }, "catchRate": 0.5, "desc": "能在冰面滑行一百米不减速，胡须能测出冰层厚度。" },
+        { "id": "frost-fox", "name": "寒枝狐", "element": "冰", "rarity": "uncommon", "level": [9, 13], "baseStats": { "hp": 46, "atk": 13, "def": 9, "spd": 14 }, "catchRate": 0.38, "desc": "呼吸凝成冰雾的狐狸，尾巴尖永远结着一朵冰花。", "evolvesTo": { "at": 24, "into": "aurora-deer" } },
+        { "id": "snow-otter", "name": "清溪獭", "element": "冰", "rarity": "common", "level": [8, 12], "baseStats": { "hp": 44, "atk": 10, "def": 9, "spd": 11 }, "catchRate": 0.45, "desc": "抱着冰块睡觉的水獭，冰块是它从冰川核心采的心材。" },
+        { "id": "ice-wisp", "name": "冰晶灵", "element": "冰", "rarity": "uncommon", "level": [11, 15], "baseStats": { "hp": 40, "atk": 14, "def": 8, "spd": 13 }, "catchRate": 0.32, "desc": "冰川裂缝里升起的蓝色火苗，温度比空气还低。" },
+        { "id": "frost-owl", "name": "月白鸮", "element": "冰", "rarity": "uncommon", "level": [12, 16], "baseStats": { "hp": 48, "atk": 14, "def": 10, "spd": 12 }, "catchRate": 0.3, "desc": "羽毛从不沾雪的巨鸮，目光能让猎物睫毛结冰。" },
+        { "id": "glacier-whelp", "name": "冰原幼灵", "element": "冰", "rarity": "rare", "level": [14, 18], "baseStats": { "hp": 60, "atk": 15, "def": 14, "spd": 8 }, "catchRate": 0.18, "desc": "在冰川深处 出生的幼兽，一生只认得出生地的冰。", "evolvesTo": { "at": 28, "into": "frost-monarch" } },
+        { "id": "snow-leopard", "name": "霜斑豹", "element": "冰", "rarity": "rare", "level": [13, 17], "baseStats": { "hp": 54, "atk": 16, "def": 11, "spd": 16 }, "catchRate": 0.18, "desc": "雪原顶级猎手，脚垫厚得像雪鞋，跳跃无声。" },
         { "id": "aurora-deer", "name": "极光鹿", "element": "冰", "rarity": "epic", "level": [16, 20], "baseStats": { "hp": 64, "atk": 16, "def": 13, "spd": 15 }, "catchRate": 0.1, "desc": "鹿角间流动着极光碎片的圣兽，只在极光最强夜现身。" },
-        { "id": "frost-titan", "name": "冰霜巨人", "element": "冰", "rarity": "epic", "level": [18, 22], "baseStats": { "hp": 88, "atk": 17, "def": 20, "spd": 5 }, "catchRate": 0.08, "desc": "由冻土与冰岩拼成的高大巨像，心跳间隔是一小时。" },
-        { "id": "blizzard-spirit", "name": "暴风灵", "element": "冰", "rarity": "epic", "level": [19, 23], "baseStats": { "hp": 62, "atk": 19, "def": 12, "spd": 18 }, "catchRate": 0.07, "desc": "白色风眼的人形，走到哪里，雪就下到哪里。" },
-        { "id": "frost-monarch", "name": "霜君主", "element": "冰", "rarity": "legendary", "level": [22, 26], "baseStats": { "hp": 92, "atk": 20, "def": 18, "spd": 14 }, "catchRate": 0.04, "desc": "戴冰冠的雪原霸主，一次眨眼就是一场初雪。", "boss": true }
+        { "id": "frost-titan", "name": "寒原巨人", "element": "冰", "rarity": "epic", "level": [18, 22], "baseStats": { "hp": 88, "atk": 17, "def": 20, "spd": 5 }, "catchRate": 0.08, "desc": "由冻土与冰岩拼成的高大巨像，心跳间隔是一小时。" },
+        { "id": "blizzard-spirit", "name": "朔风灵", "element": "冰", "rarity": "epic", "level": [19, 23], "baseStats": { "hp": 62, "atk": 19, "def": 12, "spd": 18 }, "catchRate": 0.07, "desc": "白色风眼的人形，走到哪里，雪就下到哪里。" },
+        { "id": "frost-monarch", "name": "霜穹守望者", "element": "冰", "rarity": "legendary", "level": [22, 26], "baseStats": { "hp": 92, "atk": 20, "def": 18, "spd": 14 }, "catchRate": 0.04, "desc": "戴冰冠的雪原霸主，一次眨眼就是一场初雪。", "boss": true }
       ]
     }
   ]

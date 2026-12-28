@@ -26,7 +26,7 @@ try {
   const { ATLAS_CONCEPTS } = await load('features/atlas/atlasData.ts');
   const { CONCEPT_ANIMS, CONCEPT_STEPS } = await load('features/atlas/anim/registry.tsx');
   const count = WORLD_ISLANDS.reduce((n, s) => n + stationModel(s.chapterId).choices.length, 0);
-  line('# 晴岚物语可进入场景与演示清单\n');
+  line('# 苍岚之境可进入场景与演示清单\n');
   line('按 src/app/router.ts、WorldPage、worldContent 与实际注册表生成。脚本为 scripts/qa/scene-index.mjs。坐标均为世界 X、Z。图中站点间有 ' + WORLD_ROUTES.length + ' 条顺序连接。原入口的解锁条件仍然有效。实际通关与画面证据见[画质修复进度](画质修复进度.md)。未逐项列证的地点均待实走。\n');
   line('## 开放世界与支线\n');
   line('从 #/world 进入。weather 可指定天气，trial=forgetting 对应遗忘试炼。下表坐标为场景锚点，实际落点另受坡度、障碍与路线控制。\n');

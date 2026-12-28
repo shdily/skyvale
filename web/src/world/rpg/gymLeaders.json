@@ -18,7 +18,7 @@
       "regionId": "secret-forest",
       "sectorId": "sector-arch",
       "position": [252, 0, 128],
-      "desc": "秘境森林的门户。巨木之上的吊脚楼城镇，木栈道在树冠间延伸。",
+      "desc": "幽篁秘林的门户。巨木之上的吊脚楼城镇，木栈道在树冠间延伸。",
       "function": "森林补给 · 虫/风徽章 · 树屋村落中介",
       "facilities": ["pet-center", "gym-silk", "gym-gale", "shop", "item-shop", "pet-park", "save-point", "quest-board"]
     },
@@ -29,7 +29,7 @@
       "regionId": "ruins-desert",
       "sectorId": "sector-deep",
       "position": [372, 0, 140],
-      "desc": "遗迹沙漠的绿洲商埠。驼队、考古队与沙系宠猎人的集散地。",
+      "desc": "砾金古漠的绿洲商埠。驼队、考古队与沙系宠猎人的集散地。",
       "function": "沙漠补给 · 地/岩徽章 · 化石拍卖所 · 考古委托",
       "facilities": ["pet-center", "gym-sand", "gym-stone", "shop", "item-shop", "pet-park", "save-point", "fossil-auction"]
     },
@@ -40,7 +40,7 @@
       "regionId": "frostfield",
       "sectorId": "sector-deep",
       "position": [480, 0, 64],
-      "desc": "冰封雪原与冻港交界的双面小镇：一半是温泉雪屋，一半是不冻港。",
+      "desc": "霜穹雪原与冻港交界的双面小镇：一半是温泉雪屋，一半是不冻港。",
       "function": "雪原补给 · 冰/水徽章 · 冰钓协会 · 温泉疗育",
       "facilities": ["pet-center", "gym-frost", "gym-tide", "shop", "item-shop", "pet-park", "save-point", "hot-spring"]
     }
@@ -50,14 +50,14 @@
       "id": "gym-leaf",
       "badge": "leaf",
       "badgeName": "新芽徽章",
-      "name": "灵叶道馆",
+      "name": "灵叶庭",
       "element": "草",
       "townId": "chufeng-town",
-      "building": { "style": "巨榕树屋", "accent": "#7ee08a", "desc": "道馆建在一棵百年大榕树的树洞里，对战平台是垂落的板状根。" },
+      "building": { "style": "巨榕树屋", "accent": "#7ee08a", "desc": "试炼庭建在一棵百年大榕树的树洞里，对战平台是垂落的板状根。" },
       "leader": {
         "id": "leader-leaf",
-        "name": "药语师·芊",
-        "title": "灵叶道馆馆主",
+        "name": "灵草司药·芊露",
+        "title": "灵叶庭 · 庭主",
         "backstory": "出身药草世家的调香师，能听懂草木的情绪。她的伙伴都是被遗弃后康复的野生草宠，她相信每株植物都值得被温柔以待。",
         "dialogue": {
           "greet": "风里带来了新芽的味道……你是来挑战，还是来道歉的？",
@@ -66,7 +66,7 @@
           "victory": "叶子落了还会再长。回去把伤养好，再来。"
         }
       },
-      "challenge": { "rule": "新手试炼：无特殊限制，但馆主只会派出草系伙伴。", "levelCap": 10, "teamSize": 3, "restrictions": ["禁用水系伙伴", "战斗中不可交换伙伴"] },
+      "challenge": { "rule": "新手试炼：无特殊限制，但庭主只会派出草系伙伴。", "levelCap": 10, "teamSize": 3, "restrictions": ["禁用水系伙伴", "战斗中不可交换伙伴"] },
       "team": [
         { "speciesId": "seedbell", "rank": 2 },
         { "speciesId": "sprout-fawn", "rank": 2 },
@@ -79,14 +79,14 @@
       "id": "gym-ember",
       "badge": "ember",
       "badgeName": "烬火徽章",
-      "name": "炽炉道馆",
+      "name": "炽炉庭",
       "element": "火",
       "townId": "chufeng-town",
-      "building": { "style": "锻炉石屋", "accent": "#f0724a", "desc": "道馆就是一座仍在开工的铁匠铺，对战场地是烧红的锻台。" },
+      "building": { "style": "锻炉石屋", "accent": "#f0724a", "desc": "试炼庭就是一座仍在开工的铁匠铺，对战场地是烧红的锻台。" },
       "leader": {
         "id": "leader-ember",
-        "name": "铸宗·炎",
-        "title": "炽炉道馆馆主",
+        "name": "炽炉宗匠·炎穹",
+        "title": "炽炉庭 · 庭主",
         "backstory": "曾是群岛舰队的锻造长，认为训练与打铁同理：火候不到就淬火，只会裂得更快。他的火系伙伴都经过三年以上的『慢火』训练。",
         "dialogue": {
           "greet": "炉子不等人。想拿徽章，先证明你的火种没熄灭。",
@@ -108,14 +108,14 @@
       "id": "gym-silk",
       "badge": "silk",
       "badgeName": "蛛丝徽章",
-      "name": "茧丝道馆",
+      "name": "茧丝庭",
       "element": "虫",
       "townId": "wangshu-town",
       "building": { "style": "悬空丝网馆", "accent": "#b8a5e8", "desc": "吊脚在望树镇巨木之间的银丝大棚，地板是半透明的弹性蛛网。" },
       "leader": {
         "id": "leader-silk",
-        "name": "御虫师·织",
-        "title": "茧丝道馆馆主",
+        "name": "星丝织者·绮罗",
+        "title": "茧丝庭 · 庭主",
         "backstory": "沉默的刺绣匠人，能把虫丝纺成布料。她说对战就像刺绣：急一根线就全废了。她的虫系伙伴以耐心著称，常常一回合不动，只为等对手破绽。",
         "dialogue": {
           "greet": "……你的影子已经织进我的网里了。（她头也不抬）",
@@ -137,15 +137,15 @@
       "id": "gym-gale",
       "badge": "gale",
       "badgeName": "追风徽章",
-      "name": "风廊道馆",
+      "name": "风廊庭",
       "element": "风",
       "townId": "wangshu-town",
       "building": { "style": "开放式风廊", "accent": "#8fd8e8", "desc": "树冠顶层的环形露天场馆，四面来风，对战平台是一座风车磨盘。" },
       "leader": {
         "id": "leader-gale",
-        "name": "追风者·岚",
-        "title": "风廊道馆馆主",
-        "backstory": "前信使团的头狼，能在风暴里送出加急信。她把道馆办在风最大的地方，因为她相信『躲开风的人不配读懂风』。",
+        "name": "风廊巡使·岚翊",
+        "title": "风廊庭 · 庭主",
+        "backstory": "前信使团的头狼，能在风暴里送出加急信。她把试炼庭办在风最大的地方，因为她相信『躲开风的人不配读懂风』。",
         "dialogue": {
           "greet": "跑得赢风再说话——开玩笑的，先说话也行。",
           "preBattle": "我的伙伴全都飞过暴风圈，你确定不反悔？",
@@ -166,14 +166,14 @@
       "id": "gym-sand",
       "badge": "sand",
       "badgeName": "流沙徽章",
-      "name": "沙海道馆",
+      "name": "沙海庭",
       "element": "地面",
       "townId": "jinsha-town",
       "building": { "style": "半沉沙神庙", "accent": "#e08a3c", "desc": "建在流沙海边缘的半埋神庙，对战场地是会缓慢移动的沙盘。" },
       "leader": {
         "id": "leader-sand",
-        "name": "罗沙·阔神",
-        "title": "沙海道馆馆主",
+        "name": "沙海星测·罗沙",
+        "title": "沙海庭 · 庭主",
         "backstory": "独眼的老考古队长，据说是从沉没神庙活着回来的第一人。他收徒有一条铁律：先学会读沙，再学打沙。",
         "dialogue": {
           "greet": "沙上留脚印的人，我一眼就能认出三种：旅人、猎人，还有骗子。你是哪种？",
@@ -195,14 +195,14 @@
       "id": "gym-stone",
       "badge": "stone",
       "badgeName": "磐岩徽章",
-      "name": "磐岩道馆",
+      "name": "磐岩庭",
       "element": "岩石",
       "townId": "jinsha-town",
       "building": { "style": "整岩凿殿", "accent": "#a08a6a", "desc": "在整座风蚀岩上凿出的殿宇，穹顶垂着千年钟乳石柱。" },
       "leader": {
         "id": "leader-stone",
-        "name": "刻山·铸",
-        "title": "磐岩道馆馆主",
+        "name": "刻山匠师·砚川",
+        "title": "磐岩庭 · 庭主",
         "backstory": "化石修复师出身，坚信『石头记得一切』。她对战的风格如同修复化石：不急、不躁，一层层剥开对手的防御。",
         "dialogue": {
           "greet": "你踩到的那块石头，一亿年前是一条河。现在，河要考考你。",
@@ -211,7 +211,7 @@
           "victory": "石头不会记仇。它只会等你下次再来，敲得更准。"
         }
       },
-      "challenge": { "rule": "磐岩主场：馆主宠物防御 +50%，战斗时间不设上限，谁先崩谁输。", "levelCap": 17, "teamSize": 3, "restrictions": ["馆主宠物防御 +50%", "禁止一击必杀类技能"] },
+      "challenge": { "rule": "磐岩主场：庭主宠物防御 +50%，战斗时间不设上限，谁先崩谁输。", "levelCap": 17, "teamSize": 3, "restrictions": ["庭主宠物防御 +50%", "禁止一击必杀类技能"] },
       "team": [
         { "speciesId": "rock-tortoise", "rank": 5 },
         { "speciesId": "clay-golem", "rank": 6 },
@@ -224,15 +224,15 @@
       "id": "gym-frost",
       "badge": "frost",
       "badgeName": "霜华徽章",
-      "name": "霜镜道馆",
+      "name": "霜镜庭",
       "element": "冰",
       "townId": "yuxue-town",
       "building": { "style": "冰晶穹顶", "accent": "#7cd4f8", "desc": "雪屋村尽头的整冰建筑，穹顶在极光下会折出彩虹，对战场地是一面厚冰镜。" },
       "leader": {
         "id": "leader-frost",
-        "name": "雪人·素",
-        "title": "霜镜道馆馆主",
-        "backstory": "总是笑眯眯的雪人匠，据说真身是雪原最老的冰灵。她的道馆规矩只有一条：输了可以哭，但必须堆一个雪人再走。",
+        "name": "霜镜守望·素雪",
+        "title": "霜镜庭 · 庭主",
+        "backstory": "总是笑眯眯的雪人匠，据说真身是雪原最老的冰晶灵。她的试炼庭规矩只有一条：输了可以哭，但必须堆一个雪人再走。",
         "dialogue": {
           "greet": "哎呀，来客人啦！先喝碗热的——打完再打，反正冰又不会化。",
           "preBattle": "我的伙伴在 -40° 里洗过冷水澡，你怕不怕？",
@@ -253,14 +253,14 @@
       "id": "gym-tide",
       "badge": "tide",
       "badgeName": "寒潮徽章",
-      "name": "冻港道馆",
+      "name": "冻港庭",
       "element": "水",
       "townId": "yuxue-town",
-      "building": { "style": "不冻船坞", "accent": "#5b9fd8", "desc": "冻港唯一不冻的水域之上，浮筒连着三座船屋道馆，潮水就是场地。" },
+      "building": { "style": "不冻船坞", "accent": "#5b9fd8", "desc": "冻港唯一不冻的水域之上，浮筒连着三座船屋试炼庭，潮水就是场地。" },
       "leader": {
         "id": "leader-tide",
-        "name": "听潮·渭",
-        "title": "冻港道馆馆主",
+        "name": "冻港潮使·渭澜",
+        "title": "冻港庭 · 庭主",
         "backstory": "不冻港的老领航员，能靠听浪判断冰下暗礁。八枚徽章的最后一站，她说：『集齐徽章的人，海也该放行了。』",
         "dialogue": {
           "greet": "听——浪头撞冰的声音，和在冻港外不一样。你紧张了？",
@@ -269,7 +269,7 @@
           "victory": "海不会忘记每一个敬它的孩子。回去吧，路还长着呢。"
         }
       },
-      "challenge": { "rule": "终局试炼：无道具、无换人，馆主三只伙伴全部携带强化道具。", "levelCap": 22, "teamSize": 3, "restrictions": ["禁止使用道具", "禁止中途交换伙伴", "馆主伙伴携带强化道具"] },
+      "challenge": { "rule": "终局试炼：无道具、无换人，庭主三只伙伴全部携带强化道具。", "levelCap": 22, "teamSize": 3, "restrictions": ["禁止使用道具", "禁止中途交换伙伴", "庭主伙伴携带强化道具"] },
       "team": [
         { "speciesId": "foam-fin", "rank": 6 },
         { "speciesId": "tide", "rank": 7 },

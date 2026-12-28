@@ -3,7 +3,7 @@ import { makeLCG, type Rarity } from './petIV';
 import { countItem, itemById, listItems, type Inventory } from '@/world/state/items';
 
 /**
- * 晴岚物语 · 捕捉系统（纯函数，无存档/React 依赖）。
+ * 苍岚之境 · 捕捉系统（纯函数，无存档/React 依赖）。
  *
  * 组成：
  * 1. 捕捉道具：复用道具系统中 type === 'capture' 的道具

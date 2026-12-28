@@ -5,14 +5,14 @@ import { companionById } from './modelCompanions';
 import { BOND_MAX as SHARED_BOND_MAX } from '@/world/state/achievements';
 
 /**
- * 晴岚物语 · 宠物公园/牧场逻辑层（纯函数 + 独立状态）。
+ * 苍岚之境 · 栖风牧原/牧场逻辑层（纯函数 + 独立状态）。
  *
  * 状态挂在存档 'game' 记录的可选字段 petPark 上（旧存档缺省时全部回落到默认值），
  * 不依赖 gameState.ts 的内部函数，避免与其他系统的扩展互相覆盖。
  *
  * 设计要点：
  * - 公园是安全区：园内不会触发敌对遭遇（PARK_IS_SAFE_ZONE）。
- * - 解锁：持有「公园钥匙」或完成至少 2 次栖地 Visit（探索奖励）。
+ * - 解锁：持有「牧原钥匙」或完成至少 2 次栖地 Visit（探索奖励）。
  * - 每日限额防刷：喂养 5 次 / 玩耍 3 次 / 休息 2 次 / 接球小游戏 2 局。
  * - 亲密度（bond）影响战斗表现：bondCritChance 提供暴击率加成（最高 +8%），
  *   战斗系统只需 import 本模块的纯函数即可，无需改动 combat/。
@@ -32,15 +32,15 @@ export interface FoodDef { id: string; name: string; cost: number; bond: number;
 export interface ToyDef { id: string; name: string; mood: number; bond: number; cost: number; note: string }
 
 export const FOODS: readonly FoodDef[] = [
-  { id: 'sweet-berry', name: '甜浆果', cost: 6, bond: 4, stamina: 16, mood: 2, note: '公园常见的浆果，清甜多汁' },
+  { id: 'sweet-berry', name: '甜浆果', cost: 6, bond: 4, stamina: 16, mood: 2, note: '牧原常见的浆果，清甜多汁' },
   { id: 'honey-cake', name: '蜂蜜蛋糕', cost: 14, bond: 8, stamina: 10, mood: 8, note: '烤得金黄的小蛋糕，宠物最爱' },
   { id: 'star-jelly', name: '星屿果冻', cost: 26, bond: 14, stamina: 26, mood: 12, note: '群岛的馈赠，恢复十分显著' },
 ];
 
 export const TOYS: readonly ToyDef[] = [
-  { id: 'bounce-ball', name: '弹弹球', mood: 10, bond: 3, cost: 6, note: '怎么扔都会弹回来' },
-  { id: 'feather-wand', name: '羽羽棒', mood: 14, bond: 5, cost: 8, note: '羽毛在空中打旋，勾得宠物追跑' },
-  { id: 'breeze-kite', name: '微风风筝', mood: 18, bond: 7, cost: 10, note: '借着海风飞得很高很高' },
+  { id: 'bounce-ball', name: '回旋球', mood: 10, bond: 3, cost: 6, note: '怎么扔都会弹回来' },
+  { id: 'feather-wand', name: '飞羽杖', mood: 14, bond: 5, cost: 8, note: '羽毛在空中打旋，勾得宠物追跑' },
+  { id: 'breeze-kite', name: '逐风纸鸢', mood: 18, bond: 7, cost: 10, note: '借着海风飞得很高很高' },
 ];
 
 export interface ParkPetState { bond: number; stamina: number; mood: number; tired: boolean }
@@ -50,7 +50,7 @@ export interface ParkCatchAttempt { petId: string; seed: number; day: string }
 export interface ParkState {
   /** 公园是否已解锁开放 */
   unlocked: boolean;
-  /** 是否持有公园钥匙（解锁时消耗） */
+  /** 是否持有牧原钥匙（解锁时消耗） */
   keyHeld: boolean;
   pets: Record<string, ParkPetState>;
   /** foodId → 剩余份数 */
@@ -268,17 +268,17 @@ export function recordBattleWear(petId: string, fatigue: number): void {
   commit(state);
 }
 
-/** 获得公园钥匙（任务/商店奖励入口）。 */
+/** 获得牧原钥匙（任务/商店奖励入口）。 */
 export function grantParkKey(): ParkActionResult {
   const state = getParkState();
-  if (state.keyHeld) return fail('已经持有公园钥匙了');
+  if (state.keyHeld) return fail('已经持有牧原钥匙了');
   if (state.unlocked) return fail('公园已经开放了');
   state.keyHeld = true;
   commit(state);
-  return { ok: true, message: '获得了公园钥匙！' };
+  return { ok: true, message: '获得了牧原钥匙！' };
 }
 
-/** 解锁公园：需要公园钥匙，或完成至少 PARK_VISIT_REQUIRED 次栖地 Visit。 */
+/** 解锁公园：需要牧原钥匙，或完成至少 PARK_VISIT_REQUIRED 次栖地 Visit。 */
 export function unlockPark(): ParkActionResult {
   const record = readGameRecord();
   const state = getParkState();
@@ -287,13 +287,13 @@ export function unlockPark(): ParkActionResult {
   const completed = visits && typeof visits === 'object'
     ? Object.values(visits as Record<string, unknown>).filter(value => Number(value) >= 1).length : 0;
   if (!state.keyHeld && completed < PARK_VISIT_REQUIRED) {
-    return fail(`需要公园钥匙，或完成 ${PARK_VISIT_REQUIRED} 次栖地Visit（当前 ${completed} 次）`);
+    return fail(`需要牧原钥匙，或完成 ${PARK_VISIT_REQUIRED} 次栖地Visit（当前 ${completed} 次）`);
   }
   state.unlocked = true;
   state.keyHeld = false;
   state.food['sweet-berry'] = (state.food['sweet-berry'] ?? 0) + 3;
   commit(state);
-  return { ok: true, message: '公园大门打开了！收到开园礼物：甜浆果 ×3' };
+  return { ok: true, message: '牧原大门打开了！收到开园礼物：甜浆果 ×3' };
 }
 
 export function parkUnlockHint(record: GameRecord = readGameRecord()): string {
@@ -302,8 +302,8 @@ export function parkUnlockHint(record: GameRecord = readGameRecord()): string {
   const visits = record.habitatVisits;
   const completed = visits && typeof visits === 'object'
     ? Object.values(visits as Record<string, unknown>).filter(value => Number(value) >= 1).length : 0;
-  if (state.keyHeld) return '持有公园钥匙，可以开门了';
-  return `需要公园钥匙，或完成 ${PARK_VISIT_REQUIRED} 次栖地Visit（当前 ${completed} 次）`;
+  if (state.keyHeld) return '持有牧原钥匙，可以开门了';
+  return `需要牧原钥匙，或完成 ${PARK_VISIT_REQUIRED} 次栖地Visit（当前 ${completed} 次）`;
 }
 /** 亲密度阶段：战斗外展示用。 */
 export function bondTier(bond: number): { label: string; next: number | null } {

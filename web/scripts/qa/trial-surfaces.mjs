@@ -38,7 +38,7 @@ const bundle = await build({
       const node=id==='forgetting' ? KNOWLEDGE_NODES[0] : KNOWLEDGE_NODES.find(n=>n.id===id);
       root.render(node ? <KnowledgeTrialControls key={id} node={node} onExit={noop} onPass={noop}
         forgetting={id==='forgetting'?{onMemoryChange:noop,onPass:noop}:undefined} />
-        : <TrainingControls key={id} pet={{id:'foundation',name:'小岚兽',shape:'foundation'}}
+        : <TrainingControls key={id} pet={{id:'foundation',name:'苍岚灵狐',shape:'foundation'}}
           competition={id==='contest'} knowledge={id==='intro'?{}:passed} cost={5}
           canCommit={id!=='shortfall'} blockReason="回响碎片不足，可以继续预演。"
           onCommit={id==='pending'?window.pendingTraining:noop} onExit={noop}/>);

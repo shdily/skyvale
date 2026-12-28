@@ -1,3 +1,4 @@
+import { BRAND } from '@/app/brand';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Icon, Tag } from '@/ui/components';
 import { toast } from '@/app/toast';
@@ -17,11 +18,11 @@ import { SkillTreeView } from './SkillTreeView';
 import './skillBookPanel.css';
 
 /**
- * 晴岚物语 · 技能书与出战配置面板（T23 技能养成线 P0）。
+ * 苍岚之境 · 技能书与出战配置面板（T23 技能养成线 P0）。
  *
  * 补上「技能树 → 技能书 → 出战配置 → 升级」断链的中间两环：
  * - 技能树（SkillTreeView，本面板以 overlay 挂载）只负责「点亮节点」；
- * - 本面板负责「学习已点亮技能（learnPetSkill）→ 配置 4 出战槽（setPetLoadout）
+ * - 本面板负责「领悟已点亮技能（learnPetSkill）→ 配置 4 出战槽（setPetLoadout）
  *   → 遗忘（forgetPetSkill）→ 用技能碎片/回响碎片升级（upgradePetSkill）」。
  * 配置进出战槽的技能会被 worldBattle 经 prepareRosterFighter 消费（含升级后数值）。
  *
@@ -32,11 +33,11 @@ import './skillBookPanel.css';
  * - 全部操作是事件驱动（按钮点击），零每帧分配、零 Math.random / Date.now。
  */
 export interface SkillBookPanelProps {
-  /** 目标扩展宠物（roster 实例）。 */
+  /** 目标野外精灵（roster 实例）。 */
   pet: PetInstance;
   /** 玩家材料库存（含 echo-core → cores 映射），与 SkillTreeView 同源 skillInventoryView。 */
   inventory: Record<string, number>;
-  /** 返回扩展宠物选择器。 */
+  /** 返回野外精灵选择器。 */
   onClose: () => void;
 }
 
@@ -77,7 +78,7 @@ export function SkillBookPanel({ pet, inventory, onClose }: SkillBookPanelProps)
 
   const handleUnlockNode = (nodeId: string) => {
     const result = unlockSkillNode(pet.uid, nodeId, pet.level);
-    toast(result.ok ? `${result.reason}，可在下方技能书学习` : result.reason || '暂时无法点亮该节点',
+    toast(result.ok ? `${result.reason}，可在下方技能书领悟` : result.reason || '暂时无法点亮该节点',
       result.ok ? 'success' : 'warning');
   };
 
@@ -132,13 +133,13 @@ export function SkillBookPanel({ pet, inventory, onClose }: SkillBookPanelProps)
     <section className="sbp" aria-label="技能书与出战配置">
       <header className="sbp__head">
         <div className="sbp__title">
-          <span className="rpg-kicker">晴岚物语 · 技能修行</span>
+          <span className="rpg-kicker">{BRAND.zh} · 技能修行</span>
           <h2>
             {petLabel(pet)}
             <span className="rpg-power-label">技能书</span>
             <span className="rpg-cp">Lv.{pet.level}</span>
           </h2>
-          <p>技能树点亮节点 → 技能书学习 → 配置出战槽 → 碎片升级；出战技能将在野外战斗中按升级后数值使用。</p>
+          <p>点亮技能树后，在技能书中领悟招式。把招式装入出战槽，就能在野外对战中使用。</p>
         </div>
         <div className="sbp__head-side">
           <span className="sbp__wallet" aria-label="记忆点与材料库存">
@@ -196,7 +197,7 @@ export function SkillBookPanel({ pet, inventory, onClose }: SkillBookPanelProps)
           <h3>技能书 <em>记忆点 {used}/{capacity}{memoryFull ? ' · 已满' : ''}</em></h3>
         </div>
         {book.known.length === 0 ? (
-          <p className="sbp__empty">还没有学会任何技能——打开「技能树」点亮基础节点后即可学习。</p>
+          <p className="sbp__empty">还没有学会任何技能——打开「技能树」点亮基础节点后即可领悟。</p>
         ) : (
           <ul className="sbp__skills">
             {book.known.map(skillId => {
@@ -258,14 +259,14 @@ export function SkillBookPanel({ pet, inventory, onClose }: SkillBookPanelProps)
         )}
       </section>
 
-      {/* ── 可学习（技能树已点亮 + 等级达标 + 未忽略提示） ────────── */}
-      <section className="sbp__section" aria-label="可学习技能">
+      {/* ── 可领悟（技能树已点亮 + 等级达标 + 未忽略提示） ────────── */}
+      <section className="sbp__section" aria-label="可领悟技能">
         <div className="sbp__section-head">
-          <h3>可学习 <em>待学 {prompts.length}</em></h3>
+          <h3>可领悟 <em>{prompts.length} 招</em></h3>
         </div>
         {prompts.length === 0 ? (
           <p className="sbp__empty">
-            暂无可学技能——打开「技能树」点亮进阶 / 终极节点（需要技能碎片，可通过道馆挑战胜利获得），或提升伙伴等级。
+            暂无可领悟的招式。打开「技能树」点亮进阶 / 终极节点（需要技能碎片，可通过星曜试炼庭胜利获得），或提升伙伴等级。
           </p>
         ) : (
           <ul className="sbp__skills">
@@ -299,7 +300,7 @@ export function SkillBookPanel({ pet, inventory, onClose }: SkillBookPanelProps)
                       title={memoryFull ? `记忆点已满（${used}/${capacity}），请先遗忘旧技能` : undefined}
                       onClick={() => handleLearn(prompt.skillId)}
                     >
-                      学习
+                      领悟
                     </Button>
                   </div>
                 </li>

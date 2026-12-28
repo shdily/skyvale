@@ -8,7 +8,7 @@ The English and Chinese guides use the same 14 images. Eleven new captures live 
 
 | Capture · 截图 | View · 取景 | Reproduction · 复现条件 |
 | --- | --- | --- |
-| [Harbor Meadow · 晴帆花坡](./journey/harbor-meadow.webp) | 1920 × 900 | Fresh story save, sunset · 新存档，夕照 `(-65, -18, 1.51, -0.15, 9.7)` |
+| [Harbor Meadow · 朝岚花坡](./journey/harbor-meadow.webp) | 1920 × 900 | Fresh story save, sunset · 新存档，夕照 `(-65, -18, 1.51, -0.15, 9.7)` |
 | [Red Sails · 赤帆泊](./journey/red-sails.webp) | 1920 × 1080 | Clear · 晴 `(634, 561, 3.08, -0.06, 14)` |
 | [Cloudwhale Fjord · 云鲸峡](./journey/sky-whale.webp) | 1920 × 1080 | Snow · 雪 `(231, -554, -0.063, -0.16, 12)` |
 | [Lanterns · 绯霞塔](./journey/lanterns.webp) | 1920 × 1080 | Sunset · 夕照 `(-49, 553, 3.14, -0.12, 15)` |
@@ -19,7 +19,7 @@ The English and Chinese guides use the same 14 images. Eleven new captures live 
 | [Attention · 注意力](./journey/attention.webp) | 1440 × 900 | `#/lab?tab=attention` · token weights |
 | [Autograd · 自动微分](./journey/autograd.webp) | 1440 × 900 | `#/lab?tab=autograd` · step 4 of 6 |
 | [Pipeline · 训练管线](./journey/pipeline.webp) | 1440 × 900 | `#/pipeline` · completed training run |
-| [Market · 铃帆集](../progress/spring/street.webp) · [Encounter · 野外相遇](../progress/spring/wild.webp) | 1080 × 608 | [Spring town captures · 双城迎春实景](../progress/threejs-handoff.md#本次实景) |
+| [Market · 归帆集](../progress/spring/street.webp) · [Encounter · 野外相遇](../progress/spring/wild.webp) | 1080 × 608 | [Spring town captures · 双城迎春实景](../progress/threejs-handoff.md#本次实景) |
 | [Mirror Illusion · 镜面幻境](../../web/public/art/sanctuary-illusion-ocean.webp) | 1280 × 720 | [In-game loading gallery · 加载画面来源](../../web/assets/CREDITS.md) |
 
 Camera tuples follow `__worldPlacePlayer(x, z, yaw, tilt, zoom)` on `?playtest=1#/world`. For flight, press `E` and hold `W` + `Space`. Clouds, companions and flight timing vary between runs. See [NOTICE](../../NOTICE.md) and [asset credits](../../web/assets/CREDITS.md) for licensing.
@@ -56,11 +56,11 @@ Full machine-readable metadata is recorded in [capture-provenance.json](./web/ca
 
 | File | Game Region / 实际区域 | Weather / Mode | HUD | Highlights |
 | --- | --- | --- | --- | --- |
-| [01-bellwind-meadow-hud.png](./web/01-bellwind-meadow-hud.png) | **Sector I · Bellwind Meadow**（一区 · 铃风原野 `sector-start`） | Clear Day | **Live Field Almanac HUD** | Redesigned original HUD (slate-teal telemetry card, astrolabe compass, bottom-center horizontal companion deck), hero + companion, `1.1` Ring Pipeline monument & floating Sky City |
+| [01-bellwind-meadow-hud.png](./web/01-bellwind-meadow-hud.png) | **Sector I · Windward Fields**（一区 · 听风原野 `sector-start`） | Clear Day | **Live Field Almanac HUD** | Redesigned original HUD (slate-teal telemetry card, astrolabe compass, bottom-center horizontal companion deck), hero + companion, `1.1` Ring Pipeline monument & floating Sky City |
 | [02-silverleaf-mirror-lake.png](./web/02-silverleaf-mirror-lake.png) | **Sector II · Silverleaf Woods**（二区 · 银叶林海 `sector-arch`） | Clear Day | Hidden | Wildflower slope with butterflies, hero + companion, glowing blue `2.2` CNN Feature-Map Pyramid monument & Mirror Lake reflections |
 | [03-starfall-coast-snow.png](./web/03-starfall-coast-snow.png) | **Sector III · Starfall Coast**（三区 · 星落海岸 `sector-deep`） | Winter Snow | Hidden | Falling snow, `3.3` stepped training-horizon monument, glowing cyan portal, frosted conifers & Stage 3 red-roof castle |
 | [04-golden-rim-overlook-sunset.png](./web/04-golden-rim-overlook-sunset.png) | **South Expedition · Golden Rim Overlook**（南境远征 · 金穗望川台 `vista-golden-rim`） | Golden Sunset | Hidden | Red/violet wildflower cliff, hero + companion, twin cascading waterfalls, sunlit canyon cliff & distant Floating Sky City |
-| [05-bellwind-harbor-sunset.png](./web/05-bellwind-harbor-sunset.png) | **Bellwind Harbor Citadel**（晨汐海港） | Golden Sunset | Hidden | Harbor stone bridge, hero + companion, Skyvale-crested sailing galleon, warm pier lanterns & K01 sparkling harbor water |
+| [05-bellwind-harbor-sunset.png](./web/05-bellwind-harbor-sunset.png) | **Dawn Harbor Citadel**（晨汐海港） | Golden Sunset | Hidden | Harbor stone bridge, hero + companion, Skyvale-crested sailing galleon, warm pier lanterns & K01 sparkling harbor water |
 | [06-mirror-illusion-sanctuary.png](./web/06-mirror-illusion-sanctuary.png) | **Mirror Illusion Sanctuary**（秘境 · 镜面幻境 `mirror-illusion`） | Starlit Night | Hidden | Starlit gothic arches, weeping cherry blossoms, galaxy full-moon sky, hero + spirit companion & planar mirror-pool reflections |
 
 > **Camera Note for `06-mirror-illusion-sanctuary.png`**: Captured via the sanctuary's default orbit camera (`__worldEnterSanctuary('mirror-illusion', true)` + `__worldPlacePlayer(0, 34, 0, 0.08, 10)` at `fov = 49°`) without calling `__worldFrameCamera(eye, target)`. Because the capture script did not read back world-space `camera.position` / `target`, `eye` and `target` are honestly recorded as `null` in `capture-provenance.json` rather than fabricated.
