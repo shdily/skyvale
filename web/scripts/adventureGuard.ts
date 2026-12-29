@@ -3,9 +3,8 @@ import { basename, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 
-// Audit the modules Rollup actually retained. A hash-only asset name gives no
-// indication whether a request includes a training backend or a lesson.
-const study = /\/(?:app\/(?:StudyRoutes|studyActions|studyProgress)\.|features\/(?:atlas|chapter|lab|pipeline|first|code|home)\/|world\/(?:learning|lessons)\/|train\/|scene3d\/scenes\/lossTerrain\/|shared\/content\/knowledge\/|i18n\/index\.ts)/;
+// Audit every emitted chunk, including optional chunks outside the initial graph.
+const study = /\/(?:app\/(?:StudyRoutes|studyActions|studyProgress|ModeChoice)\.|features\/|world\/(?:learning|lessons|theater)\/|train\/|scene3d\/scenes\/lossTerrain\/|shared\/content\/|i18n\/index\.ts)/;
 const tf = /\/node_modules\/@tensorflow\//;
 export function adventureGuard(): Plugin {
   return {
@@ -27,12 +26,8 @@ export function adventureGuard(): Plugin {
           hash: createHash('sha256').update(item.code).digest('hex'),
         };
       }
-      const reachable = new Set(entry);
-      for (const id of reachable) {
-        const chunk = chunks[id];
-        if (!chunk) continue;
-        if (chunk.study || chunk.tf) this.error('Study code in adventure import graph: ' + id);
-        for (const name of chunk.imports) reachable.add(name);
+      for (const [id, chunk] of Object.entries(chunks)) {
+        if (chunk.study || chunk.tf) this.error('Unexpected study code in game build: ' + id);
       }
       // Keep the QA index out of the published application and private pack.
       const cache = resolve(dir, '../.cache/adventure');

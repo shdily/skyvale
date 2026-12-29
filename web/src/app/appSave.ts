@@ -45,16 +45,41 @@ export const appSave = new SaveService<AppSave>({
 });
 
 let current: AppSave = legacySave();
-let failed = false;
 let replacing = false;
+
+// A blocked IndexedDB open is not evidence of an empty database. Until
+// verified, localStorage is only a fallback for this in-memory session.
+interface Recovery {
+  baseline: string;
+  pending?: Promise<void>;
+}
+let recovery: Recovery | undefined;
 
 export async function loadAppSave(): Promise<void> {
   try {
-    current = await appSave.load();
+    current = await appSave.load().catch(() => appSave.load());
+    recovery = undefined;
   } catch {
-    // The in-memory session can still use the migration payload.
-    failed = true;
+    recovery ??= { baseline: JSON.stringify(current) };
   }
+}
+
+// Compare and write atomically. If the real slot differs, leave it intact
+// until reload. Multiple saves during a retry share a single transaction.
+function recoverSession(state: Recovery): Promise<void> {
+  let written: AppSave | undefined;
+  return state.pending ??= appSave.update(durable => {
+    if (state !== recovery || JSON.stringify(durable) !== state.baseline) return durable;
+    written = current;
+    return written;
+  }, { immediate: true }).then(() => {
+    if (!written || state !== recovery) return;
+    recovery = undefined;
+    if (!replacing && current !== written) appSave.schedule(current);
+  }).catch(error => {
+    state.pending = undefined;
+    throw error;
+  });
 }
 
 export function readSaveRecord<K extends keyof AppSave>(key: K): AppSave[K] {
@@ -64,16 +89,18 @@ export function readSaveRecord<K extends keyof AppSave>(key: K): AppSave[K] {
 export function writeSaveRecord<K extends keyof AppSave>(key: K, value: NonNullable<AppSave[K]>, immediate = false): void {
   if (replacing) return;
   current = { ...current, [key]: value };
+  if (recovery) {
+    void recoverSession(recovery).catch(() => { /* Retry on the next write or export. */ });
+    return;
+  }
   // Assemble the whole live payload before forcing a save so simultaneous
   // progression updates and automatic terrain checkpoints stay in one transaction.
   appSave.schedule(current);
-  if (immediate) {
-    void appSave.flush().then(() => { failed = false; }, () => { failed = true; });
-  }
+  if (immediate) void appSave.flush().catch(() => { /* SaveService retains pending snapshots. */ });
 }
 
 export async function exportAppSave(): Promise<string> {
-  if (failed) await appSave.flush(current);
+  if (recovery) await recoverSession(recovery);
   return appSave.exportJson();
 }
 
@@ -81,7 +108,7 @@ export async function importAppSave(text: string): Promise<void> {
   replacing = true;
   try {
     current = await appSave.importJson(text);
-    failed = false;
+    recovery = undefined;
     // The caller reloads after a successful import. Ignore final pagehide
     // writes from the superseded world while the imported save takes effect.
   } catch (error) {

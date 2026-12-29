@@ -1,43 +1,69 @@
-// From web/: node --single-threaded scripts/qa/adventure-entry.mjs
+// From web/: node --single-threaded scripts/qa/adventure-entry.mjs [--root <web>]
 // Exercise the HTML prepaint, persisted settings, router and App's actual
 // element selection in memory. Nothing mounts the renderer or writes a file.
-// pure-adventure-mode.mjs separately checks the production network trace.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
-const read = file => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
+const { values } = parseArgs({ options: { root: { type: 'string' } } });
+const root = resolve(values.root ?? fileURLToPath(new URL('../../', import.meta.url)));
+const read = file => readFileSync(resolve(root, file), 'utf8');
 const html = read('index.html');
+const initialTag = html.match(/<html\b[^>]*>/i)?.[0] ?? '';
+const initial = Object.fromEntries([...initialTag.matchAll(/\bdata-([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+const viewportMeta = html.match(/<meta\b[^>]*name="viewport"[^>]*>/i)?.[0] ?? '';
+const initialViewport = viewportMeta.match(/\bcontent="([^"]*)"/)?.[1] ?? '';
+assert.equal(initial.surface, 'game', 'Game styling must be present before any script executes');
+assert.equal(initial.theme, 'dark');
+assert.ok(initialViewport.includes('viewport-fit=cover'));
 const shell = new Function('location', 'document', 'window', 'localStorage', 'sessionStorage', 'matchMedia',
   html.match(/<script>([\s\S]*?)<\/script>/)[1]);
-const entries = ['settings.ts', 'router.ts', 'toast.ts', 'brand.ts', 'ModeChoice.tsx', 'App.tsx'];
+const entries = ['settings.ts', 'router.ts', 'toast.ts', 'brand.ts', 'App.tsx'];
 const factories = new Map(entries.map(file => {
-  const { outputText } = ts.transpileModule(read('src/app/' + file), {
-    fileName: file, compilerOptions: {
+  const { outputText, diagnostics } = ts.transpileModule(read('src/app/' + file), {
+    fileName: file, reportDiagnostics: true, compilerOptions: {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
     },
   });
+  assert.deepEqual(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, ' ')), [], file);
   return [file.split('.')[0], new Function('exports', 'require', 'window', 'document', 'localStorage', outputText)];
 }));
 const key = 'mtlab.settings';
 const record = (state, version = 1) => JSON.stringify({ state, version });
 const defaults = { gameMode: 'adventure', mode: 'simple', theme: undefined, motion: 'system', uiEffects: 'auto' };
 const validKeys = Object.keys(defaults);
-const routes = [
-  ['', 'home'], ['#/', 'home'], ['#/?from=old', 'home'], ['#?campaign=1', 'home'],
-  ['#/world', 'adventure'], ['#/world/', 'adventure'], ['#/world/?node=x&trial=t', 'adventure'],
-  ['#/start', 'choice'], ['#/start/', 'choice'], ['#/start?guide=0', 'choice'],
-  ['#/world/old', 'missing'], ['#/World', 'missing'], ['#/bad', 'missing'], ['#/chapter/', 'missing'],
-  ['#/start?guide=1', 'start'], ['#/chapter/1.2', 'chapter'], ['#/atlas/3.2', 'atlas'],
-  ['#/first', 'first'], ['#/pipeline', 'pipeline'], ['#/code?file=main', 'code'],
-  ['#exp=legacy', 'lab'], ['#/lab?tab=x', 'lab'],
+// These fragments include every original destination, stale experiment URLs,
+// unknown routes, and attempted injections of game state through old paths.
+const aliases = [
+  '', '#/', '#/?from=old', '#?campaign=1',
+  '#/start', '#/start/', '#/start?guide=0', '#/start?guide=1',
+  '#/world/old', '#/World', '#/bad', '#/chapter/',
+  '#/chapter/1.2', '#/atlas/3.2', '#/atlas/training-loop?from=lab', '#/atlas',
+  '#/first', '#/pipeline', '#/code?file=main', '#/code?file=src?a=b',
+  '#exp=legacy', '#exp=abc', '#/lab?tab=x',
+  '#/start?node=3.9&weather=snow&trial=wind&sanctuary=cave',
+  '#/chapter/3.9?node=3.9', '#/world/old?trial=wind', '#/?weather=rain',
+  '#exp=abc?node=2.1', '#/atlas/3.2?sanctuary=mirror-illusion',
+  '#/study?node=2.1', '#/worldish?weather=rain', '#/World?trial=t', '#/world%2F?node=1.2',
 ];
+const link = '#/world/?node=2.1&weather=snow&trial=wind&sanctuary=cave%3Fx%3D1';
+const routes = [...aliases, '#/world', '#/world/', '#/world/?node=x&trial=t', '#/world?node=1.4&mode=study', link];
+const worldLink = { name: 'world', node: '2.1', weather: 'snow', trial: 'wind', sanctuary: 'cave?x=1' };
+const archived = /ModeChoice|StudyRoutes|studyActions|studyProgress|(?:chapter|atlas|learning|lab)\//i;
+for (const file of ['App.tsx', 'router.ts', 'settings.ts']) {
+  const imports = ts.preProcessFile(read('src/app/' + file), true, true).importedFiles;
+  assert.deepEqual(imports.map(x => x.fileName).filter(x => archived.test(x)), [], file + ' pulls in a reader surface');
+}
 let runs = 0;
+let openingChecks = 0;
 function session(raw, error) {
-  const events = [], study = [];
+  const events = [];
   const storage = {
     getItem(name) {
       assert.equal(name, key);
@@ -68,19 +94,25 @@ function session(raw, error) {
     ...require('react'),
     useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     useEffect() {}, useLayoutEffect: effect => { effect(); },
-    lazy: load => Object.assign(function DeferredRoute() {}, { load }),
   };
   const modules = new Map([
     ['react', hooks], ['react/jsx-runtime', require('react/jsx-runtime')],
     ['zustand', require('zustand')], ['zustand/middleware', require('zustand/middleware')],
     ['@/app/useReducedMotion', { useReducedMotion: () => false }],
     ['@/world/ui/fullscreenPlay', { requestWorldFullscreen() {} }],
-    ['@/world/ui/ScenePassage', { PagePassage: 'div' }], ['@/ui/components', { Toaster: 'div' }],
-    ...['./mode-choice.css', '@/world/render/terrainAtlas', '@/world/render/terrainAtlasUrl',
+    ['@/world/ui/ScenePassage', { ScenePassage: props => {
+      assert.equal(props.opening, true);
+      assert.equal(props.revealed, false);
+      assert.equal(props.progress, 22, 'Opening lost terrain load progress');
+      return hooks.createElement('div', { id: 'passage' });
+    } }],
+    ['@/ui/components', { Toaster: function Toaster() {} }],
+    ['@/world/render/terrainAtlas', { terrainProgress: () => 22 }],
+    ...['./journey-error.css', '@/world/render/terrainAtlasUrl',
       '@/world/nodes/assetRegistry'].map(name => [name, {}]),
   ]);
   function load(specifier) {
-    if (specifier === './StudyRoutes') { study.push(specifier); return {}; }
+    assert.ok(!archived.test(specifier), 'Archived surface loaded at startup: ' + specifier);
     if (modules.has(specifier)) return modules.get(specifier);
     const name = specifier.replace(/^(@\/app\/|\.\/)/, '');
     assert.ok(factories.has(name), 'Unexpected startup dependency ' + specifier);
@@ -95,58 +127,69 @@ function session(raw, error) {
   const store = settings.useSettings;
   settings.useSettings = Object.assign(select => select(store.getState()), store);
   const { App } = load('./App');
-  const { parseHash } = load('./router');
-  const { ModeButton } = load('./ModeChoice');
+  const { parseHash, entryForRoute, useRoute } = load('./router');
   const { useToasts } = load('./toast');
-  assert.deepEqual(study, [], 'Study code imported eagerly');
-  async function check(fragment, expected, fresh = true) {
+  function check(fragment, fresh = true) {
     hash = fragment;
     const count = events.length;
-    const initialStudy = study.length;
     const palette = () => {
       const { surface, theme } = document.documentElement.dataset;
       return { surface, theme, viewport: viewport.content };
     };
     let before;
     if (fresh) {
-      document.documentElement.dataset = {};
-      viewport.content = 'width=device-width, initial-scale=1.0';
+      document.documentElement.dataset = { ...initial };
+      viewport.content = initialViewport;
       shell(location, document, window, storage, { getItem() {}, setItem() {} }, matchMedia);
       before = palette();
       assert.equal(document.documentElement.dataset.motion === 'reduced', store.getState().motion === 'reduced');
     }
-    const component = App().props.children[0].props.children;
+    const parsed = parseHash(fragment);
+    assert.deepEqual(useRoute(), parsed, fragment);
+    assert.equal(useRoute(), useRoute(), 'unstable route snapshot for ' + fragment);
+    assert.equal(parsed.name, 'world', fragment);
+    if (aliases.includes(fragment)) assert.deepEqual(parsed, { name: 'world' }, fragment);
+    if (fragment === link) assert.deepEqual(parsed, worldLink);
+    if (fragment === '#/world?node=1.4&mode=study') {
+      assert.equal(parsed.node, '1.4');
+      assert.equal(Object.hasOwn(parsed, 'mode'), false);
+    }
+    if (fragment === '#/world/?node=x&trial=t') {
+      assert.equal(parsed.node, 'x');
+      assert.equal(parsed.trial, 't');
+    }
+    for (const preferred of ['adventure', 'study']) {
+      assert.equal(entryForRoute(parsed, preferred), 'adventure', fragment);
+    }
+    const mounted = [];
+    function visit(element) {
+      if (Array.isArray(element)) return element.forEach(visit);
+      if (!hooks.isValidElement(element)) return;
+      if (element.type === hooks.Fragment || element.type === hooks.Suspense) {
+        return visit(element.props.children);
+      }
+      if (element.type !== modules.get('@/ui/components').Toaster) mounted.push(element);
+    }
+    visit(App());
+    assert.deepEqual(mounted.map(child => child.type.name ?? child.type), ['WorldRoute'], fragment);
+    if (fragment === '#/start' || fragment === '#/world' || fragment === '#/chapter/1.2') {
+      // Render the actual opening route without running effects or mounting WebGL.
+      const passage = renderToStaticMarkup(mounted[0]);
+      assert.equal(passage, '<div id="passage"></div>', 'Unexpected content during game startup');
+      openingChecks++;
+    }
     const after = palette();
     if (fresh) assert.deepEqual(before, after, 'Prepaint/app mismatch at ' + fragment);
-    assert.equal(after.surface, expected === 'adventure' ? 'game' : 'web');
-    assert.equal(after.theme, settings.resolveTheme(store.getState().theme ??
-      (expected === 'adventure' ? 'dark' : 'light')));
-    assert.equal(after.viewport.includes('viewport-fit=cover'), expected === 'adventure');
-    if (expected === 'adventure') {
-      assert.equal(component.type.name, 'WorldRoute');
-    } else if (expected === 'missing' || expected === 'choice') {
-      const markup = renderToStaticMarkup(component);
-      if (expected === 'missing') {
-        assert.match(markup, /404/);
-        assert.match(markup, /href="#\/world"/);
-        assert.match(markup, /href="#\/start"/);
-        assert.doesNotMatch(markup, /学习|知识|训练|实验|课程|MNIST|TensorFlow|#\/(?:atlas|lab|chapter)/i);
-      } else {
-        for (const mode of ['adventure', 'study']) assert.ok(markup.includes('data-mode="' + mode + '"'));
-      }
-    } else {
-      assert.equal(component.props.route.name, expected, fragment);
-      await component.type.load();
-      assert.equal(study.length, initialStudy + 1, 'Missing positive study control');
+    assert.equal(after.surface, 'game');
+    assert.equal(after.theme, settings.resolveTheme(store.getState().theme ?? 'dark'));
+    for (const flag of ['viewport-fit=cover', 'maximum-scale=1', 'user-scalable=no']) {
+      assert.equal(after.viewport.split(flag).length, 2, 'missing/duplicate mobile inset: ' + flag);
     }
-    if (['adventure', 'missing', 'choice'].includes(expected)) {
-      assert.equal(study.length, initialStudy, 'Unexpected study request at ' + fragment);
-    }
-    assert.equal(events.length, count, 'Visiting a deep link rewrote the preference');
+    assert.equal(events.length, count, 'Visiting a deep link rewrote a preference or navigated away');
+    assert.equal(hash, fragment);
     runs++;
   }
-  return { check, parseHash, events, state: store.getState, saved: () => raw, toasts: useToasts.getState,
-    choose: mode => ModeButton({ mode }).props.onClick(), hash: () => hash };
+  return { check, entryForRoute, events, state: store.getState, saved: () => raw, toasts: useToasts.getState };
 }
 
 const old = { mode: 'expert', theme: 'dark', motion: 'reduced', uiEffects: 'solid' };
@@ -158,58 +201,59 @@ const broken = record({ gameMode: 'unknown', mode: 1, theme: 'bad', motion: [], 
 const profiles = [
   [undefined], [history, old], [record(studyUser), studyUser], [record({ theme: 'light' }), { theme: 'light' }],
   [JSON.stringify({ state: studyUser }), studyUser], [broken], ['bad json'], ['null'], [record([])],
+  [record({ ...old, gameMode: 'adventure' }), old],
   [record(studyUser, 0)], [record(studyUser, 999)], [record(studyUser, '1')],
 ];
 for (const [value, overrides] of profiles) {
   const app = session(value);
   const state = app.state();
-  assert.deepEqual(Object.fromEntries(validKeys.map(k => [k, state[k]])), { ...defaults, ...overrides });
-  for (const fn of ['setGameMode', 'setMode', 'toggleMode', 'setMotion', 'cycleTheme', 'setTheme', 'setUiEffects']) {
+  assert.deepEqual(Object.fromEntries(validKeys.map(k => [k, state[k]])),
+    { ...defaults, ...overrides, gameMode: 'adventure' });
+  for (const fn of ['setMotion', 'cycleTheme', 'setTheme', 'setUiEffects']) {
     assert.equal(typeof state[fn], 'function');
   }
-  assert.ok(!Object.hasOwn(state, 'foreign'));
-  for (const [hash, kind] of routes) {
-    const explicit = ['choice','missing','adventure'].includes(kind);
-    await app.check(hash, explicit || state.gameMode === 'study' ? kind : kind === 'start' ? 'choice' : 'adventure');
+  for (const field of ['foreign', 'setGameMode', 'setMode', 'toggleMode']) {
+    assert.equal(Object.hasOwn(state, field), false, field);
   }
+  for (const hash of routes) app.check(hash);
   assert.equal(app.saved(), value);
   assert.deepEqual(app.events, []);
 }
-const oldUser = session(history);
-const link = '#/world/?node=2.1&weather=snow&trial=wind&sanctuary=cave%3Fx%3D1';
-assert.deepEqual(oldUser.parseHash(link),
-  { name: 'world', node: '2.1', weather: 'snow', trial: 'wind', sanctuary: 'cave?x=1' });
-assert.deepEqual(oldUser.parseHash('#exp=abc'), { name: 'lab', tab: 'transparent' });
-assert.deepEqual(oldUser.parseHash('#/code?file=src?a=b'), { name: 'code', file: 'src?a=b' });
-await oldUser.check('#/start', 'choice');
-oldUser.choose('study');
-assert.deepEqual(oldUser.events, ['save:study', 'route:#/']);
-assert.deepEqual(JSON.parse(oldUser.saved()), { version: 1, state: { ...old, gameMode: 'study' } });
-const reader = session(oldUser.saved());
-await reader.check('', 'home');
-await reader.check(link, 'adventure');
-await reader.check('#/', 'home');
-reader.choose('adventure');
-assert.deepEqual(reader.events, ['save:adventure', 'route:#/world']);
-const resumed = session(reader.saved());
-await resumed.check('', 'adventure');
+const oldUser = session(record(studyUser));
+for (const name of ['home', 'start', 'chapter', 'atlas', 'lab', 'pipeline', 'code', 'first', 'not-found']) {
+  assert.equal(oldUser.entryForRoute({ name, guide: true }, 'study'), 'adventure', name);
+}
+oldUser.check('#/start');
+oldUser.check(link, false);
+oldUser.check('#/chapter/1.1', false);
+assert.equal(oldUser.saved(), record(studyUser), 'Reading must leave the old preference bytes intact');
+oldUser.state().setMotion('system');
+assert.deepEqual(oldUser.events, ['save:adventure']);
+assert.deepEqual(JSON.parse(oldUser.saved()),
+  { version: 1, state: { ...studyUser, gameMode: 'adventure', motion: 'system' } });
+const resumed = session(oldUser.saved());
+resumed.check('');
+resumed.check('#/start?guide=1', false);
+resumed.check('#/', false);
 assert.equal(resumed.state().mode, 'expert');
+assert.equal(resumed.state().gameMode, 'adventure');
+assert.equal(resumed.state().motion, 'system');
 const repaired = session(broken);
-repaired.choose('study');
-assert.equal(repaired.hash(), '#/');
+repaired.state().setUiEffects('solid');
 assert.deepEqual(Object.keys(JSON.parse(repaired.saved()).state).sort(), validKeys.filter(k => k !== 'theme').sort());
+assert.equal(JSON.parse(repaired.saved()).state.gameMode, 'adventure');
 for (const error of ['quota', 'denied']) {
-  const profile = session(history, error);
-  await profile.check('#/world', 'adventure');
-  profile.choose('study');
-  assert.equal(profile.hash(), '#/');
-  assert.equal(profile.state().gameMode, 'study');
-  await profile.check(profile.hash(), 'home', false);
-  profile.choose('adventure');
-  assert.equal(profile.hash(), '#/world');
+  const profile = session(record(studyUser), error);
+  profile.check('#/world');
+  profile.state().setTheme('light');
+  assert.equal(profile.state().theme, 'light');
+  profile.check('#/start', false);
+  profile.state().setTheme('dark');
+  assert.equal(profile.state().theme, 'dark');
   assert.equal(profile.state().gameMode, 'adventure');
-  await profile.check(profile.hash(), 'adventure', false);
-  assert.equal(profile.saved(), history);
+  profile.check('#/lab', false);
+  assert.equal(profile.saved(), record(studyUser));
+  assert.deepEqual(profile.events, []);
   assert.equal(profile.toasts().items.at(-1)?.tone, 'warning');
 }
-console.log('PASS adventure-entry', { profiles: profiles.length, routeChecks: runs, storageFailures: 2 });
+console.log('PASS adventure-entry', { profiles: profiles.length, routeChecks: runs, openingChecks, storageFailures: 2 });

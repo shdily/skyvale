@@ -7,17 +7,16 @@ export type ThemePref = 'system' | 'light' | 'dark';
 export type MotionPref = 'system' | 'reduced';
 export type UiEffectsPref = 'auto' | 'solid';
 
-export type GameMode = 'adventure' | 'study';
+export type GameMode = 'adventure';
 
 interface SettingsState {
   gameMode: GameMode;
-  setGameMode: (gameMode: GameMode) => void;
+
   mode: Mode;
   theme?: ThemePref;
   motion: MotionPref;
   uiEffects: UiEffectsPref;
-  setMode: (mode: Mode) => void;
-  toggleMode: () => void;
+
   setTheme: (theme: ThemePref) => void;
   cycleTheme: () => void;
   setMotion: (motion: MotionPref) => void;
@@ -40,7 +39,7 @@ const preferences: PersistStorage<Preferences> = {
       return {
         version: SETTINGS_VERSION,
         state: {
-          gameMode: data.gameMode === 'study' ? 'study' : 'adventure',
+          gameMode: 'adventure',
           mode: data.mode === 'expert' ? 'expert' : 'simple',
           theme: THEME_ORDER.includes(data.theme) ? data.theme : undefined,
           motion: data.motion === 'reduced' ? 'reduced' : 'system',
@@ -66,15 +65,13 @@ export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
       gameMode: 'adventure',
-      setGameMode: (gameMode) => set({ gameMode }),
+
       mode: 'simple',
-      // An explicit preference applies to both surfaces. New visitors get
-      // daylight on the site and the original night HUD inside the game.
+      // Retain the original settings schema so old saves remain portable.
       theme: undefined,
       motion: 'system',
       uiEffects: 'auto',
-      setMode: (mode) => set({ mode }),
-      toggleMode: () => set({ mode: get().mode === 'simple' ? 'expert' : 'simple' }),
+
       setTheme: (theme) => set({ theme }),
       cycleTheme: () => {
         const next = THEME_ORDER[(THEME_ORDER.indexOf(get().theme ?? 'light') + 1) % THEME_ORDER.length];

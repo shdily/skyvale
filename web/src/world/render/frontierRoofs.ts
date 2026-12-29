@@ -184,4 +184,28 @@ export function* summitJoinery(c:Craft) {
       }
     }
   }
+  yield* pavilionBearings(c);
+}
+
+// The swept soffit is highest along the four hips. Seat a timber there
+// on each post, over a transverse block and a flared, lacquered capital.
+// Keep the lantern chain under the same timber, outside the open bays.
+function* pavilionBearings(c:Craft) {
+  for(const sx of sides)for(const sz of sides) {
+    yield;
+    const p=(u:number,y:number,v:number):Point=>[-3.12+sx*u,y,-7.41+sz*v];
+    const [x,,z]=p(1.91,0,1.91);
+    const corner=(i:number,upper:boolean):Point=>{
+      const r=upper ? .194 : .117;
+      return [x+(i===1||i===2?r:-r),upper?4.487:4.304,z+(i>=2?r:-r)];
+    };
+    for(let i=0;i<4;i++) {
+      const j=(i+1)%4;
+      c.panel(vermilion,WOOD,corner(i,false),corner(i,true),corner(j,true),corner(j,false));
+    }
+    c.column(copper,x,4.49,z,.302,.082);
+    c.beam(cedar,p(1.652,4.597,2.168),p(2.168,4.597,1.652),.17);
+    c.beam(ink,p(1.645,4.695,1.645),p(3.18,4.695,3.18),.185);
+    c.beam(trim,p(1.545,4.695,1.545),p(1.673,4.695,1.673),.099,0);
+  }
 }

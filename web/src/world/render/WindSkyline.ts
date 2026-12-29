@@ -1,14 +1,148 @@
-import type {Material} from 'three';
+import * as THREE from 'three';
 import {DISCS, SPANS, deckHeight} from '../graph/windReach';
-import {CourtBuilder} from './painterly/windStone';
+import {AIR, painterlyAir} from './painterly/air';
 
 const turn=Math.PI*2;
-type Point=readonly [number,number,number];
+type Cell=readonly [number,number,number,number,number,number,number,number];
+
+// The cage only bounds the rays. Its facets never supply normals or alpha.
+// Back faces remain visible inside the cloud and provide one exit per ray.
+// A shared instance format keeps the valley streamers and the falls together.
+const fields=/* glsl */ `
+  varying vec3 vRay;
+  varying vec2 vExit;
+  flat varying vec2 vOrigin;
+  flat varying vec3 vLocalEye;
+  flat varying vec4 vScale;
+  flat varying float vSeed;
+`;
+const vertex=/* glsl */ `
+  ${fields}
+  uniform vec2 uCloudDrift;
+  attribute vec4 site;
+  attribute vec4 axes;
+  void main() {
+    vec3 center=(modelMatrix*vec4(site.xyz,1.)).xyz;
+    float travelled=dot(uCloudDrift,vec2(.8660254,.5));
+    float phase=site.w+dot(center.xz,vec2(.048,.0275));
+    vec2 shift=vec2(0.);
+    if(axes.w>.5){
+      float front=.083*center.y-.26*(phase-.36*travelled);
+      vec2 slip=vec2(1.7*sin(front),.55*cos(.37*(phase-.36*travelled)));
+      shift=mat2(.8660254,.5,-.5,.8660254)*slip;
+    }else if(axes.w<.2){
+      // The old limit was 28 m to either side. The shorter transverse
+      // wave keeps a filament from retracing the same arc in both winds.
+      shift=vec2(27.6*sin(.046*site.w*travelled),3.6*sin(.068*travelled+phase));
+    }
+    center+=vec3(shift.x,0.,shift.y);
+    vSeed=phase;
+    vScale=vec4(1./axes.xyz,axes.w);
+    vLocalEye=(cameraPosition-center)*vScale.xyz;
+    vec3 p=center+position*axes.xyz;
+    vRay=p-cameraPosition;
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    vExit=gl_Position.zw;
+    vOrigin=projectionMatrix[3].zw;
+  }
+`;
+const fragment=/* glsl */ `
+  ${AIR}
+  ${fields}
+  void main() {
+    // Intersect in a unit ellipsoid. Distances remain in world metres.
+    float distanceM=max(.001,length(vRay));
+    vec3 ray=vRay/distanceM;
+    vec3 stepLocal=ray*vScale.xyz;
+    float inverseA=1./dot(stepLocal,stepLocal);
+    float middle=-dot(vLocalEye,stepLocal)*inverseA;
+    vec3 nearest=vLocalEye+middle*stepLocal;
+    float q=1.-dot(nearest,nearest);
+    if(q<=0.) discard;
+    // The broad humid pockets and the small wisps advect in one
+    // continuous field. Sample beyond the near surface, never the cage.
+    float radius=sqrt(q*inverseA);
+    float sampleAt=max(.72,middle-.57*radius);
+    vec3 site=cameraPosition+ray*sampleAt;
+    vec2 flow=site.xz+site.y*vec2(.51,-.67)-.68*uCloudDrift;
+    float roll=aNoise(flow*.164+.38*vSeed);
+    float fringe=aNoise(flow*vec2(.55,.79)+vec2(1.5,-1.1)*roll);
+    float water=q-.285*(1.-roll)-.108*(1.-fringe);
+    if(water<=0.) discard;
+    float halfPath=sqrt(water*inverseA);
+    float enter=max(.72,middle-halfPath);
+    float path=middle+halfPath-enter;
+    if(path<=0.) discard;
+
+    // Test the cloud entry against the opaque world, including the
+    // off-axis projection of the lake. Never write a shell to depth.
+    vec2 clip=mix(vOrigin,vExit,enter/distanceM);
+    gl_FragDepth=.5+.5*clip.x/max(.0001,clip.y);
+
+    // Integrate a soft mixing layer and a denser core. Short, tangential
+    // chords and the last metre of a fly-through fade continuously.
+    float core=smoothstep(0.,.30,water);
+    float body=1.-exp2(-.349*path*core*(.72+.58*roll));
+    float proximity=smoothstep(.025,.95,dot(vLocalEye,vLocalEye));
+    float alpha=body*vScale.w*(.125+.875*proximity);
+    if(vScale.w<.5) alpha*=.17+.83*roll*fringe;
+
+    vec3 entry=vLocalEye+stepLocal*enter;
+    // At the centre the gradient tends to zero, avoiding a normal flip
+    // when the camera crosses the centre of a lobe.
+    vec3 gradient=entry*vScale.xyz;
+    vec3 normal=gradient*inversesqrt(dot(gradient,gradient)+.000025);
+    vec3 sun=uSun*vScale.xyz;
+    float shade=max(0.,-dot(entry,sun))/dot(sun,sun);
+    float beam=exp2(-.23*shade);
+    float facing=dot(normal,uSun);
+    float light=clamp(.40+.30*normal.y+.29*facing+.24*(roll-.5)+.12*(fringe-.5),0.,1.);
+    vec3 ambient=cloudSky()*(.59+.42*light);
+    vec3 direct=cloudSun()*(.10+.62*light)*(.3+.7*beam);
+    float forward=pow(max(0.,dot(ray,uSun)),8.);
+    float silver=forward*exp2(-.29*path-.18*shade);
+    vec3 colour=ambient+direct+.74*silver*cloudSun();
+    colour+=stormLight(site,normal);
+    gl_FragColor=vec4(air(colour,site),alpha);
+  }
+`;
+
+function cloudMesh(cells:Cell[],name:string) {
+  // At detail 1 the nearest face is .934 radii from the centre. The
+  // expanded hull therefore contains the entire analytic unit sphere.
+  const hull=new THREE.IcosahedronGeometry(1.08,1);
+  const geometry=new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position',hull.getAttribute('position'));
+  hull.dispose();
+  const origins=new Float32Array(cells.length*4),sizes=new Float32Array(cells.length*4);
+  const box=new THREE.Box3();
+  cells.forEach(([x,y,z,w,h,d,phase,opacity],i)=>{
+    origins.set([x,y,z,phase],4*i);
+    sizes.set([w,h,d,opacity],4*i);
+    const drift=opacity<.2?28:2.1;
+    const extent=new THREE.Vector3(1.08*w+drift,1.08*h,1.08*d+drift);
+    const center=new THREE.Vector3(x,y,z);
+    box.expandByPoint(center.clone().sub(extent));
+    box.expandByPoint(center.add(extent));
+  });
+  geometry.setAttribute('site',new THREE.InstancedBufferAttribute(origins,4));
+  geometry.setAttribute('axes',new THREE.InstancedBufferAttribute(sizes,4));
+  geometry.instanceCount=cells.length;
+  geometry.boundingBox=box.expandByScalar(.002); // Also enclose float32 instance rounding.
+  geometry.boundingSphere=box.getBoundingSphere(new THREE.Sphere());
+  const material=new THREE.ShaderMaterial({
+    vertexShader:vertex,fragmentShader:fragment,uniforms:{...painterlyAir().uniforms},
+    transparent:true,depthWrite:false,side:THREE.BackSide,
+  });
+  const mesh=new THREE.Mesh(geometry,material);
+  mesh.name=name;
+  return mesh;
+}
 
 /** Scalloped banks sit below the parapets. Air can be seen between the
  * lobes and under the high eastern bank from both sides of a crossing. */
-export function lowerClouds(mat:Material) {
-  const b=new CourtBuilder();
+export function lowerClouds() {
+  const cells:Cell[]=[];
   let state=17773;
   const next=()=>{
     state=(Math.imul(1664525,state)+1013904223)>>>0;
@@ -29,16 +163,8 @@ export function lowerClouds(mat:Material) {
       ceiling=Math.min(ceiling,deckHeight(span,along-reach)-5);
     }
     y=Math.min(y,ceiling-h*1.06);
-    const phase=turn*next(),step=turn/12;
-    const profile=[-.99,-.52,.11,.57,.86,.999];
-    const shape=(a:number,t:number):Point=>{
-      const u=Math.sqrt(1-t*t)*(1+.088*Math.sin(3*a+phase)+.044*Math.sin(5*a+phase+t));
-      return [x+Math.sin(a)*u*w,y+t*h*(t<0?.46:1)+.05*h*u*Math.sin(3*a),z+Math.cos(a)*u*d];
-    };
-    for(let i=0;i<12;i++)for(let j=1;j<profile.length;j++){
-      const a=step*i,v=profile[j-1],t=profile[j];
-      b.quad(shape(a,v),shape(a+step,v),shape(a+step,t),shape(a,t),'#d2efff',7,a,v,step,t-v);
-    }
+    // Match the old asymmetric floor (-.46 h) and summit (+h).
+    cells.push([x,y+.27*h,z,1.11*w,.785*h,1.11*d,turn*next(),1]);
   }
   // The open sector looks back toward the real mountain pass.
   for(let i=0;i<17;i++){
@@ -63,7 +189,19 @@ export function lowerClouds(mat:Material) {
         5+w*.25*next(),4+8*next(),6+w*.19*next());
     }
   }
-  const mesh=b.mesh(mat,'windward-cloud-banks');
-  mesh.castShadow=mesh.receiveShadow=false;
-  return mesh;
+  return cloudMesh(cells,'windward-cloud-banks');
+}
+
+export function ridgeClouds(random:()=>number,falls:readonly THREE.Group[]){
+  const cells:Cell[]=[];
+  for(let i=0;i<9;i++){
+    const x=-120+random()*720,y=42+random()*34,z=-258+random()*94;
+    const w=68+random()*75,speed=.8+random()*1.4;
+    cells.push([x,y,z,w*.55,w*.155,w*.265,speed,.10]);
+  }
+  for(const root of falls){
+    const {x,y,z}=root.position,s=root.scale.x;
+    cells.push([x,y-42*s,z+4*s,11*s,4.95*s,7*s,.04*x,.26]);
+  }
+  return cloudMesh(cells,'ridge-cloud-streamers');
 }

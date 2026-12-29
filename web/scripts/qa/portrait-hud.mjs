@@ -33,10 +33,15 @@ try {
       Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>4});
       Object.defineProperty(navigator,'deviceMemory',{get:()=>2});
     });
-    await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
+    await page.goto(new URL('#/world',url).href,{waitUntil:'domcontentloaded'});
     const curtain=page.locator('.turn-phone:modal');
-    if(touch && !baseline) {
-      await curtain.waitFor({timeout:50000});
+    if(touch) {
+      // Current builds defer the first canvas in portrait even for a baseline run.
+      // Older comparison builds may present the outdoor HUD immediately.
+      if(baseline) await page.locator('.turn-phone:modal, .world__canvas canvas').first().waitFor({timeout:50000});
+      else await curtain.waitFor({timeout:50000});
+    }
+    if(touch && (!baseline || await curtain.isVisible())) {
       await page.screenshot({path:join(out,width+'-turn.png')});
       await page.setViewportSize({width:height,height:width});
     }
@@ -115,9 +120,40 @@ try {
     // The chart now closes the menu when it opens.
     assert.equal(await menu.getAttribute('aria-expanded'),'false');
     await menu.tap();
-    const home=actions.getByRole('button',{name:'开始界面',exact:true});
-    await home.tap({trial:true});
-    await menu.tap();
+    const settings=actions.getByRole('button',{name:'游戏设置',exact:true});
+    await settings.tap();
+    const journal=page.locator('#travel-log[data-tab="journal"]');
+    const preferences=journal.locator('.world__preferences[open]');
+    const tabs=preferences.getByRole('group',{name:'设置分类'});
+    await tabs.waitFor();
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    assert.ok(await preferences.evaluate(panel=>document.activeElement===panel.querySelector('summary')));
+    assert.ok(await tabs.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
+    }),'Settings must open at the controls, without scrolling past the travel log');
+    const touchTab=tabs.getByRole('button',{name:'触控',exact:true});
+    assert.equal(await touchTab.getAttribute('aria-pressed'),'true');
+    const invert=preferences.getByRole('switch',{name:'反转触控 Y 轴',exact:true});
+    const original=await invert.isChecked();
+    await invert.tap();
+    assert.equal(await invert.isChecked(),!original);
+    await tabs.getByRole('button',{name:'音画',exact:true}).tap();
+    assert.equal(await preferences.getAttribute('data-page'),'sound');
+    await preferences.getByRole('switch',{name:'显示实时帧率',exact:true}).waitFor();
+    await tabs.getByRole('button',{name:'按键重映射',exact:true}).tap();
+    assert.equal(await preferences.getAttribute('data-page'),'keys');
+    await preferences.locator('button[data-action="jump"]').waitFor();
+    await touchTab.tap();
+    assert.equal(await invert.isChecked(),!original);
+    await invert.tap();
+    const restored=await invert.isChecked();
+    assert.equal(restored,original);
+    await page.getByRole('button',{name:'关闭旅图',exact:true}).tap();
+    await journal.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('#world-travel-actions')?.contains(document.activeElement));
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    (report.settings ??= []).push({width,height,original,restored});
     await page.setViewportSize(viewport);
     await curtain.waitFor();
     await page.screenshot({path:join(out,width+'-paused.png')});
@@ -145,6 +181,7 @@ try {
   }
   assert.deepEqual(report.errors,[]);
   assert.ok(report.views.every(s=>s.spill<=1));
+  if (!baseline) assert.deepEqual(report.settings.map(s=>s.width),[390,320,430]);
   if (!baseline) assert.ok(report.views.filter(s=>['walk','notes','open','snow','return'].includes(s.name)&&s.height<540)
     .every(s=>!s.missed.length && s.bottom<=s.height));
   report.passed=true;

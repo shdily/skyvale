@@ -7,13 +7,19 @@ import { chromium } from 'playwright';
 
 const [url, out] = process.argv.slice(2);
 assert.ok(url && out, 'world-motion.mjs URL OUT');
+// Test all three regions in an isolated profile. Wind seals start unlit.
+const target = new URL(url);
+target.searchParams.set('playtest', '1');
+target.hash = '/world';
+const excluded = /tensorflow|tfjs|\/tf-(?:core|cpu|webgl|learning)\b|\/(?:features|train|world\/theater|courses|lessons?)\/|\/(?:study(?:Routes|Actions|Progress)?|(?:Home|Start|Chapter|TrainLab|Atlas|Pipeline|FirstRun|Code)Page|stationModels|chapterSimSpecs|atlasData|learning)(?:[./-]|$)/i;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 const viewport = { width: 1920, height: 1080 };
 const page = await browser.newPage({ viewport, screen: viewport, deviceScaleFactor: 1 });
-const report = { url, viewport, phases: {}, materials: {}, requests: [], errors: [] };
+const report = { url: target.href, viewport, phases: {}, materials: {}, requests: [], errors: [] };
 page.on('request', req => {
   const path = new URL(req.url()).pathname;
+  if (excluded.test(decodeURIComponent(path))) report.errors.push('Unexpected module ' + path);
   if (/\.(?:gltf|glb|bin|obj|fbx|webp|png|jpe?g|ktx2|exr|hdr|r16f|rgba16f|rgba|json)$/i.test(path))
     report.requests.push(decodeURIComponent(path));
 });
@@ -251,7 +257,7 @@ async function walkToX(name, x, direction) {
   await inspect(name);
 }
 try {
-  await page.goto(new URL('#/world', url).href, { waitUntil: 'commit' });
+  await page.goto(target.href, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.__worldShaderWarmupDone && window.__motion.current, null, { timeout: 120_000 });
   if (cdp) await beginProfile();
   await phase('to-harbor', () => place(-87, 10, Math.PI / 2, 'sunset'));
@@ -307,29 +313,58 @@ try {
     }
     if (tracing) await traceEnd();
   }
-  // Keep the same renderer and HDR clock through public chapter deep links,
-  // instrument choice changes and the return to the exploration camera.
-  // Run this after the fixed benchmark to preserve its cold-entry order.
-  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-  for (const chapter of ['1.4','2.3','3.7']) {
-    const card = page.locator('.world__island-card').filter({ hasText: '遗迹 ' + chapter });
-    const choices = card.locator('.world__model-choices button');
-    await phase('lesson-enter-' + chapter, async () => {
-      await page.goto(new URL('#/world?node=' + chapter, url).href, { waitUntil: 'commit' });
-      await choices.first().waitFor({ timeout: 16000 });
-      assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
-      await page.waitForFunction(() => window.__motion.current.scene.getObjectByName('station-instrument') !== undefined);
+  // Public links, hand-operated seals and return to the follow camera.
+  // Keep these after the fixed benchmark to preserve its cold-entry order.
+  const timeOrigin = await page.evaluate(() => {
+    window.__motion.original = window.__motion.current.renderer;
+    return performance.timeOrigin;
+  });
+  const sameWorld = async () => {
+    assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
+    assert.ok(await page.evaluate(() => {
+      const { original, current } = window.__motion;
+      return original === current.renderer && original.domElement === document.querySelector('.world__canvas canvas');
+    }), 'The outdoor renderer must survive hash navigation');
+  };
+  for (const hash of ['#/start', '#/chapter/1.4', '#/lab']) {
+    await phase('link-' + hash.split('/')[1], async () => {
+      await page.goto(new URL(hash, target).href, { waitUntil: 'commit' });
+      await page.waitForURL(url => url.hash === hash);
     });
-    await phase('lesson-switch-' + chapter, async () => {
-      const selection = (await choices.first().getAttribute('aria-pressed')) === 'true' ? 1 : 0;
-      await choices.nth(selection).click();
-      assert.equal(await choices.nth(selection).getAttribute('aria-pressed'), 'true');
+    await sameWorld();
+    assert.equal(await page.locator('.station-console, .journey-start').count(), 0);
+  }
+  for (const [id, name] of [['island-1-4','三色藏珍库'], ['island-2-3','林心引航台'], ['island-3-7','万帆铭廊']]) {
+    const card = page.locator('.station-console').filter({ hasText: name });
+    const seal = card.getByRole('group', { name: '风印机关' });
+    await phase('ruin-enter-' + id, async () => {
+      await page.goto(new URL('#/world?node=' + id, target).href, { waitUntil: 'commit' });
+      await seal.waitFor({ timeout: 16000 });
+      await sameWorld();
+      assert.equal(await card.locator('.world__badge').innerText(), '待点亮');
+      assert.equal(await seal.getByRole('button', { pressed: false }).count(), 3);
     });
-    await inspect('lesson-' + chapter);
-    await phase('lesson-return-' + chapter, async () => {
-      await card.getByRole('button',{ name:'继续探索' }).click();
-      await card.waitFor({state:'hidden'});
-      await page.waitForFunction(() => !window.__motion.current.scene.getObjectByName('station-instrument'));
+    await phase('ruin-light-' + id, async () => {
+      for (let index = 0; index < 3; ++index) {
+        const needle = seal.getByRole('button').nth(index);
+        const label = await needle.getAttribute('aria-label');
+        const heading = /指向([东南西])/.exec(label)?.[1];
+        assert.ok(heading, label);
+        const turns = 3 - '东南西'.indexOf(heading);
+        for (let turn = 0; turn < turns; ++turn) await needle.click();
+        // Lighting the last needle replaces the entire group with the lit badge.
+        if (index < 2) assert.equal(await needle.getAttribute('aria-pressed'), 'true');
+      }
+      await card.locator('.world__badge.is-done').waitFor();
+      await seal.waitFor({ state: 'hidden' });
+      await sameWorld();
+    });
+    await inspect('ruin-' + id);
+    await phase('ruin-return-' + id, async () => {
+      await card.getByRole('button', { name: '继续探索', exact: true }).click();
+      await card.waitFor({ state: 'hidden' });
+      await page.locator('.world[data-phase="cruising"]').waitFor();
+      await sameWorld();
     });
   }
   if (cdp) await finishProfile();

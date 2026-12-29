@@ -1,4 +1,5 @@
 import { BANK_STREAMS } from './bankStreams';
+import { ridgeClouds } from './WindSkyline';
 import { cutDeckHeight, sampleBaseMacroHeight, terracedHeight, type DeckCut, type TerraceFootprint } from './terrainRelief';
 export { harborHeadland, riverCenterZ, sampleBaseMacroHeight } from './terrainRelief';
 export { harborRockExposure } from './coastalMask';
@@ -726,7 +727,6 @@ export class RidgeWaterfalls {
   readonly group = new THREE.Group();
   private waterfallRoots: THREE.Group[] = [];
   private waterfallMats: THREE.ShaderMaterial[] = [];
-  private cloudSprites: { mesh: THREE.Sprite; baseX: number; speed: number }[] = [];
   private clock = 0;
   private reduceMotion: boolean;
 
@@ -744,12 +744,15 @@ export class RidgeWaterfalls {
       varying vec2 vUv;
       varying vec3 vNormalView;
       varying vec3 vViewDir;
+      varying vec3 vRidge;
       uniform float uTime;
       ${FALL_MOTION_GLSL}
       void main() {
         vUv = uv;
         vec2 motion = fallingWaterOffset(uv, 1.0 - uv.y, uTime, 2.6);
-        vec4 mv = modelViewMatrix * vec4(position + vec3(motion.x, 0.0, motion.y), 1.0);
+        vec4 world = modelMatrix * vec4(position + vec3(motion.x, 0.0, motion.y), 1.0);
+        vRidge = world.xyz;
+        vec4 mv = viewMatrix * world;
         vNormalView = normalize(normalMatrix * normal);
         vViewDir = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
@@ -761,6 +764,8 @@ export class RidgeWaterfalls {
       varying vec2 vUv;
       varying vec3 vNormalView;
       varying vec3 vViewDir;
+      varying vec3 vRidge;
+      ${AIR}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){
         vec2 i = floor(p); vec2 f = fract(p); vec2 u = f*f*(3.0-2.0*f);
@@ -775,7 +780,8 @@ export class RidgeWaterfalls {
         float botFade = smoothstep(0.0, 0.24, vUv.y);
         vec3 col = mix(vec3(0.05, 0.39, 0.66), vec3(0.68, 0.91, 1.0), foam);
         float alpha = (0.28 + foam * 0.52) * edge * topFade * botFade;
-        gl_FragColor = vec4(col, alpha);
+        vec3 sky = .74*cloudSky()+.56*cloudSun()+stormLight(vRidge,vec3(0.,1.,0.));
+        gl_FragColor = vec4(air(col*sky,vRidge), alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -793,7 +799,7 @@ export class RidgeWaterfalls {
         // Draw the inner wall before the outer wall for stable alpha blending.
         forceSinglePass: false,
         side: THREE.DoubleSide,
-        uniforms: { uTime: { value: idx * 2.1 } },
+        uniforms: { ...worldUniforms(), uTime: { value: idx * 1.7 } },
         vertexShader: wfVertex,
         fragmentShader: wfFragment,
       });
@@ -804,43 +810,13 @@ export class RidgeWaterfalls {
       wf.rotation.x = -0.17;
       root.add(wf);
 
-      // Soft mist cloud puff clinging beneath the floating island waterfall base
-      const mistMat = new THREE.SpriteMaterial({
-        map: getGlowOrbTexture(),
-        color: '#a8cbe0',
-        transparent: true,
-        opacity: 0.26,
-        depthWrite: false,
-      });
-      const mist = new THREE.Sprite(mistMat);
-      mist.position.set(0, -42, 4.0);
-      mist.scale.set(20, 9, 1);
-      root.add(mist);
-
       this.waterfallRoots.push(root);
       this.group.add(root);
     });
 
-    // Soft drifting volumetric alpine cloud wisps hugging northern mountain peak altitudes
-    const cloudMat = new THREE.SpriteMaterial({
-      map: getGlowOrbTexture(),
-      color: '#b8cde2',
-      transparent: true,
-      opacity: 0.10,
-      depthWrite: false,
-    });
-    const rand = makeSeededRandom(4421);
-    for (let i = 0; i < 9; i += 1) {
-      const sp = new THREE.Sprite(cloudMat);
-      const bx = -120 + rand() * 720;
-      const by = 42 + rand() * 34;
-      const bz = -258 + rand() * 94;
-      sp.position.set(bx, by, bz);
-      const w = 68 + rand() * 75;
-      sp.scale.set(w, w * 0.28, 1);
-      this.cloudSprites.push({ mesh: sp, baseX: bx, speed: 0.8 + rand() * 1.4 });
-      this.group.add(sp);
-    }
+    // The outlets and the nine independent ridge filaments share one
+    // volume draw. The world wind integral advances even when culled.
+    this.group.add(ridgeClouds(makeSeededRandom(4421),this.waterfallRoots));
   }
 
   setReduceMotion(value: boolean): void {
@@ -848,23 +824,11 @@ export class RidgeWaterfalls {
   }
 
   update(dt: number, scheduler?: FrustumScheduler, softwareRendering = false): void {
-    const maxDist = softwareRendering ? 250 : 480;
+    if (!this.reduceMotion) this.clock += dt;
     for (const [i, root] of this.waterfallRoots.entries()) {
       const p = root.position;
-      const vis = !scheduler || scheduler.isSphereVisible(p.x, p.y - 25, p.z, 45, maxDist);
-      if (softwareRendering) root.visible = vis;
-      if (!vis || this.reduceMotion) continue;
+      root.visible = !softwareRendering || !scheduler || scheduler.isSphereVisible(p.x,p.y-25,p.z,45,250);
       this.waterfallMats[i].uniforms.uTime.value = this.clock + i * 1.7;
-    }
-    if (softwareRendering) {
-      for (const c of this.cloudSprites) c.mesh.visible = false;
-      return;
-    }
-    if (this.reduceMotion) return;
-    this.clock += dt;
-    for (const c of this.cloudSprites) {
-      if (scheduler && !scheduler.isSphereVisible(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 55, 520)) continue;
-      c.mesh.position.x = c.baseX + Math.sin(this.clock * 0.04 * c.speed) * 28;
     }
   }
 

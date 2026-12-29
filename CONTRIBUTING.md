@@ -1,90 +1,42 @@
-# Contributing to Skyvale · 青岚物语
+# Contributing to Skyvale · 参与苍岚之境
 
-Thank you for helping make model training visual, playable, and verifiable — in both the browser (`web/`) and native cross-platform Godot 4 (`godot/`).
+The `main` branch opens directly into the Web adventure. Keep each change playable from a fresh save and check that existing players can resume their journey. [Open an issue](https://github.com/shdily/skyvale/issues) with a location, a short sequence of actions and what happened.
 
-- **Repository**: https://github.com/shdily/skyvale
-- **Issues & Discussions**: https://github.com/shdily/skyvale/issues
+`main` 直接进入游戏。请用新档跑一次变动涉及的玩法，再用已有存档检查进度、道具、伙伴与传送点。提交问题时写明地点、操作顺序和观察到的结果，涉及触控时请附机型、浏览器和横竖屏方向。
 
-感谢你参与共建 **Skyvale · 青岚物语**，把「模型如何学习」做成可见、可玩、可验证的开源作品。
+## Run the game · 本地运行
 
----
+From the repository root, use a recent Node.js 22 release or Node.js 24.
 
-## Core Principles / 核心准则
-
-1. **Verifiable ML Knowledge / 知识必须可溯源**
-   - Every algorithm explanation, default hyperparameter, or formula must cite official documentation, peer-reviewed papers, or upstream repositories, with a matching note in `docs/knowledge-verification/`.
-   - 算法、参数与教学结论必须附权威出处并更新核验记录，不编造“经验值”。
-2. **Zero Model Weights & Zero Tracking / 零权重、零账号、零上传**
-   - Never commit pretrained weights (`.pt`, `.pth`, `.onnx`, `.safetensors`, `.bin`, `.h5`, `.ckpt`).
-   - All experiments and game saves stay strictly local on the user's device.
-3. **Clean Licensing Only / 严守开源许可白名单**
-   - Code dependencies must use permissive licenses (`MIT`, `Apache-2.0`, `BSD`, `ISC`). Do **not** introduce `GPL` / `AGPL` / non-commercial / unlicensed code or assets.
-   - Update `THIRD-PARTY-NOTICES.md` for new dependencies or ported code, and `web/assets/CREDITS.md` for new visual assets.
-   - Content under `shared/content/` is licensed under **CC BY-SA 4.0**; contributions there agree to CC BY-SA 4.0.
-4. **No Large Binary Bloat / 优先程序化与可重复生成**
-   - Prefer procedural generation scripts (`tools/generate_synthetic_digits.mjs`, `tools/blender_pipeline.py`, `tools/bake_painterly_textures.py`, `tools/bake_godot_extras.py`, `tools/bake_harbor_optical_columns.mjs`, `tools/bake_limestone_relief.gd`, `web/assets/generated/*.py`) over raw large binaries. Keep tracked files compact (CI checks single-file size limits).
-5. **Original Game Identity Only / 仅使用原创游戏命名与机制**
-   - Keep all companion names, move catalogs, affinity systems, items, and code comments strictly original to Skyvale (do not copy commercial game move tables, brand names, or HUD artwork).
-
----
-
-## Development Workflows / 开发与验证流程
-
-### Web Version (`web/` — Three.js + React + TypeScript + Vite)
-
-```bash
+```sh
 cd web
 npm ci
-npm run dev              # Dev server at http://127.0.0.1:5173
-npm run typecheck        # TypeScript strict check
-npm run build            # Standard adventure progression build
-npm run build:playtest   # All-unlocked playtest build
+npm run dev
 ```
 
-- Keep TypeScript `strict` clean (avoid `any` unless justified).
-- Reuse `web/src/ui/components` and design tokens in `web/src/ui/styles/tokens.css`.
-- Respect `prefers-reduced-motion` and keyboard accessibility.
+See the [player guide](README.md) for controls and the [eight walks](docs/world-walks.zh-CN.md) for short test routes. The normal game and free exploration use separate saves. Export a backup before trying save migrations.
 
-### Godot 4.8 Version (`godot/` — Native PC / Android / iOS / macOS)
+操作见[中文介绍](README.zh-CN.md)。常规冒险与自由试玩分别存档。改动读写逻辑时，先导出备份，再验证读入、刷新和断开存储后的恢复。
 
-Requires **Godot 4.8** (Mobile renderer + Jolt Physics).
+## Before submitting · 提交前检查
 
-```bash
-# Headless resource import & parse check
-godot --headless --path godot --import --quit
+From `web/`, run the checks that cover your change. Each build writes into `dist/`, so inspect the standard build before replacing it with the playtest.
 
-# Player reachability gate (no unexplained orphan scripts)
-python3 tools/verify_reachability.py --gate
-
-# Full core logic & 21-chapter AI kernel unit tests
-godot --headless --path godot --script res://tests/run_core_tests.gd
-
-# Optional: numerical parity check against Karpathy micrograd (< 1e-12)
-GODOT_BIN=/path/to/godot python3 tools/verify_micrograd_parity.py
+```sh
+npm run typecheck
+node scripts/qa/adventure-entry.mjs
+node scripts/qa/save-opaque-roundtrip.mjs
+npm run build
+npm run verify:oss
+npm run build:playtest
 ```
 
-### Syncing Shared World Data (Web → Godot)
+- **Gameplay** · Keep [stable IDs and display names](docs/contracts/names.md) separate. Verify the full action and its saved result. Check that cancellation, repeated input and a reload cannot duplicate a reward.
+- **Controls** · Try keyboard, touch and reduced motion. Check focus return, safe areas and readability on a short landscape screen. Tell reviewers which results came from simulation and which came from physical devices.
+- **Rendering** · Compare identical routes and settings. Capture timings separately from artwork. Keep resolution, shadows, reflections, vegetation and animation quality intact. The [regression guide](web/scripts/qa/regression/README.md) explains the available suites.
+- **Assets** · Use original game designs and assets with clear redistribution terms. Keep new code dependencies under permissive licenses such as MIT, Apache-2.0, BSD or ISC. Record third-party code in [Third-Party Notices](THIRD-PARTY-NOTICES.md) and art credits in [CREDITS](web/assets/CREDITS.md). Keep private models, textures, manifests, trained weights, local saves and build output out of Git. The [asset contract](docs/contracts/hd-pack.md) describes how to test local overrides.
+- **Gallery** · Use actual game captures with the matching build and provenance record. Keep illustrations in game assets. Run `node tools/verify_showcase_provenance.mjs` from the repository root when updating the gallery.
 
-When editing structured world/companion/knowledge JSON under `web/src/world/`, re-sync Godot data with:
+中文提交说明请写清本次改了什么、如何复现、哪些检查通过、哪些设备还没有实测。游戏内显示名可以调整，存档标识保持稳定。美术改动注明来源，实机图与插画分开管理。单个文件不超过 8 MiB，优先提交可复现的生成脚本。
 
-```bash
-node tools/sync_legacy_data.mjs
-```
-
----
-
-## Pull Request Checklist / 提交检查清单
-
-- [ ] **Web changes**: `cd web && npm run typecheck && npm run build` passes
-- [ ] **Godot changes**: headless `--import --quit`, `verify_reachability.py --gate`, and `res://tests/run_core_tests.gd` pass with 0 errors
-- [ ] **Visual / UI changes**: attach real before/after screenshots (light & dark or desktop & mobile as applicable)
-- [ ] **Knowledge / curriculum changes**: include citations and update `docs/knowledge-verification/`
-- [ ] **Dependencies / assets**: update `THIRD-PARTY-NOTICES.md` and/or `web/assets/CREDITS.md`
-- [ ] **Privacy & hygiene**: no local absolute paths, LAN IPs, credentials, build caches, or third-party copyrighted media
-- [ ] Commits include `Signed-off-by` (DCO: `git commit -s`)
-
----
-
-## Code of Conduct / 行为准则
-
-Participation is governed by [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). 按照[行为准则](CODE_OF_CONDUCT.md)参与讨论。

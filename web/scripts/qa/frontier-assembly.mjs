@@ -21,6 +21,7 @@ const {TRAIL_STOPS:fixture}=await import(tableURL);
 // Reconstruct only the previous two crowns. Both generations share the
 // actual ground, materials, route placements and all other site builders.
 const older='?beforeBoughs';
+const unbraced='?beforeBearings';
 function oldCrowns(text,cedar) {
   text=text.replace(/\r\n/g,'\n').replace(/^import \{ ridgeSpray[^;]+;$/m,
     "import { gardenCrown } from './painterly/gardenTrees';");
@@ -41,6 +42,8 @@ function oldCrowns(text,cedar) {
 }
 registerHooks({
   resolve(id,ctx,next) {
+    if(id==='./frontierRoofs'&&(ctx.parentURL?.endsWith(older)||ctx.parentURL?.endsWith(unbraced)))
+      return {url:new URL(id+'.ts'+unbraced,ctx.parentURL).href,shortCircuit:true};
     if(ctx.parentURL?.endsWith(older)&&id==='./frontierUplands')
       return {url:new URL(id+'.ts'+older,ctx.parentURL).href,shortCircuit:true};
     if(id==='./trailStops' && ctx.parentURL?.endsWith('/waysideWonders.ts'))
@@ -53,6 +56,12 @@ registerHooks({
     return next(id,ctx);
   },
   load(url,ctx,next) {
+    if(url.endsWith('/frontierRoofs.ts'+unbraced)){
+      const text=readFileSync(new URL(url),'utf8');
+      const call='  yield* pavilionBearings(c);';
+      assert.equal(text.split(call).length,2);
+      return {format:'module',shortCircuit:true,source:stripTypeScriptTypes(text.replace(call,''),{mode:'transform'})};
+    }
     if(url.startsWith(src.href)&&url.endsWith(older)){
       const prior=oldCrowns(readFileSync(new URL(url),'utf8'),url.endsWith('/frontierUplands.ts'+older));
       return {format:'module',shortCircuit:true,source:stripTypeScriptTypes(prior,{mode:'transform'})};
@@ -80,6 +89,7 @@ globalThis.window=new EventTarget();globalThis.document={createElementNS:()=>new
 
 const {FrontierLandmarks}=await load('FrontierLandmarks');
 const {FrontierLandmarks:PriorLandmarks}=await import(new URL('world/render/FrontierLandmarks.ts'+older,src));
+const {FrontierLandmarks:BeforeBearings}=await import(new URL('world/render/FrontierLandmarks.ts'+unbraced,src));
 const {MacroContinentTerrain}=await load('macroTerrain');
 const {renderedGround}=await load('renderedGround');
 const {computeLook}=await load('look');
@@ -160,9 +170,46 @@ function boughBaseline(i,kind,base=crystalBaseline(i,kind)){
   return {...base,hash:row[kind],verts:base.verts-row.saved,bytes:base.bytes-19*row.saved};
 }
 
+const pavilionSignatures=[
+  { archive:'a848a42d88264274c7b0feda9f2a4843b06afcc40e85a66d79d560dc56c4e49f',
+    archiveLit:'f6ea12f4264fb171079cd67440c80395659f34c37a88252c075f976229623b63',
+    rerouted:'ba480a0c65b68d29a2c7c4528c8721375329705c860e8957afc9cfb99c44c73b',
+    lit:'caaa7d3b743f5d2f789b38c40141d024cd26b468d0ee85229bd7332549b3d64d',
+    full:'4842129678943ad3f6ae2a8fd10c2b637254088e51599362c2f0bc2ecebd0c8b',
+    animated:'33c953957b7cb41b8dbb94764299e376b5e070d96d7bc32d74e850f23bded777' },
+  { archive:'a4980ca1130e03e08fc5bba5e8bc82169f20b9ab1db56c998e3c4280405f2721',
+    archiveLit:'3004fbe1570cfa4f70c7df59b17b8592f11284daf6bcd6c03096bb880bc33538',
+    rerouted:'8bca7bed7a7adf10d97f1f3b3408f7184ff05a7d98253d7bc76437e3652e2f71',
+    lit:'17ddd3d267d9b76c31f6f5a2f3d0f93e05c0e5970b6361d4be7240f539067496',
+    full:'ab5d2b1dfb026f5eed4341dd6bf63efc4cf092c19b3ea46ed8bf241a17868cc0',
+    animated:'714f24104a1cbcf46da0494181a313f2e81847837bdc2b1ec5ff2c5dc1b5fc0f' },
+];
+function pavilionBaseline(i,kind,base=boughBaseline(i,kind)){
+  return {...base,hash:pavilionSignatures[i][kind],verts:base.verts+560,tri:base.tri+304,
+    bytes:base.bytes+560*19+912*2};
+}
+
 const {Stop}=await load('frontierCraft');
 const {RIDGE_SITES}=await import(new URL('world/graph/outerRanges.ts',src));
 const hill=RIDGE_SITES.find(site=>site.id==='glass-hill');
+function verifyPavilion(previous,stage,i,kind) {
+  const baseline=stamp(previous);
+  assert.equal(baseline.hash,boughSignatures[i][kind]);
+  assert.deepEqual(stamp(stage),pavilionBaseline(i,kind,baseline));
+  const {name}=RIDGE_SITES.find(site=>site.id==='mist-summit');
+  const frame=target=>target.districts.find(group=>group.name===name);
+  assert.equal(frame(previous).children.length,1);
+  assert.equal(frame(stage).children.length,1);
+  const mesh=frame(stage).children[0],geometry=mesh.geometry,prior=frame(previous).children[0].geometry;
+  assert.equal(geometry.index.count-prior.index.count,912);
+  assert.equal(geometry.attributes.position.count-prior.attributes.position.count,560);
+  try{
+    // An exact match with the old roof also protects all other site meshes,
+    // their lighting, obstacle heights and the movement of the mill.
+    mesh.geometry=prior;
+    assert.deepEqual(stamp(stage),baseline);
+  }finally{mesh.geometry=geometry;}
+}
 function verifyCrowns(prior,live,i,kind) {
   const expected=stamp(prior);
   if(kind==='full')assert.equal(expected.hash,boughSignatures[i].prior);
@@ -245,7 +292,7 @@ function checkBaseline(ground,compact,archive){
   const i=Number(compact),original=reference[i],before=new WeakMap();
   const finish=Craft.prototype.finishSteps;
   const current=surveyed.map(([index])=>TRAIL_MARKS[index]);
-  let stage,live;
+  let stage,live,braced;
   try {
     if(archive)for(const [index,x,z,yaw] of surveyed)TRAIL_MARKS[index]={...TRAIL_MARKS[index],x,z,yaw};
     Craft.prototype.finishSteps=function*(){
@@ -254,26 +301,31 @@ function checkBaseline(ground,compact,archive){
       return geometry;
     };
     stage=new PriorLandmarks(ground,compact);
-    live=new FrontierLandmarks(ground,compact);
-    if(compact){checkVerge(stage);checkVerge(live);}
+    live=new BeforeBearings(ground,compact);
+    braced=new FrontierLandmarks(ground,compact);
+    if(compact){checkVerge(stage);checkVerge(live);checkVerge(braced);}
     verifyCrowns(stage,live,i,archive?'archiveLit':'lit');
+    verifyPavilion(live,braced,i,archive?'archiveLit':'lit');
     if(!archive)assert.deepEqual(previousCrystals(stage,ground,compact),{...original,hash:lit[i]});
     // Restore receiveShadow and the pre-glaze pigment bytes in this fixture.
-    for(const version of [stage,live])for(const frame of version.districts)for(const mesh of frame.children){
+    for(const version of [stage,live,braced])for(const frame of version.districts)for(const mesh of frame.children){
       assert.equal(mesh.receiveShadow,true);
       mesh.receiveShadow=false;
       if(mesh!==version.rotor)mesh.geometry.attributes.pigment.array.set(before.get(mesh.geometry));
     }
     verifyCrowns(stage,live,i,archive?'archive':'rerouted');
+    verifyPavilion(live,braced,i,archive?'archive':'rerouted');
     assert.deepEqual(previousCrystals(stage,ground,compact),archive?original:{...original,hash:rerouted[i]});
   } finally {
     Craft.prototype.finishSteps=finish;
     if(archive)surveyed.forEach(([index],k)=>{TRAIL_MARKS[index]=current[k];});
     stage?.dispose();
     live?.dispose();
+    braced?.dispose();
   }
   assert.equal(stage.group.children.length,0);
   assert.equal(live.group.children.length,0);
+  assert.equal(braced.group.children.length,0);
 }
 
 // Compact grid triangles on the regraded southern verge changed the heights
@@ -407,21 +459,25 @@ for(const compact of [false,true]){
   fixture.length=0;
   checkBaseline(ground,compact,true);
   checkBaseline(ground,compact,false);
-  const original=boughBaseline(Number(compact),'lit');
+  const original=pavilionBaseline(Number(compact),'lit');
   fixture.push(...TRAIL_STOPS);
   const {stage,stats,records}=build(ground,compact);
   const actual=stamp(stage);
-  const prior=new PriorLandmarks(ground,compact);
-  try{verifyCrowns(prior,stage,Number(compact),'full');}
-  finally{prior.dispose();}
+  const prior=new PriorLandmarks(ground,compact),previous=new BeforeBearings(ground,compact);
+  try{
+    verifyCrowns(prior,previous,Number(compact),'full');
+    verifyPavilion(previous,stage,Number(compact),'full');
+    assert.equal(motion(previous).hash,boughSignatures[Number(compact)].animated);
+  }finally{prior.dispose();previous.dispose();}
   assert.equal(prior.group.children.length,0);
+  assert.equal(previous.group.children.length,0);
   assert.notEqual(actual.hash,original.hash);
   for(const k of ['nodes','geos','materials'])assert.equal(actual[k],original[k],k+' budget');
   assert.equal(actual.obstacles,original.obstacles+extra);
   assert(actual.tri>original.tri && actual.tri-original.tri<=TRAIL_STOPS.length*300);
   assert(actual.bytes>original.bytes && actual.bytes-original.bytes<=TRAIL_STOPS.length*24000);
   const animated=motion(stage);
-  assert.equal(animated.hash,boughSignatures[Number(compact)].animated);
+  assert.equal(animated.hash,pavilionSignatures[Number(compact)].animated);
   stage.dispose();
   assert.equal(stage.group.children.length,0);
   const direct=new FrontierLandmarks(ground,compact);

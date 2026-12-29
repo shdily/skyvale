@@ -62,7 +62,7 @@ function planFor(job,web,shared,flags){
   if(job.id==='hd-only-gate.full'&&flags.mapping)extra.push(['input',resolve(web,flags.mapping)]);
   for(const k of keys){
     if(['dir','report','dist','hd-dist','url','play-url'].includes(k))continue;
-    if(!['atlas','pack','save','stations','checkpoint','probes','reference','landmarks','baseline-desktop','baseline-touch'].includes(k)
+    if(!['atlas','pack','save','checkpoint','probes','reference','landmarks','baseline-desktop','baseline-touch'].includes(k)
       ||!shared[k])return null;
     extra.push(['input',resolve(web,shared[k])]);
   }

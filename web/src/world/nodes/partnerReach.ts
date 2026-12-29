@@ -337,6 +337,8 @@ export class PartnerReach {
     for (const foot of this.feet) foot.restore();
   }
 
+  // Signed by the planted leg so switching hands blends through a neutral
+  // stance instead of transferring the entire knee bend on the next frame.
   private tuck = 0;
   get kneeTuck() { return this.tuck; }
 
@@ -345,7 +347,7 @@ export class PartnerReach {
   replant(tuck: number) {
     this.tuck = tuck;
     inverse.copy(this.hips.matrixWorld).invert();
-    for (const foot of this.feet) foot.solve(this.sign,tuck);
+    for (const foot of this.feet) foot.solve(Math.sign(tuck),Math.abs(tuck));
   }
 
   place(actor: Object3D, action: PartnerAction, weight: number, phase: number, motion: number) {
@@ -474,7 +476,7 @@ export class PartnerReach {
       // paw. Fold the near knee inward while keeping its sole planted.
       const tuck = action==='highFive' || !this.surface ? low*(1+.30*sweep)
         : Math.max(low,2.07*MathUtils.smoothstep(squat,.20,.44));
-      this.replant(tuck*weight);
+      this.replant(sign*tuck*weight);
       end.copy(target);
     }
     inverse.copy(chest.matrixWorld).invert();

@@ -144,6 +144,104 @@ function batchRigidParts(joint: THREE.Object3D, material: THREE.MeshLambertMater
     joint.add(new THREE.Mesh(geometry, material));
   }
 }
+// Classic outfits use rigid boots. Plan the two feet before solving the
+// knees: a support point belongs to the ground, not to the turning hip.
+class StepTarget {
+  private readonly anchor = new THREE.Vector3();
+  private planted = false;
+  private home = 0;
+  private unloaded = false;
+  private readonly last = new THREE.Vector3();
+  x = 0;
+  z = 0;
+  height = 0;
+  toe = 0;
+  get recovering() { return this.home>0; }
+  get drift() { return Math.hypot(this.x,this.z); }
+
+  reset() {
+    this.planted = this.unloaded = false;
+    this.x = this.z = this.height = this.toe = this.home = 0;
+  }
+
+  settle(delay: number) {
+    this.home = .14 + delay;
+    this.last.set(this.x,delay ? 0 : this.height,this.z);
+  }
+
+  plan(root: THREE.Vector3, yaw: number, hips: THREE.Group, leg: THREE.Group,
+       dt: number, speed: number, phase: number, swing: number, stride: number, lift: number) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const {x:sx,z:sz} = hips.scale;
+    const offset = leg.position.x;
+    const dx = this.anchor.x-root.x, dz = this.anchor.z-root.z;
+    const x = (dx*c-dz*s)/sx-offset, z = (dz*c+dx*s)/sz;
+    if (!speed) {
+      // Recover the unloaded leg first, then put the other one underneath
+      // the pelvis. Both settle in the rest pose, even after a hard stop.
+      this.home = Math.max(0,this.home-dt);
+      if (this.planted && (!this.home || this.home>=.14) && Math.hypot(x,z)<.38) {
+        // During an in-place turn the waiting heel remains in world space
+        // until the opposite foot has landed and can accept the weight.
+        this.x = x;
+        this.z = z;
+        this.last.set(x,0,z);
+        return;
+      }
+      const t = Math.min(1,this.home/.14);
+      const q = t*t*(3-2*t);
+      this.x = this.last.x*q;
+      this.z = this.last.z*q;
+      this.height = this.home>.14 ? Math.max(0,this.height-3*dt)
+        : this.last.y*q + Math.min(.046,Math.hypot(this.last.x,this.last.z)*.52)*Math.sin(Math.PI*t);
+      this.toe = 0;
+      this.unloaded = false;
+      this.planted = this.home === 0 || (t === 1 && this.height === 0);
+    } else if (phase<swing || this.unloaded) {
+      if (phase<swing) this.unloaded = false;
+      const t = this.unloaded ? 0 : phase/swing;
+      // A stick can jump straight from neutral to a full sprint. Bound the
+      // approach to the toe arc instead of snapping both feet to its extremes.
+      const travel = (.62+1.2*speed)*dt;
+      this.x += THREE.MathUtils.clamp(-this.x,-travel,travel);
+      this.z += THREE.MathUtils.clamp(-stride*Math.cos(Math.PI*t)-this.z,-travel,travel);
+      const clearance = this.unloaded ? .028 : lift*Math.sin(Math.PI*t);
+      this.height += THREE.MathUtils.clamp(clearance-this.height,-3*dt,2*dt);
+      this.toe = this.height * 2.1 * Math.cos(Math.PI*t);
+      this.planted = false;
+      return;
+    } else {
+      this.height = this.toe = 0;
+      if (this.planted) {
+        // Keep a little extra reach for the outside leg on a slow turn.
+        if (Math.hypot(x,z)<(speed<=2.5 ? .59 : .495) && x*Math.sign(offset)>-.32) {
+          this.x = x;
+          this.z = z;
+          return;
+        }
+        // A sharp pivot or an accelerating push-off may exhaust the leg
+        // before the nominal toe-off. Lift before taking another foothold.
+        this.planted = false;
+        this.unloaded = true;
+        this.height = Math.min(.028,dt*2);
+        return;
+      }
+      const travel = (.62+1.2*speed)*dt;
+      this.x += THREE.MathUtils.clamp(-this.x,-travel,travel);
+      this.z += THREE.MathUtils.clamp(stride*(1-2*(phase-swing)/(1-swing))-this.z,-travel,travel);
+      this.planted = true;
+    }
+    if (this.planted) {
+      const x = (offset+this.x)*sx, z = this.z*sz;
+      this.anchor.set(root.x+c*x+s*z,0,root.z+c*z-s*x);
+    }
+  }
+
+  limit(leg: number) {
+    return HIP_OFFSET_Y + ANKLE_HEIGHT + this.height + Math.sqrt(leg*leg-this.x*this.x-this.z*this.z);
+  }
+}
+
 /** Sculpted AAA High-Fantasy Adventurer Rig. Root coordinates sit cleanly on the ground. */
 export class PlayerAdventurer {
   readonly group = new THREE.Group();
@@ -244,6 +342,10 @@ export class PlayerAdventurer {
   private airborne = 0;
   private jumpPose = false;
   private stepCycle = 0;
+  private readonly leftStep = new StepTarget();
+  private readonly rightStep = new StepTarget();
+  private striding = false;
+  private standingHip = 0;
   private turn = 0;
   private attackElapsed = STEP_ATTACK_TIME;
   private flash = 0;
@@ -376,6 +478,8 @@ export class PlayerAdventurer {
   }
 
   private commitTraveller(next: Traveller, appearance: TravellerAppearance, built: ReturnType<typeof createTraveller>) {
+    this.resetSteps();
+    this.lastEpoch = undefined;
     this.hero?.release();
     this.avatar.removeFromParent();
     this.avatar.traverse(object => {
@@ -425,6 +529,7 @@ export class PlayerAdventurer {
       this.wake?.clear();
       this.partner.clear();
       this.lastEpoch = undefined;
+      this.resetSteps();
     }
   }
 
@@ -556,6 +661,10 @@ export class PlayerAdventurer {
     const motion = this.reduceMotion ? 0.55 : 1;
     const dodge = riding || carried ? 0 : Math.sin((telemetry.dodgeProgress ?? 0) * Math.PI) * motion;
     const moving = telemetry.speed > .08 && !carried && !riding && !telemetry.dodgeProgress;
+    const walking = moving && immersion <= .54;
+    const onFoot = !carried && !riding && !telemetry.dodgeProgress && immersion <= .54;
+    if (!onFoot || !step || this.lastEpoch !== telemetry.travelEpoch) this.resetSteps();
+    this.lastEpoch = telemetry.travelEpoch;
     const ease = (from:number, to:number, rate:number) =>
       this.reduceMotion || !step ? to : THREE.MathUtils.damp(from, to, rate, step);
     // Keep the same stride through changes in input device or frame rate.
@@ -570,22 +679,48 @@ export class PlayerAdventurer {
     this.gait = Math.min(1, this.pace / 3.25);
     // During support the ankle moves backwards at the root's forward speed.
     // Shorten contact at high speed rather than spinning both legs faster.
-    const cadence = Math.min(.74 + .20 * this.pace, 1.25 + .102 * this.pace, 2.56);
-    const advance = this.pace / (cadence * this.rig.hips.scale.z);
+    const speed = walking ? telemetry.speed : 0;
+    const cadence = Math.max(Math.min(.74 + .20 * speed, 1.25 + .102 * speed, 2.56),
+      Math.min(speed,2.5)*.52/(.75*this.rig.hips.scale.z));
+    const advance = speed / (cadence * this.rig.hips.scale.z);
     const stride = Math.min(.375 + running * .055, advance * .26);
     const swingFraction = advance > 0 ? 1 - 2 * stride / advance : .48;
-    const lift = (.114 + running * .106) * this.gait * motion;
-    if (moving && immersion < 1.2) this.stepCycle = (this.stepCycle + step * cadence) % 1;
+    const lift = (.114 + running * .106) * Math.sqrt(this.gait) * motion;
+    const starting = walking && !this.striding;
+    if (starting) this.stepCycle = swingFraction*.5;
+    if (onFoot && this.striding && !walking) {
+      const rightFirst = this.rightStep.height > this.leftStep.height;
+      this.leftStep.settle(rightFirst ? .14 : 0);
+      this.rightStep.settle(rightFirst ? 0 : .14);
+    } else if (onFoot && !walking && !this.leftStep.recovering && !this.rightStep.recovering) {
+      const lead = this.leftStep.drift >= this.rightStep.drift ? this.leftStep : this.rightStep;
+      if (lead.drift > .018) lead.settle(0);
+    }
+    this.striding = walking;
+    // A long render frame must still display the loaded foot before toe-off.
+    if (moving && immersion < 1.2) {
+      const increment = starting ? Math.min(step*cadence,.4*(1-swingFraction)) : step*cadence;
+      this.stepCycle = (this.stepCycle + increment) % 1;
+    }
 
     const phase = (this.stepCycle - swingFraction * .5) * TWO_PI;
     const breath = this.reduceMotion ? 0 : Math.sin(this.elapsed * 2.1) * 0.008;
     const breeze = this.reduceMotion ? 0 : Math.sin(this.elapsed * 1.9) * 0.045;
     const leg = -this.rig.shin_l.position.y - this.rig.ankle_l.position.y;
     const rise = Math.sin(phase) ** 2 * (.027 + .024 * running) * motion;
-    this.rig.hips.position.y = HIP_OFFSET_Y + ANKLE_HEIGHT + Math.sqrt(leg * leg - stride * stride)
-      - (.054 - rise) * this.gait - .18 * dodge;
-    this.poseLeg('l', this.stepCycle, swingFraction, stride, lift, dodge);
-    this.poseLeg('r', (this.stepCycle + 0.5) % 1, swingFraction, stride, lift, dodge);
+    const { hips, upper_leg_l, upper_leg_r } = this.rig;
+    this.leftStep.plan(groundPosition,playerYaw,hips,upper_leg_l,step,speed,this.stepCycle,swingFraction,stride,lift);
+    this.rightStep.plan(groundPosition,playerYaw,hips,upper_leg_r,step,speed,(this.stepCycle+.5)%1,swingFraction,stride,lift);
+    const flex = stride*this.gait;
+    const ceiling = Math.min(this.leftStep.limit(leg),this.rightStep.limit(leg));
+    let aim = Math.min(ceiling,
+      HIP_OFFSET_Y + ANKLE_HEIGHT + Math.sqrt(leg * leg - flex * flex) - (.054 - rise) * this.gait - .18 * dodge);
+    if (onFoot && this.standingHip)
+      aim = Math.min(ceiling,THREE.MathUtils.clamp(aim,this.standingHip-2.6*step,this.standingHip+1.85*step));
+    hips.position.y = aim;
+    this.standingHip = onFoot ? aim : 0;
+    this.poseLeg('l', this.leftStep, dodge);
+    this.poseLeg('r', this.rightStep, dodge);
     this.rig.chest.position.y = .302 * this.rig.chest.scale.y + breath * 1.24;
     this.rig.chest.rotation.set(this.gait * (0.05 + 0.12 * running), 0.10 * Math.sin(phase) * this.gait, -0.05 * telemetry.strafe * this.gait);
     // Lead a turn with the gaze, then trail the locks and mantle behind it.
@@ -618,8 +753,10 @@ export class PlayerAdventurer {
     this.rig.hand_r.rotation.set(.94, 0, 0);
 
     this.rig.trail_sabre.rotation.set(0.12, 0.24, -0.18);
-    this.rig.upper_leg_l.rotation.y = -.14 * (1-this.gait);
-    this.rig.upper_leg_r.rotation.y = .14 * (1-this.gait);
+    // Turn out the resting boots after IK, without rotating the solved knee
+    // out of its support plane during the first low-speed steps.
+    this.rig.ankle_l.rotateY(-.14 * (1-this.gait));
+    this.rig.ankle_r.rotateY(.14 * (1-this.gait));
 
     // Let each silhouette relax into a different resting pose, then release
     // the arms ahead of a strike or greeting and when the mount takes over.
@@ -697,10 +834,14 @@ export class PlayerAdventurer {
         if (z !== undefined) rot.z = THREE.MathUtils.lerp(rot.z,z,this.saddle);
       };
       blend(this.rig.chest, riding ? 0.16 : 0.25, 0, 0);
-      blend(this.rig.upper_leg_l, -1.08, 0.06, -0.61);
-      blend(this.rig.upper_leg_r, -1.08, -0.06, 0.61);
-      blend(this.rig.shin_l, 1.28);
-      blend(this.rig.shin_r, 1.28);
+      // Only the upper body follows the saddle fade after dismount. The
+      // supporting leg must already reach the floor on the first stride.
+      if (riding) {
+        blend(this.rig.upper_leg_l, -1.08, 0.06, -0.61);
+        blend(this.rig.upper_leg_r, -1.08, -0.06, 0.61);
+        blend(this.rig.shin_l, 1.28);
+        blend(this.rig.shin_r, 1.28);
+      }
       blend(this.rig.upper_arm_l, -0.54);
       blend(this.rig.upper_arm_r, -0.56);
       blend(this.rig.forearm_l, -0.40);
@@ -847,27 +988,33 @@ export class PlayerAdventurer {
     this.rig.ankle_r.rotation.x = -.13;
   }
 
-  private poseLeg(side: 'l' | 'r', phase: number, swingFraction: number, stride: number, lift: number, dodge: number): void {
-    const swinging = phase < swingFraction;
-    const lane = swinging ? phase / swingFraction : (1 - phase) / (1 - swingFraction);
-    const reach = (swinging ? -Math.cos(lane * Math.PI) : lane * 2 - 1) * stride;
-    const z = THREE.MathUtils.lerp(reach, side === 'l' ? .30 : -.31, dodge);
-    const ankleY = ANKLE_HEIGHT + (swinging ? Math.sin(lane * Math.PI) * lift : 0)
+  private resetSteps() {
+    this.striding = false;
+    this.standingHip = 0;
+    this.leftStep.reset();
+    this.rightStep.reset();
+  }
+
+  private poseLeg(side: 'l' | 'r', target: StepTarget, dodge: number): void {
+    const z = THREE.MathUtils.lerp(target.z, side === 'l' ? .30 : -.31, dodge);
+    const ankleY = ANKLE_HEIGHT + target.height
       + dodge * (side === 'l' ? .035 : .155);
     const down = Math.max(0.18, this.rig.hips.position.y - HIP_OFFSET_Y - ankleY);
     const upperLength = -this.rig.shin_l.position.y;
     const lowerLength = -this.rig.ankle_l.position.y;
-    const distance = Math.min(upperLength + lowerLength - 1e-5, Math.hypot(down, z));
+    const vertical = Math.hypot(down,target.x);
+    const distance = Math.min(upperLength + lowerLength - 1e-6, Math.hypot(vertical, z));
     const bend = Math.acos(THREE.MathUtils.clamp(
       (distance * distance - upperLength * upperLength - lowerLength * lowerLength) / (2 * upperLength * lowerLength), -1, 1,
     ));
-    const upper = -Math.atan2(z, down) - Math.atan2(lowerLength * Math.sin(bend), upperLength + lowerLength * Math.cos(bend));
-    this.rig[`upper_leg_${side}`].rotation.set(upper, 0, 0);
-    this.rig[`shin_${side}`].rotation.x = bend;
+    const upper = -Math.atan2(z, vertical) - Math.atan2(lowerLength * Math.sin(bend), upperLength + lowerLength * Math.cos(bend));
+    const thigh=this.rig[`upper_leg_${side}`], shin=this.rig[`shin_${side}`], ankle=this.rig[`ankle_${side}`];
+    thigh.rotation.set(upper, 0, Math.atan2(target.x,down), target.x ? 'ZXY' : 'XYZ');
+    shin.rotation.x = bend;
     // Roll the toe through the airborne part of a step. Its lowest point
     // stays on the same contact plane when the foot takes the load again.
-    const toe = swinging ? .29 * Math.sin(lane * TWO_PI) * lift * 4.8 : 0;
-    this.rig[`ankle_${side}`].rotation.x = -upper - bend + toe;
+    ankle.quaternion.copy(thigh.quaternion).multiply(shin.quaternion).invert();
+    ankle.rotateX(target.toe);
   }
 
   // Set the bow angle in chest space so the upper limb clears the archer

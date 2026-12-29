@@ -68,8 +68,7 @@ export function FlatAtlas({ completed, next, requested, software, retry }: Props
             retry();
           }}>{text['world.fallback.go']}　→</button>
           <small>{text[software?'world.fallback.software':'world.fallback.body']}</small>
-          <footer><button type="button" onClick={retry}>{text['world.fallback.retry']}</button>
-          <button type="button" onClick={()=>navigate('/start')}>{text['world.fallback.home']}</button></footer>
+          <footer><button type="button" onClick={retry}>{text['world.fallback.retry']}</button></footer>
         </section>
       </article>
     </main>

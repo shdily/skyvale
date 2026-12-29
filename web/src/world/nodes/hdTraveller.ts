@@ -7,6 +7,7 @@ import { DrapeLayer, type TravelCloth } from './travelCloth';
 import { PARTNER_ACTION_SECONDS, type PartnerAction } from './partnerActions';
 import { getPartnerContact, onPartnerContact, setPartnerContact } from './partnerContact';
 import { contactPoint, PartnerReach } from './partnerReach';
+import { fieldActionSide, onFieldTouchRelease } from './partnerReactions';
 import { SaddleDrape } from './saddleDrape';
 
 type Gesture = 'attack'|'hit'|'greet'|'interact'|'pet';
@@ -64,16 +65,17 @@ export class PartnerPose {
   private phase = 0;
   private readonly fitting = new WeakMap<THREE.Object3D,PartnerReach>();
   private readonly activeLevels = new Map<PartnerReach,THREE.Object3D>();
-  private readonly handover = new Map<PartnerReach,ReachHandover>();
+  private readonly handover = new Map<THREE.Object3D,ReachHandover>();
   private remainingPose = 0;
+  private withdrawing = false;
 
   constructor(private readonly refresh?: () => void) {}
 
   private readonly finish = () => {
     if (!this.actor || !this.weight || !this.activeLevels.size) return;
-    for (const reach of this.activeLevels.keys()) {
+    for (const [reach,hips] of this.activeLevels) {
       reach.place(this.actor,this.action,this.weight,this.phase,this.motion);
-      this.handover.get(reach)?.blend(reach,this.remainingPose);
+      this.handover.get(hips)?.blend(reach,this.remainingPose);
     }
     this.refresh?.();
   };
@@ -83,38 +85,66 @@ export class PartnerPose {
     this.activeLevels.clear();
   }
 
+  private keepPose() {
+    this.handover.clear();
+    for (const [reach,hips] of this.activeLevels)
+      this.handover.set(hips,new ReachHandover(hips,reach.kneeTuck));
+  }
+
+  // A dismissed panel gives movement back immediately. Preserve only a
+  // snapshot of the traveller so even a disposed visitor leaves no reference.
+  private readonly withdraw = () => {
+    if (!this.actor || !this.activeLevels.size) { this.clear(); return; }
+    this.keepPose();
+    this.detach();
+    this.elapsed = 0;
+    this.withdrawing = true;
+  };
+
   start(action: PartnerAction, actor: THREE.Object3D, liftM?: number) {
     if (actor === this.actor && this.activeLevels.size &&
         (action==='pet' || action==='feed' || action==='highFive' || action==='cheer')) {
       // The button can be pressed after both actors have already updated.
       // Keep this frame intact until the next step restores the base pose.
-      this.handover.clear();
-      for (const [reach,hips] of this.activeLevels)
-        this.handover.set(reach,new ReachHandover(hips,reach.kneeTuck));
-      onPartnerContact(actor);
-      setPartnerContact(actor);
+      this.keepPose();
+      this.detach();
     } else this.clear();
     this.action = action;
     this.actor = actor;
-    if (action==='pet' || action==='feed' || action==='highFive') onPartnerContact(actor,this.finish);
+    if (action==='pet' || action==='feed' || action==='highFive') {
+      onPartnerContact(actor,this.finish);
+      onFieldTouchRelease(actor,this.withdraw);
+    }
     this.side = 0;
     this.lift = liftM;
     this.elapsed = this.weight = 0;
   }
 
+  private detach() {
+    if (!this.actor) return;
+    onPartnerContact(this.actor);
+    onFieldTouchRelease(this.actor);
+    setPartnerContact(this.actor);
+    this.actor = undefined;
+  }
+
   clear() {
-    if (this.actor) {
-      onPartnerContact(this.actor);
-      setPartnerContact(this.actor);
-    }
+    this.detach();
     this.restore();
     this.handover.clear();
-    this.actor = undefined;
+    this.withdrawing = false;
     this.weight = 0;
   }
 
   step(dt: number, root: THREE.Group, reduced: boolean, grounded = true) {
     this.restore();
+    if (this.withdrawing) {
+      this.elapsed += dt;
+      this.weight = this.remainingPose = 1-THREE.MathUtils.smoothstep(this.elapsed,0,.24);
+      if (!this.weight) this.clear();
+      else root.localToWorld(this.focus.set(0,1.68,6));
+      return;
+    }
     const actor = this.actor;
     if (!actor) return;
     const contact = this.action === 'pet' || this.action === 'feed' || this.action === 'highFive';
@@ -132,7 +162,7 @@ export class PartnerPose {
     if (contact) contactPoint(actor,this.focus);
     root.worldToLocal(this.local.copy(this.focus));
     this.across.set(1,0,0).transformDirection(root.matrixWorld);
-    if (!this.side) this.side = this.local.x >= 0 ? 1 : -1;
+    if (!this.side) this.side = fieldActionSide(actor) || (this.local.x >= 0 ? 1 : -1);
     // Reduce the oscillation rather than ending contact short of the hand.
     this.motion = reduced ? .2 : 1;
     const approach = THREE.MathUtils.smoothstep(phase,0,.26);
@@ -164,6 +194,16 @@ export class PartnerPose {
     const wave = Math.sin(this.phase*Math.PI*4)*this.motion;
     // The two skeleton conventions have opposite left/right labels.
     const a = left.position.x*sign > 0 ? left : right;
+    if (this.withdrawing) {
+      const reach = this.fitting.get(a);
+      const from = reach && this.handover.get(chest.parent!);
+      if (reach && from) {
+        reach.save();
+        this.activeLevels.set(reach,chest.parent!);
+        from.blend(reach,this.remainingPose);
+      }
+      return;
+    }
     const b = a === left ? right : left;
     const palm = a === left ? palmL : palmR;
     let elbow = palm;
@@ -179,7 +219,7 @@ export class PartnerPose {
       reach.save();
       this.activeLevels.set(reach,chest.parent!);
       const fitted = contact && reach.place(this.actor,action,w,this.phase,this.motion);
-      const from = this.handover.get(reach);
+      const from = this.handover.get(chest.parent!);
       if (fitted || (contact && from)) {
         from?.blend(reach,this.remainingPose);
         return;
@@ -257,7 +297,7 @@ export class PartnerPose {
     chest.updateMatrixWorld(true);
     if (this.handover.size) {
       const reach = this.fitting.get(a);
-      if (reach) this.handover.get(reach)?.blend(reach,this.remainingPose);
+      if (reach) this.handover.get(chest.parent!)?.blend(reach,this.remainingPose);
     }
   }
 }

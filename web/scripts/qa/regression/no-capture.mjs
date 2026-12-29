@@ -56,8 +56,7 @@ function assertNoMedia(file, text) {
     else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
       key = (node.propertyName ?? node.name).text;
     } else if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
-      // campaign-opening keeps a textual path labelled "screenshot" in
-      // its diagnostics. Only recordVideo is an enabling context option.
+      // Only recordVideo enables recording via a context option.
       if (node.name.text === 'recordVideo') key = node.name.text;
     }
     else if (ts.isNewExpression(node)) key = node.expression.getText(source);
@@ -70,11 +69,11 @@ function assertNoMedia(file, text) {
   visit(source);
 }
 
-export function prepareSource(file, original, study = false) {
+export function prepareSource(file, original) {
   const source = ts.createSourceFile(file, original, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   if (source.parseDiagnostics.length) throw Error('Invalid JS in ' + file);
   const edits = [];
-  let captureSites = 0, studyPages = 0;
+  let captureSites = 0;
   function replace(node, value) { edits.push([node.getStart(source), node.end, value]); }
   function visit(n) {
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
@@ -103,52 +102,15 @@ export function prepareSource(file, original, study = false) {
         captureSites++;
         return;
       }
-      if (action === 'send' && n.arguments[0]?.text === 'Page.captureScreenshot') {
-        if (!file.endsWith('campaign-opening.mjs') || !original.includes('process.env.ECHO_JOURNEY')) {
-          throw Error('Unclassified media operation in ' + file);
-        }
-        // Optional campaign journey encoder is disabled by ECHO_JOURNEY=0.
-        // Fail closed if anything nevertheless attempts to use its bytes.
-        replace(n, '(() => { throw Error("Unexpected CDP capture request") })()');
-        captureSites++;
-        return;
-      }
-      if (action === 'newPage' && study) {
-        if (!ts.isAwaitExpression(n.parent)) throw Error('Unsupported study page construction');
-        replace(n, '__setStudyMode(' + n.getText(source) + ')');
-        studyPages++;
-        return;
-      }
-    }
-    if (file.endsWith('reading-navigation.mjs') && ts.isStringLiteral(n) && n.text === 'content/knowledge/stage') {
-      replace(n, JSON.stringify('../shared/content/knowledge/stage'));
     }
     ts.forEachChild(n, visit);
   }
   visit(source);
-  if (study && !studyPages) throw Error('Missing explicit study page initialisation: ' + file);
   let text = original;
   for (const [from, to, value] of edits.sort((a, b) => b[0] - a[0])) text = text.slice(0, from) + value + text.slice(to);
   if (/\bscreenshot\s*(?:\(|['"]\])|\b(?:toDataURL|convertToBlob|toBlob|captureStream)\s*\(|Page\.(?:captureScreenshot|startScreencast)|\brecordVideo\s*:|\.tracing\.start\s*\(|\brecordTurns\b|ffmpeg/i.test(text)) {
     throw Error('Unclassified media operation in ' + file);
   }
-  if (study) text += '\n' + __setStudyMode.toString() + '\n';
   assertNoMedia(file,text);
-  return { text, captureSites, studyPages };
-}
-
-// Seed the existing Zustand preference only for the isolated study fixture.
-// Leave all other persisted settings, progress, mode switches and saves intact.
-async function __setStudyMode(pending) {
-  const page = await pending;
-  await page.addInitScript(() => {
-    if (!['localhost', '127.0.0.1'].includes(location.hostname) || window !== top) return;
-    const marker = 'qa.initialStudyPreference';
-    if (sessionStorage.getItem(marker)) return;
-    const record = JSON.parse(localStorage.getItem('mtlab.settings') ?? '{"state":{},"version":0}');
-    record.state = { ...record.state, gameMode: 'study' };
-    localStorage.setItem('mtlab.settings', JSON.stringify(record));
-    sessionStorage.setItem(marker, '1');
-  });
-  return page;
+  return { text, captureSites };
 }

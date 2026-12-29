@@ -205,6 +205,7 @@ async function run() {
   const { ModelCompanion } = await load('nodes/ModelCompanion');
   const { VisitingPartner } = await load('nodes/VisitingPartner');
   const { PARTNER_ACTION_SECONDS } = await load('nodes/partnerActions');
+  const { releaseFieldTouch } = await load('nodes/partnerReactions');
   const { getPartnerContact } = await load('nodes/partnerContact');
   const { GroundTravelController } = await load('render/GroundTravelController');
   const { WATER_LEVEL,sampleContinentHeight } = await load('render/macroTerrain');
@@ -274,7 +275,7 @@ async function run() {
     fieldParty,getPetSkills,updateRosterPet,prepareRosterFighter,beginWorldBattle,spawnWildFoe,
     applyWorldRewards,wildMatch,wildMeet:twins[1],fieldRoster:readRoster(game.roster),battleWeaken:null,
     reportQuestProgress:noop,setBattleWeaken:noop,
-    PARTNER_ACTION_SECONDS,companionById,evolutionAbility,FOUNDATION_ID,expandedSpeciesById,
+    PARTNER_ACTION_SECONDS,releaseFieldTouch,companionById,evolutionAbility,FOUNDATION_ID,expandedSpeciesById,
     inferRole,readRoster,fieldCompanionPower,FIELD_TRIALS,ActionArena,fieldMatch,beginBattle,game,
     worldRef:{current:world},modalOpenRef:{current:false},phaseRef:{current:'cruising'},
     containerRef:{current:{focus:()=>calls.focus++}},rosterOpen:{current:false},otherInputLock:{current:false},

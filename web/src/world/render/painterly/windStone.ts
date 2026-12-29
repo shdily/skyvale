@@ -19,19 +19,12 @@ export function windStone() {
     vertexPars: attributes+CLOTH_WIND+'attribute vec3 tint; attribute float aBrush;',
     vertex:`
       #include <begin_vertex>
-      if(aBrush>6.5 && aBrush<8.5){
+      if(aBrush>7.5 && aBrush<8.5){
         vec3 site=(modelMatrix*vec4(position,1.)).xyz;
         float front=windPhase(windField(site.xz));
-        // The cloud banks stay below the bridges. Keep both the banks
-        // and the hanging standards within their original swept radii.
         float drive=smoothstep(0.,.86,uWind.z*uHighland);
-        vec2 bend;
-        if(aBrush<7.5){
-          bend=vec2(1.7*sin(.083*site.y-.26*front),.55*cos(.37*front));
-        }else{
-          float fold=3.7*site.y-8.31*front;
-          bend=uv.y*uv.y*vec2(.46+.23*sin(fold),.31*cos(.89*fold));
-        }
+        float fold=3.7*site.y-8.31*front;
+        vec2 bend=uv.y*uv.y*vec2(.46+.23*sin(fold),.31*cos(.89*fold));
         transformed+=clothOffset(bend*drive);
       }else if(aBrush>8.5){
         transformed.x+=uv.y*.039*sin(uNow*2.+position.z+position.y);
@@ -53,24 +46,6 @@ export function windStone() {
       vec3 viewRay=normalize(cameraPosition-vCourt);
       vec3 pigment=vGlaze;
       vec2 st=vBand;
-      if(vFinish>6.5 && vFinish<7.5){
-        // Two scales of banks below the observatory. The projected upper
-        // profile tapers into a cool base instead of a full-screen haze.
-        float s=sqrt(max(0.,1.-st.y*st.y));
-        vec3 n=normalize(vec3(sin(st.x)*s,st.y,cos(st.x)*s));
-        vec2 q=vCourt.xz*vec2(.19,.11)+vCourt.y*.145;
-        float billow=aNoise(q)+.39*aNoise(q*3.1);
-        float reach=dot(n,uSun)*.56+n.y*.39+(billow-.66)*.18;
-        float light=.48*smoothstep(-.33,-.17,reach)+.37*smoothstep(.01,.13,reach)
-                   +.23*smoothstep(.43,.52,reach);
-        float facing=pow(1.-abs(dot(n,viewRay)),3.);
-        vec3 dark=cloudSky()*vec3(.32,.47,.68)+vec3(.08,.07,.13);
-        vec3 top=cloudSky()*vec3(.41,.62,.85)+cloudSun()*(.34+.42*light);
-        vec3 result=mix(dark,top,.25+.66*light)+facing*cloudSun()*.20*light;
-        result*=.86+.09*billow+.06*st.y;
-        gl_FragColor=vec4(air(result,vCourt),1.);
-        return;
-      }
       float rough=aNoise(vCourt.xz*.68+vCourt.y*vec2(.47,.89));
       float grain=aNoise(st*vec2(2.8,14.)+rough*.38);
       float edge=1.-clamp(dot(stoneN,viewRay),0.,1.);

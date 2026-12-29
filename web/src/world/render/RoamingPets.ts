@@ -22,14 +22,97 @@ const QUERY_STEP=8;
 const {smoothstep,clamp}=THREE.MathUtils;
 
 type Bank = { x:number; z:number; span:number };
+type Pool = { x:number; z:number; surface:number };
+type SwimTrack = { x:number; z:number; yaw:number; draft:number };
 const waterAt=(x:number,z:number)=>gorgePoolSurface(x,z)??WATER_LEVEL;
+
+// From tail to snout, in rest heights: fore/aft, half width and belly
+// clearance. The swung tail and spread pectoral fins need more room than
+// the centre of the swimming arc. Evaluate this only on a new encounter.
+const hull=[
+  [-1.30,.19,0],[-1.12,.44,.03],[-.79,.38,.11],[-.43,.30,.09],[-.12,.60,.03],
+  [0,.26,0],[.31,.24,0],[.51,.23,.02],[.71,.10,.12],
+];
+
+function swimTrack(spot:RoamingSpot, pool:Pool, h:number, ground:HeightAt):SwimTrack {
+  const bearing=Math.atan2(pool.x-spot.x,pool.z-spot.z);
+  const originalDepth=pool.surface-ground(pool.x,pool.z);
+  let best=-Infinity;
+  const track={x:pool.x,z:pool.z,yaw:bearing+Math.PI,draft:0};
+  // Try the original centre first. If it is too shallow for this individual,
+  // probe nearby water within the same guide's 3.1 m approach distance.
+  for(let i=0;i<=15;i++) {
+    const turn=Math.floor(i/2)*(i%2?-1:1)*Math.PI/12;
+    const x=i?spot.x+3.09*Math.sin(bearing+turn):pool.x;
+    const z=i?spot.z+3.09*Math.cos(bearing+turn):pool.z;
+    const cost=i?.025+Math.abs(turn)*.07:0;
+    const depthAtCentre=pool.surface-ground(x,z);
+    if(i && depthAtCentre<=originalDepth+.035)continue;
+    const cap=Math.min(.44*h,depthAtCentre-.025);
+    if(cap-cost<=best)continue;
+    if(i) {
+      let valid=waterAt(x,z)===pool.surface;
+      for(let j=0;j<8 && valid;j++) {
+        const u=x+.54*Math.sin(j*Math.PI/4),v=z+.54*Math.cos(j*Math.PI/4);
+        valid=ground(u,v)<pool.surface-.16 && waterAt(u,v)===pool.surface;
+      }
+      if(!valid)continue;
+    }
+    const near=bearing+turn+Math.PI;
+    let score=-Infinity,depth=0,heading=near;
+    for(let k=0;k<32;k++) {
+      const yaw=near+k*Math.PI/16, s=Math.sin(yaw), c=Math.cos(yaw);
+      let draft=cap;
+      for(const [forward,side,rise] of hull) {
+        for(let n=-1;n<=1;n++) {
+          const u=x+(s*forward+c*side*n)*h,v=z+(c*forward-s*side*n)*h;
+          draft=Math.min(draft,pool.surface-ground(u,v)+rise*h-.01);
+        }
+        if(draft+.025*h<=score)break;
+      }
+      const fit=draft+.025*h*Math.cos(yaw-near);
+      if(fit>score){score=fit;depth=draft;heading=yaw;}
+      if(score>=cap+.025*h)break;
+    }
+    if(depth-cost>best) {
+      best=depth-cost;
+      track.x=x; track.z=z; track.yaw=heading; track.draft=Math.max(.065,depth);
+    }
+    if(best>=.42*h)break;
+  }
+  return track;
+}
+
+// Keep the encounter anchor and its projected shadow on the water plane.
+// Only the animal dives. A breach follows a gravity arc from the ordinary
+// draft, then the tail pushes the nose back up as the body settles.
+function swim(model:RoamingModel, depth:number, time:number, reduced:boolean, alert:number) {
+  const line=model.waterline??={bottom:0,pitch:0,shallow:0};
+  const h=model.heightM;
+  const draft=Math.min((.44-.07*smoothstep(h,1,2))*h,Math.max(0,depth));
+  line.bottom=-draft*.92;
+  line.shallow=1-smoothstep(depth/h,.11,.45);
+  line.pitch=(1-line.shallow)*(.035+.08*alert);
+  if(reduced)return;
+  const g=9.81, height=draft+Math.min(.45,.12+.18*h);
+  const duration=Math.sqrt(8*height/g);
+  const t=time%14-6;
+  const phase=clamp(t/duration,0,1);
+  const lift=4*phase*(1-phase);
+  const returnTime=t-duration;
+  const ripple=returnTime>0 && returnTime<.65 ? Math.sin(returnTime*14)*(1-returnTime/.65)**2 : 0;
+  const wave=.5+.5*Math.sin(time*2.46);
+  line.bottom=-draft+lift*height + (1-lift)*draft*(.075*wave+.07*(1-ripple));
+  line.pitch-=.28*Math.sin(phase*Math.PI*2)+.12*ripple;
+}
 
 interface Sighting {
   active?:boolean;
   bank?:Bank;
   spot:RoamingSpot;
   away:number;
-  pool?: {x:number;z:number;surface:number} | null;
+  pool?: Pool | null;
+  track?: SwimTrack;
   requiredLevel:number;
   seed:number;
   individual:WildEncounter|null;
@@ -278,6 +361,7 @@ export class RoamingPets {
       const model=r.model ??=createRoamingModel(r.individual.speciesId,this.compact,this.ground,r.individual.shiny);
       const root=model.mesh;
       if (fresh) {
+        r.track=model.aquatic && r.pool ? swimTrack(spot,r.pool,model.heightM,this.ground) : undefined;
         first=undefined;
         root.name=spot.id;
         root.userData.speciesId=r.individual.speciesId;
@@ -290,10 +374,10 @@ export class RoamingPets {
       const drift=reducedMotion ? 0 : (1-alert)*model.range;
       let x=spot.x+drift*Math.sin(.82*t);
       let z=spot.z+drift*.65*Math.sin(.56*t);
-      if(model.aquatic && r.pool) {
-        const tail=Math.min(.39,drift);
-        x=r.pool.x+tail*Math.sin(.82*t);
-        z=r.pool.z+tail*.65*Math.sin(.56*t);
+      if(r.track) {
+        const tail=Math.min(clamp(r.track.draft*.27,.085,.24),drift);
+        x=r.track.x+tail*Math.sin(.82*t);
+        z=r.track.z+tail*.65*Math.sin(.56*t);
       }
 
       // Commit to one side as a rider approaches. An offset on the opposite
@@ -366,12 +450,14 @@ export class RoamingPets {
       const offset=spot.facing-turn;
       const glance=.51*smoothstep(d,2.05,2.98)*smoothstep(Math.cos(offset),-.58,.18);
       const gaze=turn+glance*Math.atan2(Math.sin(offset),Math.cos(offset));
-      const yaw=alert>.1 ? gaze : drift ? travelYaw : spot.facing;
+      let yaw=alert>.1 ? gaze : drift ? travelYaw : spot.facing;
+      if(r.track && model.heightM>.45) yaw=r.track.yaw+.09*Math.sin(yaw-r.track.yaw);
       const angle=yaw-root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(fresh || reducedMotion?1:1-Math.exp(-dt*8));
       // HD instances still need distance, the support sample and LOD updates
       // while their animation clock is frozen by the motion preference.
       if(model.shown || !reducedMotion || fresh || r.posed!==alert) {
+        if(r.track)swim(model,Math.min(r.track.draft,y-bed-.015),t,reducedMotion,alert);
         model.pose(reducedMotion?1.8:t,alert,reducedMotion?0:dt,d,pace,r.startle>0);
         r.posed=reducedMotion?alert:-1;
       }

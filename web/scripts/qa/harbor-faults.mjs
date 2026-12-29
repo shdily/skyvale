@@ -28,6 +28,11 @@ registerHooks({
     if(!url.startsWith(src.href))return next(url,ctx);
     const relief=/\/terrainRelief\.ts(\?before)?$/.test(url);
     let text=readFileSync(relief ? new URL('world/render/terrainRelief.ts',local) : new URL(url),'utf8');
+    // Isolate the K43 -> K44 comparison from the later southern inlet.
+    // south-faults.mjs verifies that edit against this same K44 packet.
+    if(url.endsWith('/frontierRelief.ts'))text=text.replace(
+      /  let tide=z\+21\*roll\+10\*grain;[\s\S]*?return old\+\(h-old\)\*blend\(tide,474,546\)\+apron;/,
+      '  return old+(h-old)*blend(z+21*roll+10*grain,474,546);');
     // Keep the entire preceding sampler intact except for the two approved factors.
     if(relief&&url.endsWith('?before')) {
       const west=' * MathUtils.smoothstep(x, -360, -354)';

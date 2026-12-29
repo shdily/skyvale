@@ -4,19 +4,21 @@
 
 ## 准备与预检
 
-示例沿用第 2 轮产物。复验新版本时同时替换构建目录、预览服务和地形包。以下环境变量仅在已安装相应依赖时设置。`MICROGRAD_PATH` 指向含 `micrograd/engine.py` 的目录。浏览器缓存应匹配 Web 项目锁定的 Playwright 版本。
+示例使用独立的 OSS 与 HD 构建目录。复验新版本时同时替换构建目录、预览服务和地形包。浏览器缓存应匹配 Web 项目锁定的 Playwright 版本。
 
 ```powershell
 $qa = 'scripts/qa/run-regressions.mjs'
-$oss = 'dist-oss4'
-$hd = 'dist-hd4'
+$oss = 'dist-oss'
+$hd = 'dist-hd'
+npm run typecheck
+node node_modules/vite/bin/vite.js build --mode oss --outDir $oss
+node ../tools/verify_oss_clean.mjs --dist "web/$oss" --require-dist
+# 已配置本地 HD 资产时另行构建
+node node_modules/vite/bin/vite.js build --mode production-hd --outDir $hd
 $url = 'http://127.0.0.1:4287/'
 $tiles = @(Get-ChildItem -LiteralPath "$oss/assets" -Filter 'continent-height-*.bin' -File)
 if ($tiles.Count -ne 1) { throw '需要当前 OSS 构建唯一的地形包' }
 $atlas = $tiles[0].FullName
-if (Test-Path -LiteralPath '../.cache/qa-python/micrograd/engine.py') {
-  $env:MICROGRAD_PATH = (Resolve-Path -LiteralPath '../.cache/qa-python').Path
-}
 if (Test-Path -LiteralPath '../.cache/qa-browsers/webkit-2413/Playwright.exe') {
   $env:PLAYWRIGHT_BROWSERS_PATH = (Resolve-Path -LiteralPath '../.cache/qa-browsers').Path
 }
@@ -29,7 +31,7 @@ node --single-threaded scripts/qa/regression/self-test.mjs
 
 ## 当前版双向核验与冒险流程
 
-`world-source-current` 以当前 `index.html` 和 `../shared/content` 为输入，在内存重建 OSS 或精模包。逐文件校验路径集合和 SHA-256，分别报告缺失、陈旧和多余产物。还核对独立模块索引、冒险入口依赖、21 章教学模块、设备分支、CSS 标记和实际使用的渲染模块。精模校验要求本地源包，可用 `--pack` 指定目录。旧版 `world-source-audit` 保持独立。
+`world-source-current` 从游戏 HTML 与源码在内存重建公开版或精模版，逐文件核对路径和 SHA-256，分别报告缺失、陈旧和多余产物。它还检查入口、延迟模块、生产依赖、21 处遗迹、设备分支、CSS 标记和实际渲染代码。`pure-adventure-mode` 用干净浏览器及旧档打开根地址和历史链接，拦截不应出现的网络请求。精模校验要求本地源包，可用 `--pack` 指定目录。
 
 ```powershell
 node $qa --group build --only 'world-source-current,world-source-current.hd' --dist $oss --hd-dist $hd --check
@@ -133,7 +135,7 @@ node $qa --group all --only 'temple-checkpoint,terrain-atlas,league-panels,world
 | `harbor-planks` | 旧 Web Git 仓库的 `feb1442:src/world/render/harborTimber.ts` |
 | `tide-construction` | 同仓 `1a0d49e` 的 `tideCrown`、`tideMasonry`、`grottoGarden`、`painterly/cherry` 和 `dawnHall` 五份源码 |
 | `painterly-output` | Small Magic v2.2.1 授权源码中的 `page.js`、`air.js`、`sigil.js` |
-| `world-source-audit` | 包含 `pelican-ride.html`、`content/` 和完整 21 章教学入口的旧版源码及匹配构建。该项会重建核对字节，在独立旧版工作区执行 |
+| `world-source-audit` | 旧版独立工程的 `pelican-ride.html`、`content/`、配套源码与构建。请在原工作区执行字节核验 |
 
 ```powershell
 node $qa --only 'harbor-planks,tide-construction' --history-root 'F:/archive/legacy-web'
@@ -141,7 +143,7 @@ node $qa --group render --only painterly-output --reference '../.cache/qa-refere
 node $qa --group build --only world-source-audit --dist 'dist-legacy'
 ```
 
-缺少历史对象时不得替换为 HEAD、复制当前文件作基准或制作空目录。旧版教学故事与默认冒险分开记录。`--group all` 会同时包含构建、正式性能、HD、学习模式与历史回归。只有具备独占时段和完整依赖才执行以下命令。提前预检可在命令尾部添加 `--check`。
+历史断言需要原始对象。缺少对象时保留 Blocked 并单列当前版结果。`--group all` 覆盖构建、游戏流程、正式性能、精模与历史回归。运行前为 GPU 留出独占测试时段。提前预检可在命令尾部添加 `--check`。
 
 ```powershell
 node $qa --group all --dist $oss --hd-dist $hd --atlas $atlas @servers --history-root 'F:/archive/legacy-web' --reference '../.cache/qa-reference/small-magic-2.2.1/src'

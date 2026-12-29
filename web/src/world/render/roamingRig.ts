@@ -15,6 +15,13 @@ export const ink='#19243b', cream='#fff5da', gold='#ffc451', blush='#ff8d84';
 export const silk=2, jewel=3, glass=4, hide=6;
 const irisFinish=7;
 
+/** Optional field waterline. Other scenes keep their own authored swimming pose. */
+export interface SwimLine {
+  bottom: number;
+  pitch: number;
+  shallow: number;
+}
+
 export interface RoamingModel {
   readonly mesh:THREE.SkinnedMesh;
   readonly range:number;
@@ -22,6 +29,7 @@ export interface RoamingModel {
   readonly heightM:number;
   readonly centerY:number;
   readonly crest:number;
+  waterline?:SwimLine;
   pose(time:number, alert:number, dt?:number, distance?:number, speed?:number, startled?:boolean,
     gesture?:FieldGesture):void;
   dispose():void;
@@ -339,6 +347,7 @@ export class FieldRig {
     let motion:FieldMotion | undefined;
     const hovers=kind==='bird'||kind==='bug'||kind==='sprout'||kind==='wisp'||kind==='jelly';
     const swims=kind==='fish'||kind==='shark';
+    const fins=swims ? this.bones.filter(b=>b.userData.fieldRole==='fin') : [];
     const base=body.position.y;
     let low=hovers?base:0, high=low+heightM;
     root.position.y=low/scale-floor;
@@ -360,18 +369,21 @@ export class FieldRig {
         if(y<min)min=y;
         if(y>max)max=y;
       }
-      if(!hovers && !swims) {
-        root.position.y-=min;
-        max-=min;
-        min=0;
+      if((!hovers && !swims) || (swims && model.waterline)) {
+        // The lowest point moves between the tail lobes and the fins. Apply
+        // the draft to the live pose so bobbing never lifts a resting swimmer.
+        const support=swims ? model.waterline!.bottom/scale : 0;
+        root.position.y+=support-min;
+        max+=support-min;
+        min=support;
       }
       low=min*scale;
       high=max*scale;
     };
     mesh.boundingSphere=shape.boundingSphere!.clone();
-    mesh.boundingSphere.radius+=Math.abs(floor)+.45+(hovers?1.1/scale:0);
+    mesh.boundingSphere.radius+=Math.abs(floor)+.45+(hovers?1.1/scale:swims?(.7*heightM+.2)/scale:0);
     this.pos.length=this.index.length=this.uv.length=this.flow.length=this.rgb.length=this.joints.length=0;
-    return {
+    const model:RoamingModel = {
       mesh,range:this.range,shadow:this.shadow,heightM,
       get centerY(){return (low+high)*.5;},
       get crest(){return high;},
@@ -386,6 +398,12 @@ export class FieldRig {
             (1-THREE.MathUtils.smoothstep(phase,.68,.95));
         }
         for(const tick of this.timers)tick();
+        if(swims && model.waterline) {
+          // In shallow water raise the snout slightly and fold the fins up
+          // against the flank. The spine and caudal wave remain independent.
+          body.rotation.x=THREE.MathUtils.lerp(body.rotation.x,-.045,model.waterline.shallow)+model.waterline.pitch;
+          for(const fin of fins) fin.rotation.z+=fin.userData.fieldSide*model.waterline.shallow*.26;
+        }
         if(gesture) {
           motion ??=new FieldMotion(this.bones);
           motion.apply(gesture);
@@ -403,5 +421,6 @@ export class FieldRig {
         this.timers.length=0;
       },
     };
+    return model;
   }
 }

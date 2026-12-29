@@ -353,7 +353,7 @@ export const VoyageIcon = memo(function VoyageIcon({ name }: { name: VoyageMark 
 
 // Menu pieces are cut from the same six metals and glazes. Broad coloured
 // facets stay legible at 19px. Reuse the artwork without filters or paint IDs.
-type MenuMark = VoyageMark | 'fullscreen' | 'lookup' | 'zoom-in' | 'zoom-out' | 'locate' | 'hike' | 'trial';
+type MenuMark = VoyageMark | 'settings' | 'fullscreen' | 'lookup' | 'zoom-in' | 'zoom-out' | 'locate' | 'hike' | 'trial';
 const edge = '#18465b';
 const sea = '#178487';
 const turquoise = '#57cabc';
@@ -386,6 +386,12 @@ function glass(plus: boolean) {
 }
 
 const badges: Partial<Record<MenuMark, ReactNode>> = {
+  settings: <>
+    {trace('M3 6h18M3 12h18M3 18h18', edge, 2)}
+    {plate('M7 3h2l2 3-2 3H7L5 6Z', gold)}
+    {plate('M15 9h2l2 3-2 3h-2l-2-3Z', turquoise)}
+    {plate('M9 15h2l2 3-2 3H9l-2-3Z', ivory)}
+  </>,
   map: <>
     {plate(fold, '#ffdfa1', ivory, 2.3)}
     {facet('M2 6.3 8 3v15.4l-6.5 3.2ZM15.5 5.1l6.3-3-.5 15.4-6.2 3Z', '#fff1be')}

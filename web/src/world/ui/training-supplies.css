@@ -1,0 +1,345 @@
+/* Two pages of the travel book use the same painted items as the market.
+   Let the dialog own vertical scrolling, including the gesture insets. */
+:root[data-surface=game] .overlay > .dialog[role=dialog]:has(.pet-training-panel,.wild-encounter) {
+  max-height: min(750px, 100dvh - 2 * var(--edge-y));
+  & > .dialog__body {
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  & :is(.item-art,.supply-stat,.supply-hand) { flex: none; pointer-events: none; }
+  & .supply-rare {
+    display: inline-block;
+    padding: 1px 5px;
+    margin-right: 4px;
+    font: 700 12px/1.35 var(--font-sans,system-ui);
+    color: #792b25;
+    background: #ffdfba;
+    border: 1px solid #c8834e;
+    border-radius: 6px 2px;
+    white-space: nowrap;
+  }
+}
+
+:root[data-surface=game] body:has(.world.world--adventure) .overlay > .dialog[role=dialog]
+.dialog__body .pc[data-page=training] .pet-training-panel {
+  --supply-edge: #b08b57;
+  color: var(--folio-ink);
+  font-size: 14px;
+  & .card__head { padding: 5px 6px 10px; gap: 8px; }
+  & .card__title { font: 750 18px/1.35 var(--font-display,serif); overflow-wrap: anywhere; }
+  & .card__title::before {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: var(--folio-star) center / contain no-repeat;
+  }
+  & .pet-care__body {
+    gap: 10px;
+    padding: 10px 2px;
+    grid-template-columns: minmax(0,1fr);
+    overflow-wrap: anywhere;
+  }
+  & .pet-care__body > * { min-width: 0; }
+  & .pet-care__body p { margin: 0; font-size: 13px; }
+  & .pet-care__select {
+    color: var(--folio-sea);
+    font-weight: 650;
+    & select {
+      width: 0;
+      min-height: 44px;
+      font-size: 16px;
+      border-color: var(--supply-edge);
+      color: var(--folio-ink);
+      background: var(--folio-card);
+    }
+  }
+  & .pet-care__bars {
+    margin: 0;
+    gap: 8px 14px;
+    font-size: 13px;
+    color: var(--folio-quiet);
+    & progress { margin-top: 2px; }
+    & label:last-child progress { accent-color: #9a5b22; }
+  }
+  & :is(button,select,output):focus-visible {
+    outline: 3px solid #9d3923;
+    outline-offset: 1px;
+  }
+  & button.btn {
+    white-space: normal;
+    min-width: 44px;
+    min-height: 44px;
+    line-height: 1.35;
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+  & button.btn:enabled:is(.btn--primary,[aria-pressed=true]) {
+    background: var(--folio-action);
+    color: var(--folio-title);
+    border-color: #074a4b;
+    box-shadow: inset 0 1px #79d4b366, inset 0 -3px #0b3938;
+  }
+  & button.btn:enabled[aria-pressed=true] {
+    box-shadow: inset 0 -3px var(--folio-copper);
+  }
+  & button.btn:enabled:active { background: var(--folio-pressed); color: var(--folio-title); }
+  & button.btn:disabled {
+    opacity: 1;
+    background: #eee6d5;
+    color: #4c5859;
+    border: 1px dashed #968263;
+  }
+  & section[aria-label="训练项目"] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+    & > .pet-care__actions {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0,1fr);
+      gap: 5px;
+      margin: 0;
+      & button { padding-inline: 4px; }
+    }
+  }
+  & .pet-care__options {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    & .btn {
+      min-height: 56px;
+      gap: 8px;
+      font-weight: 700;
+      background: var(--folio-card);
+      border: 1px solid #bea77f;
+      border-radius: 10px;
+      box-shadow: inset 0 1px white, inset 0 -2px #ecdaba;
+      & > span { min-width: 0; }
+      & small { color: var(--folio-quiet); margin-top: 2px; line-height: 1.4; }
+      &:enabled:active small { color: var(--folio-title); }
+      &:disabled small { color: #773829; }
+    }
+    & .btn:enabled:is(:focus-visible,:hover) {
+      border-color: var(--folio-sea);
+      background: var(--folio-jade);
+      color: var(--folio-ink);
+      & small { color: var(--folio-ink); }
+    }
+  }
+  & .pet-care__growth {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    gap: 4px 10px;
+    font-size: 13px;
+    & strong { display: inline-flex; align-items: center; gap: 6px; color: #593470; font-size: 15px; }
+  }
+  & section[aria-label="道具培养"] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+    & > p { max-width: 50em; }
+  }
+  & .supply-stat { color: var(--folio-sea); }
+  & [data-choice=hp] .supply-stat, & [data-choice=atk] .supply-stat { color: #913825; }
+  & [data-choice=spa] .supply-stat, & [data-choice=spd] .supply-stat { color: #61408e; }
+  & .supply-patterns .btn {
+    justify-content: flex-start;
+    text-align: left;
+    border-inline-start: 3px solid var(--supply-edge);
+    &[data-supply=pattern-wind] { --supply-edge: #13755c; }
+    &[data-supply=pattern-tide] { --supply-edge: #31699b; }
+    &[data-supply=pattern-rock] { --supply-edge: #ac5526; }
+  }
+  & .pet-care__message {
+    display: block;
+    position: static;
+    padding: 9px 12px;
+    color: var(--folio-sea);
+    background: var(--folio-jade);
+    border: 1px solid #86b799;
+    border-inline-start: 4px solid currentColor;
+    font-weight: 650;
+    &[data-ok=false] {
+      color: var(--folio-danger);
+      background: #f9dec7;
+      border-color: #c8834e;
+    }
+  }
+  & section[aria-label="确认道具培养"] {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: 5px 12px;
+    padding: 14px;
+    border: 1px solid var(--supply-edge);
+    border-radius: 12px 6px;
+    background: linear-gradient(115deg,#fff5d9,var(--folio-card));
+    box-shadow: inset 0 0 0 3px #fff6df, inset 0 0 0 4px #b784434d;
+    & > .item-art { grid-row: span 2; }
+    & strong { color: var(--folio-sea); }
+    & p { color: var(--folio-ink); }
+    & .pet-care__actions {
+      grid-column: 1/-1;
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+  }
+  @media (min-width:800px) {
+    & .pet-care__growth + .pet-care__options {
+      grid-template-columns: repeat(6,minmax(0,1fr));
+      & .btn { padding-inline: 5px; gap: 4px; }
+    }
+  }
+  @media (max-width:620px) {
+    & .pet-care__options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    & .pet-care__options .btn { gap: 4px; padding-inline: 5px; }
+    & .supply-patterns { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-height:520px) and (min-width:560px) {
+    & .card__head { padding-block: 0 5px; }
+    & .card__title { font-size: 16px; }
+    & .pet-care__body { padding-block: 6px; gap: 6px; }
+    & .pet-care__options { gap: 6px; }
+    & .pet-care__body:has(.pet-care__select) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.38fr);
+      column-gap: 10px;
+      & > :not(.pet-care__select,.pet-care__bars) { grid-column: 1/-1; }
+      & .pet-care__bars { gap: 4px 10px; font-size: 12px; }
+    }
+    & .supply-patterns { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    & .supply-patterns .btn { padding-inline: 6px; gap: 4px; }
+    & .supply-patterns .item-art { width: 30px; height: 30px; }
+  }
+}
+
+:root[data-surface=game] body:has(.world.world--adventure) .overlay > .dialog[role=dialog]:has(.wild-encounter) {
+  & .wild-encounter__odds {
+    color: var(--folio-ink);
+    font-weight: 600;
+    gap: 2px 6px;
+    & b { font-size: 14px; }
+  }
+  & .wild-encounter__odds-hint {
+    display: block;
+    flex-basis: 100%;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--folio-quiet);
+  }
+  & .wild-encounter__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(92px,100%),1fr));
+    gap: 6px;
+  }
+  & .wild-encounter__item {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    align-content: center;
+    justify-content: center;
+    gap: 2px 4px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 4px;
+    color: var(--folio-ink);
+    font-weight: 650;
+    background: var(--folio-card);
+    border: 1px solid #a7977c;
+    border-radius: 10px;
+    touch-action: manipulation;
+    transition: none;
+    & .wild-encounter__item-count { color: var(--folio-sea); }
+    & svg { grid-column: 1/-1; justify-self: center; }
+    &[data-rare] { border-top: 2px solid #ad6530; }
+    &[data-rare] .wild-encounter__item-count { color: var(--folio-brown); }
+    &[aria-pressed=true] {
+      background: var(--folio-sel);
+      border-color: #8e5621;
+      box-shadow: inset 0 -3px var(--folio-sea);
+      color: var(--folio-ink);
+    }
+    &:disabled { opacity: 1; border-style: dashed; cursor: default; }
+    &:enabled:active { transform: translateY(1px); }
+  }
+  & .wild-encounter__actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0,1fr);
+    gap: 7px;
+    & .btn {
+      min-width: 44px;
+      min-height: 44px;
+      white-space: normal;
+      padding: 4px 7px;
+      touch-action: manipulation;
+      border-radius: 8px;
+      line-height: 1.35;
+      font-size: 14px;
+    }
+    & .btn--primary {
+      background: var(--folio-action);
+      color: var(--folio-title);
+      border: 1px solid #104b4d;
+      box-shadow: inset 0 -3px #09393b;
+    }
+    & .btn:disabled { opacity: 1; color: #48575b; background: var(--folio-well); box-shadow: none; }
+  }
+  & .wild-encounter button:focus-visible { outline: 3px solid #9d3923; outline-offset: 1px; }
+  & .wild-encounter > p[role=status]:not(.wild-encounter__message) {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--folio-danger);
+  }
+  & .wild-encounter__foe-name, & .we-badge:not(:first-child) {
+    color: var(--folio-ink);
+    background: var(--folio-card);
+  }
+  & .we-badge:first-child { background: #102d40; }
+  & .we-badge { font-size: 12px; }
+  & .wild-encounter__message { overflow-wrap: anywhere; }
+  @media (max-height:520px) and (min-width:510px) {
+    width: min(860px,100%);
+    & > .dialog__body { padding: 4px 8px 8px; }
+    & .wild-encounter {
+      grid-template-columns: minmax(144px,30%) minmax(0,1fr);
+      gap: 5px 10px;
+      padding: 0;
+      & > * { min-width: 0; }
+    }
+    & .wild-encounter__title { flex-direction: row-reverse; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; }
+    & .wild-encounter__title h3 { font-size: 14px; }
+    & .wild-encounter__region { letter-spacing: 0; }
+    & .wild-encounter__stage { grid-row: 1 / span 5; gap: 4px; padding: 5px; }
+    & .wild-encounter__foe { gap: 4px; }
+    & .wild-encounter__foe-glyph { width: clamp(78px,25dvh,115px); }
+    & .wild-encounter__foe-name { font-size: 13px; padding: 1px 6px; }
+    & .we-badge { padding-inline: 4px; }
+    & .wild-encounter__items { grid-template-columns: repeat(auto-fit,minmax(min(83px,100%),1fr)); gap: 5px; }
+    & .wild-encounter__item {
+      padding: 4px 2px;
+      gap: 1px 2px;
+      & svg { width: 25px; height: 25px; }
+    }
+  }
+  @media (max-height:520px) and (max-width:509px) {
+    & .wild-encounter { display: flex; }
+  }
+  @media (max-width:620px) {
+    & .wild-encounter__items { grid-template-columns: repeat(auto-fit,minmax(min(115px,100%),1fr)); }
+    & .wild-encounter__item {
+      gap: 0 6px;
+      padding: 3px;
+      & svg { grid-column: 1; grid-row: 1 / 3; }
+    }
+  }
+}

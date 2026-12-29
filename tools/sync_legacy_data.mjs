@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Syncs all structured game & AI-knowledge data from the Web
+ * Syncs structured adventure data from the Web
  * codebase (`web/src/world/**`) into `godot/data/` for Godot 4.8.
  * Single source of truth — zero manual copy-paste drift.
  */
@@ -24,11 +24,6 @@ const LEGACY_FILES = [
   ['field_trials.json', 'src/world/rpg/fieldTrialContent.json'],
   ['habitats.json', 'src/world/rpg/habitatContent.json'],
   ['combat_config.json', 'src/world/combat/adventureCombat.json'],
-  ['knowledge_graph.json', 'src/world/learning/knowledgeGraph.json'],
-  ['companion_training.json', 'src/world/learning/companionTraining.json'],
-  ['field_studies.json', 'src/world/learning/fieldStudies.json'],
-  ['entropy_experiment.json', 'src/world/learning/entropyExperiment.json'],
-  ['hydra_experiment.json', 'src/world/learning/hydraExperiment.json'],
 ];
 
 const summary = {};

@@ -9,7 +9,7 @@ export const MAP_TEXT = {
     'world.fallback.software': '当前使用软件绘制，可在旅图上标记遗迹。探索与精灵对战需进入三维世界。',
     'world.fallback.chapter': '标记地标',
     'world.fallback.retry': '尝试三维模式',
-    'world.fallback.home': '回到首页',
+
     'world.fallback.go': '前往此处',
   },
   en: {
@@ -18,7 +18,7 @@ export const MAP_TEXT = {
     'world.fallback.software': 'Software rendering detected. Mark a ruin on the map or try 3D for exploration and battles.',
     'world.fallback.chapter': 'Mark landmark',
     'world.fallback.retry': 'Try 3D',
-    'world.fallback.home': 'Back home',
+
     'world.fallback.go': 'Travel here',
   },
   ja: {
@@ -27,7 +27,7 @@ export const MAP_TEXT = {
     'world.fallback.software': 'ソフトウェア描画を使用中です。探索と精霊バトルには3Dモードが必要です。',
     'world.fallback.chapter': '遺跡をマーク',
     'world.fallback.retry': '3Dモードを試す',
-    'world.fallback.home': 'ホームへ',
+
     'world.fallback.go': 'ここへ移動',
   },
 } as const satisfies Record<Lang, Record<string, string>>;

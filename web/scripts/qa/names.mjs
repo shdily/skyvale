@@ -353,7 +353,7 @@ for (const [title, group, count] of [
 }
 compareIndex('区域精灵归属', regions.flatMap(region => region.pets.map(pet => [pet.id, pet.name, region.id])),
   regional.map(({id,name}) => [id, name, expanded[id].native.regionId]), 36, simpleLabel);
-compareIndex('遗迹双模式对照', table('遗迹双模式对照').map(([id,name]) => [id,name]),
+compareIndex('遗迹与地图地区', table('遗迹与地图地区').map(([id,name]) => [id,name]),
   game.WORLD_ISLANDS.map(({id,stationName}) => [id,stationName]), 21, simpleLabel);
 for (const island of game.WORLD_ISLANDS) {
   assert.equal(island.id, 'island-' + island.chapterId.replace('.', '-'));

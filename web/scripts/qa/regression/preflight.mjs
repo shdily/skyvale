@@ -42,7 +42,6 @@ export function inputKeys(options) {
   return {
     url: base, 'play-url': play && play + '?playtest=1', 'dev-port': dev && new URL(dev).port,
     'previous-url': previous, 'instrumented-url': instrumented,
-    stations: options.stations ? resolve(options.stations) : undefined,
     pack: productionPack(process.cwd(), options.pack),
     historyRoot: options['history-root'] && resolve(options['history-root']),
   };
@@ -57,7 +56,7 @@ function dependency(name) {
   return modules.get(name);
 }
 
-export async function auditInput(job, vars, problems, mode, check) {
+export async function auditInput(job, vars, problems, check) {
   if (job.group === 'material' || job.group === 'support') return;
   if (!existsSync(job.file)) return;
   const evidence = {};
@@ -129,7 +128,7 @@ export async function auditInput(job, vars, problems, mode, check) {
     }
     if (name.startsWith('@/')) {
       const base = resolve('src', name.slice(2));
-      if (!['', '.ts', '.js', '/index.ts'].some(s => existsSync(base + s))) problems.push('Missing source ' + name);
+      if (!['', '.ts', '.tsx', '.js', '/index.ts', '/index.tsx'].some(s => existsSync(base + s))) problems.push('Missing source ' + name);
     } else if (/^[a-z@][\w./@-]*$/.test(name) && !dependency(name)) {
       problems.push('Missing dependency ' + name);
     }
@@ -144,6 +143,16 @@ export async function auditInput(job, vars, problems, mode, check) {
       && /else\s*\{\s*const\s*\{chromium\}=await import\('playwright'\)/.test(contents)
       || ['twin-city-campaign.self-test','adventure-campaign.self-test','partner-actions-live.self-test','partner-care-live.self-test','guest-live.self-test','secret-live.self-test','region-palette.self-test','wayside-live.self-test'].includes(job.id)
       && job.args[0] === '--self-test' && contents.includes('--self-test') && !/\bfrom\s*['"]playwright/.test(contents)
+      || job.id === 'supply-live.self-test' && job.args.join(' ') === '--self-test --json $report'
+      && contents.includes("const cpu = !!values['self-test'];")
+      && /if\s*\(cpu\)\s*await selfTest\(\);\s*else\s*\{[^{}]*const\s*\{\s*chromium\s*\}\s*=\s*await import\('playwright'\)/.test(contents)
+      && !/\bfrom\s*['"]playwright/.test(contents)
+      || job.id === 'passage-art-live.self-test' && job.args.join(' ') === '--self-test --json $report'
+      && /if\s*\(values\['self-test'\]\)\s*selfTest\(\);\s*else\s*\{[^{}]*const\s*\{\s*chromium\s*\}\s*=\s*await import\('playwright'\)/.test(contents)
+      && !/\bfrom\s*['"]playwright/.test(contents)
+      || job.id === 'pure-adventure-mode.self-test' && job.args.join(' ') === '--self-test'
+      && contents.includes("if(args.includes('--self-test')) {selfTest();process.exit(0);}")
+      && !/\bfrom\s*['"]playwright/.test(contents)
       || job.id === 'checkpoint-recovery.cpu' && job.args.length === 1 && job.args[0] === '--self-test'
       && contents.includes("if (process.argv.length === 3 && process.argv[2] === '--self-test') await selfTest();")
       && contents.includes('else await run(process.argv.slice(2));') && !/\bfrom\s*['"]playwright/.test(contents)
@@ -157,7 +166,7 @@ export async function auditInput(job, vars, problems, mode, check) {
     problems.push('Missing dependency playwright-core');
   } else if (check && job.group !== 'build') {
     const { prepareSource } = await import('./no-capture.mjs');
-    const result = prepareSource(job.file, contents, mode === 'study');
+    const result = prepareSource(job.file, contents);
     const inspected = new Set([resolve(job.file)]);
     let helperSites = 0;
     function checkHelpers(file, source) {
@@ -167,7 +176,7 @@ export async function auditInput(job, vars, problems, mode, check) {
         if (inspected.has(path) || !existsSync(path)) continue;
         inspected.add(path);
         const helper = readFileSync(path,'utf8');
-        helperSites += prepareSource(path, helper, false).captureSites;
+        helperSites += prepareSource(path, helper).captureSites;
         checkHelpers(path,helper);
       }
     }
@@ -178,11 +187,11 @@ export async function auditInput(job, vars, problems, mode, check) {
       if (existsSync(harness)) {
         inspected.add(harness);
         const source = readFileSync(harness,'utf8');
-        helperSites += prepareSource(harness,source,false).captureSites;
+        helperSites += prepareSource(harness,source).captureSites;
         checkHelpers(harness,source);
       }
     }
-    return { ...evidence, captureSites: result.captureSites, studyPages: result.studyPages,
+    return { ...evidence, captureSites: result.captureSites,
       helpers:inspected.size-1, helperSites };
   }
   if (Object.keys(evidence).length) return evidence;

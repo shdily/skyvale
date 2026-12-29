@@ -14,10 +14,15 @@ const viewport={width:844,height:390};
 const report={profile,viewport,errors:[],segments:[]};
 const args=off?['--disable-webgl']:software?['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']:[];
 const browser=await chromium.launch({channel:'chrome',args});
+const excluded = /tensorflow|tfjs|\/tf-(?:core|cpu|webgl|learning)\b|\/(?:features|train|world\/theater|courses|lessons?)\/|\/(?:study(?:Routes|Actions|Progress)?|(?:Home|Start|Chapter|TrainLab|Atlas|Pipeline|FirstRun|Code)Page|stationModels|chapterSimSpecs|atlasData|learning)(?:[./-]|$)/i;
 try{
   const page=await browser.newPage({viewport,screen:viewport,hasTouch:true,isMobile:true,deviceScaleFactor:3});
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|SHADER ERROR|context lost/i.test(m.text()))report.errors.push(m.text().slice(0,1100))});
   page.on('pageerror',e=>report.errors.push(e.message));
+  page.on('request', request => {
+    const path=decodeURIComponent(new URL(request.url()).pathname);
+    if(excluded.test(path))report.errors.push('Unexpected module '+path);
+  });
   const cdp=await page.context().newCDPSession(page);
   await page.addInitScript(small=>{
     Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>small?4:8});
@@ -92,28 +97,41 @@ try{
     await page.setViewportSize(viewport);
     await panel.locator('nav button').first().tap();
     await snap('fallback');
-    if(software){
-      await panel.locator('.flat-atlas__chart button').nth(2).tap();
-      assert.match(await panel.locator('h1').innerText(),/鸣帆峡/);
-      await panel.locator('.flat-atlas__go').tap();
-      // FlatAtlas retries the selected adventure station. The study route
-      // Changing modes is an explicit action on the start page.
-      await page.waitForFunction(()=>location.hash==='#/world?node=island-1-3');
-      await page.evaluate(() => { location.hash = '#/start'; });
-      await page.locator('.journey-start [data-mode="study"]').tap();
-      await page.getByRole('button',{name:'浏览学习路线',exact:true}).tap();
-      await page.waitForFunction(()=>location.hash==='#/start?guide=1');
-      await page.getByRole('button',{name:'直接进入第 1.3 章',exact:true}).tap();
-      await page.waitForFunction(()=>location.hash==='#/chapter/1.3');
-      await page.waitForTimeout(850);
-      await snap('chapter');
-    }else{
-      await panel.locator('footer button').last().tap();
-      await page.waitForFunction(()=>location.hash==='#/start');
-      await page.locator('.journey-start [data-mode="study"]').waitFor();
+    const pin=panel.locator('.flat-atlas__chart button').nth(2);
+    await pin.tap();
+    const label=await pin.getAttribute('aria-label');
+    assert.match(label,/鸣帆峡/);
+    assert.equal(await panel.locator('footer button').count(),1);
+    const initial=await panel.elementHandle();
+    for(const hash of ['#/start','#/chapter/1.3']){
+      await page.evaluate(hash=>{location.hash=hash},hash);
+      await page.waitForURL(u=>u.hash===hash);
+      await page.waitForFunction(()=>document.querySelector('.world-fallback canvas[data-painted=true]'));
+      assert.ok(await initial.evaluate(el=>el.isConnected));
+      assert.equal(await pin.getAttribute('aria-pressed'),'true');
+      assert.equal((await panel.locator('[aria-live=polite] h1').innerText()).replace(/\s+/g,' '),label);
     }
-    await page.waitForFunction(()=>!location.hash.startsWith('#/world'));
-    report.exit=page.url();
+    if(software){
+      // Opting into the software renderer is explicit. Keep the selected stop.
+      await panel.locator('.flat-atlas__go').tap();
+      await page.waitForFunction(()=>location.hash==='#/world?node=island-1-3');
+      await page.locator('.world__canvas canvas').waitFor({timeout:150000});
+      await page.waitForFunction(()=>window.phoneTiming?.started,null,{timeout:150000});
+      assert.match(await page.evaluate(()=>window.phoneTiming.name),/SwiftShader|llvmpipe|Software Rasterizer/i);
+      await snap('retry-software');
+    }else{
+      // WebGL is disabled. Retry must return to a freshly painted, usable map.
+      await panel.locator('footer button').tap();
+      await initial.waitForElementState('hidden');
+      await panel.locator('canvas[data-painted="true"]').waitFor();
+      await panel.locator('nav button').first().tap();
+      await pin.tap();
+      assert.equal(await pin.getAttribute('aria-pressed'),'true');
+      assert.match(await panel.locator('h1').innerText(),/鸣帆峡/);
+      await snap('retry-map');
+    }
+    report.retry=page.url();
+    report.exit=report.retry;
     assert.deepEqual(report.errors,[]);
   }else{
     await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.phoneTiming?.started && window.__worldPerf?.active>0,

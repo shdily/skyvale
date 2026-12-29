@@ -299,6 +299,10 @@ function PartnerBanner({ game, onOpenCamp, studio }: Pick<PartnerCenterModalProp
   const lead = companionById(game.activeCompanion) ?? MODEL_COMPANIONS[0];
   return (
     <section className="pc__banner" aria-label="同行伙伴">
+      <div className="pc__market" aria-hidden="true">
+        <img src={import.meta.env.BASE_URL + 'art/market-companion.webp'} width={1672} height={941}
+          loading="lazy" decoding="async" draggable={false} alt="" />
+      </div>
       <div className="pc__portrait">
         <svg className="pc__orbit" viewBox="0 0 280 250" aria-hidden="true">
           <g fill="none" stroke="#ffffff" strokeWidth=".8">

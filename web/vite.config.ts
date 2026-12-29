@@ -23,18 +23,17 @@ export default defineConfig({
         // Three.js is ~1MB minified; keep it its own cacheable chunk so app
         // code updates don't invalidate the big library download.
         manualChunks(id) {
-          // React and TensorFlow both use Rollup's CommonJS helpers. Leaving
-          // them inside a backend chunk would eagerly pull that backend in.
+          // Keep shared helpers independent of the library chunks.
           if (id.includes('commonjsHelpers')) return 'module-helpers';
           if (id.includes('/node_modules/three/build/')) return 'three';
           // The icon catalogue changes independently from the world simulation.
           // Share React with the entry without pulling these illustrations into it.
           if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react';
           if (/\/src\/world\/ui\/(?:VoyageIcon|AtlasMark|SpeciesPortrait|ItemArt)\.tsx$/.test(id)) return 'field-art';
-          if (id.includes('/node_modules/@tensorflow/tfjs-core/')) return 'tf-core';
-          if (id.includes('/node_modules/@tensorflow/tfjs-backend-webgl/')) return 'tf-webgl';
-          if (id.includes('/node_modules/@tensorflow/tfjs-backend-cpu/')) return 'tf-cpu';
-          if (id.includes('/node_modules/@tensorflow/')) return 'tf-learning';
+          // The animation solvers share Three.js math and no world state.
+          // Keep these stable when adding new controls to the world page.
+          if (/\/src\/world\/nodes\/(?:hdMotion|hdPetForm|partner(?:Actions|Contact|Reach|Reactions|Signal)|shorePartner|visitorShore|CompanionRoam|saddleDrape)\.ts$/.test(id)) return 'character-motion';
+          if (id.endsWith('/src/world/combat/ActionEffects.ts')) return 'character-motion';
           const name = /\/(boss|pets|familiars)\.mesh\.json/.exec(id)?.[1];
           if (name) return 'art-' + name;
           // Pin shared dependencies before moving their consumers. Otherwise
@@ -50,7 +49,7 @@ export default defineConfig({
           // Reuse the existing WorldPage art request for the route's scenery.
           // Landscape owns the shared terrain and shaders and never imports it.
           if (/^(?:GrandWorldLandmarks|AdventureCommons|CrownHorizon|FrontierLandmarks|waysideWonders|explorationTrails|trailStops|trailVisits|trailVignettes|frontier(?:Craft|Crags|Roofs|Tide|Uplands))\.ts$/.test(file)) return 'city-art';
-          if (/^(?:SkyCapital|skyCapital|skyHall|WindCity|WindSkyline|lodge(?:Room|Joinery)|castleTrim|citadelHeraldry|strongholdHalls|crown(?:Fireworks|Architecture))/.test(file)) return 'city-art';
+          if (/^(?:SkyCapital|skyCapital|skyHall|WindCity|lodge(?:Room|Joinery)|castleTrim|citadelHeraldry|strongholdHalls|crown(?:Fireworks|Architecture))/.test(file)) return 'city-art';
           if (/^(?:StreetMargins|street(?:Crowd|Figures)|villageTrades|market(?:Architecture|Clock|Houses|Joinery|Ornament|Stalls)|parkCraft|hillsideCraft)/.test(file)) return 'city-art';
           if (/^(?:Gorge|RiverCascades|RiparianDetails|lake|harbor(?:Ranges|Timber)|grotto|tide|dawn|ExpeditionVistas|sunlitEscarpment|ForageWorld)/.test(file)) return 'city-art';
           if (/^(?:caveSeams|campSurfaceProfiles|HallSignals|campGarden|mountainRidge|CampPaving|galleonHull|treeSanctuary|gardenQuarters|FarRanges|mirrorBasin|watersideLife|cosmos|scifiEnvironment|environment)/.test(file)) return 'city-art';

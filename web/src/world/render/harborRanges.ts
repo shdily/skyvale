@@ -180,6 +180,7 @@ function attach(mesh:THREE.Mesh,pieces:Piece[],bounds:THREE.Box3) {
   const xyz=position.array, ids=index.array, paint=material.customProgramCacheKey();
   const projection=new THREE.Matrix4(), view=new THREE.Frustum(), eye=new THREE.Vector3();
   const stock=pieces[0].planes!==undefined;
+  const wholePieces=pieces.every(piece=>!piece.planes);
   const gap=stock ? 3*120 : 3*3072;
   const capacity=Math.min(maxRuns,1+Math.floor(index.count/gap));
   const pool=Array.from({length:capacity},()=>({box:bounds,start:0,end:0}));
@@ -273,8 +274,55 @@ function attach(mesh:THREE.Mesh,pieces:Piece[],bounds:THREE.Box3) {
     });
   }
 
+  function inView(i:number,frustum:THREE.Frustum,horizon:Horizon) {
+    const box=pieces[i].box;
+    return frustum.intersectsBox(box) && !horizon?.hides(box);
+  }
+
+  // Two accepted whole pieces separated by less than split always share a
+  // draw. Even if every piece between them is hidden the interval is the
+  // same. This does not hold for stock whose face ranges can be rejected.
+  function selectWhole(horizon:Horizon,frustum:THREE.Frustum,cache:Selection,split:number) {
+    const intervals=cache.intervals;
+    let i=0, last=pieces.length-1;
+    while(i<=last && !inView(i,frustum,horizon))i++;
+    if(i>last) { cache.size=0; return; }
+    while(last>i && !inView(last,frustum,horizon))last--;
+    let size=1, unchecked=i+1;
+    intervals[0]=pieces[i].start;
+    while(pieces[last].start-pieces[i].end>=split && size<capacity) {
+      // Find the first piece too far away to join this run. Exactly split
+      // is a break, as in the forward scan below.
+      const limit=pieces[i].end+split;
+      let lo=unchecked, hi=last;
+      while(lo<hi) {
+        const mid=(lo+hi)>>>1;
+        if(pieces[mid].start<limit)lo=mid+1;
+        else hi=mid;
+      }
+      // Probe backwards for the furthest extension. Everything after it
+      // up to lo is known hidden, so no piece is tested twice.
+      let next=lo-1;
+      while(next>=unchecked && !inView(next,frustum,horizon))next--;
+      if(next>=unchecked) {
+        i=next;
+        unchecked=lo;
+      } else {
+        intervals[2*size-1]=pieces[i].end;
+        i=lo;
+        while(i<last && !inView(i,frustum,horizon))i++;
+        intervals[2*size]=pieces[i].start;
+        size++;
+        unchecked=i+1;
+      }
+    }
+    intervals[2*size-1]=pieces[last].end;
+    cache.size=size;
+  }
+
   function select(horizon:Horizon,multi:boolean,cache:Selection,frustum:THREE.Frustum,first:number,end:number) {
     const split=multi ? gap : 3*4608;
+    if(wholePieces)return selectWhole(horizon,frustum,cache,split);
     const intervals=cache.intervals;
     let n=first===0 ? 0 : cache.size;
     function accept(start:number,stop:number) {

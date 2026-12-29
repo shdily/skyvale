@@ -58,7 +58,7 @@
   height:12px;
   border-radius:9px 0 9px 0;
   box-shadow:0 0 2px #042334;
-  background:linear-gradient(135deg,#8fe6a7 45%,#1e4955 47% 51%,#d8fabe 55%);
+  background:url("./art/encounter-leaf.png") center / 100% 100% no-repeat;
 }
 .wild-meet-hud__level {
   font-variant-numeric:tabular-nums;
@@ -103,7 +103,7 @@
   inset:4px;
   border:1.6px solid var(--glow);
   border-radius:50%;
-  mask:conic-gradient(black 0deg 25deg,transparent 25deg 65deg,black 65deg 115deg,transparent 115deg 155deg,black 155deg 205deg,transparent 205deg 245deg,black 245deg 295deg,transparent 295deg 335deg,black 335deg);
+  clip-path:polygon(50% 50%, 26.684617% 0, 73.315383% 0, 50% 50%, 100% 26.684617%, 100% 73.315383%, 50% 50%, 73.315383% 100%, 26.684617% 100%, 50% 50%, 0 73.315383%, 0 26.684617%);
 }
 @media (pointer:coarse) {
   .world .wild-meet-hud button { min-height:44px; }

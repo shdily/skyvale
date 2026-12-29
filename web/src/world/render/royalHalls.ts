@@ -9,9 +9,9 @@ import {
   ROYAL_PAVING, SANCTUM, hallPortal, type Hall,
 } from './royalParcels';
 
-function lightwheel(c:Craft,x:number,y:number,z:number,r:number,face:number){
+function lightwheel(c:Craft,x:number,y:number,z:number,r:number,face:number,reverse=false){
   const p=frame(x,z,face);
-  const at=(i:number,k:number,d:number)=>p(k*r*Math.sin(tau*i/12),y+k*r*Math.cos(tau*i/12),d);
+  const at=(i:number,k:number,d:number)=>p((reverse?-1:1)*k*r*Math.sin(tau*i/12),y+k*r*Math.cos(tau*i/12),d);
   for(let i=0;i<12;i++){
     c.panel(ink,0,at(i,.01,0),at(i,1,0),at(i+1,1,0),at(i+1,.01,0));
     c.panel(gold,0,at(i,.9,.06),at(i,1,.06),at(i+1,1,.06),at(i+1,.9,.06));
@@ -169,12 +169,154 @@ function archive({body:c,detail:f,compact}:Ward) {
   }
 }
 
+// Both sides of the north wall see the same twelve petals and four lancets.
+// The cames and stone returns sit in the street-detail batch. The coloured
+// windows are part of the hall itself and remain lit beyond that batch's reach.
+const chapelRose=6.73, chapelLights=[9.42,13.22] as const;
+const chapelSill=3.21, chapelWidth=2.93, chapelHeight=13.6;
+type NorthFrame=ReturnType<typeof frame>;
+
+function roseMoulding(c:Craft,p:NorthFrame){
+  const at=(i:number,r:number,d:number)=>p(r*Math.sin(tau*i/24),12+r*Math.cos(tau*i/24),d);
+  for(let i=0;i<24;i++){
+    const course=(r:number,d:number,R:number,D:number,color:string,kind=0)=>
+      c.panel(color,kind,at(i,r,d),at(i+1,r,d),at(i+1,R,D),at(i,R,D));
+    // The dark polygon behind the wheel has twelve sides. The bevel
+    // overlaps its inscribed circle so no bare wall shows at the seams.
+    course(6.28,.014,6.39,.111,ink);
+    course(6.39,.111,6.54,.20,ink);
+    course(6.54,.20,6.62,.234,gold);
+    course(6.62,.234,7.04,.187,i%2?stone:chalk,STONE);
+    course(7.04,.187,7.19,.228,i%2?copper:gold);
+    course(7.19,.228,7.41,-.009,biscuit,STONE);
+    course(1.13,.13,1.30,.156,gold);
+    course(1.30,.156,1.47,.033,ink);
+    if(i%2===0){
+      const a=i+1;
+      for(const s of BOTH){
+        c.panel(s===1?gold:copper,0,at(a,.99,.161),at(a+s*.18,1.41,.04),
+          at(a+s*.071,6.52,.074),at(a,6.53,.178));
+        c.panel(chalk,STONE,at(i,6.04,.082),at(i+s*.16,6.31,.103),
+          at(i+s*.166,6.61,.207),at(i,6.85,.246));
+      }
+    }
+  }
+}
+
+function chapelLancet({body:c,detail:f}:Ward,p:NorthFrame,u:number,tint:string){
+  const half=chapelWidth/2,h=chapelHeight,y=chapelSill,spring=y+h*.68;
+  const at=(x:number,Y:number,d:number)=>p(u+x,Y,d);
+  const glass=half*.81;
+  c.panel(tint,LAMP,at(-glass,y+.2,.036),at(glass,y+.2,.036),at(glass,spring,.036),at(-glass,spring,.036));
+  // A recessed pane, dark leading and splayed limestone jambs. Match
+  // the eight spans of the interior glass, even in the compact profile.
+  const tip=(t:number,r:number,offset:number,d:number)=>at(t*r,spring+(h*.32+offset)*archHeight(t),d);
+  for(let i=0;i<8;i++){
+    const t=i*.25-1,b=t+.25;
+    const course=(r:number,offset:number,d:number,R:number,other:number,D:number,col:string,kind:number)=>
+      c.panel(col,kind,tip(t,r,offset,d),tip(b,r,offset,d),tip(b,R,other,D),tip(t,R,other,D));
+    c.panel(tint,LAMP,at(0,spring,.036),tip(b,glass,-.2,.036),tip(t,glass,-.2,.036));
+    course(glass,-.2,.036,half,0,.143,ink,0);
+    course(half,0,.143,half+.092,.094,.199,gold,0);
+    course(half+.092,.094,.199,half+.36,.44,-.008,i%2?stone:chalk,STONE);
+  }
+  for(const s of BOTH){
+    const jamb=(r:number,d:number,R:number,D:number,color:string,k:number)=>
+      c.panel(color,k,at(s*r,y+.2,d),at(s*R,y+.2,D),at(s*R,spring,D),at(s*r,spring,d));
+    jamb(glass,.036,half,.143,ink,0);
+    jamb(half,.143,half+.092,.199,gold,0);
+    jamb(half+.092,.199,half+.36,-.008,chalk,STONE);
+    f.panel(gold,0,at(0,y+.2,.074),at(.137*s,y+.2,.051),
+      at(.137*s,y+h*.69,.051),at(0,y+h*.78,.074));
+    f.panel(ink,0,at(0,y+h*.75,.098),at(1.07*s,y+h*.54,.098),
+      at(1.07*s,y+h*.57,.098),at(0,y+h*.78,.098));
+  }
+  for(const v of [.19,.37,.57]){
+    const s=y+h*v;
+    f.panel(ink,0,at(-glass,s,.085),at(glass,s,.085),at(glass,s+.138,.085),at(-glass,s+.138,.085));
+  }
+  f.panel(chalk,LAMP,at(0,y+h*.65,.11),at(.31,y+h*.52,.11),at(0,y+h*.39,.11),at(-.31,y+h*.52,.11));
+  const sill=(Y:number,d:number,H:number,D:number,tone:string,k:number)=>
+    c.panel(tone,k,at(-1.87,Y,d),at(1.87,Y,d),at(1.87,H,D),at(-1.87,H,D));
+  sill(y-.11,-.006,y+.01,.239,biscuit,STONE);
+  sill(y+.01,.239,y+.204,.239,chalk,STONE);
+  sill(y+.204,.239,y+.227,-.007,shadow,STONE);
+  for(const s of BOTH){
+    const edge=(b:number,v:number)=>at(s*1.87,y+b,v);
+    c.panel(biscuit,STONE,edge(-.11,-.006),edge(.01,.239),edge(.204,.239),edge(.227,-.007));
+  }
+}
+
+function chapelBack(ward:Ward) {
+  const {x,z,w,d,h}=SANCTUM;
+  const {body:c,detail:f}=ward,back=z-d/2-.65;
+  const p=frame(x,back,pi);
+  lightwheel(c,x,12,back-.018,chapelRose,pi,true);
+  roseMoulding(f,p);
+  for(const s of BOTH){
+    for(const u of chapelLights)chapelLancet(ward,p,u*s,u>12?rose:ice);
+    // Battered corner piers stop before the octagonal turrets. No
+    // projection exceeds the 28 cm reserved by the rear wall collider.
+    const a=(u:number,y:number,v:number)=>p(s*16.64+u,y,v);
+    const pier=(y:number,r:number,v:number,Y:number,R:number,V:number,col:string,k=STONE)=>{
+      f.panel(col,k,a(-r,y,v),a(r,y,v),a(R,Y,V),a(-R,Y,V));
+      for(const t of BOTH)f.panel(biscuit,STONE,a(t*r,y,v),a(t*R,Y,V),a(t*(R+.11),Y,-.01),a(t*(r+.11),y,-.01));
+    };
+    pier(.06,1.15,.267,3.24,1.06,.257,biscuit);
+    pier(3.24,1.06,.257,3.86,.72,.183,chalk);
+    pier(3.86,.72,.183,17.65,.58,.154,stone);
+    pier(17.65,.58,.154,18.62,.95,.24,chalk);
+    pier(18.62,.95,.24,h-1.01,.84,.22,ink,0);
+    f.panel(rose,0,a(-.335,3.89,.199),a(.335,3.89,.199),a(.22,17.61,.17),a(-.22,17.61,.17));
+    f.panel(gold,0,a(0,4.68,.216),a(.205,5.36,.216),a(0,14.8,.204),a(-.205,5.36,.216));
+    // A folded diamond crowns each pair of windows, pointing at the
+    // gap between their two keystones.
+    const k=(u:number,y:number,d:number)=>p(s*11.32+u,y,d);
+    for(const t of BOTH){
+      f.panel(t>0?biscuit:stone,STONE,k(0,16.074,-.01),k(t*1.99,18.63,-.01),
+        k(t*1.43,18.63,.175),k(0,16.78,.175));
+      f.panel(chalk,STONE,k(t*1.99,18.63,-.01),k(0,20.52,-.01),k(0,20.14,.175),k(t*1.43,18.63,.175));
+      f.panel(t>0?blue:ink,0,k(0,16.78,.175),k(t*1.43,18.63,.175),k(0,20.14,.175));
+      f.panel(t>0?gold:copper,0,k(0,17.08,.169),k(t*.58,18.63,.169),k(0,18.63,.239));
+      f.panel(t>0?copper:gold,0,k(t*.58,18.63,.169),k(0,19.61,.169),k(0,18.63,.239));
+    }
+  }
+
+  const span=w/2-1.09;
+  const band=(y:number,v:number,Y:number,V:number,col:string,k=STONE)=>
+    f.panel(col,k,p(-span,y,v),p(span,y,v),p(span,Y,V),p(-span,Y,V));
+  band(.063,.23,.62,.222,shadow);
+  band(.62,.222,.94,.108,biscuit);
+  band(.94,.108,1.06,.173,chalk);
+  band(1.06,.173,1.25,.082,copper,0);
+  band(1.25,.082,2.49,.082,ink,0);
+  band(2.49,.082,2.64,.148,gold,0);
+  band(2.64,.148,2.79,.108,chalk);
+  band(2.79,.108,3.16,-.009,stone);
+  band(h-2.59,-.009,h-2.14,.148,biscuit);
+  band(h-2.14,.148,h-1.52,.148,ink,0);
+  band(h-1.52,.148,h-1.12,.227,gold,0);
+  band(h-1.12,.227,h-.97,.221,chalk);
+  // Folded star inlays in the low frieze repeat the wheel at eye height.
+  for(const u of [-13.22,-9.42,-5.62,-2.84,0,2.84,5.62,9.42,13.22]){
+    const wide=Math.abs(u)>7;
+    const at=(i:number,r:number,v:number)=>p(u+(wide?1.96:1.56)*r*Math.sin(i*pi/4),1.87+r*Math.cos(i*pi/4),v);
+    for(let i=0;i<8;i++){
+      const inner=wide ? .321 : .21;
+      const r=i%2 ? inner : .565,R=i%2 ? .565 : inner;
+      f.panel(i%2?gold:copper,0,at(i,r,.12),at(i+1,R,.12),at(0,0,.202));
+      f.panel(wide?rose:sea,0,at(i,r,.12),at(i+1,R,.12),at(i+1,.61,.067));
+      f.panel(wide?rose:sea,0,at(i,r,.12),at(i+1,.61,.067),at(i,.61,.067));
+    }
+  }
+}
+
 function chapel({body:c,detail:f}:Ward){
   const {x,z}=SANCTUM;
-  lightwheel(c,x,12,z-14.14,6.73,0);
+  lightwheel(c,x,12,z-14.14,chapelRose,0);
   lightwheel(c,x,18.96,z+15.79,3.04,0);
   for(const s of BOTH){
-    for(const u of [9.42,13.22])lancet(c,x+s*u,3.21,z-14.19,0,2.93,13.6,u>12?rose:ice,true);
+    for(const u of chapelLights)lancet(c,x+s*u,chapelSill,z-14.19,0,chapelWidth,chapelHeight,u>12?rose:ice,true);
     for(const u of [6.7,10.9])pennon(f,s*u,19,z+14.1,2.58,10.33,pi,rose);
     for(let j=0;j<3;j++){
       const u=s*(2.69+.94*j);
@@ -268,7 +410,10 @@ export function ceremonialHall(ward:Ward,hall:Hall) {
     lancet(f,...at,a,2.67,2.19,j%2?amber:ice,false);
   }
   dome(ward,x,z,drumTop,radius+.63,height,cap,compact?12:20);
-  if(chapelHall)chapel(ward);
+  if(chapelHall){
+    chapel(ward);
+    chapelBack(ward);
+  }
   else {
     archive(ward);
     for(const side of [-1,0,1])libraryBays(ward.detail,hall,side);

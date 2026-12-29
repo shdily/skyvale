@@ -86,7 +86,7 @@ export function diskScan(web){
   }
   function source(){
     const names=['src','scripts','assets/generated','public','node_modules','index.html','package.json',
-      'package-lock.json','tsconfig.json','vite.config.ts','../shared/content','../tools/ossGuard.mjs'];
+      'package-lock.json','tsconfig.json','vite.config.ts','../tools/ossGuard.mjs'];
     // Hash application inputs, not output directories, regenerated test logs,
     // Vite optimizer caches or the local receipt store itself.
     const settings=readdirSync(web).filter(n=>/^\.env(?:$|\.)|^tsconfig\..+\.json$/.test(n)).sort();

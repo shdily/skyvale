@@ -2,7 +2,8 @@
 // Towering cumulus, distant banks and cirrus share the world's wind integral.
 // Lower clouds form as fronts move in. All layers transmit light to the sky mask.
 import * as THREE from 'three';
-import { painterlyAir } from './air';
+import { EVENING, painterlyAir } from './air';
+import { TERRAIN_CX, TERRAIN_D, TERRAIN_W } from '../terrainAtlas';
 import { cloudAtlas } from './cumulus';
 import type { WorldLook } from '../look';
 
@@ -34,6 +35,7 @@ export function applyPainterlySkyLook(material: THREE.ShaderMaterial, look: Worl
 
 export function createPainterlySkyMaterial(look: WorldLook) {
   const bank = cloudAtlas();
+  const air = painterlyAir().uniforms;
   const sky = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth, fog: false,
     uniforms: {
@@ -41,7 +43,9 @@ export function createPainterlySkyMaterial(look: WorldLook) {
       uStrike: {value: new THREE.Vector3(0, 1, 0)}, uLayers: {value: new THREE.Vector4(0, 0, 0, 0)},
       // Keep the rig's offset slot for existing scene updates. The new wind
       // integral belongs to the world and is shared with the ground pass.
-      uWindOffset: {value: new THREE.Vector3()}, uCloudDrift: painterlyAir().uniforms.uCloudDrift,
+      uWindOffset: {value: new THREE.Vector3()}, uCloudDrift: air.uCloudDrift,
+      uHaze: air.uHaze, uHazeSun: air.uHazeSun, uDusk: air.uDusk,
+      uSquall: air.uSquall, uValleyMist: air.uValleyMist, uHighland: air.uHighland,
       uZenith: {value: new THREE.Color()}, uHorizon: {value: new THREE.Color()},
       uCloud: {value: new THREE.Color()}, uCloudMid: {value: new THREE.Color()}, uCloudShade: {value: new THREE.Color()},
     },
@@ -59,7 +63,8 @@ varying vec3 vDir; uniform float uTime; uniform vec3 uSunDir; uniform vec3 uZeni
 uniform sampler2D uCloudAtlas;
 uniform vec3 uStrike;
 uniform vec4 uLayers;
-uniform vec2 uCloudDrift;
+${EVENING}
+uniform vec3 uHaze, uHazeSun;
 uniform float uMoonlight;
 // Peak-normalised Henyey–Greenstein approximation to the forward Mie lobe.
 // g=.75 gives 2g/(1-g)^2=24. The denominator remains finite on the sun.
@@ -226,6 +231,66 @@ vec4 driftingBank(vec2 a,vec2 b,vec2 gx,vec2 gy,float weight) {
   vec4 first = textureGrad(uCloudAtlas,a,gx,gy);
   vec4 second = textureGrad(uCloudAtlas,b,gx,gy);
   return mix(second,first,weight);
+}
+
+// From the high islands the clear gap below the skyline is hundreds of
+// metres deep. Intersect two water-cloud decks in world space so translation
+// and wind have real parallax. The atlas stores a chord, its two slopes and
+// the occlusion of the facing surface. Read it once per deck.
+vec2 seaBank(vec2 p, vec2 sun, float pitch, float footprint) {
+  vec2 q = p*pitch;
+  float swell = n2(q*1.73);
+  // Suppress subpixel curls in the foreshortened strip at the horizon.
+  float curl = mix(n2(q*8.4+1.71*swell),.5,smoothstep(.014,.074,pitch*footprint));
+  vec2 uv = q*vec2(.188,1.) + vec2(.044,.41)*(swell-.5) + vec2(-.009,.088)*(curl-.5);
+  // Each winding ends in clear air. Use gradients of the unwrapped
+  // footprint so that crossing a winding never selects a stray coarse mip.
+  uv.y = fract(uv.y);
+  vec2 size = vec2(.188,1.)*(pitch*footprint);
+  vec4 bank = textureGrad(uCloudAtlas,uv,vec2(size.x,0.),vec2(0.,size.y));
+  float edge = smoothstep(.0,.045,min(uv.y,1.-uv.y));
+  float path = bank.r*(.91+.21*curl)+.111*(curl-.5)*smoothstep(0.,.18,bank.r);
+  vec2 slope = bank.gb*2.-1.;
+  float rise = sqrt(max(0.,1.-dot(slope,slope)));
+  float facing = dot(slope,sun) + rise*uSunDir.y;
+  float light = clamp(.57+.39*facing+.24*(curl-.5)+.17*path-.24*bank.a,0.,1.);
+  return vec2(cloudAbsorption(path)*edge,light);
+}
+
+// Stop the visible ocean of clouds in the same air that covers the far
+// ridges. Project the land bounds onto the ray rather than onto the screen.
+vec4 islandSky(vec3 d, vec3 horizon, float mu, float footprint) {
+  float below = -d.y;
+  float height = cameraPosition.y;
+  float high = smoothstep(320.,610.,height);
+  vec3 haze = eveningHaze(mix(uHaze,uHazeSun,.6*mu*mu*mu),mu);
+  vec3 col = mix(horizon,haze,high*smoothstep(0.,.32,below));
+  vec2 coast = abs((cameraPosition.xz-vec2(${TERRAIN_CX.toFixed(1)},0.))*below
+    + d.xz*(height-68.))/vec2(${(TERRAIN_W/2).toFixed(1)},${(TERRAIN_D/2).toFixed(1)});
+  float opening = smoothstep(.014,.218,max(coast.x,coast.y)-below);
+  float layer = high*opening*smoothstep(.035,.168,below);
+  if(layer<=0.) return vec4(col,0.);
+  float distanceA = (height-292.)/below;
+  float distanceB = (height-163.)/below;
+  // The two frames have unrelated bearings, scales and wind speeds.
+  mat2 a = mat2(.8,.6,-.6,.8);
+  mat2 b = mat2(.28,-.96,.96,.28);
+  vec2 upper = seaBank(a*(cameraPosition.xz+d.xz*distanceA-1.31*uCloudDrift),
+    a*uSunDir.xz,1./453.,footprint*distanceA/below);
+  vec2 lower = seaBank(b*(cameraPosition.xz+d.xz*distanceB-.83*uCloudDrift),
+    b*uSunDir.xz,1./719.,footprint*distanceB/below);
+  float front = .89*upper.x;
+  float rear = .74*lower.x*(1.-front);
+  float mass = front+rear;
+  float light = (upper.y*front+.81*lower.y*rear)/max(.001,mass);
+  vec3 clear = mix(uCloudShade,uCloud,light);
+  vec3 dusk = eveningCloud(.57*light,mu*mu,.21+.74*light);
+  vec3 top = mix(clear,dusk,uLayers.x);
+  top = mix(top,mix(vec3(.015,.044,.11),vec3(.103,.229,.44),light),uMoonlight);
+  float flash = uLightningFlash*pow(max(0.,dot(d,uStrike)),4.);
+  top += vec3(.31,.38,.86)*flash;
+  float opacity = layer*mass;
+  return vec4(mix(col,top,opacity),opacity);
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -556,6 +621,15 @@ void main() {
     vec3 night=vault*(1.-weight)+nightCloud;
     night+=vec3(.29,.42,.92)*uLightningFlash*pow(max(0.,dot(d,uStrike)),9.)*storm;
     col=mix(col,night,uMoonlight);
+  }
+  // The lower hemisphere alone sees the tops of the cloud decks.
+  // Reflected eyes and observers below the decks retain their usual sky.
+  if (d.y < 0.) {
+    if (cameraPosition.y > 320. && uHighland > .5) {
+      vec4 sea = islandSky(d,col,toSun,footprint);
+      col = sea.rgb;
+      transmission *= 1.-sea.a;
+    }
   }
   // HDR alpha stores solar occlusion. Opaque geometry already writes one.
   // Averaging it across the solar disc also accounts for silhouettes.

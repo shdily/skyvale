@@ -12,9 +12,7 @@ export function terrainBake(): Plugin {
     name: 'procedural-continent',
     apply: 'build',
     configResolved(config) { root = config.root; },
-    // The inline boot script has selected the surface before this head tag.
-    // Reuse that decision for the default adventure entry, direct world links
-    // and study-mode root visits. No second storage read or route parser.
+    // Preload the same map for the root URL and direct world links.
     transformIndexHtml: {
       order: 'post',
       handler(_html, context) {

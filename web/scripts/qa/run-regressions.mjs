@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { resolve, join, relative, delimiter } from 'node:path';
+import { resolve, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { manifest } from './regression/manifest.mjs';
 import { classify, runChild } from './regression/execute.mjs';
@@ -10,8 +10,9 @@ import { auditManifest, auditInput, inputKeys } from './regression/preflight.mjs
 
 const runnerRoot = fileURLToPath(new URL('../../', import.meta.url));
 process.chdir(runnerRoot);
-const args = Object.fromEntries('group only out url play-url play-dist dev-url previous-url instrumented-url dist probes checkpoint save landmarks reference stations timeout python hd-dist pack mapping baseline-dir atlas check-root history-root'.split(' ').map(k => [k, { type: 'string' }]));
+const args = Object.fromEntries('group only out url play-url play-dist dev-url previous-url instrumented-url dist probes checkpoint save landmarks reference timeout python hd-dist pack mapping baseline-dir atlas check-root history-root'.split(' ').map(k => [k, { type: 'string' }]));
 const { values: flags } = parseArgs({ options: { ...args, help: { type: 'boolean' }, list: { type: 'boolean' }, check: { type: 'boolean' }, attest: { type: 'boolean' }, 'require-pack': { type: 'boolean' } } });
+const groups = [...new Set(manifest.map(job => job.group))];
 if (flags.help) {
   console.log([
     '在 web 目录使用 Node 24 运行。默认只运行 CPU，所有子进程逐个执行。',
@@ -19,7 +20,7 @@ if (flags.help) {
     'node scripts/qa/run-regressions.mjs --group all --check --dist dist --url http://127.0.0.1:4287/',
     'node scripts/qa/run-regressions.mjs --only battle-flow,cruise-clearance',
     '',
-    '--group 可选 cpu、build、browser、render、hd、study、legacy、performance、material、support 或 all。',
+    '--group 可选 ' + groups.join('、') + ' 或 all。',
     '--list 列出参数。--check 只核对清单、代码、依赖和本地文件，不启动浏览器或探测服务器。',
     '--attest 在实跑批次前后分别核对本机源码、依赖、产物和指定预览响应。核对失败仅标为未确认，保留原始测试结果。',
     '--check-root 仅配合 --check 或 --list 使用，指定集成后的 web 目录。报告仍写入运行器所在工作区。',
@@ -35,8 +36,8 @@ if (flags.help) {
     '--atlas 可传入与当前代码匹配的 continent-height-*.bin，用于 meadow-root-seating。',
     '--dev-url 是 Vite 开发服务器。--previous-url 是早期构建。--instrumented-url 是插桩构建。',
     '--reference 指向 v2.2.1 渲染器源目录。--landmarks 可另传原始几何基准目录。',
-    '--stations、--probes、--checkpoint、--save 可指定未改动的测试报告或测试存档。全套优先复用同次成功输出。',
-    '--python 指定 Python 解释器，MICROGRAD_PATH 指向含 micrograd/ 的本地包目录。',
+    '--probes、--checkpoint、--save 可指定未改动的测试报告或测试存档。全套优先复用同次成功输出。',
+    '--python 指定 Python 解释器。',
     '--history-root 指向包含原提交 feb1442 和 1a0d49e 的旧 Web Git 仓库，只用于原始几何比对。',
     '可显式指定 PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH，报告会记录与 Playwright 默认路径的差异。',
     '--timeout 覆盖单项超时秒数。--out 必须是新目录，默认写入 .cache/qa-runs/ 下的时间戳目录。',
@@ -51,23 +52,15 @@ if (flags['check-root']) {
 }
 const group = flags.group || 'cpu';
 const only = flags.only?.split(',');
-const groups = [...new Set(manifest.map(job => job.group))];
 if (!['all', ...groups].includes(group)) throw Error('Expected --group all or ' + groups.join(', '));
 if (only?.some(id => !manifest.some(job => job.id === id))) throw Error('Unknown case in --only ' + flags.only);
 if (flags.timeout && !/^[1-9]\d{0,4}$/.test(flags.timeout)) throw Error('--timeout must be seconds (1..99999)');
 const providers = {
   probes: ['gorge-probes', 'report.json'],
-  stations: ['station-instruments', 'report.json'],
-  save: ['campaign-opening', 'after-ending.json'],
-  checkpoint: ['campaign-opening', 'after-architecture.json'],
+  save: ['adventure-campaign', 'after-ending.json'],
+  checkpoint: ['adventure-campaign', 'before-final-boss.json'],
 };
 const selected = manifest.filter(job => (group === 'all' || job.group === group) && (!only || only.includes(job.id)));
-// The current route produces authentic unedited IndexedDB records without
-// depending on the optional historical teaching campaign.
-if (selected.some(j => j.id === 'adventure-campaign')) {
-  providers.save = ['adventure-campaign', 'after-ending.json'];
-  providers.checkpoint = ['adventure-campaign', 'before-final-boss.json'];
-}
 if (only && selected.length !== new Set(only).size) {
   throw Error('Some requested cases are outside --group ' + group + '. Use --group all --only ' + flags.only);
 }
@@ -102,7 +95,7 @@ const python = flags.python || 'python';
 const baseEnv = { ...process.env };
 for (const key of Object.keys(baseEnv)) if (/^(ECHO_|SKYVALE_SCREENSHOTS|PWDEBUG|NODE_OPTIONS)/i.test(key)) delete baseEnv[key];
 Object.assign(baseEnv, {
-  SKYVALE_SCREENSHOTS: '0', ECHO_JOURNEY: '0', PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1',
+  SKYVALE_SCREENSHOTS: '0', PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1',
   GOMAXPROCS: '1', RAYON_NUM_THREADS: '1', UV_THREADPOOL_SIZE: '1', OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1',
 });
 const at = file => file ? resolve(file) : undefined;
@@ -200,25 +193,18 @@ for (const job of jobs) {
     if (history.status === 0 && history.stdout.trim()) extra.GIT_DIR = history.stdout.trim();
     else problems.push('Missing Git repository at --history-root');
   }
-  if (job.id === 'training-gradient') {
-    const local = resolve('基座架构/micrograd');
-    const source = baseEnv.MICROGRAD_PATH || (existsSync(join(local, 'micrograd/engine.py')) && local);
-    if (source && !existsSync(resolve(source, 'micrograd/engine.py'))) problems.push('MICROGRAD_PATH must contain micrograd/engine.py');
-    if (source) extra.PYTHONPATH = [resolve(source), baseEnv.PYTHONPATH].filter(Boolean).join(delimiter);
-  }
   const env = { ...baseEnv, ...extra, QA_CASE_DIR: dir, QA_CASE_GROUP: job.group, QA_STORY: job.story || 'adventure' };
-  env.QA_FIXTURE_MODE = job.mode || (job.story === 'study' ? 'study' : 'adventure');
   const seconds = Number(flags.timeout || job.timeout || (job.group === 'cpu' ? 300 : 600));
   const item = {
     id: job.id, file: job.file, group: job.group, story: env.QA_STORY, note: job.note,
     prerequisites: pending.map(key => providers[key][0]),
-    command, args: argv, env: extra, fixtureMode: env.QA_FIXTURE_MODE, timeoutSec: seconds, log: relative(destination, log),
+    command, args: argv, env: extra, timeoutSec: seconds, log: relative(destination, log),
     started: new Date(start).toISOString(),
   };
   let status, reason;
   try {
     if (!existsSync(job.file)) problems.push('Script is missing: ' + job.file);
-    item.audit = await auditInput(job, vars, problems, env.QA_FIXTURE_MODE, flags.check);
+    item.audit = await auditInput(job, vars, problems, flags.check);
     for (const input of job.inputs || []) if (!existsSync(input)) problems.push('Missing input: ' + input);
     for (const object of job.git || []) {
       const test = spawnSync('git', ['cat-file', '-e', object], { env, windowsHide: true, stdio: 'ignore' });
@@ -228,7 +214,7 @@ for (const job of jobs) {
       }
     }
     if (job.python) {
-      const probe = job.id === 'training-gradient' ? 'from micrograd.engine import Value' : 'import ' + job.python.join(',');
+      const probe = 'import ' + job.python.join(',');
       const test = spawnSync(python, ['-B', '-c', probe], { env, windowsHide: true, encoding: 'utf8' });
       if (test.status !== 0) problems.push('Python modules unavailable: ' + job.python.join(', '));
     }

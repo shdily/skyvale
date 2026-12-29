@@ -1,8 +1,4 @@
-/* =========================================================================
-   ModelTrainLab 3D · Component library
-   Self-built, no UI framework. Every control shares one visual grammar:
-   1px quiet borders, amber only for intent, 120–240ms easing.
-   ========================================================================= */
+/* Shared game controls and dialog surfaces */
 
 /* ---------------------------------------------------------------- Buttons */
 .btn {
@@ -565,31 +561,6 @@
   color: var(--text-3);
   font-size: 0.86em;
 }
-
-.concept-help {
-  min-width: 0;
-  margin-block: var(--s-2) var(--s-4);
-}
-
-.concept-help__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-4);
-  min-height: 36px;
-  padding-inline: var(--s-4);
-  border-radius: var(--r-xs);
-  color: var(--accent-strong);
-  font-size: var(--t-sm);
-  font-weight: var(--fw-semi);
-  cursor: pointer;
-  list-style: none;
-}
-
-.concept-help__toggle::-webkit-details-marker { display: none; }
-.concept-help__toggle:hover { background: var(--accent-soft); }
-.concept-help[open] .concept-help__toggle { margin-bottom: var(--s-4); }
-.concept-help[open] .concept-help__toggle > svg:last-child { transform: rotate(180deg); }
-.concept-help .ka-player { max-width: 590px; }
 
 @keyframes overlay-in {
   from {

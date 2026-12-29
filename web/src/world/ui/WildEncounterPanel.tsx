@@ -10,9 +10,12 @@ import { regionById, TIME_SLOT_LABELS, type WildEncounter } from '@/world/rpg/wi
 import { expandedSpeciesById } from '@/world/rpg/petStats';
 import { IV_TOTAL_MAX, ivStars, ivTotal, RARITY_LABELS } from '@/world/rpg/petIV';
 import type { Inventory } from '@/world/state/items';
+import { isProtectedItem } from '../state/inventory';
 import { cx } from '@/shared/utils';
 import { SpeciesPortrait } from './SpeciesPortrait';
+import { ItemArt } from './ItemArt';
 import './wild-encounter.css';
+import './training-supplies.css';
 
 /**
  * 苍岚之境 · 野外遭遇面板（WildEncounterPanel）。
@@ -104,8 +107,9 @@ export function WildEncounterPanel({
     && captureChanceForSpecies(encounter.speciesId, {
       hp, maxHp: hpMax, level: encounter.level, itemId: option.id,
     }) >= chance);
+  const rare = itemId !== BARE_HAND_ID && isProtectedItem(itemId);
   const hint = itemId === BARE_HAND_ID ? '徒手不消耗道具。'
-    : `${cheaper ? `${cheaper.name}把握相同。` : ''}成功才消耗${selected.name} ×1。`;
+    : `成功才消耗${selected.name} ×1。${cheaper ? `${cheaper.name}把握相同。` : ''}`;
 
   // 动画驱动器：按阶段时长逐步推进状态机；终态只上报一次。
   useEffect(() => {
@@ -213,7 +217,10 @@ export function WildEncounterPanel({
         <>
           <div className="wild-encounter__odds" aria-live="polite">
             收服把握：<b data-tone={tier.tone}>{tier.label} · {percent}</b>
-            <span className="wild-encounter__odds-hint">{hint}{onBattle && chance < .95 && '先应战，获胜后更易收服。'}</span>
+            <span className="wild-encounter__odds-hint">
+              {rare && <span className="supply-rare">珍稀</span>}
+              {hint}{onBattle && chance < .95 && '先应战，获胜后更易收服。'}
+            </span>
           </div>
 
           <div className="wild-encounter__items" role="group" aria-label="选择捕捉道具">
@@ -223,10 +230,18 @@ export function WildEncounterPanel({
                 type="button"
                 className="wild-encounter__item"
                 data-item={option.id}
+                data-rare={(option.id !== BARE_HAND_ID && isProtectedItem(option.id)) || undefined}
                 aria-pressed={itemId === option.id}
                 disabled={busy || option.count <= 0}
                 onClick={() => setChoice(option.id)}
               >
+                {option.id === BARE_HAND_ID ? (
+                  <svg className="supply-hand" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"
+                    fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 17 6 14q-4-1-3 2l7 10q3 3 8 3c6 0 10-5 10-11v-7a2 2 0 0 0-4 0v4-8a2.3 2.3 0 0 0-4.6 0v7V5a2.3 2.3 0 0 0-4.6 0v9-7a2.4 2.4 0 0 0-4.8 0Z" />
+                    <path d="m18 17 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
+                  </svg>
+                ) : <ItemArt id={option.id} size={30} />}
                 <span className="wild-encounter__item-name">{option.name}</span>
                 <span className="wild-encounter__item-count">
                   {option.id === BARE_HAND_ID ? '∞' : `×${option.count}`}

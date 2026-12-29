@@ -1,6 +1,8 @@
 # 群岛启程
 
-横屏加载从四幅插画中随机选图，包括[群岛启程原画](../../web/public/art/first-light.png)、[听风港](../../web/public/art/bellwind-harbor.webp)、[银叶林海](../../web/public/art/silverleaf-grove.webp)和[星落湖](../../web/public/art/starfall-lake.webp)。运行时使用 WebP，在同一会话内轮换，慢加载每 7.5 秒尝试切到下一幅。开启减少动态效果或浏览器省流量模式后停用轮播。
+横屏启程时，从[群岛启程](../../web/public/art/first-light.png)、[听风港](../../web/public/art/bellwind-harbor.webp)、[银叶林海](../../web/public/art/silverleaf-grove.webp)、[星落湖](../../web/public/art/starfall-lake.webp)、[花坡远行](../../web/public/art/harbor-trail.webp)和[极光云鲸](../../web/public/art/whale-aurora.webp)中随机选一幅。网页和游戏共用首张 WebP，长时间加载时每 7.5 秒尝试切换。开启减少动态效果或浏览器省流量模式后停用轮播。
+
+去雪原、冰峰或云鲸峡，过场优先显示极光云鲸。前往花坡、港口或渡口，优先显示花坡远行。[伙伴中心](../../web/public/art/market-companion.webp)与[试炼庭](../../web/public/art/summit-duel.webp)的插画在打开对应面板时加载。
 
 手机竖屏使用[独立竖版插画](../../web/public/art/high-winds.webp)提示旋转，进入横屏后再初始化三维场景。进度沿用地形、场景和首帧提交信号，不人为延长加载。
 

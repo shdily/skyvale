@@ -36,6 +36,110 @@
 .gym-panel__head p,
 .badge-wall__head p { margin: 2px 0 0; font-size: 12px; color: #c0d9de; }
 
+/* The left scene and the opaque caption form a single book plate.
+   Neither the live arena nor the results mount this illustration. */
+.gym-panel .gym-panel__cover {
+  display: grid;
+  grid-template-columns: minmax(0,46%) minmax(0,1fr) auto;
+  gap: 0;
+  align-items: center;
+  flex: none;
+  min-height: clamp(120px,18dvh,164px);
+  border: 1px solid var(--folio-copper,#b78443);
+  border-radius: 13px 6px;
+  background: var(--folio-pass,none) right bottom / auto 65% no-repeat,
+    linear-gradient(110deg,#102d40 50%,#0b484e);
+  & > button { margin-right: 8px; min-height: 44px; }
+}
+.gym-summit {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: 12px 0 0 5px;
+  pointer-events: none;
+  user-select: none;
+  & img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 46% 46%;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg,transparent 78%,#102d40);
+  }
+}
+.gym-panel__caption {
+  --gold: var(--folio-title,#fff5d8);
+  --text-2: var(--folio-gilt,#ffe0a1);
+  min-width: 0;
+  padding: 14px 15px 14px 10px;
+  overflow-wrap: anywhere;
+  & h2 { color: var(--gold); letter-spacing: .06em; }
+  & p { margin-top: 4px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+}
+.gym-panel__constellation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  width: min(100%,232px);
+  background: linear-gradient(#eacb844f,#eacb844f) center / 98% 1px no-repeat;
+  & i {
+    width: 15px;
+    height: 15px;
+    display: grid;
+    place-items: center;
+    &::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      rotate: 45deg;
+      background: #102d40;
+      border: 1px solid #f4cf89;
+    }
+    &[data-earned] {
+      background: var(--folio-star,none) center / contain no-repeat;
+      &::before { content: none; }
+    }
+  }
+}
+/* In the partner centre, one scroll owner keeps the eighth challenge
+   and its focus ring reachable above the bottom gesture inset. */
+.pc[data-page=gym] .gym-panel:has(.gym-panel__cover) {
+  max-height: none;
+  overflow: visible;
+  & .gym-card { min-width: 0; overflow-wrap: anywhere; }
+  & .gym-card header { flex-wrap: wrap; }
+  & .gym-card__owned { white-space: normal; }
+  & button { scroll-margin-block: 8px; }
+}
+@media (max-height:520px) {
+  .gym-panel .gym-panel__cover {
+    min-height: 82px;
+    grid-template-columns: min(41%,258px) minmax(0,1fr) auto;
+  }
+  .gym-panel__caption { padding: 7px 10px; }
+  .gym-panel__caption h2 { font-size: 17px; }
+  .gym-panel__caption p { font-size: 12px; margin-top: 2px; }
+  .gym-panel__constellation { margin-top: 5px; }
+}
+@media (max-width:540px) {
+  .gym-panel .gym-panel__cover { grid-template-columns: minmax(0,1fr) auto; }
+  .gym-summit {
+    grid-column: 1/-1;
+    height: clamp(96px,33vw,158px);
+    border-radius: 12px 5px 0 0;
+    &::after { background: var(--folio-stitch,none) left bottom repeat-x; }
+  }
+  .gym-panel__caption { padding: 10px 12px; }
+  .gym-panel__constellation { margin-top: 6px; }
+}
+
 .gym-panel button,
 .badge-wall button {
   padding: 7px 14px;

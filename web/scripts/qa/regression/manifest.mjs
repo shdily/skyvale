@@ -12,7 +12,7 @@ const add = (group, names, args = [], options = {}) => {
 };
 const report = ['$report'];
 const cpu = (names, args, options) => add('cpu', names, args, options);
-cpu('adventure-league adventure-migration adventure-progress adventure-story frame-stream render-pass-cpu sun-cascades');
+cpu('adventure-league adventure-migration save-opaque-roundtrip adventure-progress adventure-story frame-stream render-pass-cpu sun-cascades');
 const nameInputs = ['../docs/contracts/names.md', '../README.md', '../README.zh-CN.md'];
 cpu('names', [], { inputs: nameInputs, note: 'CPU name audit only. The optional --save path is registered as names.save.' });
 cpu('crown-architecture qa-reflection-window district-cache qa-dual-clip qa-creek-window qa-water-cost', [], { nodeArgs: ['--experimental-transform-types'] });
@@ -21,7 +21,16 @@ cpu('preload-upload pipeline-warmup flutter-cpu chart-preparation hd-detail-tran
 add('support','harbor-stone',[],{note:'Replays the ungraded ridge and arch bevel reference geometry.'});
 add('support','raster-plate',[],{note:'Shared PNG encoder for static HUD masks.'});
 cpu('tide-root-seat program-lifetime-cpu wild-marker-art supply-loop harbor-faults street-update-cost ridge-boughs sky-wind-route meadow-wild',[],{nodeArgs:['--single-threaded']});
-cpu('entry-footing',[],{nodeArgs:['--single-threaded','--experimental-transform-types']});
+cpu('island-sky wind-clouds pavilion-joinery sanctum-windows south-faults wild-waterline', [], {nodeArgs:['--single-threaded']});
+cpu('gesture-camera', ['--pillar'], {id:'gesture-camera.pillar', variantOf:'gesture-camera', nodeArgs:['--single-threaded']});
+add('hd','gesture-camera',['--pack','$pack','--pillar'],{
+  id:'gesture-camera.pillar.hd',variantOf:'gesture-camera',nodeArgs:['--single-threaded'],
+});
+cpu('supply-live',['--self-test','--json','$report'],{id:'supply-live.self-test',variantOf:'supply-live',nodeArgs:['--single-threaded']});
+cpu('passage-art-live',['--self-test','--json','$report'],{id:'passage-art-live.self-test',variantOf:'passage-art-live',nodeArgs:['--single-threaded']});
+cpu('medicine-trip-live',['--self-test','--json','$report'],{id:'medicine-trip-live.self-test',variantOf:'medicine-trip-live',nodeArgs:['--single-threaded']});
+cpu('pure-adventure-mode',['--self-test'],{id:'pure-adventure-mode.self-test',variantOf:'pure-adventure-mode',nodeArgs:['--single-threaded']});
+cpu('entry-footing harbor-intervals',[],{nodeArgs:['--single-threaded','--experimental-transform-types']});
 for (const compact of [false, true]) {
   for (const motion of [false, true]) {
     const id = ['arrival-camera',...(compact ? ['compact'] : []),...(motion ? ['motion'] : [])].join('.');
@@ -143,9 +152,7 @@ cpu('meadow-field', ['$dist', '$report']);
 cpu('meadow-harbor', ['$atlas'], {nodeArgs:['--single-threaded']});
 cpu('meadow-cap', ['$atlas']);
 cpu('meadow-cap', ['$atlas','--compact'],{id:'meadow-cap.compact',variantOf:'meadow-cap'});
-cpu('scene-index', [], { story: 'study' });
-cpu('station-instruments', report, { story: 'study' });
-cpu('training-gradient.py', report, { story: 'study', python: ['micrograd.engine'] });
+cpu('scene-index',[]);
 cpu('harbor-planks', report, { story:'legacy', env:historyEnv, git: ['feb1442:src/world/render/harborTimber.ts'] });
 cpu('tide-construction', report, { story:'legacy', env:historyEnv, git: [
   'tideCrown', 'tideMasonry', 'grottoGarden', 'painterly/cherry', 'dawnHall',
@@ -166,7 +173,7 @@ cpu('gorge-rim-check', ['$probes'], { note: 'Requires world-canyon-dawn numeric 
 cpu('quest-snapshot', ['$checkpoint'], { story: 'legacy', note: 'Requires an unmodified pre-victory IndexedDB checkpoint at step 14.' });
 const currentSource = {
   inputs: ['index.html','package.json','package-lock.json','tsconfig.json','vite.config.ts','src','public',
-    'assets/generated','../shared/content','../tools/ossGuard.mjs'],
+    'assets/generated','../tools/ossGuard.mjs'],
   python: ['ast','html.parser'], timeout: 1200,
   note: 'In-memory rebuild, two-way file hashes, active scene policy and adventure import graph.',
 };
@@ -227,8 +234,11 @@ const play = ['$play-url', '$dir'];
 const saved = [...normal, '$save'];
 const local = { ECHO_QA_URL: '$url', ECHO_QA_REPORT: '$report' };
 const game = (names, args = normal, options) => add('browser', names, args, options);
-game('pure-adventure-mode', ['$dist', 'oss'], { note: 'Unseeded entry, network audit and a positive study-mode control.' });
-add('hd', 'pure-adventure-mode', ['$hd-dist', 'hd-only'], { id: 'pure-adventure-mode.hd', variantOf: 'pure-adventure-mode' });
+game('pure-adventure-mode',['$dist','oss'],{ timeout:900,
+  note:'Bare URL and old bookmarks enter the game with no additional application downloads.' });
+add('hd','pure-adventure-mode',['$hd-dist','hd-only'],{
+  id:'pure-adventure-mode.hd',variantOf:'pure-adventure-mode',timeout:900,
+});
 add('hd', 'hd-live', ['$hd-dist', '$report', 'desktop'], {
   timeout: 1200, note: 'Exclusive live production HD test using real models. Requires the hd-only build.',
 });
@@ -250,6 +260,9 @@ add('hd','air-sprint-touch',['$hd-dist','$report','hd-only'],{
   id:'air-sprint-touch.hd',variantOf:'air-sprint-touch',timeout:900,
 });
 game('wayside-live',['--url','$url','--json','$report'],{timeout:480});
+game('supply-live',['--url','$url','--json','$report'],{timeout:600});
+game('passage-art-live',['--url','$url','--json','$report'],{timeout:600});
+game('medicine-trip-live',['--url','$url','--json','$report'],{timeout:600});
 game('region-palette',['--url','$url','--json','$report'],{timeout:1200});
 game('league-ladder-live',['--url','$url','--json','$report'],{
   story:'adventure-fixture',timeout:1800,note:'Trained party with empty badge wall. All league victories are played in the UI.',
@@ -296,18 +309,9 @@ cpu('checkpoint-recovery',['--self-test'],{
 });
 game('league-panels.py', ['$dev-port'], { python: ['playwright.sync_api'], note: 'Requires a local Vite development server, not a production preview.' });
 
-// Explicitly opt into teaching pages. An old story that has been replaced
-// retains its own assertions and result, separate from the new adventure flow.
-const study = (names, args = normal, options = {}) => add('study', names, args, { story: 'study', ...options });
-study('chapter-cues chapter-surfaces lesson-room flat-controls map-journey paint-finishes phone-rendering reading-navigation visual-surfaces web-surfaces world-motion');
-study('chapter-navigation mentor-prompt qa-applied-practices qa-forgetting', [], { env: local });
-study('station-play', ['$dir', '$stations'], { env: { ECHO_QA_URL: '$url' }, timeout: 1500 });
-study('training-replay', saved);
-study('trial-surfaces', ['$dir']);
-const legacy = (names, args, note, options = {}) => add('legacy', names, args, { story: 'legacy', mode: 'study', note, ...options });
-legacy('campaign-opening', ['--through-ending'], 'Original teaching campaign, including the former quiz and gate sequence.', { env: local, timeout: 2700 });
-legacy('quest-hud', normal, 'Former training and chapter actions on the quest HUD.');
-legacy('playtest-paths', play, 'Former partner training panel and knowledge contest.');
+// These routes exercise game controls, the local map and scene materials.
+game('map-journey paint-finishes phone-rendering visual-surfaces world-motion');
+game('chapter-navigation mentor-prompt', [], { env: local });
 
 const render = (names, args = normal, opts) => add('render', names, args, opts);
 rows.push({
@@ -368,10 +372,10 @@ for (const [tier, input, suffix] of [['oss', '$dist', ''], ['hd-only', '$hd-dist
 add('material', 'opening-passage field-film skill-strokes sky-lighting storm-light', normal, {
   note: 'Visual stage only. Requires CDP frames, video or canvas image data.',
 });
-add('material', 'atelier-review.py compare-1080.py contact-sheet-1080.py crop-1080.py ecology-details.py expedition-review.py', [], {
+add('material', 'compare-1080.py contact-sheet-1080.py crop-1080.py ecology-details.py expedition-review.py', [], {
   note: 'Offline image or presentation material for visual review.',
 });
-add('material', 'gorge-compare.py grotto-pixels.py journey-review.py meadow-parity.py microblocks.py object_boxes.py panel-review.py review-triptychs.py route-map.py sky-layers.py', [], {
+add('material', 'gorge-compare.py grotto-pixels.py journey-review.py meadow-parity.py microblocks.py object_boxes.py review-triptychs.py route-map.py sky-layers.py', [], {
   note: 'Offline analysis of previously captured material.',
 });
 add('material', 'qa-contact-sheet.py qa-material-stats.py qa-material-stats.mjs', [], { note: 'Offline image sheet or image-statistics tool.' });
@@ -389,12 +393,13 @@ variant('habitat-visits', 'normal', [...normal, 'normal']);
 variant('chart-warps', 'legacy', [...normal, 'legacy']);
 variant('flight-passages', 'playtest', [...play, 'desktop']);
 for (const name of ['phone-motion', 'phone-recovery', 'phone-viewport']) variant(name, 'webkit', [...play, 'webkit']);
-variant('chapter-surfaces', 'players', [...normal, 'players']);
-variant('flat-controls', 'actions', [...normal, '--actions']);
-variant('quest-hud', 'actions', [...normal, '--actions']);
+
 variant('world-numeric', 'touch', ['$dist', '$report', 'touch']);
 variant('world-numeric.hd', 'touch', ['$hd-dist', '$report', 'touch']);
 variant('wayside-live','touch',['--url','$url','--touch','--json','$report']);
+variant('supply-live','touch',['--url','$url','--touch','--json','$report']);
+variant('passage-art-live','touch',['--url','$url','--touch','--json','$report']);
+variant('medicine-trip-live','touch',['--url','$url','--touch','--json','$report']);
 variant('region-palette', 'touch', ['--url','$url','--touch','--json','$report']);
 variant('hd-live', 'touch', ['$hd-dist', '$report', 'touch']);
 for(const name of ['sky-journey-live','secret-live','merchant-live','guest-live']){

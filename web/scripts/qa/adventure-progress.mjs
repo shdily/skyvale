@@ -1,7 +1,13 @@
 // CPU-only integration of the production save path, companion progression,
-// mode isolation and both gate conditions. No browser, renderer or disk slots.
+// retired receipts and both gate conditions. No browser, renderer or disk slots.
+// Run from web/ or pass --root <web>. All bundles remain in memory.
 import assert from 'node:assert/strict';
 import { build } from './regression/esbuild-assets.mjs';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
+const { values } = parseArgs({ options: { root: { type: 'string' } } });
+const root = resolve(values.root ?? process.cwd());
 
 const sources = `
   export * as game from './src/app/gameState';
@@ -16,7 +22,7 @@ const sources = `
 
 function bundle(contents, mode = 'production', platform = 'node') {
   return build({
-    stdin: { resolveDir: process.cwd(), contents }, platform, bundle: true,
+    absWorkingDir: root, stdin: { resolveDir: root, contents }, platform, bundle: true,
     format: 'esm', write: false, metafile: true,
     define: { 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': JSON.stringify(mode) },
   });
@@ -30,13 +36,14 @@ const graph = await bundle(sources + `
 `, 'production', 'browser');
 const inputs = Object.keys(graph.metafile.inputs);
 const forbidden = inputs.filter(file =>
-  /(?:^|\/)(?:learning|train|chapter|atlas|@tensorflow)\/|(?:studyActions|studyProgress|atlasData)\./.test(file));
-assert.deepEqual(forbidden, [], 'Adventure pulls in optional study code');
+  /(?:^|\/)(?:learning|train|chapter|atlas|@tensorflow)\/|(?:studyActions|studyProgress|StudyRoutes|ModeChoice|atlasData)\./.test(file));
+assert.deepEqual(forbidden, [], 'Adventure pulls in archived study code');
 
-async function open(mode, withStudy = false) {
-  const app = await bundle(sources + (withStudy ? "export * as study from './src/app/studyProgress';" : ''), mode);
+let sessions = 0;
+async function open(mode) {
+  const app = await bundle(sources, mode);
   const js = Buffer.from(app.outputFiles[0].contents).toString('base64');
-  const api = await import('data:text/javascript;base64,' + js);
+  const api = await import('data:text/javascript;base64,' + js + '#boot-' + ++sessions);
   const { save, game } = api;
   const db = save.appSave;
   // Replace only the IndexedDB transport. Use the actual SaveService validation,
@@ -100,7 +107,7 @@ game.recordEnemyDefeated('mob-noise-slime', '1.1', 17, 12);
 assert.deepEqual(snap().completed, {});
 assert.deepEqual(snap().quizSolved, {});
 assert.deepEqual(snap().knowledge, {});
-assert.deepEqual(progress.getProgress().completed, {});
+assert.deepEqual(save.readSaveRecord('atlas'), {});
 assert.equal(game.recordDiscovery('1.1').isNew, true);
 assert.equal(game.recordDiscovery('1.1').isNew, false);
 assert.equal(snap().completedCount, 0);
@@ -112,7 +119,7 @@ assert.deepEqual(beforeRuin.completed, {});
 const paid = writes();
 assert.equal(light('1.1').isNew, false);
 assert.equal(writes(), paid);
-assert.deepEqual(progress.getProgress().completed, {});
+assert.deepEqual(save.readSaveRecord('atlas'), {});
 assert.deepEqual(snap().quizSolved, {});
 assert.deepEqual(snap().knowledge, {});
 
@@ -130,7 +137,7 @@ assert.equal(flow().gate2Unlocked, true);
 for (const id of progress.RUIN_IDS) light(id);
 assert.equal(snap().completedCount, 21);
 assert.deepEqual(snap().quizSolved, {});
-assert.deepEqual(progress.getProgress().completed, {});
+assert.deepEqual(save.readSaveRecord('atlas'), {});
 assert.equal(awards.ACHIEVEMENT_DEFS.some(def => /know|study|app-all/.test(def.id)), false);
 
 await db.flush(); // commit the first profile before replacing it with the migration fixture
@@ -249,17 +256,34 @@ assert.equal(trial.snap().completedCount, 0);
 assert.equal(trial.writes(), 0);
 await trial.db.close();
 
-const reader = await open('production', true);
-assert.equal(reader.study.recordChapterMastered('1.1').isNew, true);
-assert.equal(reader.study.recordChapterMastered('1.1').isNew, false);
-assert.deepEqual(reader.progress.getProgress().completed, { '1.1': true });
-assert.deepEqual(reader.snap().completed, {});
-assert.equal(reader.game.recordChapterMastered('1.1').isNew, true);
-reader.game.recordChapterMastered('2.2');
-assert.deepEqual(reader.progress.getProgress().completed, { '1.1': true });
-assert.deepEqual(reader.snap().quizSolved, { '1.1': true });
-assert.equal(reader.study.nextChapterOf('1.1').id, '1.2');
-await reader.db.close();
+// A post-split file has an authoritative (even when empty) litRuins.
+// An archived 1.1 mark and a first-time in-game 1.1 reward can coexist.
+// The full envelope exported by the retired client is covered by adventure-migration.
+const resumed = await open('production');
+const receipts = { '1.1': true };
+const atlas = { lastChapter: '1.1', completed: receipts };
+resumed.seed({ xp: 120, cores: 35, litRuins: {}, quizSolved: receipts }, atlas);
+const initialWrites = resumed.writes();
+resumed.refresh();
+assert.deepEqual(resumed.snap().completed, {});
+assert.deepEqual(resumed.snap().discovered, {});
+assert.deepEqual(resumed.snap().quizSolved, receipts);
+assert.deepEqual(resumed.save.readSaveRecord('atlas'), atlas);
+assert.deepEqual([resumed.snap().xp, resumed.snap().cores], [120, 35]);
+assert.equal(resumed.flow().gate1Unlocked || resumed.flow().gate2Unlocked, false);
+assert.deepEqual(resumed.game.syncAchievements(), []);
+assert.equal(resumed.writes(), initialWrites, 'Loading historical marks paid a new reward');
+assert.equal(resumed.game.recordChapterMastered('1.1').isNew, true);
+const settled = resumed.writes();
+assert.equal(resumed.game.recordChapterMastered('1.1').isNew, false);
+assert.equal(resumed.writes(), settled);
+assert.equal(resumed.game.recordChapterMastered('2.2').isNew, true);
+const persisted = JSON.parse(await resumed.save.exportAppSave()).payload;
+assert.deepEqual(persisted.atlas, atlas);
+assert.deepEqual(persisted.game.quizSolved, receipts);
+assert.deepEqual(persisted.game.litRuins, { '1.1': true, '2.2': true });
+assert.deepEqual(resumed.snap().completed, persisted.game.litRuins);
+await resumed.db.close();
 console.log(JSON.stringify({ passed: true, adventureModules: inputs.length, studyModules: forbidden.length,
   ruins: progress.RUIN_IDS.length, partners: pets.MODEL_COMPANIONS.length, formsChecked, gateChecks: 4,
-  saveRoundTrip: true, separateReader: true, separatePlaytest: true }));
+  saveRoundTrip: true, archivedReceiptsPreserved: true, separatePlaytest: true }));

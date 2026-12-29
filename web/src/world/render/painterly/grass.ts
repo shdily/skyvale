@@ -19,7 +19,7 @@ import { groupRoots, LEAN, MEADOW_WIND, PROJECT_ROOT, ROOT_FIELD, ROOT_POSITION 
 import { MEADOW_SURFACE, meadowSurface } from './meadowSurface';
 import { PLANT_LIGHT, PLANT_VARYINGS } from './meadowTurf';
 import { worldUniforms } from './worldUniforms';
-import { createFlowers, flowerSeeds } from './flowers';
+import { createFlowers, flowerSeeds, WILD_CONTACT } from './flowers';
 import { createButterflies } from './butterflies';
 import { createMeadowDetails } from './meadowDetails';
 
@@ -69,22 +69,15 @@ const BLADE = /* glsl */ `
   vec3 base = transformed;
   transformed.xz += gLean * gT * gT * gH;
   transformed.y += gH * gT * (1.0 - 0.3 * gLL * gLL * gT);
-  // A small ground visitor brushes the blades outwards. Keep the full
-  // ribbon, root edge and fade. Longer blades reach the animal from
-  // further away. Use the existing terrain triangle to follow the slope.
+  // Bend along the terrain tangent, keeping the root edge in place.
   if (uWildFoot.w > 0. && gT > 0.) {
-    vec2 away = gW - uWildFoot.xz;
-    float reach = min(2.5, .23 + 3.2*gH);
-    if (dot(away,away) < reach*reach) {
-      float touch = uWildFoot.w * (1.-smoothstep(.13,.68,abs(gGround.r-uWildFoot.y)));
-      touch *= 1.-smoothstep(.21,reach,length(away));
-      away += .028*gOwn;
-      away *= inversesqrt(max(1e-8,dot(away,away)));
+    vec3 brush = wildContact(gW,gGround.r,gH,gOwn);
+    if (brush.z > 0.) {
       vec4 bed = meadowCell.heights;
       vec2 rise = dot(meadowCell.uv,vec2(1.)) > 1. ? bed.ww-bed.zy : bed.yz-bed.xx;
-      float slope = dot(rise/meadowCell.span,away);
-      vec3 bent = normalize(vec3(away.x,slope+.15-.078*gT,away.y));
-      transformed = mix(transformed,base + bent*(gH*gT),touch);
+      float slope = dot(rise/meadowCell.span,brush.xy);
+      vec3 bent = normalize(vec3(brush.x,slope+.15-.078*gT,brush.y));
+      transformed = mix(transformed,base + bent*(gH*gT),brush.z);
     }
   }
   // Individual yellow tips gather on moving crests and catch the backlight.
@@ -215,7 +208,7 @@ function createLayer(
     key: 'painterly-grass',
     side: THREE.DoubleSide,
     vertexPars: ALPINE_SNOW + MEADOW_SURFACE + MEADOW_WIND + ROOT_PARS + PLANT_VARYINGS
-      + 'uniform vec4 uWildFoot; uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying vec2 vAccent;',
+      + WILD_CONTACT + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying vec2 vAccent;',
     vertex: ROOT_LOOKUP + ROOT_POSITION + BLADE,
     fragmentPars: PLANT_LIGHT + 'varying vec2 vAccent;',
     fragment: BLADE_FRAGMENT,

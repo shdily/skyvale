@@ -17,7 +17,7 @@ function put(path,text){
 }
 for(const path of ['src/main.ts','scripts/qa/example.mjs','scripts/qa/regression/loader.mjs','assets/generated/data.bin',
   'public/icon.txt','node_modules/lib/index.js','index.html','package.json','package-lock.json','tsconfig.json',
-  'vite.config.ts','../shared/content/a.ts','../tools/ossGuard.mjs','dist-oss1/index.html','dist-ktx1/index.html',
+  'vite.config.ts','public/manifest.json','../tools/ossGuard.mjs','dist-oss1/index.html','dist-ktx1/index.html',
   'dist-oss1/assets/sub file.js','dist-ktx1/assets/other.dat','fixture/input.json'])put(path,path);
 const served=new Map([['/app/','dist-oss1/index.html'],['/app/index.html','dist-oss1/index.html'],['/app/assets/sub file.js','dist-oss1/assets/sub file.js']]);
 let requests=0,mode='normal';
@@ -90,7 +90,7 @@ try{
   expect(receiptFor({...good,attestation:undefined},good.results[0]),null);
   expect(JSON.stringify(good).includes(temp),false);
   expect(/[a-f0-9]{64}/.test(JSON.stringify(good)),false);
-  for(const path of ['src/main.ts','scripts/qa/regression/loader.mjs','node_modules/lib/index.js','package-lock.json','../shared/content/a.ts']){
+  for(const path of ['src/main.ts','scripts/qa/regression/loader.mjs','node_modules/lib/index.js','package-lock.json','public/manifest.json']){
     put(path,'changed');
     expect(verify(direct,good).reason,'source-changed');
     put(path,path);

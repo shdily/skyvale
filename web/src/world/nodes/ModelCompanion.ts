@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CompanionRoam, type CompanionRange } from './CompanionRoam';
+import { companionSweepClear } from './companionSpace';
 import type { PartnerAction } from './partnerActions';
 import { PartnerReactions } from './partnerReactions';
 import { guideLodgeCompanion } from '../render/lodgeSites';
@@ -16,7 +17,7 @@ import { unpackMesh } from './art/meshpack';
 import pets from './art/familiars.mesh.json';
 
 type Companion = NonNullable<ReturnType<typeof companionById>>;
-type Surface = Pick<GroundTravelController, 'sampleVisualGround'>;
+type Surface = Pick<GroundTravelController, 'sampleVisualGround'> & Partial<CompanionRange>;
 // Flutter rate, lift, head tilt and tail fan. The ray glides and banks,
 // small birds dart, and the heavy shells bob less between strokes.
 const motion = {
@@ -53,6 +54,8 @@ export class ModelCompanion {
   private actor?: HdPet;
   private disposed = false;
   private readonly response = new PartnerReactions(this.group);
+  private flank = 1;
+  private checkedFlank?: 'field' | 'paused';
 
   get hd(): HdHandle | undefined { return this.actor?.handle; }
   get partnerAction() { return this.response.action; }
@@ -61,7 +64,7 @@ export class ModelCompanion {
   interactionLift(action: PartnerAction) { return this.response.lift(action, this.actor); }
 
   interactWithPlayer(action: PartnerAction, player: THREE.Object3D) {
-    return !this.disposed && !!this.id && this.response.begin(action, player, this.actor);
+    return !this.disposed && !!this.id && this.response.begin(action, player, this.actor, this.flank);
   }
 
   cancelInteraction() {
@@ -129,6 +132,8 @@ export class ModelCompanion {
     this.face.scale.setScalar(1);
     this.face.rotation.set(0,0,0);
     this.previousHeading = NaN;
+    this.flank=1;
+    this.checkedFlank=undefined;
     this.bank = 0;
     this.airborne = this.speedBlend = 0;
     this.wings.length = this.eyes.length = 0;
@@ -310,6 +315,20 @@ export class ModelCompanion {
     const hover = reducedMotion ? 0 : lift*Math.sin(this.wingPhase-.57);
     const side = Math.max(1.12, .88 + this.body.radius, .86 + .73*this.body.front);
     const following = side + (phoneEscort ? .12 : 0) + orbit*.085;
+    const owner=this.group.parent;
+    // Reserve a clear approach before posing the palm. Check once per stop
+    // and again on entering a menu, where exploration is disabled and
+    // telemetry may still describe the last stride. Keep the chosen side
+    // through the take, withdrawal and the first stride away.
+    const space=range ?? surface;
+    const mode=range ? 'field' : 'paused';
+    if (flying || held || (range && speed>.08)) this.checkedFlank=undefined;
+    else if (owner && this.checkedFlank!==mode && !this.response.active && space?.petPathClear) {
+      const clear=(sign:number)=>companionSweepClear(space,owner,sign*following,-.48,0,
+        sign*(.43+.36*this.body.front),.33+.22*this.body.front,-sign*2.12,this.body);
+      if (!clear(this.flank) && clear(-this.flank)) this.flank*=-1;
+      this.checkedFlank=mode;
+    }
     this.group.position.set(THREE.MathUtils.lerp(following, Math.max(1.84,side+.34) + orbit*.058, air),
       1.64+air*.70+hover, THREE.MathUtils.lerp(-.48+orbit*.15, -.62+orbit*.06, air));
     // Combat and trials stop exploration, but the follower still has feet.
@@ -319,6 +338,7 @@ export class ModelCompanion {
       : undefined;
     const ground = !flying && footing;
     if (ground) this.group.position.y = 0;
+    if (!flying && !held) this.group.position.x*=this.flank;
     this.roam.step(this.group.parent,this.group.position,
       flying || reducedMotion || this.response.active ? undefined : range,dt,speed,!ground,this.body);
     const lean = reducedMotion ? 0 : this.speedBlend*.19 + .034*Math.sin(t*2.25);
@@ -344,7 +364,7 @@ export class ModelCompanion {
     if (!flying && this.group.parent) {
       guideLodgeCompanion(this.group.parent,this.group.position);
       if (held) { this.group.position.x = held.x; this.group.position.z = held.z; }
-      else if (!this.response.active) range?.fitCompanionSlot?.(this.group.parent,this.group.position,
+      else if (!this.response.active) space?.fitCompanionSlot?.(this.group.parent,this.group.position,
         this.group.rotation.y,this.body);
     }
     if (this.actor) {

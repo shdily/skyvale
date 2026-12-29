@@ -77,6 +77,7 @@ import type { LandmarkNode } from '@/world/nodes/LandmarkNodes';
 import { createLandmark } from '@/world/nodes/FrontierMonuments';
 import { VisitingPartner } from './nodes/VisitingPartner';
 import { PARTNER_ACTION_SECONDS, type PartnerAction } from './nodes/partnerActions';
+import { releaseFieldTouch } from './nodes/partnerReactions';
 import { PartnerGestures, type PartnerSceneAction } from './ui/PartnerGestures';
 import { PartnerScene } from './render/partnerScene';
 import { GestureCamera } from './render/gestureCamera';
@@ -166,7 +167,7 @@ import { PortalPreparation } from './render/PortalPreparation';
 import { SanctuaryStage, type SanctuaryStageHud } from '@/world/render/SanctuaryStage';
 import { worldReducer, INITIAL_WORLD_STATE, type WorldPhase } from '@/world/state/worldMachine';
 import { createExplorationCheckpointWriter, readExplorationCheckpoint } from '@/world/state/explorationCheckpoint';
-import { navigate, useRoute } from '@/app/router';
+import { useRoute } from '@/app/router';
 import { hasLowRenderingCapacity, resolveTheme, useSettings } from '@/app/settings';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import {
@@ -395,13 +396,16 @@ function fieldPartner(world: WorldRefs) {
 
 // Cancel both sides before reusing a companion's scene node or pausing
 // the field for a duel. A newly selected visitor queues its own cue below.
-function cancelFieldGesture(world: WorldRefs, dismissVisitor = true) {
+function cancelFieldGesture(world: WorldRefs, dismissVisitor = true, easeGuest = false) {
   world.partnerScene?.cancel();
   world.gestureCamera?.reset();
   world.incomingGuest = undefined;
   world.pendingGesture = undefined;
   if (dismissVisitor) world.returnGesture = undefined;
-  world.adventurer.cancelPartnerAction();
+  // The guest's unmount also runs this routine. Keep the wrist release intact
+  // across that follow-up, but interrupt immediately before riding or combat.
+  const guestCleared = !dismissVisitor && !!world.scenePartner?.guestLabel && !world.visitor.present;
+  if (!guestCleared && !(easeGuest && releaseFieldTouch(world.visitor.group))) world.adventurer.cancelPartnerAction();
   world.modelCompanion.cancelInteraction();
   world.foundation.cancelInteraction();
   world.visitRemaining = undefined;
@@ -4920,7 +4924,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         world.gestureCamera.reset();
         world.pendingGesture = undefined;
         if (world.partnerScene?.active) world.partnerScene.cancel();
-        if (world.scenePartner?.guestLabel) cancelFieldGesture(world);
+        if (world.scenePartner?.guestLabel) cancelFieldGesture(world, true, true);
+        else if (!world.scenePartner && !world.partnerScene?.resting) releaseFieldTouch(fieldPartner(world).group);
       });
     }
     setGestures(false);
@@ -5543,6 +5548,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     return sites;
   }
   const mapPanel = useRef<HTMLElement>(null);
+  const openPreferences = useRef(false);
   useLayoutEffect(() => {
     if (!logOpen) {
       setLedger(null);
@@ -5554,7 +5560,13 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const covered = [...(panel?.parentElement?.children ?? [])].filter((el): el is HTMLElement =>
       el instanceof HTMLElement && el !== panel && !el.inert);
     for (const element of covered) element.inert = true;
-    panel?.querySelector<HTMLButtonElement>('.rpg-close')?.focus({preventScroll:true});
+    const settings = openPreferences.current && panel?.querySelector<HTMLDetailsElement>('.world__preferences');
+    openPreferences.current = false;
+    if (settings) {
+      settings.open = true;
+      settings.querySelector('summary')?.focus({preventScroll:true});
+      settings.scrollIntoView({block:'start', behavior:'instant'});
+    } else panel?.querySelector<HTMLButtonElement>('.rpg-close')?.focus({preventScroll:true});
     return () => {
       for (const element of covered) element.inert = false;
       if (opener instanceof HTMLElement && (panel?.contains(document.activeElement) || document.activeElement === document.body)) {
@@ -6508,9 +6520,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
             travelToggle.current?.close();
           }}><MenuIcon name="timing"/>{showTiming?'关闭帧率':'帧率'}</Button>
           {handHeld && <FullscreenAction pause={pauseForReplay} />}
-          <Button variant="ghost" size="sm" onClick={() => navigate('/start')}>
-            <MenuIcon name="cottage"/>开始界面
-          </Button>
+          <Button variant="ghost" size="sm" onClick={() => {
+            openPreferences.current = true;
+            setLedger(true);
+            setLogOpen(true);
+          }}><MenuIcon name="settings"/>游戏设置</Button>
           {weatherStrip && <div id="world-weather-actions">{weatherStrip}</div>}
         </div>
       </header>

@@ -7,11 +7,17 @@ on:
     paths:
       - 'web/**'
       - 'shared/**'
+      - '.gitignore'
+      - 'tools/ossGuard.mjs'
+      - 'tools/verify_oss_clean.mjs'
       - '.github/workflows/web-ci.yml'
   pull_request:
     paths:
       - 'web/**'
       - 'shared/**'
+      - '.gitignore'
+      - 'tools/ossGuard.mjs'
+      - 'tools/verify_oss_clean.mjs'
       - '.github/workflows/web-ci.yml'
 
 jobs:
@@ -31,6 +37,27 @@ jobs:
 
       - name: Install
         run: npm ci
+
+      - name: Check game sources and dependencies
+        run: |
+          node --input-type=module <<'NODE'
+          import { existsSync, readdirSync, readFileSync } from 'node:fs';
+          import { isStudyInput, studyDependencies } from './scripts/qa/regression/current-output.mjs';
+          const rejected = [];
+          for (const root of ['src', 'public', '../shared/content']) {
+            if (root === '../shared/content' && !existsSync(root)) continue;
+            for (const name of readdirSync(root, { recursive: true })) {
+              if (root === '../shared/content' && !name.endsWith('.json')) continue;
+              const path = root + '/' + name;
+              if (isStudyInput(path)) rejected.push(path);
+            }
+          }
+          for (const file of ['package.json', 'package-lock.json']) {
+            const pkg = JSON.parse(readFileSync(file, 'utf8'));
+            for (const name of studyDependencies(file, pkg)) rejected.push(file + ' ' + name);
+          }
+          if (rejected.length) throw Error('Non-game inputs found: ' + rejected.join(', '));
+          NODE
 
       - name: Typecheck
         run: npm run typecheck

@@ -209,15 +209,57 @@ export const FLOWER = /* glsl */ `
     gLean=vec2(0.);
     gLL=0.;
   }
-  vec3 fTop = vec3(gW.x, gGround.r, gW.y); fTop.xz += gLean * 0.42 * fTall; fTop.y += fTall * (1.0 - 0.12 * gLL * gLL);
+  // Arch the existing stalk. Keep the established maximum horizontal
+  // reach, follow the ground triangle and reserve room for the blossom.
+  float fLift = 1.0 - 0.12 * gLL * gLL, fBow = 0.;
+  if (uWildFoot.w>0. && fTall>.02 && snowKind!=14.) {
+    vec3 brush = wildContact(gW,gGround.r,fTall,gOwn);
+    if (brush.z>0.) {
+      gLean = mix(gLean,1.5*brush.xy,brush.z);
+      gLL = length(gLean);
+      vec4 bed = meadowCell.heights;
+      vec2 rise = dot(meadowCell.uv,vec2(1.))>1. ? bed.ww-bed.zy : bed.yz-bed.xx;
+      float room = .42*dot(rise/meadowCell.span,gLean)+(fSpike?.15:.11)/fTall;
+      float lift = 1.-.12*gLL*gLL;
+      fLift = mix(lift,clamp(room,.18,lift),brush.z);
+      fBow = 1.2*brush.z;
+    }
+  }
+  vec3 fTop = vec3(gW.x, gGround.r, gW.y); fTop.xz += gLean * 0.42 * fTall; fTop.y += fTall * fLift;
 `;
 
-export const flowerPlacementPars = ALPINE_SNOW + MEADOW_REGIONS + MEADOW_SURFACE + MEADOW_WIND
+// Rooted grass, stems and perches must react to the same pair of feet.
+// World-space contact also keeps reflections stable through camera turns.
+export const WILD_CONTACT = /* glsl */ `
+uniform vec4 uWildFoot;
+vec3 wildContact(vec2 root, float groundY, float gH, vec2 gOwn) {
+  vec2 away = root-uWildFoot.xz;
+  if (dot(away,away)>=30.25) return vec3(0.);
+  float r = length(away);
+  float reach = min(2.5, .23 + 3.2*gH);
+  float press = 1.-smoothstep(.21,reach,r);
+  vec2 path = uFoot.xz-uWildFoot.xz;
+  float t = clamp(dot(away,path)/max(.001,dot(path,path)),0.,1.);
+  float width = .16+.25*gH+t*(1.35+.6*gH);
+  // Tall tips reach across this strip. Leave short plants standing.
+  float comb = 1.-smoothstep(width,width+.65,length(away-t*path));
+  float room = .04+.15*r+uWildFoot.y-groundY;
+  comb *= (1.-smoothstep(0.,gH,room))*(1.-smoothstep(4.5,5.5,r))*min(1.,2.*uFoot.w);
+  float touch = uWildFoot.w * (1.-smoothstep(.13,.68,abs(groundY-uWildFoot.y)));
+  touch *= max(press,comb);
+  away += .028*gOwn;
+  away *= inversesqrt(max(1e-8,dot(away,away)));
+  return vec3(away,touch);
+}
+`;
+
+export const flowerPlacementPars = WILD_CONTACT + ALPINE_SNOW + MEADOW_REGIONS + MEADOW_SURFACE + MEADOW_WIND
   + 'attribute vec4 seed; uniform vec2 uTile; uniform vec4 uFade; uniform vec4 uMap; uniform sampler2D tGround;';
 
 export function flowerUniforms(texture: THREE.DataTexture, map: THREE.Vector4) {
   return {
     ...texture.userData.surfaceUniforms,
+    uWildFoot: { value: texture.userData.wildFoot ?? new THREE.Vector4(0,0,0,0) },
     uTile: { value: new THREE.Vector2(84, 0) },
     uFade: { value: new THREE.Vector4(32, 42, 8, -100) },
     uMap: { value: map },
@@ -252,7 +294,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   vec3 transformed = meadowBase(vec3(gW.x,gGround.r,gW.y),offset,fT,vMeadowNormal);
   transformedNormal = normalMatrix * normalize(vMeadowNormal);
   transformed.xz += gLean * 0.42 * fTall * fT * fT;
-  transformed.y += fTall * (1.0 - 0.12 * gLL * gLL) * fT;
+  transformed.y += fTall * (fLift + fBow*(1.-fT)) * fT;
   vWorld = transformed; vT = fT;`,
     fragmentPars: PLANT_LIGHT,
     fragment: /* glsl */ `gl_FragColor = vec4(air(litPlant(vec2(.79,.036)),vWorld),1.);`,
@@ -286,7 +328,7 @@ export function createFlowers(air: PainterlyAir, texture: THREE.DataTexture, map
   } else if (fSpike) {
     // Follow the tangent at the stem tip. Keep the axis attached through
     // changes in the wind, footsteps, and the wake of a low flying rider.
-    up = normalize(vec3(.84*gLean.x,1.-.12*gLL*gLL,.84*gLean.y));
+    up = normalize(vec3(.84*gLean.x,fLift-fBow,.84*gLean.y));
     vec3 side = cross(up,eye);
     if (dot(side,side)<.0001) side = cross(up,vec3(gFace.x,0.,gFace.y));
     right = normalize(side);

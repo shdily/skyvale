@@ -143,7 +143,9 @@ export class SaveService<T> {
     if (!envelope) throw new Error('存档格式或校验和无效。');
     const value = this.readValue(envelope);
     if (value === null) throw new Error('存档数据和当前版本不兼容。');
-    return this.flush(value);
+    // A rejected import must never enter the retry queue for autosaves.
+    // The same transaction still commits any pending work and the replacement.
+    return this.update(() => value, { immediate: true });
   }
 
   async savePhoto(name: string, photo: Blob): Promise<void> {

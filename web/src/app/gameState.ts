@@ -1,8 +1,7 @@
 import { playtest } from './playtest';
 import { useSyncExternalStore } from 'react';
 import { readSaveRecord, writeSaveRecord } from './appSave';
-import type { KnowledgeProgress } from '@/world/learning/knowledge';
-import type { TrainingInput, TrainingSummary } from '@/world/learning/companionTraining';
+
 import { nonnegativeInt, readFlags, readRuinProgress, RUIN_IDS, UNSAFE_PASSTHROUGH_KEYS } from './progress';
 import { readParty, PARTY_SIZE } from '@/world/rpg/battleParty';
 import { type CompanionId, MODEL_COMPANIONS, FOUNDATION_ID, COMPANION_MAX_RANK, companionById, companionTrainCost } from '@/world/rpg/modelCompanions';
@@ -25,7 +24,7 @@ import { type GymProgressBook } from '@/world/rpg/gymChallenge';
 import { ITEM_STACK_MAX, addItem, countItem, createStartingInventory, isItemId, itemById, readHeldItems, readInventory, removeItem, type ItemId } from '@/world/state/items';
 import { readTradeLedger, type TradeLedger } from '@/world/state/tradeLedger';
 import { SECRET_SITES } from '@/world/graph/secretSites';
-import { BOND_MAX, checkAchievements, type AchievementDef } from '@/world/state/achievements';
+import { BOND_MAX, achievementById, checkAchievements, type AchievementDef } from '@/world/state/achievements';
 import { advanceDaily, normalizeDaily, todayKey, type DailyEventKind, type DailyQuestDef, type DailyState } from '@/world/state/dailyQuests';
 // ── 自持久化 rpg 模块的状态类型（gameState 只声明类型 + 原样透传，不迁移、不改写）──
 // 这 5 个模块自己 writeSaveRecord('game', ...) 直写存档；gameState 必须保留它们写入的字段，
@@ -41,8 +40,8 @@ import { completeCommission, readTownLife, visitRecord, type Proof, type TownLif
 import { applyTreasure, readTreasure, type TreasureAction, type TreasureProgress } from '@/world/rpg/treasure';
 import { hikeArrival, HIKE_REWARD, readHikeStamps, RIDGE_HIKE } from '@/world/rpg/ridgeHike';
 
-// Adventure owns the live stats. The study route shares the existing save
-// envelope, but its historical fields are never read for combat or growth.
+// Adventure owns live stats. Historical fields travel with the save but
+// never contribute bonuses to combat or growth.
 
 export type UpgradeKey = 'cannon' | 'thruster' | 'shield' | 'radar';
 
@@ -59,9 +58,11 @@ export interface SanctuaryProgress {
   bestTimeSec?: number;
 }
 
+// Kept as opaque save fields. No gameplay system interprets these payloads.
+type KnowledgeProgress = Record<string, true>;
 export interface CompanionTrainingRecord {
-  input: TrainingInput;
-  summary: TrainingSummary;
+  input: Record<string, unknown>;
+  summary: Record<string, unknown>;
 }
 
 export interface GamePersist {
@@ -246,8 +247,7 @@ function readBond(raw: unknown): Record<string, number> {
   return bond;
 }
 
-/** Keep timestamps for the optional study route and newer content as well.
- * Only definitions in the current mode can pay a reward. */
+/** Keep historical and future timestamps. Only active achievements can pay. */
 function readAchievementMarks(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== 'object') return {};
   const marks: Record<string, number> = {};
@@ -483,8 +483,33 @@ export function readGame(): GamePersist {
   }
 }
 
+// The cleaned snapshot is for gameplay. Never replace dormant data with
+// its filtered view: false flags, partial records and extensions are all
+// valid history. Keep the original shapes without interpreting them.
+const ARCHIVED_FIELDS = [
+  'quizSolved', 'knowledge', 'companionTraining', 'studies',
+  'weekly', 'forgettingTrialPassed', 'competitionBest',
+] as const satisfies readonly (keyof GamePersist)[];
+
 export function writeGame(data: GamePersist, immediate = true): void {
-  writeSaveRecord('game', data, immediate);
+  const saved = readSaveRecord('game') as Record<string, unknown> | undefined;
+  const record: Record<string, unknown> = { ...data };
+  if (saved) {
+    for (const key of ARCHIVED_FIELDS) {
+      if (Object.hasOwn(saved, key)) record[key] = saved[key];
+    }
+    // Achievements share a ledger with the live reward system. Only
+    // historical entries may bypass its validation and settlement.
+    const previous = saved.achievements;
+    if (previous && typeof previous === 'object' && !Array.isArray(previous)) {
+      const marks: Record<string, unknown> = { ...data.achievements };
+      for (const [id, value] of Object.entries(previous)) {
+        if (!UNSAFE_PASSTHROUGH_KEYS.has(id) && !achievementById(id)) marks[id] = value;
+      }
+      record.achievements = marks;
+    }
+  }
+  writeSaveRecord('game', record, immediate);
   notify();
 }
 

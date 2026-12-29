@@ -19,6 +19,15 @@ interface GymChallengePanelProps {
   onClose?: () => void;
 }
 
+function SummitIllustration() {
+  return (
+    <div className="gym-summit" aria-hidden="true">
+      <img src={import.meta.env.BASE_URL + 'art/summit-duel.webp'} width={1672} height={941}
+        loading="lazy" decoding="async" draggable={false} alt="" />
+    </div>
+  );
+}
+
 function HpBar({ hp, max, tone }: { hp: number; max: number; tone: 'ally' | 'foe' }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (hp / max) * 100)) : 0;
   return (
@@ -115,10 +124,14 @@ export function GymChallengePanel({ onClose, onAction }: GymChallengePanelProps)
   if (!session) {
     return (
       <section className="gym-panel" aria-label="星曜试炼庭">
-        <header className="gym-panel__head">
-          <div>
+        <header className="gym-panel__head gym-panel__cover">
+          <SummitIllustration />
+          <div className="gym-panel__caption">
             <h2>星曜试炼庭</h2>
             <p>徽章收集 {badgeCount}/{views.length} · 按顺序解锁八座星曜试炼庭</p>
+            <span className="gym-panel__constellation" aria-hidden="true">
+              {views.map(({ gym, owned }) => <i key={gym.id} data-earned={owned || undefined} />)}
+            </span>
           </div>
           {onClose && <button type="button" onClick={onClose}>离开</button>}
         </header>
@@ -178,8 +191,9 @@ export function GymChallengePanel({ onClose, onAction }: GymChallengePanelProps)
     return (
       <section className="gym-panel gym-panel--intro" style={{ '--gym-accent': gym.building.accent } as CSSProperties}
         aria-label={`${gym.name} 开场`}>
-        <header className="gym-panel__head">
-          <div>
+        <header className="gym-panel__head gym-panel__cover">
+          <SummitIllustration />
+          <div className="gym-panel__caption">
             <h2>{gym.name}</h2>
             <p>{gym.leader.title} · {gym.leader.name}</p>
           </div>

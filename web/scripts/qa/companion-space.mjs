@@ -103,20 +103,21 @@ async function run() {
     assert(vertices>100,group.name+' invisible');
     return inside;
   }
-  function lampFrame(x,z,large) {
+  // A paused follower still checks obstacles through its surface argument.
+  // Expose only the real terrain sampler for the uncorrected control pose.
+  const groundOnly={sampleVisualGround:cruise.sampleVisualGround.bind(cruise)};
+  function lampFrame(x,z,large,paused=false) {
     place(x,z);
     const group=large?mount.group:pet.group;
-    // Pass only the ground sampler to recover the authored formation, then
-    // let the full production walking controller choose the safe slot.
-    const pose=range=>{
-      if (large) mount.update(.04,true,false,false,0,false,cruise,0,range);
-      else pet.update(.04,false,false,false,range,0,cruise,0);
+    const pose=(range,surface)=>{
+      if (large) mount.update(.04,true,false,false,0,false,surface,0,range);
+      else pet.update(.04,false,false,false,range,0,surface,0);
     };
-    pose(undefined);
+    pose(undefined,groundOnly);
     const initial=xyz(group.position), scale=group.scale.clone();
     const before=insideLamp(group);
     assert(Math.abs(group.position.y)<3 && before>0,'fixture missed lamp '+[x,z,large]);
-    pose(cruise);
+    pose(paused?undefined:cruise,cruise);
     const after=insideLamp(group);
     assert(Number.isFinite(group.position.length()) && Math.abs(group.position.y)<3,'off the pier');
     assert.deepEqual(group.scale,scale);
@@ -124,15 +125,19 @@ async function run() {
     assert.equal(after,0,'post after fit '+[x,z,large]);
     assert.equal(cruise.getPlayerPosition().x,x);
     assert.equal(cruise.getPlayerPosition().z,z);
-    report.lamps.push({x:+x.toFixed(3),z,large,before,after,initial,slot:xyz(group.position)});
+    report.lamps.push({x:+x.toFixed(3),z,large,paused,before,after,initial,slot:xyz(group.position)});
   }
   for (const dx of [1.3,.48,0,-.85]) lampFrame(poleX+dx,10.61,true);
   lampFrame(poleX,11.62,true);
   assert(report.lamps.some(l=>l.before>0 && l.large),'missed lamp collision');
   mount.update(.04,false,false,false,0,false);
-  pet.setSpecies(companionById('moss'));
-  lampFrame(poleX-.46,11.45,false);
-  pet.setSpecies(undefined);
+  // Reset the selected flank between the walking and menu cases. Each
+  // must independently clear the very same post from the obstructed side.
+  for (const paused of [false,true]) {
+    pet.setSpecies(companionById('moss'));
+    lampFrame(poleX-.46,11.45,false,paused);
+    pet.setSpecies(undefined);
+  }
 
   // The regular side is occupied. Check the alternate side with a real
   // skinned visitor, including a traveller replacement during contact.

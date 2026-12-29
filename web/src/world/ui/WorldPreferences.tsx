@@ -18,7 +18,7 @@ const glyphs = {
   touch: 'M8 13V5a2 2 0 1 1 4 0v6-3a2 2 0 0 1 4 0v4-2a2 2 0 0 1 4 0v5l-3 6H9l-6-8q-1-3 2-2l3 2',
   sound: 'M3 9h4l5-5v16l-5-5H3zM15 8q4 4 0 8m3-11q7 7 0 14',
   keys: 'M2 5h20v14H2zM6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8',
-  return: 'M11 5 4 12l7 7M4 12h10q6 0 6 6',
+
 };
 
 function Mark({ name }: { name: keyof typeof glyphs }) {
@@ -223,6 +223,6 @@ export function WorldPreferences() {
         setStatus('已恢复默认按键。');
       }}>恢复默认按键</button>
     </div>}
-    <a href="#/start" className="world__return-mode"><Mark name="return" />返回启程页</a>
+
   </details>;
 }

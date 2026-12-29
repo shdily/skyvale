@@ -12,7 +12,17 @@ type Arrival = { destination: string; submitted: boolean };
  * loading takes a while, and keep the first visible until it has decoded. */
 function PassagePoster({ destination, revealed }: { destination?: string; revealed?: boolean }) {
   const reduced = useReducedMotion();
-  const [views] = useState(() => (document.documentElement.dataset.posters || 'first-light.webp').split(' '));
+  const [views] = useState(() => {
+    const order = (document.documentElement.dataset.posters || 'first-light.webp').split(' ');
+    // Keep the boot preload intact. For crossings, show the approaching shore.
+    if (destination) {
+      const target = /雪|霜|冰|极光|云鲸/.test(destination) ? 'whale-aurora.webp'
+        : /花坡|港|渡口|湾岸/.test(destination) ? 'harbor-trail.webp' : '';
+      const index = order.indexOf(target);
+      if (index > 0) order.unshift(...order.splice(index, 1));
+    }
+    return order;
+  });
   const [current, setCurrent] = useState(0);
   const [next, setNext] = useState<number>();
   const [loaded, setLoaded] = useState(false);

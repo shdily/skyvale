@@ -24,9 +24,8 @@ registerHooks({
     const helper = url.startsWith(qa) && !url.startsWith(self) && url.endsWith('.mjs');
     if (offline || url !== entry && !helper) return payload;
     const original = Buffer.from(payload.source).toString('utf8');
-    const study = url === entry && process.env.QA_FIXTURE_MODE === 'study';
-    const { text, captureSites, studyPages } = prepareSource(url, original, study);
-    console.info('[no-capture] sites:', captureSites, 'study pages:', studyPages);
+    const { text, captureSites } = prepareSource(url, original);
+    console.info('[no-capture] sites:', captureSites);
     return { ...payload, source: text };
   },
 });

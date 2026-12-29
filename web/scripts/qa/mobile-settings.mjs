@@ -12,13 +12,13 @@ function compile(fileName) {
   const { outputText } = ts.transpileModule(read(fileName), {
     fileName, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   });
-  const factory = new Function('require', 'exports', 'navigator', outputText);
-  return (modules, navigator) => {
+  const factory = new Function('require', 'exports', 'navigator', 'localStorage', outputText);
+  return (modules, navigator, localStorage) => {
     const exports = {};
     factory(name => {
       assert(Object.hasOwn(modules, name), 'Unexpected import ' + name);
       return modules[name];
-    }, exports, navigator);
+    }, exports, navigator, localStorage);
     return exports;
   };
 }
@@ -90,10 +90,32 @@ const api = session({}, { vibrate: ms => { pulses.push(ms); return true; } });
 assert(!api.pulseWorldHaptic());
 assert.equal(pulses.length, 0);
 
-// The UI uses the real store. Only React's scheduling and the separate app
-// motion preference are represented here, so each event can be replayed.
+// Use the production app and control stores together. The legacy preference
+// must neither switch the current game nor survive the next explicit write.
+const settingsModule = compile('../../app/settings.ts');
+const legacySettings = JSON.stringify({ version: 1, state: {
+  gameMode: 'study', mode: 'expert', theme: 'light', motion: 'system', uiEffects: 'solid',
+  setGameMode: 'obsolete', setMotion: 'broken',
+} });
+let savedSettings = legacySettings;
+function openAppSettings() {
+  const storage = {
+    getItem(key) { assert.equal(key, 'mtlab.settings'); return savedSettings; },
+    setItem(key, json) { assert.equal(key, 'mtlab.settings'); savedSettings = json; },
+  };
+  return settingsModule({
+    zustand: require('zustand'), 'zustand/middleware': require('zustand/middleware'), './toast': {},
+  }, undefined, storage).useSettings;
+}
+const getSettings = openAppSettings().getState;
+assert.equal(getSettings().gameMode, 'adventure');
+assert.equal(getSettings().motion, 'system');
+assert.equal(typeof getSettings().setMotion, 'function');
+assert.equal(savedSettings, legacySettings);
+for (const key of ['setGameMode', 'setMode', 'toggleMode']) assert(!Object.hasOwn(getSettings(), key));
+
+// Replay JSX events without mounting a browser or a React renderer.
 let slots = [], index = 0, nodes = [];
-const motion = { motion: 'system', setMotion(value) { motion.motion = value; } };
 const hooks = {
   Fragment: Symbol.for('react.fragment'),
   useState(initial) {
@@ -106,7 +128,7 @@ const hooks = {
 };
 const { WorldPreferences } = panel({
   react: hooks, 'react/jsx-runtime': require('react/jsx-runtime'),
-  '@/app/settings': { useSettings: selector => selector(motion) },
+  '@/app/settings': { useSettings: selector => selector(getSettings()) },
   './worldPreferenceStore': { ...api, useWorldPreferences: api.snapshot },
   './mobile-settings.css': {},
 });
@@ -118,7 +140,25 @@ function walk(x) {
   nodes.push({ type: x.type, ...x.props, text });
   return text;
 }
-function render() { nodes = []; index = 0; return walk(WorldPreferences()); }
+const tabs = { touch: '触控', sound: '音画', keys: '按键重映射' };
+function render() {
+  nodes = [];
+  index = 0;
+  const text = walk(WorldPreferences());
+  const panel = one(n => n.type === 'details');
+  assert.equal(panel.className, 'world__preferences');
+  assert.equal(one(n => n.type === 'summary').text, '音频与操作设置');
+  assert.equal(byLabel('设置分类').role, 'group');
+  assert.equal(byLabel('设置分类').text, Object.values(tabs).join(''));
+  const active = tabs[panel['data-page']];
+  assert.ok(active);
+  for (const label of Object.values(tabs)) assert.equal(button(label)['aria-pressed'], label === active);
+  assert.equal(getSettings().gameMode, 'adventure');
+  assert(!nodes.some(n => n.type === 'a' || n.role === 'link' || n.href || Object.hasOwn(n, 'data-mode')));
+  const labels = nodes.flatMap(n => [n.title, n['aria-label'], n.className]).join(' ');
+  assert.doesNotMatch(text + labels, /游玩模式|学习模式|冒险模式|切换模式|模式切换|返回启程页|开始界面|学习入口|返回首页|return-mode|journey-mode|#\/start|#\/study/i);
+  return text;
+}
 function one(filter, name = '') {
   const matches = nodes.filter(filter);
   assert.equal(matches.length, 1, name || String(filter));
@@ -126,20 +166,46 @@ function one(filter, name = '') {
 }
 const byLabel = label => one(n => n['aria-label'] === label, label);
 const action = key => one(n => n['data-action'] === key, key);
-const click = label => { one(n => n.type === 'button' && n.text === label, label).onClick({}); render(); };
+const button = label => one(n => n.type === 'button' && n.text === label, label);
+const click = label => { button(label).onClick({}); render(); };
 const set = (label, value) => {
-  byLabel(label).onChange({ target: { value, checked: value, valueAsNumber: value } });
-  render();
+  const control = byLabel(label);
+  if (typeof value === 'boolean') {
+    assert.equal(control.role, 'switch');
+    assert.equal(control.type, 'checkbox');
+    control.onChange({ target: { checked: value } });
+    render();
+    assert.equal(byLabel(label).checked, value);
+  } else {
+    if (typeof value === 'number') assert.equal(control.type, 'range');
+    control.onChange({ target: { value: String(value), valueAsNumber: value } });
+    render();
+    assert.equal(byLabel(label).value, value);
+  }
 };
 const openBinding = key => { action(key).onClick({ currentTarget: { focus() {} } }); render(); };
-assert(!render().includes('游玩模式'));
-assert.equal(one(n => n.type === 'a' && n.text === '返回启程页').href, '#/start');
-assert.equal(one(n => n.type === 'summary').text, '音频与操作设置');
+render();
+assert.equal(button('触控')['aria-pressed'], true);
+assert.equal(byLabel('战斗按键位置').role, 'group');
+assert.equal(byLabel('按键大小').role, 'group');
+assert.equal(button('右手')['aria-pressed'], true);
+assert.equal(button('100%')['aria-pressed'], true);
+assert.equal(one(n => n.className === 'wp-sketch')['aria-hidden'], 'true');
 click('左手');
-click('120%');
+assert.equal(button('右手')['aria-pressed'], false);
+assert.equal(button('左手')['aria-pressed'], true);
+one(n => n.type === 'g' && n.transform?.includes('scale(-1 1)'));
+for (const size of [110, 100, 120]) {
+  click(size + '%');
+  assert.equal(button(size + '%')['aria-pressed'], true);
+  assert.equal(api.snapshot().buttonScale, size / 100);
+  one(n => n.type === 'g' && n.transform?.endsWith('scale(' + size / 100 + ')'));
+}
 set('触控灵敏度', 1.8);
 set('反转触控 Y 轴', true);
 set('高对比战斗预警', true);
+assert.equal(byLabel('触控灵敏度')['aria-valuetext'], '1.8 倍');
+one(n => n.type === 'g' && n.stroke === '#fff' && n.strokeWidth === 3);
 set('触感反馈', true);
 assert.deepEqual(pulses, [12]);
 assert(api.pulseWorldHaptic(1000));
@@ -153,7 +219,11 @@ set('世界鲜艳度', 1.25);
 set('字幕大小', 1.3);
 set('显示实时帧率', true);
 set('减少动态效果', true);
-assert.equal(motion.motion, 'reduced');
+assert.equal(getSettings().motion, 'reduced');
+assert.equal(openAppSettings().getState().motion, 'reduced');
+assert.deepEqual(JSON.parse(savedSettings), { version: 1, state: {
+  gameMode: 'adventure', mode: 'expert', theme: 'light', motion: 'reduced', uiEffects: 'solid',
+} });
 one(n => n.type === 'select').onChange({ target: { value: 'blue-amber' } });
 const expected = {
   ...defaults, battleHand: 'left', buttonScale: 1.2, touchSensitivity: 1.8, sensitivity: 0.7, captions: 1.3,
@@ -196,11 +266,16 @@ assert.deepEqual(session(api.saved()).snapshot(), api.snapshot());
 click('恢复默认按键');
 assert.deepEqual(session(api.saved()).snapshot(), expected);
 click('触控');
+assert.equal(button('左手')['aria-pressed'], true);
+assert.equal(button('120%')['aria-pressed'], true);
+assert.equal(byLabel('反转触控 Y 轴').checked, true);
+assert.equal(byLabel('触控灵敏度').value, 1.8);
 set('触感反馈', false);
 assert(!api.pulseWorldHaptic());
 const css = read('mobile-settings.css');
-for (const token of ['min-height:44px', '@container worldPrefs', 'prefers-reduced-motion', 'focus-visible']) {
+for (const token of ['min-height:44px', 'touch-action:manipulation', '(pointer:coarse)', '@container worldPrefs', 'prefers-reduced-motion', 'focus-visible']) {
   assert(css.includes(token), token);
 }
-console.log(JSON.stringify({ result: 'PASS', actions: actions.length, pairs, choices: 38,
+console.log(JSON.stringify({ result: 'PASS', gameMode: getSettings().gameMode, tabs: Object.keys(tabs),
+  actions: actions.length, pairs, choices: 38,
   profile: namespace, legacyJump: old.keys.jump, touch: expected.touchSensitivity, mouse: expected.sensitivity }));

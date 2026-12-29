@@ -36,31 +36,33 @@ const [tag]=hook('',{path:'/index.html',bundle:{[hashFile]:{}}});
 assert.equal(tag.injectTo,'head');
 assert.equal(hook('',{path:'/index.html',bundle:{}}),undefined);
 assert.equal(hook('',{path:'/chapter.html',bundle:{[hashFile]:{}}}),undefined);
+// The game surface is present in HTML even before the first script.
+// Hydrate the simulated DOM from the actual document, including legacy URLs.
+const html=text('index.html').match(/<html\b[^>]*>/i)?.[0] ?? '';
+const surface=html.match(/\bdata-surface="([^"]+)"/)?.[1];
+assert.equal(surface,'game');
 let checks=0;
-for(const [hash,mode,game] of [
-  ['',undefined,true],['#/','adventure',true],['#/',undefined,true],
-  ['','study',false],['#/','study',false],['#/start','adventure',false],
-  ['#/start?intro=1','study',false],['#/study',undefined,false],['#/world',undefined,true],
-  ['#/world?weather=rain','study',true],['#/worldx','adventure',false],
-]) {
+for(const hash of ['','#/','#/start','#/start?intro=1','#/study','#/world',
+  '#/world?weather=rain','#/worldx','#/lab?tab=moons','#/pipeline','#/chapter/1']) {
+ for(const mode of [undefined,'adventure','study']) {
   const links=[];
   const env={location:{hash},matchMedia:()=>({matches:false}),
     sessionStorage:{getItem(){},setItem(){}},
     localStorage:{getItem:()=>JSON.stringify({state:{gameMode:mode}})},
     document:{createElement:()=>({}),head:{appendChild:item=>links.push(item)},
-      documentElement:{dataset:{},style:{setProperty(){}}},querySelector:()=>({content:''})}};
+      documentElement:{dataset:{surface},style:{setProperty(){}}},querySelector:()=>({content:''})}};
   env.window=env;
   runInNewContext(boot,env);
   runInNewContext(tag.children,env);
-  assert.equal(env.document.documentElement.dataset.surface,game?'game':'web');
+  assert.equal(env.document.documentElement.dataset.surface,'game');
   const fetch=links.filter(item=>item.as==='fetch');
-  assert.equal(fetch.length,game?1:0);
-  if (game) {
-    assert.equal(fetch[0].href,'./'+hashFile);
-    assert.equal(fetch[0].crossOrigin,'anonymous');
-    assert.equal(fetch[0].rel,'preload');
-  }
+  assert.equal(fetch.length,1);
+  assert.equal(fetch[0].href,'./'+hashFile);
+  assert.equal(fetch[0].crossOrigin,'anonymous');
+  assert.equal(fetch[0].rel,'preload');
+  assert.equal(links.filter(item=>item.as==='image').length,1);
   checks++;
+ }
 }
 console.log('HTML surface routing',checks,'passed');
 

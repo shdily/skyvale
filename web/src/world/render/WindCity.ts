@@ -349,6 +349,7 @@ function rotor(color:string,mat:THREE.Material){
 export class WindCity {
   readonly group=new THREE.Group();
   private readonly stone=windStone();
+  private readonly clouds=lowerClouds();
   private readonly blocks=createPieceMaterial();
   private readonly rotors:THREE.Mesh[]=[];
   private readonly crystals:THREE.Mesh[]=[];
@@ -358,7 +359,7 @@ export class WindCity {
 
   constructor(){
     this.group.name='windward-cloud-city';
-    this.group.add(lowerClouds(this.stone));
+    this.group.add(this.clouds);
     // Partition by island. No per-stone scene nodes or repeated draw calls for a drum.
     for(const key of Object.keys(PLATFORMS) as Platform[]){
       const p=PLATFORMS[key],art=new CourtBuilder(),tiles=new MasonryBatch('cut');
@@ -429,6 +430,7 @@ export class WindCity {
       if(o instanceof THREE.InstancedMesh)o.dispose();
       if(o instanceof THREE.Mesh)o.geometry.dispose();
     });
+    this.clouds.material.dispose();
     this.stone.dispose();
     this.blocks.dispose();
     this.group.clear();

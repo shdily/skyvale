@@ -23,7 +23,7 @@
       --amber-bright: #794415;
     }
   }
-  :root[data-theme=light] :is(#travel-log,.companion-roster,.knowledge-trial,.station-lesson,.wild-capture,.field-lesson,.duel,.world__island-card) {
+  :root[data-theme=light] :is(#travel-log,.companion-roster,.wild-capture,.duel,.world__island-card) {
     --amber-key: var(--amber-shell);
   }
   /* Shared buttons inside mobile pages and dialogs. */
@@ -100,11 +100,8 @@
   :root .world.world--adventure .world__hud-top :is(.world__weather-pill,.world__companion-ability,.world__mission-bearing,.room-guide button),
   :root .world.world--adventure .adventure-controls button,
   :root .world.world--adventure:has(.adventure-controls) .world__interact-prompt,
-  :root .world.world--adventure :is(.duel,.world__photo-tools,.knowledge-trial__header,.knowledge-trial__choices,.world__model-choices,.field-lesson,.wild-capture,.station-lesson__header) button,
-  :root .world.world--adventure .knowledge-trial__submit,
+  :root .world.world--adventure :is(.duel,.world__photo-tools,.world__model-choices,.wild-capture) button,
   :root .world.world--adventure .rpg-close,
-  :root .world.world--adventure .knowledge-trial .knowledge-trial__header button,
-  :root .world.world--adventure .training-replay__transport button,
   :root .world.world--adventure .duel button,
   :root .dialog:has(.companion-roster) .dialog__head button,
   :root .companion-roster .btn:not(:disabled) {
@@ -172,11 +169,6 @@
     color:var(--amber-gold);
     background:#25181063;
     border-color:var(--amber-rim);
-  }
-  :root .world.world--adventure .knowledge-trial .knowledge-trial__submit:enabled {
-    background:var(--amber-bright);
-    border:1px solid #ffca85c2;
-    color:var(--amber-ink);
   }
   :root .world.world--adventure #travel-log .travel-chart__tools { gap: 3px; }
   :root .world.world--adventure #travel-log .world__log-switch button { min-width: 48px; padding-inline:6px; }

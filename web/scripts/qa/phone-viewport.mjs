@@ -11,7 +11,7 @@ const url = new URL(base);
 assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
 assert.ok(['chrome', 'webkit'].includes(engine));
 url.searchParams.set('playtest', '1');
-url.hash = '/world';
+const excluded = /tensorflow|tfjs|\/tf-(?:core|cpu|webgl|learning)\b|\/(?:features|train|world\/theater|courses|lessons?)\/|\/(?:study(?:Routes|Actions|Progress)?|(?:Home|Start|Chapter|TrainLab|Atlas|Pipeline|FirstRun|Code)Page|stationModels|chapterSimSpecs|atlasData|learning)(?:[./-]|$)/i;
 await mkdir(out, { recursive: true });
 const browser = engine === 'webkit'
   ? await webkit.launch({ executablePath: process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH })
@@ -22,6 +22,10 @@ try {
   for (const mode of ['standalone', 'installed', 'denied', 'legacy', 'safari']) {
     const page = await browser.newPage({ ...devices['iPhone 14'], viewport: portrait, deviceScaleFactor: 2 });
     const errors = [];
+    page.on('request', request => {
+      const path = decodeURIComponent(new URL(request.url()).pathname);
+      if (excluded.test(path)) errors.push('Unexpected module ' + path);
+    });
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error' || /GL_INVALID|Shader Error|context lost/i.test(message.text())) errors.push(message.text());
@@ -55,6 +59,8 @@ try {
       } });
     }, mode);
     try {
+      // Exercise cold links too, before touch activation grants fullscreen.
+      url.hash = mode === 'legacy' ? '/start' : mode === 'safari' ? '' : '/world';
       await page.goto(url.href);
       await page.locator('.turn-phone[open]').waitFor();
       assert.equal(await page.locator('.world__canvas canvas').count(), 0, 'defer first canvas until landscape');
@@ -127,10 +133,30 @@ try {
         await page.locator('.turn-phone[open]').waitFor({ state: 'hidden' });
         await checkSize(landscape.height);
         await tap('展开菜单');
-        await tap('开始界面');
-        await page.waitForFunction(() => location.hash === '#/start' && document.querySelector('.journey-start [data-mode="study"]') && !document.querySelector('.world') &&
-          !document.documentElement.style.getPropertyValue('--world-height') &&
-          !document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
+        await tap('游戏设置');
+        const preferences = page.locator('.world__preferences[open]');
+        const tabs = preferences.getByRole('group', { name: '设置分类' });
+        await tabs.waitFor();
+        assert.ok(await preferences.evaluate(el => el.querySelector('summary') === document.activeElement));
+        const box = await tabs.boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= landscape.height, 'settings tabs in view');
+        const sound = tabs.getByRole('button', { name: '音画', exact: true });
+        await sound.tap();
+        assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+        await tap('关闭旅图');
+        await preferences.waitFor({ state: 'hidden' });
+        for (const hash of ['#/start', '#/world']) {
+          await page.evaluate(hash => { location.hash = hash; }, hash);
+          await page.waitForURL(url => url.hash === hash);
+          await checkSize(landscape.height);
+          assert.ok(await page.evaluate(() =>
+            document.querySelector('.world__canvas canvas') === window.canvas &&
+            document.documentElement.style.getPropertyValue('--world-height') &&
+            document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover')));
+          await tap('展开菜单');
+          await tap('收起菜单');
+        }
+        assert.equal(await page.evaluate(() => window.requests), 0);
       }
       assert.deepEqual(errors, []);
       console.log(engine, mode, 'passed');

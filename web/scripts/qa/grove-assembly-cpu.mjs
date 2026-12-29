@@ -5,18 +5,30 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 const src = new URL('../../src/',import.meta.url);
+
+// An isolated module graph recovers the pre-K45 inlet at every probe,
+// including the off-centre soil samples used to fit each root. All other
+// relief, vegetation, doors and builders come from the running revision.
+const prior='?beforeSouthApron';
+function restoreInlet(source){
+  const patch=/let tide=z\+21\*roll\+10\*grain;[\s\S]*?return old\+\(h-old\)\*blend\(tide,474,546\)\+apron;/g;
+  assert.equal(source.match(patch)?.length,1,'expected exactly one southern apron');
+  return source.replace(patch,'return old+(h-old)*blend(z+21*roll+10*grain,474,546);');
+}
 registerHooks({
   resolve(id, context, next) {
     if (!id.startsWith('@/') && !(id.startsWith('.') && context.parentURL?.startsWith(src.href))) return next(id, context);
     const url = id.startsWith('@/') ? new URL(id.slice(2), src) : new URL(id, context.parentURL);
     if (!/\.(ts|js|json)$/.test(url.pathname)) url.pathname += '.ts';
+    if(context.parentURL?.endsWith(prior)&&/\/(terrainRelief|frontierRelief)\.ts$/.test(url.pathname))url.search=prior;
     return { url:url.href, shortCircuit:true };
   },
   load(url, context, next) {
     if (!url.startsWith(src.href)) return next(url, context);
     if (url.endsWith('.json')) return {format:'module', shortCircuit:true, source:'export default '+readFileSync(new URL(url),'utf8')};
-    if (!url.endsWith('.ts')) return next(url, context);
+    if (!new URL(url).pathname.endsWith('.ts')) return next(url, context);
     let source=readFileSync(new URL(url),'utf8');
+    if(url.endsWith('/frontierRelief.ts'+prior))source=restoreInlet(source);
     return {format:'module',source:stripTypeScriptTypes(source,{mode:'transform'}),shortCircuit:true};
   },
 });
@@ -71,6 +83,114 @@ const originals=[
   'edb9edf3e440b9bb48a22d151f0b96f3dedcf5af89e15fcf510c442356830256',
 ];
 
+
+// K45 smooths the southern seam between z=470 and z=482. These are the
+// only affected grove roots in the K44 capture. Keep exact coordinates
+// rather than matching a rectangular area or accepting a second hash on
+// failure. The last two roots are culled by compact mode's seeded thinning.
+// [x, z, pre-grade ground, graded ground]
+const southRoots=[
+  [-101.6158783597275,478.61770446922174,30.624634882155085,30.87269928058059],
+  [-6.298748225635919,472.92908417608993,33.247176564578425,33.667278995055],
+  [156.5251426850917,479.75852433280863,48.58243959030307,48.84401873403123],
+  [695.3783701622814,478.66577856644284,55.734497509061164,55.995919281642074],
+  [-6.346375957886259,478.9161971765397,32.4979126389408,32.64769946390744],
+  [15.39796275086059,472.64005725362216,28.258977134913582,28.32456252313642],
+];
+const gradedSignatures=[
+  '4a720f5e7e001dcace448d4065ba970b5ee8a398b8145964b1b54a1a011c4adc',
+  'bf5765170e418fe36be6f5a8ff562d36b978baa8646849ddb071ccb047e727b2',
+];
+
+function southGrade(ground){
+  const heights=southRoots.map(([x,z])=>ground(x,z));
+  const graded=heights[0]===southRoots[0][3];
+  assert.deepEqual(heights,southRoots.map(row=>row[graded?3:2]),'unexpected or mixed southern grade');
+  return graded;
+}
+const graded=southGrade(sampleContinentHeight);
+
+const historicalHeight=graded?
+  (await import(new URL('world/render/macroTerrain.ts'+prior,src))).sampleContinentHeight:sampleContinentHeight;
+assert.equal(southGrade(historicalHeight),false,'historical terrain was not recovered');
+assert.throws(()=>southGrade((x,z)=>x===southRoots[0][0]?southRoots[0][3]:historicalHeight(x,z)),
+  /mixed southern grade/);
+
+function checkShore(assembled,compact,data){
+  const mode=Number(compact);
+  if(!graded){
+    assert.equal(data.hash,originals[mode]);
+    return;
+  }
+  const input=args(compact);
+  input[2]=historicalHeight;
+  const before=new PineAndCrystalGroves(...input);
+  try{
+    const original=signature(before);
+    assert.equal(original.hash,originals[mode],'K44 scene replay');
+    assert.deepEqual(data,{...original,hash:gradedSignatures[mode]},'K45 scene signature and budgets');
+    assert.deepEqual(assembled.stoneBounds,before.stoneBounds,'stone collisions');
+    const roots=southRoots.slice(0,compact?4:6);
+    const changed=new Map();
+    for(const [i,old] of before.crowns.entries()){
+      const current=assembled.crowns[i];
+      const root=roots.find(([x,z])=>x===old.x&&z===old.z);
+      if(!root){
+        assert.deepEqual(current,old,'tree outside the inlet '+i);
+        continue;
+      }
+      const [,z,low,high]=root;
+      assert.ok(z>470&&z<482&&high>low&&high-low<.43);
+      assert.equal(old.y,low-.09,'K44 planting height');
+      assert.deepEqual(current,{...old,y:high-.09},'only the planting height may change');
+      changed.set(root,new Set());
+    }
+    assert.equal(changed.size,roots.length);
+    const tiles=g=>{
+      const list=[];
+      g.group.traverse(o=>{if(o.isInstancedMesh)list.push(o);});
+      return list;
+    };
+    const a=tiles(before),b=tiles(assembled);
+    assert.equal(a.length,b.length);
+    const bends=[];
+    const at=(matrix,start)=>roots.find(([x,z])=>Math.fround(x)===matrix[start+12]&&Math.fround(z)===matrix[start+14]);
+    let shiftCount=0;
+    for(const [index,mesh] of b.entries()){
+      const old=a[index];
+      const from=old.instanceMatrix.array,to=mesh.instanceMatrix.array;
+      assert.equal(from.length,to.length);
+      const beforeColour=old.instanceColor?.array,colour=mesh.instanceColor?.array;
+      assert.equal(beforeColour?.length,colour?.length);
+      // Bark stores root-bend bytes in the otherwise unused RGB slots.
+      // They sample the soil beside the trunk, not merely its centre.
+      if(colour)for(let j=0;j<colour.length;j++){
+        if(beforeColour[j]===colour[j])continue;
+        const root=at(to,Math.floor(j/3)*16);
+        assert.ok(root&&mesh.geometry.attributes.groveRoot,'colour drift outside fitted roots');
+        bends.push([roots.indexOf(root),j%3,beforeColour[j]*16777216,colour[j]*16777216]);
+      }
+      for(let j=0;j<to.length;j++){
+        if(to[j]===from[j])continue;
+        assert.equal(j%16,13,'only matrix Y translations can change');
+        const root=at(to,j-13);
+        assert.ok(root,'moved a non-coastal instance');
+        assert.equal(from[j],Math.fround(root[2]-.09-.30));
+        assert.equal(to[j],Math.fround(root[3]-.09-.30));
+        const attrs=mesh.geometry.attributes;
+        const part=attrs.groveRoot?'trunk':attrs.dabColour?'foliage':null;
+        assert.ok(part&&!changed.get(root).has(part),'missing or duplicate tree part');
+        changed.get(root).add(part);
+        shiftCount++;
+      }
+    }
+    for(const parts of changed.values())assert.deepEqual(parts,new Set(['trunk','foliage']));
+    assert.equal(shiftCount,2*roots.length);
+    assert.deepEqual(bends,[[2,0,0,31],[3,0,compact?7:8,0],[3,2,0,10]],'unexpected root refit');
+    console.log('replayed K44 southern grove',{compact,trees:changed.size,shiftCount,bends:bends.length});
+  }finally{before.dispose();}
+}
+
 // The revised river/shore grades admit 27 more trees (17 on compact).
 // Check every trunk and rock against the actual collision index, including
 // relocated stems that are unlikely to be found by the random probes.
@@ -119,7 +239,7 @@ for(const compact of [false,true]){
   assert.ok(assembled instanceof PineAndCrystalGroves);
   const data=signature(assembled);
   checkPopulation(assembled,compact,data);
-  assert.equal(data.hash,originals[Number(compact)]);
+  checkShore(assembled,compact,data);
   const direct=new PineAndCrystalGroves(...args(compact));
   assert.deepEqual(signature(direct),data);
   compareProbes(assembled,direct);

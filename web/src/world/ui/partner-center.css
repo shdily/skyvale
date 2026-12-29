@@ -172,8 +172,25 @@
 .pc__banner {
   position:relative;display:flex;flex-direction:column;align-items:center;
   min-width:0;overflow:hidden;border-radius:10px;
-  background:linear-gradient(var(--pc-light,transparent 36%,#81c8b942 55%,#8fcac6f0 74%,#8eafcc)),
-    url('/art/panels/silverleaf-grove.webp') 63% center/cover #8fcac6;
+  background:linear-gradient(var(--pc-light,transparent 36%,#f9ecca 78%,#efce91)),
+    radial-gradient(ellipse at 50% 49%,#b3eee2,#5da7b1 56%,#23687b);
+}
+/* Reserve the painting's own space. The live portrait below it keeps
+   its pointer capture, keyboard slider and independently sized canvas. */
+.pc__market {
+  position:relative; flex:none; width:100%; aspect-ratio:1672/941;
+  pointer-events:none; user-select:none;
+  background:var(--folio-pass,none) center / cover no-repeat,#174559;
+  & img {
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; object-position:51% 43%;
+  }
+  &::after {
+    content:""; position:absolute; inset:0;
+    background:var(--folio-stitch,none) left bottom repeat-x;
+    box-shadow:inset 0 0 0 1px #ac783f;
+    border-radius:10px 10px 0 0;
+  }
 }
 .pc__portrait {
   flex:1;min-height:95px;width:100%;position:relative;display:grid;
@@ -243,13 +260,28 @@
 @media(max-width:540px) {
   .pc__landing {grid-template-columns:1fr;--pc-cell:72px;}
   .pc__banner {
-    --pc-light:90deg,transparent 12%,#8fcac6f0 32%,#8eafcc;
-    flex-direction:row;gap:7px;padding-right:8px;
+    --pc-light:90deg,transparent 10%,#f9ecca 34%,#efce91;
+    display:grid;grid-template-columns:27% minmax(0,1fr) auto;
+    grid-template-rows:clamp(92px,19dvh,166px) minmax(86px,auto);
   }
-  .pc__portrait {height:110px;flex:none;width:32%;}
-  .pc__lead {padding:4px 0;}
-  .pc__camp {margin:0 0 0 auto;width:auto;}
+  .pc__market {grid-column:1/-1;height:100%;aspect-ratio:auto;}
+  .pc__portrait {height:100%;min-height:86px;}
+  .pc__lead {padding:6px 3px;font-size:12px;line-height:1.35;}
+  .pc__lead strong {font-size:16px;}
+  .pc__camp {margin:0 6px 0 0;width:auto;}
   .pc__chips {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-height:540px) and (min-width:541px) {
+  .pc__banner {
+    display:grid;grid-template-columns:43% minmax(0,1fr);
+    grid-template-rows:clamp(68px,24dvh,128px) minmax(min-content,1fr) auto;
+    background:linear-gradient(90deg,transparent 5%,#f8e9c5e8 43%,#f4dda9),
+      radial-gradient(ellipse at 22% 63%,#b3eee2,#4c929d);
+  }
+  .pc__market {grid-column:1/-1;height:100%;aspect-ratio:auto;}
+  .pc__portrait {height:100%;min-height:78px;}
+  .pc__lead {padding:4px 5px 4px 0;font-size:12px;overflow-wrap:anywhere;}
+  .pc__camp {grid-column:1/-1;justify-self:center;margin-bottom:5px;}
 }
 
 /* Keep text-heavy sections legible over the painted backdrop. */

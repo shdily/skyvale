@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-const { values } = parseArgs({ options: { pack: { type: 'string' }, details:{type:'boolean'}, 'local-camera':{type:'boolean'} } });
+const { values } = parseArgs({ options: { pack: { type: 'string' }, details:{type:'boolean'}, pillar:{type:'boolean'}, 'local-camera':{type:'boolean'} } });
 const pack = resolve(values.pack ?? 'private-assets/hd-pack/');
 const manifest = resolve(pack,'pack-manifest.json');
 const { models } = values.pack || existsSync(manifest) ? JSON.parse(readFileSync(manifest,'utf8')) : { models: [] };
@@ -125,7 +125,8 @@ const p=v();
 const round=n=>Math.round(n*1e4)/1e4;
 
 const actions=['pet','feed','highFive','cheer'];
-async function pair(hd,id,width,height,zoom,hz,visit,post=false,preview=false) {
+const pillar={x:29.06,z:-51.41,radius:.25,bottom:-10,top:22};
+async function pair(hd,id,width,height,zoom,hz,visit,post=false,preview=false,interrupted) {
   globalThis.useHd=hd;
   const phone=height<700;
   const dt=1/hz;
@@ -133,13 +134,14 @@ async function pair(hd,id,width,height,zoom,hz,visit,post=false,preview=false) {
   window.innerHeight=height;
   camera.aspect=aspect;
   camera.fov=Math.max(44,Math.atan(Math.tan(49*Math.PI/360)/Math.pow(phone?Math.max(1,aspect/(16/9)):1,.35))*360/Math.PI);
+  if(interrupted)camera.fov=46;
   camera.updateProjectionMatrix();
   const cruise=new GroundTravelController({camera,domElement:new EventTarget(),reduceMotion:false,visibleGround:sampleContinentHeight});
   if(phone)cruise.usePhoneCamera();
   assert(preview ? cruise.restoreGroundPosition(-59,2,Math.PI/2) : cruise.restoreGroundPosition(30,-51,0));
-  if(post)cruise.setExclusions([{x:33.5,z:-48.1,radius:.27,top:8.1}]);
+  if(post)cruise.setExclusions([interrupted ? pillar : {x:33.5,z:-48.1,radius:.27,top:8.1}]);
   cruise.setCameraView(preview ? .11 : .14,zoom);
-  cruise.lockInput({pauseFlight:true});
+  if(!interrupted)cruise.lockInput({pauseFlight:true});
   const hero=new PlayerAdventurer(false,'rowan');
   const wild=id==='mist-fox',mount=id==='foundation';
   const partner=wild?new VisitingPartner(cruise,phone):mount?new FoundationCompanion(phone):new ModelCompanion();
@@ -150,7 +152,7 @@ async function pair(hd,id,width,height,zoom,hz,visit,post=false,preview=false) {
   hero.updateGround(0,player,cruise.playerYaw+Math.PI,cruise.telemetry);
   if(wild)partner.select(id,false,'preview');
   else if(mount)partner.setQuality(2);
-  else partner.setSpecies(companionById(id));
+  else partner.setSpecies(companionById(id),interrupted ? 2 : undefined);
   const actor=wild ? partner.sceneActor : partner;
   await actors.waitForHdActors();
   assert(hero.ready && !!hero.hd===hd && !!actor.hd===hd && (!wild || partner.ready),id+' asset');
@@ -158,17 +160,19 @@ async function pair(hd,id,width,height,zoom,hz,visit,post=false,preview=false) {
   hero.hd?.setGroundSampler(ground);
   actor.hd?.setGroundSampler(ground);
   const idle=()=>{
-    cruise.update(dt);
+    if(interrupted && cruise.inputLocked)cruise.updateConversationCamera(dt);
+    else cruise.update(dt);
     cruise.getVisualPlayerPosition(player);
     hero.updateGround(dt,player,cruise.playerYaw+Math.PI,cruise.telemetry);
     if(wild)partner.update(dt,false);
     else if(mount)partner.update(dt,true,false,false,0,false,cruise);
-    else partner.update(dt,false,false,phone,undefined,0,cruise);
+    else partner.update(dt,false,false,phone,cruise.inputLocked ? undefined : cruise,cruise.telemetry.speed,cruise);
     scene.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
   };
-  for(let i=0;i<8;i++)idle();
-  for(const action of actions) {
+  for(let i=0;i<(interrupted?4:8);i++)idle();
+  if(interrupted) {cruise.lockInput({pauseFlight:true});cruise.resumeFollow();}
+  for(const action of interrupted ? [interrupted] : actions) {
     const start=()=>{
       if(wild)partner.play(action);
       else assert(partner.interactWithPlayer(action,hero.group));
@@ -189,7 +193,7 @@ async function pair(hd,id,width,height,zoom,hz,visit,post=false,preview=false) {
 
 // Build a CPU-only ray surface from the same animated vertices used by draw.
 // Skin once per sampled frame, before testing individual rays.
-const prepared=new WeakMap(),gloveCache=new WeakMap();
+const prepared=new WeakMap(),gloveCache=new WeakMap(),otherGlove=new WeakMap();
 const countOf=g=>g.index?.count??g.attributes.position.count;
   const indexOf=(g,i)=>g.index?g.index.getX(i):i;
   function faces(mesh,keep) {
@@ -200,13 +204,15 @@ const countOf=g=>g.index?.count??g.attributes.position.count;
     }
     return list;
   }
-  function glove(mesh,hd) {
-    if (gloveCache.has(mesh)) return gloveCache.get(mesh);
+  function glove(mesh,hd,side) {
+    const cache=side<0 ? otherGlove : gloveCache;
+    if (cache.has(mesh)) return cache.get(mesh);
     const g=mesh.geometry, {skinIndex,skinWeight,position}=g.attributes;
     let offsets=[];
     if (hd) {
-      const ix=mesh.skeleton.bones.findIndex(b=>b.name==='hand_l' && b.parent?.name==='forearm_l');
-      const bone=mesh.skeleton.bones[ix], socket=bone?.getObjectByName('socket_offhand');
+      const arm=side<0 ? 'r':'l';
+      const ix=mesh.skeleton.bones.findIndex(b=>b.name==='hand_'+arm && b.parent?.name==='forearm_'+arm);
+      const bone=mesh.skeleton.bones[ix], socket=bone?.getObjectByName(side<0?'socket_weapon':'socket_offhand');
       if (bone && socket && skinIndex && skinWeight) {
         const toHand=mesh.skeleton.boneInverses[ix].clone().multiply(mesh.bindMatrix);
         const radius=bone.position.length()*.38;
@@ -217,14 +223,14 @@ const countOf=g=>g.index?.count??g.attributes.position.count;
         }
         offsets=faces(mesh,(a,b,c)=>eligible[a] && eligible[b] && eligible[c]);
       }
-    } else if (mesh.parent?.name==='hand_r' && mesh.name!=='trail_sabre') {
+    } else if (mesh.parent?.name===(side<0?'hand_l':'hand_r') && mesh.name!=='trail_sabre') {
       offsets=faces(mesh,()=>true);
     }
-    gloveCache.set(mesh,offsets);
+    cache.set(mesh,offsets);
     return offsets;
   }
 
-function bodyParts(root,hd,hero) {
+function bodyParts(root,hd,hero,side=1) {
   const list=[];
   root.traverseVisible(node=>{
     if(!node.isMesh || !node.material.visible || node.material.opacity<.25 ||
@@ -238,9 +244,9 @@ function bodyParts(root,hd,hero) {
       part=new THREE.Mesh(geometry,node.material);
       part.matrixAutoUpdate=false;
       part.name=node.name || node.parent.name;
-      if(hero && (!hd || node.isSkinnedMesh)) part.hand=glove(node,hd);
       prepared.set(node,part);
     }
+    if(hero && (!hd || node.isSkinnedMesh)) part.hand=glove(node,hd,side);
     if(node.isSkinnedMesh) {
       const pos=part.geometry.attributes.position;
       for(let i=0;i<pos.count;i++) {
@@ -265,10 +271,10 @@ function firstHit(origin,point,parts) {
   ray.intersectObjects(parts,false,hits);
   return hits[0];
 }
-function geometry(hero,actor,action) {
+function geometry(hero,actor,action,side=1) {
   const hd=!!hero.hd;
   const travel=hero.group.getObjectByName('adventurer_asset');
-  const human=bodyParts(travel,hd,true),animal=bodyParts(actor.group,!!actor.hd,false);
+  const human=bodyParts(travel,hd,true,side),animal=bodyParts(actor.group,!!actor.hd,false);
   const glove=human.find(m=>m.hand?.length);
   const eyes=hero.eyePosition(v()),center=actor.group.getWorldPosition(v());
   center.y+=actor.centerY ?? (actor.body.hover && !actor.hd ? 0 : actor.body.height*.5);
@@ -604,9 +610,79 @@ async function cameraSuite() {
   report.obstacle=summary(rows.filter(r=>r.post));
 }
 
+// Replay the near-post menu exit separately, including the frame on which
+// an unpaused dash moves the pivot across the original return orbit.
+async function pillarSuite() {
+  const {releaseFieldTouch}=await load('nodes/partnerReactions');
+  function run({name,id,dt,hz,action,duration,hero,partner,actor,idle,cruise,start}) {
+    const lens=new GestureCamera(camera,(a,b,r)=>cruise.clearBattleView(a,b,r));
+    const menu=()=>{
+      lens.restore();
+      idle();
+      lens.update(hero,actor,partner.partnerAction,partner.partnerPhase,dt);
+      report.frames++;
+    };
+    let gap=Infinity,step=0,angle=0,clearance=Infinity,mm=0;
+    const measure=()=>{
+      for(const mesh of bodyParts(actor.group,!!actor.hd,false)) {
+        const position=mesh.geometry.attributes.position;
+        for(let i=0;i<position.count;i++) {
+          p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
+          if(p.y<pillar.bottom || p.y>pillar.top)continue;
+          gap=Math.min(gap,Math.hypot(p.x-pillar.x,p.z-pillar.z)-pillar.radius);
+        }
+      }
+    };
+    for(let i=0;i<Math.round(1.9*hz);i++)menu();
+    measure();
+    start();
+    for(let i=0;i<Math.ceil(.48*duration*hz);i++) {menu();measure();}
+    assert(actor.group.position.x<0 && gap>0,name+' companion crossed pillar');
+    if(action!=='cheer') {
+      mm=1000*geometry(hero,actor,action,-1).nearest;
+      assert(mm<18,name+' missed opposite palm '+mm);
+    }
+    const prev=camera.position.clone(),rotation=camera.quaternion.clone();
+    cruise.returnFromInteraction(()=>{
+      lens.reset();
+      releaseFieldTouch(actor.group);
+      if(id==='mist-fox')partner.select();
+    });
+    assert(cruise.returnLens?.active && camera.position.distanceTo(prev)<1e-6 &&
+      rotation.angleTo(camera.quaternion)<1e-6,name+' snapped at close');
+    cruise.unlockInput();
+    cruise.setMoveInput(0,1);
+    cruise.setSprintInput(true);
+    report.interruptions++;
+    const line=new THREE.Line3(),post=v().set(pillar.x,0,pillar.z);
+    for(let i=1;i<=Math.ceil(hz*2.1);i++) {
+      if(i===2)assert(cruise.dodge(),name+' missing dodge');
+      idle();
+      report.frames++;
+      step=Math.max(step,prev.distanceTo(camera.position));
+      angle=Math.max(angle,rotation.angleTo(camera.quaternion)*180/Math.PI);
+      line.start.copy(camera.position).setY(0);
+      line.end.copy(cruise.pivot).setY(0);
+      clearance=Math.min(clearance,line.closestPointToPoint(post,true,p).distanceTo(post)-pillar.radius);
+      assert(!cruise.lensBlocked(camera.position) && Math.abs(p.copy(cruise.pivot).project(camera).x)<1,
+        name+' blocked view');
+      prev.copy(camera.position);
+      rotation.copy(camera.quaternion);
+    }
+    assert(!cruise.returnLens.active && !cruise.returnLens.applied,name+' travel pose did not resume');
+    assert(step<1.55 && angle<10 && clearance>.17,name+' dodge cut '+[step,angle,clearance]);
+    rows.push({name,gap:round(gap),mm:round(mm),step:round(step),angle:round(angle),clearance:round(clearance)});
+  }
+  for(const hd of bank.size ? [false,true] : [false])
+    for(const id of ['moss','mist-fox'])
+      for(const action of actions)await pair(hd,id,844,390,6,20,run,true,false,action);
+  if(bank.size)for(const id of ['moss','mist-fox'])await pair(true,id,844,390,6,60,run,true,false,'cheer');
+  report.pillar=rows;
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
   try {
-    await withGestureActors(cameraSuite);
+    await withGestureActors(values.pillar ? pillarSuite : cameraSuite);
   } catch(error) {
     report.errors.push(String(error.stack ?? error));
   }

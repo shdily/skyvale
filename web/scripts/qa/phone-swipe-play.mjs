@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 const [base,out,which='wechat,qq']=process.argv.slice(2);
 const url=new URL(base);
 url.searchParams.set('playtest','1');
-url.hash='/world';
+const excluded = /tensorflow|tfjs|\/tf-(?:core|cpu|webgl|learning)\b|\/(?:features|train|world\/theater|courses|lessons?)\/|\/(?:study(?:Routes|Actions|Progress)?|(?:Home|Start|Chapter|TrainLab|Atlas|Pipeline|FirstRun|Code)Page|stationModels|chapterSimSpecs|atlasData|learning)(?:[./-]|$)/i;
 const browser=await chromium.launch({channel:'chrome'});
 await mkdir(out,{recursive:true});
 const results=[];
@@ -21,7 +21,11 @@ try{
     const page=await browser.newPage({viewport,screen:viewport,deviceScaleFactor:3,isMobile:true,hasTouch:true,userAgent:ua});
     const row={host,documents:0,errors:[],drag:[],shots:[]};
     results.push(row);
-    page.on('request',r=>{if(r.resourceType()==='document' && r.frame()===page.mainFrame())row.documents++});
+    page.on('request',r=>{
+      if(r.resourceType()==='document' && r.frame()===page.mainFrame())row.documents++;
+      const path=decodeURIComponent(new URL(r.url()).pathname);
+      if(excluded.test(path))row.errors.push('Unexpected module '+path);
+    });
     page.on('pageerror',e=>row.errors.push(e.message.replace(/https?:\S+/g,'<asset>').slice(0,180)));
     page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|SHADER ERROR|context lost/i.test(m.text()))row.errors.push(m.text().slice(0,140))});
     await page.addInitScript(deny=>{
@@ -99,6 +103,7 @@ try{
       assert.equal(res.requests,host==='qq'?0:1);
     };
     try{
+      url.hash=host==='qq'?'':'/world';
       await page.goto(url.href,{waitUntil:'commit'});
       await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.__worldPerf?.active>0 &&
         !document.querySelector('.world__loading'),null,{timeout:120000});
@@ -148,10 +153,33 @@ try{
       assert.equal(row.from.z,row.to.z);
       assert.ok(row.from.y>row.to.y);
       assert.equal(row.documents,1);
-      await page.getByRole('button',{name:'展开菜单',exact:true}).tap();
-      await page.getByRole('button',{name:'开始界面',exact:true}).tap();
-      await wait(()=>location.hash==='#/start' && document.querySelector('.journey-start [data-mode="study"]') && !document.fullscreenElement && !document.querySelector('.world__canvas') &&
-        !document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
+      const tap=name=>page.getByRole('button',{name,exact:true}).tap();
+      await tap('展开菜单');
+      await tap('游戏设置');
+      const preferences=page.locator('.world__preferences[open]');
+      await preferences.getByRole('group',{name:'设置分类'}).waitFor();
+      assert.ok(await preferences.evaluate(el=>el.querySelector('summary')===document.activeElement));
+      await preferences.getByRole('button',{name:'音画',exact:true}).tap();
+      assert.equal(await preferences.getAttribute('data-page'),'sound');
+      await tap('关闭旅图');
+      await preferences.waitFor({state:'hidden'});
+      await page.evaluate(()=>{location.hash='#/start'});
+      await page.waitForURL(u=>u.hash==='#/start');
+      await wait(()=>window.sweep.canvas.isConnected && window.sweep.canvas===document.querySelector('.world__canvas canvas')
+        && document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
+      if(host==='wechat'){
+        await tap('展开菜单');
+        await tap('退出全屏');
+        await wait(()=>!document.fullscreenElement);
+      }
+      await tap('跳跃');
+      await wait(()=>window.__worldPerf.jumping);
+      await wait(()=>!window.__worldPerf.jumping);
+      row.resumed=await page.evaluate(()=>({...window.touchStats,fullscreen:!!document.fullscreenElement,
+        attached:window.sweep.canvas===document.querySelector('.world__canvas canvas')}));
+      assert.ok(row.resumed.attached && !row.resumed.fullscreen);
+      assert.equal(row.resumed.loss,0);
+      assert.equal(row.resumed.requests,host==='qq'?0:1);
       assert.equal(row.documents,1);
       assert.deepEqual(row.errors,[]);
       row.passed=true;

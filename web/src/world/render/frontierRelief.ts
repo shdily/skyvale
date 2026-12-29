@@ -280,7 +280,20 @@ function farHeight(x:number,z:number,old:number) {
   h=Math.max(h,-6.5+13.5*(1-blend(tower+.105*grain,.5,1.34)));
   const lagoon=Math.hypot((x-224)/50,(z-573)/36);
   h=Math.max(h,-6+3.8*(1-blend(lagoon+.21*roll,.55,1.3)));
-  return old+(h-old)*blend(z+21*roll+10*grain,474,546);
+  let tide=z+21*roll+10*grain;
+  let apron=0;
+  // The inlet starts at 474, but its warped edge can run north of 470.
+  // Remove just that overhang at the join and release it over twelve metres.
+  // Preserve the old bed wherever the inlet already meets it continuously.
+  if(z<482) {
+    const lead=21*(terrainNoise(x*.026,470*.038)-.5)+10*(terrainNoise(x*.103,470*.091)-.5);
+    if(lead>4) {
+      tide-=(lead-4)*(1-blend(z,470,482));
+      // A short gravel shoulder carries the high western spur over the lip.
+      apron=1.5*blend(old,75,85)*blend(lead,9.5,11.5)*(z-470)*(1-blend(z,473,482));
+    }
+  }
+  return old+(h-old)*blend(tide,474,546)+apron;
 }
 
 const trails=FRONTIER_TRAILS.flatMap(path=>path.slice(1).map(([x,z,y],i)=>{

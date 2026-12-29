@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="dark" data-surface="game">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta
       name="description"
       content="随风探访七片群岛，与精灵结契，一起寻找长夜尽头的星光。"
@@ -17,8 +17,7 @@
     <title>Skyvale · 苍岚之境｜御风群岛与灵契纪行</title>
     <script>
       (function () {
-        // Match router.ts and settings.ts before the React handoff.
-        var path = location.hash.replace(/^#/, '').split('?', 1)[0].replace(/\/+$/, '');
+        // Resolve display preferences before the first landscape frame.
         var settings = {};
         try {
           var record = JSON.parse(localStorage.getItem('mtlab.settings') || 'null');
@@ -27,12 +26,11 @@
             settings = record.state;
           }
         } catch (_) {}
-        var optional = /^\/(?:chapter\/[\w.-]+|atlas(?:\/[\w.-]+)?|lab|code|first|pipeline)$/.test(path) || location.hash.indexOf('#exp=') === 0;
-        var game = path === '/world' || ((!path || optional) && settings.gameMode !== 'study');
-        document.documentElement.dataset.surface = game ? 'game' : 'web';
+
         // Keep the same shuffled order across the HTML shell and the React
         // handoff. Keep these illustrations small enough for mobile too.
-        var posters = ['first-light.webp', 'bellwind-harbor.webp', 'starfall-lake.webp', 'silverleaf-grove.webp'];
+        var posters = ['first-light.webp', 'bellwind-harbor.webp', 'starfall-lake.webp', 'silverleaf-grove.webp',
+          'harbor-trail.webp', 'whale-aurora.webp'];
         for (var i = posters.length - 1; i > 0; i--) {
           var j = Math.floor(Math.random() * (i + 1));
           var swap = posters[i];
@@ -44,10 +42,7 @@
           sessionStorage.setItem('skyvale.lastPoster', posters[0]);
         } catch (e) { /* Storage can be unavailable in embedded browsers. */ }
         document.documentElement.dataset.posters = posters.join(' ');
-        // Fill the landscape display before the loading art or WebGL mounts.
-        if (game) {
-          document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
-        }
+
         var poster = document.createElement('link');
         poster.rel = 'preload';
         poster.as = 'image';
@@ -58,7 +53,7 @@
         document.documentElement.style.setProperty('--poster-focus', portrait ? '50%' : '69%');
         var theme = settings.theme;
         if (theme === 'system') theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        document.documentElement.dataset.theme = theme === 'light' || theme === 'dark' ? theme : game ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme === 'light' || theme === 'dark' ? theme : 'dark';
         if (settings.motion === 'reduced') document.documentElement.dataset.motion = 'reduced';
       })();
     </script>

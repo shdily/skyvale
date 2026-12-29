@@ -13,6 +13,11 @@ const text = (name, base = import.meta.url) => readFileSync(new URL(name, base),
 const owners = [...text('ownership.md').matchAll(/^\| ([A-F]\d+[a-z]?) \|/gm)].map(match => match[1]);
 assert.equal(owners.length, 30);
 assert.equal(new Set(owners).size, owners.length);
+assert.deepEqual([...owners].sort(), [
+  'A2', 'A3', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7',
+  'C1', 'C2', 'C3', 'C4', 'C5a', 'C5b', 'C6', 'D1', 'D2', 'D3', 'D4',
+  'E1', 'E1g', 'E2', 'E3', 'E4', 'E5', 'E6', 'F1', 'F2', 'F3',
+]);
 const schema = JSON.parse(text('public/pack-manifest.schema.json', web));
 const { buildSync } = createRequire(new URL('package.json', web))('esbuild');
 const bundle = buildSync({
@@ -22,6 +27,8 @@ const bundle = buildSync({
     contents: [
       "export { Color, DirectionalLight, Vector2, Vector3, Vector4 } from 'three'",
       "export { useSettings } from './src/app/settings'",
+      "export { RUIN_IDS, readRuinProgress } from './src/app/progress'",
+      "export { computeAdventureFlow } from './src/world/rpg/knowledgeFlow'",
       "export { ADVENTURE_GATES } from './src/world/render/adventureLocations'",
       "export { REQUIRED_NAME, PACK_PATH } from './scripts/hdPack'",
       "export { filterCoarseMesh } from './scripts/coarseAssets'",
@@ -37,8 +44,44 @@ const bundle = buildSync({
   platform: 'node', bundle: true, format: 'esm', write: false,
 });
 const api = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
-assert.equal(api.useSettings.getState().gameMode, 'adventure');
+// DOM-backed route behavior is covered by the adventure-entry fixtures.
+const guide = text('modes.md');
+const settings = api.useSettings.getState();
+assert.equal(settings.gameMode, 'adventure');
+assert.equal(api.useSettings.persist.getOptions().name, 'mtlab.settings');
+const storageSource = text('src/app/appSave.ts', web);
+for (const key of ['echo-isles', 'echo-isles-playtest', 'mtlab.game.v1', 'mtlab.progress.v1',
+  'mtlab.world.checkpoint.v1', 'mtlab.world.quests.v1', 'mtlab.world.weather']) {
+  assert.ok(storageSource.includes("'" + key + "'") && guide.includes('\x60' + key + '\x60'), key);
+}
+
+// Only real boolean receipts can light a ruin. Explicit empty progress wins over legacy flags.
+assert.equal(new Set(api.RUIN_IDS).size, 21);
+const previous = { quizSolved: { '1.1': true, '1.2': 'false' }, knowledge: { data: true } };
+assert.deepEqual(api.readRuinProgress(previous).litRuins, { '1.1': true, '1.4': true });
+assert.deepEqual(api.readRuinProgress({ ...previous, litRuins: {} }).litRuins, {});
+assert.equal(api.readRuinProgress({ discovered: { '2.1': true } }).legacyGateAccess, 1);
+assert.equal(api.readRuinProgress({ discovered: { '3.1': true } }).legacyGateAccess, 2);
+assert.equal(api.readRuinProgress({ litRuins: {}, legacyGateAccess: 3 }).legacyGateAccess, 0);
+
 assert.deepEqual(api.ADVENTURE_GATES.map(gate => gate.required), [3, 4]);
+for (const [index, entries] of [['dawn-cavern'], ['mirror-illusion', 'waterfall-grotto']].entries()) {
+  const required = api.ADVENTURE_GATES[index].required;
+  const ids = api.RUIN_IDS.filter(id => id.startsWith((index + 1) + '.'));
+  const opens = (count, legacyGateAccess, cleared) => {
+    const marks = Object.fromEntries(ids.slice(0, count).map(id => [id, true]));
+    const sanctuaries = cleared ? { [cleared]: { cleared: true } } : {};
+    const flow = api.computeAdventureFlow(marks, { sanctuaries, legacyGateAccess });
+    return index === 0 ? flow.gate1Unlocked : flow.gate2Unlocked;
+  };
+  assert.equal(opens(required, index), false);
+  assert.equal(opens(required, index + 1), true);
+  assert.equal(opens(required - 1, 2), false);
+  for (const entry of entries) {
+    assert.equal(opens(required, 0, entry), true);
+    assert.equal(opens(required - 1, 0, entry), false);
+  }
+}
 assert.equal(api.HD_MANIFEST_NAME, 'pack-manifest.json');
 assert.equal(api.REQUIRED_NAME, 'required-entities.json');
 assert.equal(api.PACK_PATH, 'hd-pack/');
@@ -308,6 +351,7 @@ const rejects = [{ version: 2, models }, { version: 1, models: [] }, { version: 
   ...invalidModels.map(patch => ({ version: 1, models: [{ ...first, ...patch }] }))];
 for (const bad of rejects) assert.throws(() => assertHdManifest(bad), /Invalid HD pack manifest/);
 console.log(JSON.stringify({ status: 'PASS', owners: owners.length, mode: api.useSettings.getState().gameMode,
+  ruins: api.RUIN_IDS.length, gates: api.ADVENTURE_GATES.length,
   windWriter: api.WeatherSystem.name, maxCloudError, maxRainError, flashes,
   mistCases: mistCases.length + api.WEATHER_PRESETS.length, invalidMotion: badMotion.length,
   steps, maxWindError: maxError, uniformRefs: refs.length, weatherPresets: api.WEATHER_PRESETS.length,

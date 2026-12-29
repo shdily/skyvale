@@ -140,7 +140,8 @@ function install(live) {
     return {bands,histogram:{Y:bins(stats[0].y),C:bins(stats[0].c),hue:[...stats[0].h]}};
   }
 
-  if(!live)return {colour,index,accumulate};
+  const settled=(perf,weather)=>perf?.weather===weather && Number.isFinite(perf.skyDelta) && perf.skyDelta<.03;
+  if(!live)return {colour,index,accumulate,settled};
 
   // readPixels(DEPTH_COMPONENT, ...) is not a portable WebGL2 operation.
   // Read the same resolved sampler as the film pass via transform feedback.
@@ -222,10 +223,20 @@ function install(live) {
           frames:0,errors,
           gpu:gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),
           version:gl.getParameter(gl.VERSION),
-          take:()=>new Promise((resolve,reject)=>{
+          take:expectedWeather=>new Promise((resolve,reject)=>{
             require(!request,'Concurrent palette read');
             const timer=setTimeout(()=>{request=null;reject(Error('No presented film frame'));},16000);
-            request=view=>{
+            let deferredFrames=0;
+            request=function sample(view){
+              // A region can change the lighting target after waitForFunction
+              // returns. Check the presented frame before any readback. Keep
+              // the original deadline, error history and all pose assertions.
+              if(!settled(window.__worldPerf,expectedWeather) ||
+                  document.querySelector('.world__loading,.world__crossing,.world__context-note')){
+                deferredFrames++;
+                request=sample;
+                return;
+              }
               clearTimeout(timer);
               try{
                 const {rt,cam}=view;
@@ -246,7 +257,7 @@ function install(live) {
                 require(gl.getError()===gl.NO_ERROR && !errors.length && !gl.isContextLost(),'WebGL error during audit');
                 const {x,y,z,heading,skyHigh,weather,skyDelta}=window.__worldPerf;
                 const eye=cam.matrixWorld.elements.slice(12,15);
-                resolve({frame:meter.frames,buffer:[width,height],grid:[nx,ny],position:[x,y,z],
+                resolve({frame:meter.frames,deferredFrames,buffer:[width,height],grid:[nx,ny],position:[x,y,z],
                   heading,skyHigh,weather,skyDelta,eye,fov:cam.fov,...stats});
               }catch(error){reject(error);}
             };
@@ -327,7 +338,12 @@ function summarize(views) {
 }
 
 function selfTest(){
-  const {colour,index,accumulate}=install(false);
+  const {colour,index,accumulate,settled}=install(false);
+  // Crystal crest crossed the previous readiness gate, then presented a
+  // frame with a fresh local lighting target. Never sample that transition.
+  const clear=skyDelta=>settled({weather:'clear',skyDelta},'clear');
+  assert.deepEqual([0,.17679083841727103,.03,.029,NaN].map(clear),[true,false,false,true,false]);
+  assert(!settled({weather:'snow',skyDelta:0},'clear'));
   assert.equal(routes.length,27);
   assert.equal(new Set(routes.map(r=>r.id)).size,routes.length);
   for(const id of ['harbor','shore','whale','falls','orchard','dunes','crown','sky']){
@@ -444,7 +460,7 @@ async function run() {
         window.__worldPerf.weather===weather && window.__worldPerf.skyDelta<.03 &&
         !document.querySelector('.world__loading,.world__crossing,.world__context-note'),
         {frame,weather:route.weather},20000);
-      const sample=await page.evaluate(()=>window.__paletteAudit.take());
+      const sample=await page.evaluate(weather=>window.__paletteAudit.take(weather),route.weather);
       const view={...route,...sample,relative:relative(sample.bands)};
       report.views.push(view);
       assert(sample.frame>frame);

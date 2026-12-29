@@ -1,6 +1,6 @@
 import { expandedSpeciesById } from '../rpg/petStats';
 import { Color, Group, Mesh, ShaderMaterial, type Object3D } from 'three';
-import { FieldRig, type FieldGesture } from './roamingRig';
+import { FieldRig, type FieldGesture, type SwimLine } from './roamingRig';
 import { acquireHd, type HdHandle } from '../nodes/hdActors';
 import { getHdModel } from '../nodes/assetRegistry';
 import type { HeightAt } from './renderedGround';
@@ -24,6 +24,7 @@ export interface RoamingModel {
   readonly centerY: number;
   readonly crest: number;
   readonly aquatic: boolean;
+  waterline?: SwimLine;
   readonly shown?: () => boolean;
   pose(time: number, alert: number, dt?: number, distance?: number, speed?: number, startled?: boolean,
     gesture?: FieldGesture, following?: boolean): void;
@@ -95,6 +96,12 @@ export function createRoamingModel(id:string,compact=false, ground?: HeightAt, s
         if (flies) {
           lift=.65+.12*Math.sin(time*1.5);
           actor.root.position.y=lift/scale;
+        } else if (aquatic && this.waterline) {
+          // The mesh is the stable, metre-scaled surface anchor. Keep the
+          // skinned body, capture reticle and crown on the same dive arc.
+          lift=this.waterline.bottom;
+          actor.root.position.y=lift/scale;
+          actor.root.rotation.x=this.waterline.pitch;
         }
         const swimming=clip==='swim', airborne=clip==='fly'||clip==='glide';
         const rate=swimming ? .78+Math.min(.72,speed*1.75)

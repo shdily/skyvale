@@ -21,15 +21,18 @@ async function bundle(mode) {
     stdin: { resolveDir: root, contents: [
       "export * as game from './src/app/gameState'",
       "export * as save from './src/app/appSave'",
-      "export * as study from './src/app/studyProgress'",
-      "export * as progress from './src/app/progress'",
+      "export { parseHash, entryForRoute } from './src/app/router'",
+      "export { checkAchievements, unlockedAchievementTitles } from './src/world/state/achievements'",
       "export { useSettings } from './src/app/settings'",
       "export { playtest } from './src/app/playtest'",
       "export { computeAdventureFlow } from './src/world/rpg/knowledgeFlow'",
     ].join(';\n') },
     define: { 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': JSON.stringify(mode) },
-    bundle: true, platform: 'node', format: 'esm', write: false,
+    bundle: true, platform: 'node', format: 'esm', write: false, metafile: true,
   });
+  assert.deepEqual(Object.keys(result.metafile.inputs).filter(file =>
+    /(?:^|\/)(?:studyProgress|studyActions|StudyRoutes|ModeChoice|atlasData)\./.test(file)), [],
+    'Loading an archived save must not load a retired feature');
   const url = 'data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64');
   bundles.set(mode, url);
   return url;
@@ -99,9 +102,11 @@ const atlasKey = 'mtlab.progress.v1';
 const preferencesKey = 'mtlab.settings';
 const sessions = [];
 let starts = 0;
-async function boot(browser, mode = 'production', search = '') {
+async function boot(browser, mode = 'production', search = '', hash = '') {
+  const location = { search, hash };
   for (const [key, value] of Object.entries({
-    localStorage: browser.localStorage, indexedDB: browser.indexedDB, location: { search },
+    localStorage: browser.localStorage, indexedDB: browser.indexedDB, location,
+    window: Object.assign(new EventTarget(), { location }),
   })) Object.defineProperty(globalThis, key, { value, configurable: true });
 
   // A fresh module graph is important: appSave reads legacy keys on import.
@@ -127,7 +132,8 @@ async function test(name, run) {
     await run();
     results.passed.push(name);
   } catch (error) {
-    results.failures.push({ name, message: error.message.slice(0, 600) });
+    const line = error.stack?.match(/adventure-migration\.mjs:\d+:\d+/)?.[0];
+    results.failures.push({ name, line, message: error.message.slice(0, 600) });
   } finally {
     for (const session of sessions.splice(0)) await session.close();
   }
@@ -204,12 +210,12 @@ await test('knowledge history, missing chapters and forward fields', async () =>
   }
   assert.equal(payload.game.xp, 2330);
   assert.equal(payload.game.cores, 100);
-  app.study.setLastChapter('1.2');
-  app.study.recordChapterMastered('1.2');
+  // The old last chapter and unknown fields stay opaque across real game saves.
+  assert.equal(app.game.recordChapterMastered('1.2').isNew, true);
   const updated = await app.persisted();
-  assert.deepEqual(updated.atlas.future, atlas.future);
-  assert.deepEqual(updated.atlas.completed, flags('unlisted', '1.4', '1.2'));
-  assert.deepEqual(updated.game.litRuins, payload.game.litRuins);
+  assert.deepEqual(updated.atlas, atlas);
+  assert.deepEqual(updated.game.litRuins, { ...payload.game.litRuins, '1.2': true });
+  assert.deepEqual(updated.game.quizSolved, old.quizSolved);
 });
 
 await test('missing game or missing atlas record', async () => {
@@ -273,7 +279,7 @@ await test('production, playtest and query override separation', async () => {
   assert.deepEqual(await forceTrial.persisted(), other);
 });
 
-await test('reader, adventure, old settings and mode changes', async () => {
+await test('old settings and current gameplay stay separate from archived receipts', async () => {
   const browser = storage({
     [preferencesKey]: { version: 1, state: { mode: 'expert', motion: 'reduced', theme: 'dark' } },
     [atlasKey]: { lastChapter: '1.3', completed: flags('1.1') },
@@ -296,21 +302,105 @@ await test('reader, adventure, old settings and mode changes', async () => {
   for (const key of ['knowledge', 'quizSolved', 'studies']) assert.deepEqual(after.game[key], before.game[key], key);
   assert.ok(!Object.keys(after.game.achievements).some(id => /^acc-(know|app-|study-)/.test(id)));
   assert.ok(!after.game.discovered['2.1']);
-  settings.setGameMode('study');
-  const reader = await boot(browser);
-  assert.equal(reader.useSettings.getState().gameMode, 'study');
-  assert.equal(reader.useSettings.getState().mode, 'expert');
-  assert.equal(reader.progress.isChapterCompleted('2.2'), false);
-  assert.equal(reader.study.recordChapterMastered('3.3').isNew, true);
-  assert.equal(reader.study.recordChapterMastered('3.3').isNew, false);
-  reader.useSettings.getState().setGameMode('adventure');
-  const resumed = await boot(browser);
+  assert.deepEqual(after.game.litRuins, flags('1.1', '1.4', '2.2'));
+  for (const name of ['setMode', 'toggleMode', 'setGameMode']) assert.equal(Object.hasOwn(settings, name), false);
+  settings.setUiEffects('solid');
+  const resumed = await boot(browser, 'production', '', '#/start?guide=1');
   assert.equal(resumed.useSettings.getState().gameMode, 'adventure');
+  assert.equal(resumed.useSettings.getState().mode, 'expert');
+  assert.equal(resumed.useSettings.getState().uiEffects, 'solid');
   assert.deepEqual(resumed.snap().completed, after.game.litRuins);
   assert.deepEqual(resumed.gates(), [false, false]);
-  assert.equal(resumed.progress.isChapterCompleted('3.3'), true);
   assert.equal(resumed.game.recordChapterMastered('3.3').isNew, true);
-  assert.equal(resumed.progress.isChapterCompleted('2.2'), false);
+  assert.equal(resumed.game.recordChapterMastered('3.3').isNew, false);
+  const saved = await resumed.persisted();
+  assert.deepEqual(saved.atlas, before.atlas);
+  assert.deepEqual(saved.game.quizSolved, before.game.quizSolved);
+  assert.deepEqual(saved.game.litRuins, { ...after.game.litRuins, '3.3': true });
+});
+
+// Frozen export from the original two-mode client, version 1. It opened
+// chapter 1.1 on an empty profile and completed it twice. The original
+// envelope and checksum must pass the real importer without regenerating them.
+const archivedExport = '{"format":"echo-isles-save","schemaVersion":1,"revision":1,"savedAt":1767139200000,"payload":{"atlas":{"lastChapter":"1.1","lastVisitedAt":1767139200000,"completed":{"1.1":true}},"game":{"litRuins":{},"discovered":{},"legacyGateAccess":0,"xp":120,"cores":35,"quizSolved":{"1.1":true},"defeatedEnemies":{},"talkedNpcs":{},"upgrades":{"cannon":0,"thruster":0,"shield":0,"radar":0},"companions":{"foundation":1},"activeCompanion":"foundation","fieldTrials":{},"treasure":{"sites":{},"flights":{},"regions":{}},"habitatVisits":{},"hallSeals":{},"windSignals":0,"skyStamps":0,"secrets":[],"sanctuaries":{},"relics":{},"knowledge":{},"legacyLearningPath":false,"companionTraining":{},"studies":{},"forgettingTrialPassed":false,"weekly":null,"competitionBest":0,"inventory":{"heal-low":3,"cure-poison":2,"bell-resonance":3},"trade":{"day":"2025-12-31","gathered":[],"completed":[],"reputation":0},"heldItems":{},"daily":{"day":"2025-12-31","quests":["dq-battle-1","dq-battle-2","dq-knowledge-1","dq-train-1"],"counts":{},"claimed":{}},"achievements":{},"bond":{},"winStreak":0,"bestWinStreak":0,"gymBadges":{},"gymProgress":{}}},"checksum":"0f98dd73"}';
+
+await test('original post-split export opens only the game and grants no unearned progress', async () => {
+  const profile = { version: 1, state: { gameMode: 'study', mode: 'expert', theme: 'light', motion: 'reduced' } };
+  const browser = storage({ [preferencesKey]: profile });
+  const before = browser.raw.get(preferencesKey);
+  const original = JSON.parse(archivedExport).payload;
+  const current = await boot(browser);
+  current.game.recordChapterMastered('2.2');
+  await current.save.importAppSave(archivedExport);
+  // A final pagehide from the superseded world may not overwrite the import.
+  current.save.writeSaveRecord('atlas', { completed: flags('3.9') });
+  current.save.writeSaveRecord('game', { cores: 999, litRuins: flags('3.9') });
+  const app = await boot(browser, 'production', '', '#/chapter/1.1');
+  const state = app.useSettings.getState();
+  assert.equal(browser.raw.get(preferencesKey), before);
+  assert.equal(state.gameMode, 'adventure');
+  assert.equal(state.mode, 'expert');
+  for (const hash of ['#/chapter/1.1', '#/start', '#/lab', '#exp=legacy', '#/atlas/1.1']) {
+    const route = app.parseHash(hash);
+    assert.deepEqual(route, { name: 'world' });
+    assert.equal(app.entryForRoute(route, profile.state.gameMode), 'adventure');
+  }
+  const commits = app.db.writes;
+  assert.deepEqual(await app.persisted(), original, 'Importer changed the archived payload');
+  assert.deepEqual([app.snap().xp, app.snap().cores], [120, 35]);
+  assert.deepEqual(app.snap().completed, {});
+  assert.deepEqual(app.snap().discovered, {});
+  assert.deepEqual(app.snap().quizSolved, flags('1.1'));
+  assert.deepEqual(app.gates(), [false, false]);
+  assert.equal(app.snap().legacyGateAccess, 0);
+  assert.deepEqual(app.game.syncAchievements(), []);
+  assert.equal(app.game.refineCompanion('echo').ok, false);
+  assert.equal(app.game.evolveCompanion('foundation').ok, false);
+  await app.save.appSave.flush();
+  assert.equal(app.db.writes, commits);
+  state.setTheme('dark');
+  assert.deepEqual(JSON.parse(browser.raw.get(preferencesKey)).state,
+    { ...profile.state, gameMode: 'adventure', theme: 'dark', uiEffects: 'auto' });
+  assert.deepEqual(await app.persisted(), original, 'Preferences changed game or retired receipts');
+  assert.equal(app.game.recordChapterMastered('1.1').isNew, true);
+  const paid = await app.persisted();
+  assert.deepEqual(paid.atlas, original.atlas);
+  assert.deepEqual(paid.game.quizSolved, original.game.quizSolved);
+  assert.deepEqual(paid.game.litRuins, flags('1.1'));
+  const reloaded = await boot(browser);
+  assert.equal(reloaded.useSettings.getState().gameMode, 'adventure');
+  assert.equal(reloaded.game.recordChapterMastered('1.1').isNew, false);
+  assert.deepEqual(await reloaded.persisted(), paid);
+});
+
+await test('post-split legacy marks cannot grant gates, inventory, titles or perks', async () => {
+  const archived = {
+    quizSolved: { ...legacyRoute, '3.9': true }, studies: flags('route-2', 'route-3'),
+    knowledge: flags('data', 'training', 'architecture', 'regularization', 'evaluation', 'finetuning', 'alignment'),
+    weekly: { key: 'previous', completed: flags('data') }, forgettingTrialPassed: true, competitionBest: 100,
+    achievements: { 'acc-know-1': 912, 'acc-study-all': 933 },
+  };
+  const game = { ...archived, litRuins: {}, cores: 3, xp: 21 };
+  const atlas = { completed: { ...legacyRoute, '3.9': true } };
+  const baseline = await boot(storage({ [gameKey]: { litRuins: {}, cores: 3, xp: 21 } }));
+  const app = await boot(storage({ [gameKey]: game, [atlasKey]: atlas }));
+  for (const key of ['completed', 'discovered', 'legacyGateAccess', 'speedMultiplier', 'inventory',
+    'companions', 'bond', 'evolutionStages', 'xp', 'cores', 'combatPower', 'rankTitle',
+    'maxShield', 'cannonDamage', 'fireRateMs', 'lockRange', 'companionCooldownScale']) {
+    assert.deepEqual(app.snap()[key], baseline.snap()[key], key);
+  }
+  assert.deepEqual(app.gates(), [false, false]);
+  assert.deepEqual(app.game.syncAchievements(), []);
+  const shown = api => api.checkAchievements(api.snap()).map(({ def, ...status }) => ({ id: def.id, ...status }));
+  assert.deepEqual(shown(app), shown(baseline));
+  assert.deepEqual(app.unlockedAchievementTitles(app.snap()), []);
+  assert.deepEqual(await app.persisted(), { game, atlas });
+  assert.equal(app.game.recordDiscovery('1.1').isNew, true);
+  const saved = await app.persisted();
+  for (const [key, value] of Object.entries(archived)) assert.deepEqual(saved.game[key], value, key);
+  assert.deepEqual(saved.atlas, atlas);
+  assert.deepEqual(saved.game.litRuins, {});
+  assert.deepEqual([saved.game.xp, saved.game.cores], [51, 13]);
 });
 
 await test('JSON export, import, reload and rollback on invalid envelope', async () => {
@@ -396,8 +486,9 @@ await test('non-boolean marks cannot grant achievements or suppress first reward
   assert.deepEqual(app.game.syncAchievements(), []);
   assert.equal(app.game.recordDiscovery('1.1').isNew, true);
   assert.equal(app.game.recordNpcLesson('npc-turing', [], 10, 3).firstTalk, true);
-  assert.equal(app.progress.isChapterCompleted('1.5'), false);
-  assert.equal(app.study.recordChapterMastered('1.5').isNew, true);
+  assert.equal(app.game.recordChapterMastered('1.5').isNew, true);
+  assert.equal(app.game.recordChapterMastered('1.5').isNew, false);
+  assert.deepEqual((await app.persisted()).atlas, { completed: { '1.5': 'false' } });
   assert.equal(app.game.recordEnemyDefeated('boss-entropy-overlord', '3.9', 5, 2).firstKill, true);
 });
 

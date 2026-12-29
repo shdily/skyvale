@@ -1,5 +1,5 @@
 {
-  "name": "modeltrainlab-3d",
+  "name": "skyvale",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,7 +13,7 @@
   "bugs": {
     "url": "https://github.com/shdily/skyvale/issues"
   },
-  "description": "Skyvale 苍岚之境 — an open-world fantasy adventure with an optional study mode.",
+  "description": "Skyvale 苍岚之境 — an open-world action RPG about exploration, companions and real-time battles.",
   "scripts": {
     "dev": "vite",
     "prebuild": "node ../tools/verify_oss_clean.mjs --tracked-only",
@@ -33,7 +33,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tensorflow/tfjs": "^4.22.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "three": "0.170.0",

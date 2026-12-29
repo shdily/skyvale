@@ -7,7 +7,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { parse } from 'postcss';
 import ts from 'typescript';
 import { build } from 'vite';
-import { compareFiles, digest, inspectChunks } from './regression/current-output.mjs';
+import { compareFiles, digest, inspectChunks, inspectLandmarks, isStudyInput, studyDependencies } from './regression/current-output.mjs';
 import { scenePolicy } from './regression/current-policy.mjs';
 
 const [candidate, output, tier] = process.argv.slice(2);
@@ -41,9 +41,10 @@ function inspectSources() {
   const python = [], html = [];
   const files = [
     'index.html','vite.config.ts','tsconfig.json','package.json','package-lock.json','../tools/ossGuard.mjs',
-    ...['src','scripts','../shared/content','public','assets/generated'].flatMap(root => collect(root,true)),
+    ...['src','scripts','public','assets/generated'].flatMap(root => collect(root,true)),
   ];
   for (const file of files) {
+    if (isStudyInput(file)) fail('Retired source or dataset ' + file);
     const ext = extname(file), payload = bytes(file);
     report.sources.push([file,digest(payload)]);
     report.counts[ext] = (report.counts[ext] ?? 0) + 1;
@@ -53,7 +54,12 @@ function inspectSources() {
     const text = payload.toString('utf8').replace(/^\uFEFF/,'');
     try {
       if (/^<{7} |^>{7} /m.test(text)) fail(file + ' unresolved merge');
-      if (ext === '.json') JSON.parse(text);
+      if (ext === '.json') {
+        const pkg = JSON.parse(text);
+        if (file === 'package.json' || file === 'package-lock.json') {
+          for (const name of studyDependencies(file,pkg)) fail('Training dependency in ' + file + ' ' + name);
+        }
+      }
       else if (ext === '.css') parse(text,{from:file});
       else {
         const script = ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true);
@@ -115,6 +121,7 @@ async function inspectRelease() {
   report.expected = Object.fromEntries(generated);
   report.issues.push(...compareFiles(generated,actual));
   for (const name of actual.keys()) {
+    if (isStudyInput(name)) fail('Retired release asset ' + name);
     if (/\.(?:webp|rgba|bin|jpe?g|svg|png)$/i.test(name)) report.images.push(name);
     if (/\.(?:glb|gltf|hdr|exr)$/i.test(name) &&
       !(tier === 'hd-only' && /^hd-pack\/.+\.glb$/i.test(name) && generated.has(name))) {
@@ -135,17 +142,22 @@ async function inspectRelease() {
     if (live.has(file)) fail('Unexpected old renderer ' + file);
   }
   for (const file of ['src/world/render/painterly/grass.ts','src/world/render/painterly/meadowBlocks.ts',
-    'src/world/theater/LessonRoom.ts','src/world/WorldPage.tsx','src/scene3d/manager/MobileRenderScale.ts']) {
+    'src/world/nodes/LandmarkNodes.ts','src/world/nodes/ruinCraft.ts','src/world/render/stationApproach.ts',
+    'src/world/graph/worldContent.ts','src/world/WorldPage.tsx','src/scene3d/manager/MobileRenderScale.ts']) {
     if (!live.has(file)) fail('Missing current renderer ' + file);
   }
   const css = [...actual.keys()].filter(f=>f.endsWith('.css')).map(f=>bytes(resolve(dist,f)).toString()).join('\n');
   for (const mark of ['--panel-amber','--amber-shell','station-console__body']) {
     if (!css.includes(mark)) fail('Missing ' + mark);
   }
-  const chapter = /^src\/world\/theater\/instruments\/\d\.\d\.json$/;
-  report.chapters = [...live].filter(f => chapter.test(f));
-  const missing = files.filter(f => chapter.test(f) && !live.has(f));
-  if (report.chapters.length !== 21 || missing.length) fail('Missing teaching chapter ' + missing.join(','));
+  const registry = 'src/world/graph/worldContent.ts';
+  const chunk = modules.get(registry)?.chunk;
+  const checks = inspectLandmarks(bytes(registry).toString('utf8'),
+    chunk && actual.has(chunk) ? bytes(resolve(dist,chunk)).toString('utf8') : '');
+  report.issues.push(...checks.issues);
+  report.landmarks = checks.landmarks;
+  // Preserve the report shape expected by the runner. These are real save keys.
+  report.chapters = checks.landmarks.map(row => row.chapterId);
 }
 
 try { await inspectRelease(); }

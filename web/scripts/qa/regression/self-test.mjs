@@ -8,7 +8,7 @@ import { manifest } from './manifest.mjs';
 import { prepareSource } from './no-capture.mjs';
 import { auditManifest, inputKeys } from './preflight.mjs';
 import { classify, runChild, saddleEvidence } from './execute.mjs';
-import { compareFiles, digest, inspectChunks } from './current-output.mjs';
+import { compareFiles, digest, inspectChunks, inspectLandmarks, isStudyInput, studyDependencies } from './current-output.mjs';
 import { scenePolicy } from './current-policy.mjs';
 import './live-evidence.test.mjs';
 
@@ -96,6 +96,7 @@ for (const unsupported of [
   'await page.screenshot();',
   'const payload = canvas.toDataURL();',
   'await cdp.send("Page.startScreencast");',
+  'await cdp.send("Page.captureScreenshot");',
   'await browser.newContext({recordVideo:{dir:"x"}});',
   'const save = page.screenshot.bind(page); await save();',
   'const { screenshot: save } = page;',
@@ -107,21 +108,19 @@ for (const unsupported of [
   'await context.tracing?.start({screenshots:true});',
   'new MediaRecorder(video);',
 ]) assert.throws(() => prepareSource('fixture.mjs', unsupported), /Capture result|media operation/);
-let fixtures = 0, skipped = 0, pages = 0;
+let fixtures = 0, skipped = 0;
 const assertions = src => (src.match(/\bassert(?:[.(]|\s*\()/g) || []).length;
 for (const job of manifest) {
+  assert.ok(![job.group,job.story,job.mode].includes('study'), job.id);
   if (job.variantOf || ['support', 'cpu', 'build', 'material'].includes(job.group) || job.file.endsWith('.py') || audit.missing.includes(job.file)) continue;
-  const study = job.story === 'study' || job.mode === 'study';
   const src = readFileSync(job.internal ? resolve(root, job.file) : job.file, 'utf8');
-  const { text, captureSites, studyPages } = prepareSource(job.file, src, study);
+  const { text, captureSites } = prepareSource(job.file, src);
   const parsed = ts.createSourceFile(job.file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   assert.deepEqual(parsed.parseDiagnostics, [], job.id);
   assert.equal(assertions(src), assertions(text), job.id);
-  assert.equal(studyPages > 0, study, job.id);
   assert.ok(!text.includes('.screenshot('), job.id);
   fixtures++;
   skipped += captureSites;
-  pages += studyPages;
 }
 const scratch = join(root, 'scripts/qa/regression/.cache');
 mkdirSync(scratch, { recursive: true });
@@ -156,17 +155,56 @@ assert.equal(compareFiles(files,new Map()).length,1);
 assert.equal(compareFiles(new Map(),files).length,1);
 assert.equal(compareFiles(files,new Map([['index.html',digest('stale')]])).length,1);
 const example = [
-  ['app.js','/src/world/WorldPage.tsx'], ['study.js','/src/world/learning/example.ts'],
-  ['tf.js','/node_modules/@tensorflow/test.js'],
+  ['app.js','/src/world/WorldPage.tsx'], ['land.js','/src/world/graph/worldContent.ts'],
+  ['route.js','/src/world/render/stationApproach.ts'],
 ].map(([fileName,path],i)=>({type:'chunk',fileName,code:fileName,modules:{[path]:{renderedLength:1}},
-  isEntry:!i,imports:[],dynamicImports:i?[]:['study.js','tf.js']}));
-const index = {entry:['app.js'],chunks:Object.fromEntries(example.map((item,i)=>[item.fileName,
-  {imports:[],study:Number(i===1),tf:Number(i===2),hash:digest(item.code)}]))};
-assert.deepEqual(inspectChunks(example,index,'oss').issues,[]);
-for (const patch of [{code:'stale'},{imports:['study.js']},{dynamicImports:['lost.js']}]) {
+  isEntry:!i,imports:i?[]:['land.js'],dynamicImports:i?[]:['route.js']}));
+const index = {entry:['app.js'],chunks:Object.fromEntries(example.map(item=>[item.fileName,
+  {imports:item.imports,study:0,tf:0,hash:digest(item.code)}]))};
+for (const tier of ['oss','hd-only']) {
+  const graph = inspectChunks(example,index,tier);
+  assert.deepEqual(graph.issues,[]);
+  assert.deepEqual([graph.staticChunks,graph.study,graph.tf],[2,0,0]);
+}
+for (const patch of [{code:'stale'},{imports:['route.js']},{dynamicImports:['lost.js']}]) {
   const changed = [{...example[0],...patch}, ...example.slice(1)];
   assert.ok(inspectChunks(changed,index,'oss').issues.length);
 }
+// Lazy and unreferenced chunks must fail even when the sidecar matches.
+for (const [path,field] of [
+  ['/src/world/learning/example.ts','study'],['/src/world/theater/instruments/1.1.json','study'],
+  ['C:\\main\\src\\features\\chapter\\Example.tsx','study'],['/shared/content/courses/1.1.json','study'],
+  ['/node_modules/@tensorflow/tfjs-core/dist/index.js','tf'],
+]) {
+  for (const lazy of [true,false]) {
+    const chunks = structuredClone(example), sidecar = structuredClone(index);
+    if (!lazy) chunks[0].dynamicImports = [];
+    chunks[2].modules = {[path]:{renderedLength:1}};
+    sidecar.chunks['route.js'][field] = 1;
+    const graph = inspectChunks(chunks,sidecar,'oss');
+    assert.equal(graph[field],1);
+    assert.ok(graph.issues.some(e => e.includes('Study or TensorFlow module in route.js')));
+  }
+}
+assert.ok(isStudyInput('public/datasets/mnist-lite.json'));
+assert.ok(inspectChunks([...example,{type:'asset',fileName:'datasets/mnist-lite.json'}],index,'oss').issues.length);
+assert.deepEqual(studyDependencies('package.json',{dependencies:{three:'1',alias:'npm:@tensorflow/tfjs@4'}}),['npm:@tensorflow/tfjs@4']);
+assert.equal(studyDependencies('package-lock.json',{packages:{'node_modules/@tensorflow/tfjs':{}}}).length,1);
+const stationRows = [5,7,9].flatMap((count,s) => Array.from({length:count},(_,i)=>({
+  chapterId:(s+1)+'.'+(i+1),stationName:'site-'+s+'-'+i,kind:'dome',position:[i,0,-s],
+})));
+const roster = rows => 'const RUINS='+JSON.stringify(rows)+';';
+const good = roster(stationRows);
+const stationTest = inspectLandmarks(good,good);
+assert.deepEqual(stationTest.issues,[]);
+assert.equal(stationTest.landmarks.length,21);
+for (const rows of [
+  stationRows.slice(1), [...stationRows,...stationRows], stationRows.toReversed(),
+  ...[{chapterId:'3.5'},{position:[90,0,1]},{position:[1,0,0]},{kind:'tower'},{stationName:'relabelled'}]
+    .map(patch => [{...stationRows[0],...patch},...stationRows.slice(1)]),
+]) assert.ok(inspectLandmarks(good,roster(rows)).issues.length);
+assert.ok(inspectLandmarks(good,JSON.stringify(good)).issues.length);
+assert.ok(inspectLandmarks(good,good+good).issues.length);
 const policy = origin => {
   const test = scenePolicy(), name = 'src/world/WorldPage.tsx';
   const src = 'const compact = '+origin+'; class Stage { constructor(compact:boolean){} } new Stage(compact);';
@@ -215,5 +253,5 @@ const log = join(dir, 'run.log');
 const nonzero = await runChild(process.execPath, ['--single-threaded','--v8-pool-size=1','-e', 'console.log("intentional exit");process.exitCode=7'], log, process.env, 30, signal);
 assert.equal(nonzero.exitCode, 7);
 assert.ok(existsSync(log) && readFileSync(log, 'utf8').includes('intentional exit'));
-console.log(incomplete ? 'BLOCKED' : 'PASS', JSON.stringify({files:audit.files, cases:manifest.length, fixtures, captureSites:skipped, studyPages:pages}));
+console.log(incomplete ? 'BLOCKED' : 'PASS', JSON.stringify({files:audit.files, cases:manifest.length, fixtures, captureSites:skipped}));
 if (incomplete) process.exitCode = 2;

@@ -1,429 +1,328 @@
-# Skyvale · 苍岚之境｜新旧命名对照总表
+# 苍岚之境 · 群岛旅人手册
 
-现名速查　[地名与入口](#按地区查快旅点) · [渡门与风道](#渡门与跨层入口) · [三地首领](#主线地区与首领) · [八庭徽章](#八庭与徽章) · [建筑与柜台](#建筑与柜台) · [奇遇](#奇遇集章册) · [采集](#采集地与材料) · [同行互动](#同行互动)
+第一次来群岛，可以从[朝岚花坡的短途散步](../world-walks.zh-CN.md)开始。想继续主线，就在「群岛地图」中切到「遗迹」，选一处尚未点亮的遗迹，跟着提示「前往遗迹」。到了入口，靠近后选「解开风印」。
 
-Web 版的显示名以本表为准。后续引擎同步时按 ID 对照，保留每个存档键、URL、传送点和物种编号。旧名以 HTML 字符实体保存，渲染后可直接阅读。
+- **赶路**　[地名与入口](#按地区查快旅点) · [渡门与风道](#渡门与跨层入口) · [遗迹](#遗迹与地图地区) · [御风航线](#御风航线) · [建筑与柜台](#建筑与柜台)
+- **补给**　[药剂台配方](#药剂台配方) · [采集地](#采集地与材料) · [双城委托](#双城委托入口) · [行囊](#旅行行囊)
+- **伙伴**　[同行能力](#初始伙伴) · [同行互动](#同行互动) · [出没时间与地点](#野外出没地) · [区域精灵](#区域精灵) · [进化形态](#进化形态)
+- **远游**　[奇遇集章册](#奇遇集章册) · [寻宝足迹](#寻宝足迹) · [八庭徽章](#八庭与徽章) · [三地首领](#主线地区与首领)
+- **核对旧档**　[地点标识](#群岛地图快旅点) · [居民标识](#双城居民稳定-id) · [存档说明](#存档说明)
 
-品牌定义在 [brand.ts](../../web/src/app/brand.ts)。仓库根目录运行 `python tools/rename_display.py` 可预览更改，加 `--write` 才写入。运行 `node web/scripts/qa/names.mjs` 校验品牌、名称、实体 ID、双城委托和旅图。使用 Node 24 时，也可以运行 `node --experimental-transform-types web/scripts/qa/names.mjs` 直接读取源码，核对七大生态区、野外时段、寻宝进度和新增入口。
+搜地点时用游戏里的中文名。表中的 ID 只用来核对存档。同名地点可加上图层，例如输入「白羽雪脊 远足」找集章站。
 
-保留云冠王城、云鲸峡、绯霞塔、赤帆泊、北辰天文台和月镜水廊。传送点、居民与区域查询继续使用既有 ID。旧档中玩家自定的昵称不参与替换。
+## 药剂台配方
 
-伙伴名册中的 13 位旅途伙伴列在[初始伙伴](#初始伙伴)表。灵契博物志另收录九个区域的 87 种野外精灵，其中原六区 51 种见[野外精灵](#野外精灵)，幽篁秘林、砾金古漠和霜穹雪原的 36 种见[区域精灵](#区域精灵)。同一物种在图鉴中只计一次。
+从「旅行行囊」打开「伙伴中心」，进入「商店」的「药剂台」。选好成品和份数，点「调制」，核对材料后再点「确认调制」。如果缺材料，在「买入」里选中材料，点「前往采集」，跟着罗盘找发光的植株。
 
-旧档保留已捕获记录和已领取的奖励。原版按 51 种清单达成但尚未领奖的收集里程碑仍可领取。新增物种需实际收服才计入捕获进度。
+交付「委托单」可以积累声望。声望只决定配方能否使用，制作时不会扣除。下表按一份计算，回响碎片以确认时显示的数量为准。
+
+| 成品 | 用途 | 每份材料 | 所需声望 | 回响碎片 |
+| --- | --- | --- | --- | --- |
+| 初级回复露 | 回复 30% 体力 | 露凝叶 ×1、阳蜜果 ×1 | 0 | 0 |
+| 解毒散 | 解除中毒 | 露凝叶 ×2 | 0 | 0 |
+| 解冻灵 | 解除冰冻 | 阳蜜果 ×2 | 0 | 0 |
+| 清神香 | 解除混乱 | 露凝叶 ×1、潮晶盐 ×1 | 0 | 1 |
+| 共鸣铃铛 | 提高野外收服概率 | 潮晶盐 ×1、阳蜜果 ×1、露凝叶 ×1 | 0 | 2 |
+| 凝香药剂 | 回复 55% 体力 | 露凝叶 ×2、阳蜜果 ×2 | 0 | 2 |
+| 赤曜药剂 | 攻击提升 30%，持续 3 秒 | 赤芯根 ×1、阳蜜果 ×2 | 0 | 3 |
+| 云壁药剂 | 防御提升 35%，持续 3 秒 | 冰苞 ×1、潮晶盐 ×1、露凝叶 ×1 | 0 | 3 |
+| 清心露 | 解除全部异常状态 | 冰苞 ×1、星伞菇 ×1、露凝叶 ×1 | 1 | 3 |
+| 高级回复露 | 回复 80% 体力 | 露凝叶 ×2、星伞菇 ×1、阳蜜果 ×2 | 3 | 4 |
+| 锋芒结晶 | 攻击提升 40%，持续 3 秒 | 赤芯根 ×2、星伞菇 ×1 | 6 | 4 |
+| 护势结晶 | 防御提升 50%，持续 3 秒 | 冰苞 ×2、潮晶盐 ×1 | 6 | 5 |
+| 强效铃铛 | 比共鸣铃铛更易收服 | 潮晶盐 ×3、星伞菇 ×2、赤芯根 ×1 | 10 | 6 |
+| 全复灵露 | 回满体力，解除全部异常状态 | 露凝叶 ×3、星伞菇 ×3、冰苞 ×2、阳蜜果 ×2 | 18 | 10 |
+
+回复露适合在伙伴体力降低时使用，已倒下的伙伴不能靠它恢复。铃铛只在收服成功时消耗。采集点每天可采一次，背包装不下时先腾出足够的空位，再回原处采集。
 
 ## 初始伙伴
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+在旅行行囊点「伙伴」，打开伙伴名册。选「设为同行」带一位伙伴出发。下表列出旅途中可以结识的 13 位伙伴。
+
+| 稳定 ID | 同行能力 | 游戏名 |
 | --- | --- | --- |
-| `foundation` | &#x5C0F;&#x5C9A;&#x517D; | 苍岚灵狐 |
-| `echo` | &#x5FAA;&#x58F0;&#x56E2; | 溯音灵 |
-| `moss` | &#x82D4;&#x7532; | 苔纹甲 |
-| `kite` | &#x5C71;&#x5C9A;&#x7FCE; | 山岚翎 |
-| `mirror` | &#x94F6;&#x53F6;&#x94C3; | 银叶灵 |
-| `tide` | &#x66AE;&#x6F6E;&#x9CDE; | 暮潮鳞 |
-| `seedbell` | &#x82BD;&#x94C3;&#x517D; | 青芽灵 |
-| `shale` | &#x783E;&#x6F6E;&#x9F9F; | 磐汐龟 |
-| `swift` | &#x6298;&#x7FBD;&#x96C0; | 掠风雀 |
-| `cavern-spark` | &#x6676;&#x54CD;&#x7075; | 晶响灵 |
-| `foam-fin` | &#x7011;&#x5F71;&#x9CD0; | 瀑影鳐 |
-| `prism-moth` | &#x955C;&#x7EB1;&#x86FE; | 镜纱蛾 |
-| `astral-echo` | &#x661F;&#x7A79;&#x6B8B;&#x54CD; | 星穹残响 |
+| `foundation` | 乘风飞行 | 苍岚灵狐 |
+| `echo` | 协力追击 | 溯音灵 |
+| `moss` | 展开护罩 | 苔纹甲 |
+| `kite` | 乘风飞行 | 山岚翎 |
+| `mirror` | 协力追击 | 银叶灵 |
+| `tide` | 展开护罩 | 暮潮鳞 |
+| `seedbell` | 协力追击 | 青芽灵 |
+| `shale` | 展开护罩 | 磐汐龟 |
+| `swift` | 乘风飞行 | 掠风雀 |
+| `cavern-spark` | 协力追击 | 晶响灵 |
+| `foam-fin` | 乘风飞行 | 瀑影鳐 |
+| `prism-moth` | 展开护罩 | 镜纱蛾 |
+| `astral-echo` | 协力追击 | 星穹残响 |
 
 ## 野外精灵
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+打开「野外探索」选择地区。下表列出六处栖地的 51 种精灵，天气、时段和地标可查[野外出没地](#野外出没地)。
+
+| 稳定 ID | 探索区域 | 游戏名 |
 | --- | --- | --- |
-| `fluff-sparrow` | &#x7ED2;&#x7FBD;&#x96C0; | 霜羽雀 |
-| `gale-falcon` | &#x75BE;&#x98CE;&#x96BC; | 逐岚隼 |
-| `azure-plume` | &#x82CD;&#x7A79;&#x7FBD;&#x5723; | 穹霄神隼 |
-| `mist-fox` | &#x5C9A;&#x8033;&#x72D0; | 雾耳狐 |
-| `cloud-fox` | &#x8E0F;&#x4E91;&#x7075;&#x72D0; | 踏云灵狐 |
-| `nine-mists` | &#x4E5D;&#x5C9A;&#x5929;&#x72D0; | 九岚天狐 |
-| `bolt-swallow` | &#x7535;&#x5149;&#x71D5; | 飞电燕 |
-| `thunder-swallow` | &#x96F7;&#x7FBD;&#x71D5; | 霆羽燕 |
-| `violet-falcon` | &#x7D2B;&#x9704;&#x96F7;&#x96BC; | 紫霄雷隼 |
-| `chime-bud` | &#x98CE;&#x94C3;&#x94C3; | 栖风芽 |
-| `lily-sprite` | &#x94C3;&#x5170;&#x7CBE; | 幽兰灵 |
-| `vale-wind` | &#x5E7D;&#x8C37;&#x98CE;&#x7075; | 幽谷风灵 |
-| `sand-gull` | &#x6C99;&#x7FBD;&#x9E25; | 砂翎鸥 |
-| `whirl-gull` | &#x65CB;&#x98CE;&#x9E25; | 回岚鸥 |
-| `storm-plume` | &#x6C99;&#x66B4;&#x7FBD;&#x738B; | 掣沙苍隼 |
-| `mist-butterfly` | &#x9752;&#x5C9A;&#x8776; | 青绡蝶 |
-| `prism-butterfly` | &#x5E7B;&#x5F69;&#x8776; | 霞光蝶 |
-| `dream-moth` | &#x8776;&#x68A6;&#x4ED9; | 幻梦霓蛾 |
-| `bubble-toad` | &#x6CE1;&#x6CE1;&#x86D9; | 霁沫蛙 |
-| `wave-toad` | &#x78A7;&#x6CE2;&#x86D9; | 碧涟蛙 |
-| `abyss-toad` | &#x6CA7;&#x6E9F;&#x86D9;&#x795E; | 沧溟古蟾 |
-| `scale-fry` | &#x9CDE;&#x5149;&#x9C7C; | 沉光鱼 |
-| `brocade-carp` | &#x9526;&#x9CDE;&#x9CA4; | 流锦鲤 |
-| `dragon-carp` | &#x5316;&#x9F99;&#x9526;&#x9CA4; | 跃渊苍鲤 |
-| `jelly-mini` | &#x6C34;&#x6BCD;&#x5B9D; | 浮璃水母 |
-| `mirage-jelly` | &#x5E7B;&#x6CE2;&#x6C34;&#x6BCD; | 幻汐水母 |
-| `lantern-abyss` | &#x6DF1;&#x6E0A;&#x706F;&#x6BCD; | 幽灯古母 |
-| `shell-pebble` | &#x8D1D;&#x58F3;&#x8D1D; | 汐珠贝 |
-| `pearl-shell` | &#x73E0;&#x8D1D; | 皎月贝 |
-| `tide-tyrant` | &#x6F6E;&#x6C50;&#x8D1D;&#x738B; | 瀚潮砗磲 |
-| `mist-shark` | &#x96FE;&#x9C9B; | 隐雾鲛 |
-| `wave-shark` | &#x6D6A;&#x5203;&#x9CA8; | 斩潮鲨 |
-| `tide-shark` | &#x6CA7;&#x6F9C;&#x9CA8;&#x7687; | 沧澜巨鲨 |
-| `dew-snail` | &#x9732;&#x6EF4;&#x87BA; | 含露螺 |
-| `fog-snail` | &#x6668;&#x96FE;&#x87BA; | 晨雾螺 |
-| `veil-snail` | &#x96FE;&#x9690;&#x7075;&#x87BA; | 雾隐灵螺 |
-| `pebble-dumpling` | &#x5CA9;&#x56E2;&#x5B50; | 磐砾灵 |
-| `bulwark-tortoise` | &#x5CA9;&#x7532;&#x9F9F; | 重岩龟 |
-| `titan-rock` | &#x78D0;&#x5CA9;&#x5DE8;&#x7075; | 磐岩巨灵 |
-| `glint-mouse` | &#x6676;&#x9F20; | 萤石鼯 |
-| `radi-mouse` | &#x8F89;&#x6676;&#x9F20; | 辉棱鼯 |
-| `prism-beast` | &#x6676;&#x8000;&#x795E;&#x517D; | 星棱灵兽 |
-| `ember-loam` | &#x7194;&#x5CA9;&#x5B9D; | 熔星灵 |
-| `molten-core` | &#x7194;&#x6838;&#x517D; | 灼核兽 |
-| `magma-titan` | &#x708E;&#x7194;&#x5DE8;&#x50CF; | 赤熔古像 |
-| `moss-golem` | &#x82D4;&#x77F3;&#x7075; | 苍苔灵 |
-| `moss-idol` | &#x82CD;&#x82D4;&#x77F3;&#x50CF; | 青苔石像 |
-| `mountain-warden` | &#x5C71;&#x5CB3;&#x5B88;&#x62A4; | 镇岳古灵 |
-| `sand-crab` | &#x6C99;&#x87F9; | 潮砂蟹 |
-| `iron-claw` | &#x94C1;&#x87AF;&#x87F9; | 玄螯蟹 |
-| `reef-tyrant` | &#x7901;&#x5821;&#x87F9;&#x738B; | 礁堡巨蟹 |
+| `fluff-sparrow` | 朝岚花坡 | 霜羽雀 |
+| `gale-falcon` | 风语崖 | 逐岚隼 |
+| `azure-plume` | 风语崖 | 穹霄神隼 |
+| `mist-fox` | 朝岚花坡 | 雾耳狐 |
+| `cloud-fox` | 风语崖 | 踏云灵狐 |
+| `nine-mists` | 风语崖 | 九岚天狐 |
+| `bolt-swallow` | 风语崖 | 飞电燕 |
+| `thunder-swallow` | 风语崖 | 霆羽燕 |
+| `violet-falcon` | 风语崖 | 紫霄雷隼 |
+| `chime-bud` | 朝岚花坡 | 栖风芽 |
+| `lily-sprite` | 朝岚花坡 | 幽兰灵 |
+| `vale-wind` | 风语崖 | 幽谷风灵 |
+| `sand-gull` | 月牙白滩 | 砂翎鸥 |
+| `whirl-gull` | 月牙白滩 | 回岚鸥 |
+| `storm-plume` | 月牙白滩 | 掣沙苍隼 |
+| `mist-butterfly` | 朝岚花坡 | 青绡蝶 |
+| `prism-butterfly` | 朝岚花坡 | 霞光蝶 |
+| `dream-moth` | 朝岚花坡 | 幻梦霓蛾 |
+| `bubble-toad` | 朝岚花坡 | 霁沫蛙 |
+| `wave-toad` | 深潮海沟 | 碧涟蛙 |
+| `abyss-toad` | 深潮海沟 | 沧溟古蟾 |
+| `scale-fry` | 朝岚花坡 | 沉光鱼 |
+| `brocade-carp` | 深潮海沟 | 流锦鲤 |
+| `dragon-carp` | 深潮海沟 | 跃渊苍鲤 |
+| `jelly-mini` | 月牙白滩 | 浮璃水母 |
+| `mirage-jelly` | 月牙白滩 | 幻汐水母 |
+| `lantern-abyss` | 深潮海沟 | 幽灯古母 |
+| `shell-pebble` | 月牙白滩 | 汐珠贝 |
+| `pearl-shell` | 月牙白滩 | 皎月贝 |
+| `tide-tyrant` | 深潮海沟 | 瀚潮砗磲 |
+| `mist-shark` | 深潮海沟 | 隐雾鲛 |
+| `wave-shark` | 深潮海沟 | 斩潮鲨 |
+| `tide-shark` | 深潮海沟 | 沧澜巨鲨 |
+| `dew-snail` | 朝岚花坡 | 含露螺 |
+| `fog-snail` | 苔雾溪谷 | 晨雾螺 |
+| `veil-snail` | 苔雾溪谷 | 雾隐灵螺 |
+| `pebble-dumpling` | 朝岚花坡 | 磐砾灵 |
+| `bulwark-tortoise` | 苔雾溪谷 | 重岩龟 |
+| `titan-rock` | 苔雾溪谷 | 磐岩巨灵 |
+| `glint-mouse` | 朝岚花坡 | 萤石鼯 |
+| `radi-mouse` | 焰口丘 | 辉棱鼯 |
+| `prism-beast` | 焰口丘 | 星棱灵兽 |
+| `ember-loam` | 焰口丘 | 熔星灵 |
+| `molten-core` | 焰口丘 | 灼核兽 |
+| `magma-titan` | 焰口丘 | 赤熔古像 |
+| `moss-golem` | 苔雾溪谷 | 苍苔灵 |
+| `moss-idol` | 苔雾溪谷 | 青苔石像 |
+| `mountain-warden` | 苔雾溪谷 | 镇岳古灵 |
+| `sand-crab` | 朝岚花坡 | 潮砂蟹 |
+| `iron-claw` | 月牙白滩 | 玄螯蟹 |
+| `reef-tyrant` | 月牙白滩 | 礁堡巨蟹 |
 
 ## 区域精灵
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+幽篁秘林、砾金古漠和霜穹雪原各有 12 种。这 36 种和前表的 51 种合计 87 种，收服进度可在「伙伴中心」的「灵契博物志」中查看。
+
+| 稳定 ID | 探索区域 | 游戏名 |
 | --- | --- | --- |
-| `sprout-fawn` | &#x840C;&#x82BD;&#x9E7F; | 春芽鹿 |
-| `vine-snail` | &#x85E4;&#x58F3;&#x8717;&#x725B; | 蔓甲蜗 |
-| `mushroom-turtle` | &#x83CC;&#x76D6;&#x9F9F; | 月蕈龟 |
-| `petal-moth` | &#x82B1;&#x74E3;&#x86FE; | 绡花蛾 |
-| `leaf-fox` | &#x53F6;&#x5C3E;&#x72D0; | 柳尾狐 |
-| `bloom-bunny` | &#x82B1;&#x51A0;&#x5154; | 锦冠兔 |
-| `thorn-hedgehog` | &#x8346;&#x68D8;&#x523A;&#x732C; | 棘甲猬 |
-| `firefly-lamp` | &#x8424;&#x706F; | 引路萤 |
-| `beetle-knight` | &#x7532;&#x58F3;&#x9A91;&#x58EB; | 碧甲卫 |
-| `silk-weaver` | &#x7EC7;&#x4E1D;&#x5A18; | 织星蛛 |
-| `moss-bear` | &#x82D4;&#x85D3;&#x718A; | 青苔熊 |
-| `dryas-fairy` | &#x5FB7;&#x5F8B;&#x963F;&#x5FB7;&#x65AF; | 古树灵姬 |
-| `sand-scorpion` | &#x6C99;&#x874E; | 赤尾蝎 |
-| `dune-lizard` | &#x6C99;&#x4E18;&#x8725; | 逐沙蜥 |
-| `rock-tortoise` | &#x5CA9;&#x9F9F; | 斑岩陆龟 |
-| `amber-bee` | &#x7425;&#x73C0;&#x8702; | 琥珀蜂 |
-| `stone-jackal` | &#x77F3;&#x8C7A; | 砾牙豺 |
-| `clay-golem` | &#x9676;&#x5076;&#x9B54; | 赭陶灵 |
-| `desert-lynx` | &#x8352;&#x6F20;&#x7301; | 暮沙猞猁 |
-| `sand-wraith` | &#x6C99;&#x7075; | 风蚀游魂 |
-| `obsidian-roc` | &#x9ED1;&#x66DC;&#x5CA9;&#x9E70; | 黑曜岩鹰 |
-| `dune-serpent` | &#x6C99;&#x4E18;&#x87D2; | 金鳞蟒 |
-| `golem-king` | &#x5CA9;&#x5DE8;&#x738B; | 岩庭巨像 |
-| `pharaoh-sphinx` | &#x9675;&#x5BDD;&#x65AF;&#x82AC;&#x514B;&#x65AF; | 守陵翼狮 |
-| `snow-bunny` | &#x96EA;&#x5154; | 雪绒兔 |
-| `ice-seal` | &#x51B0;&#x6D77;&#x8C79; | 浮冰海豹 |
-| `frost-fox` | &#x971C;&#x72D0; | 寒枝狐 |
-| `snow-otter` | &#x96EA;&#x736D; | 清溪獭 |
-| `ice-wisp` | &#x51B0;&#x7075; | 冰晶灵 |
-| `frost-owl` | &#x971C;&#x9E2E; | 月白鸮 |
-| `glacier-whelp` | &#x51B0;&#x5DDD;&#x5E7C;&#x517D; | 冰原幼灵 |
-| `snow-leopard` | &#x96EA;&#x8C79; | 霜斑豹 |
-| `aurora-deer` | &#x6781;&#x5149;&#x9E7F; | 极光鹿 |
-| `frost-titan` | &#x51B0;&#x971C;&#x5DE8;&#x4EBA; | 寒原巨人 |
-| `blizzard-spirit` | &#x66B4;&#x98CE;&#x7075; | 朔风灵 |
-| `frost-monarch` | &#x971C;&#x541B;&#x4E3B; | 霜穹守望者 |
+| `sprout-fawn` | 幽篁秘林 | 春芽鹿 |
+| `vine-snail` | 幽篁秘林 | 蔓甲蜗 |
+| `mushroom-turtle` | 幽篁秘林 | 月蕈龟 |
+| `petal-moth` | 幽篁秘林 | 绡花蛾 |
+| `leaf-fox` | 幽篁秘林 | 柳尾狐 |
+| `bloom-bunny` | 幽篁秘林 | 锦冠兔 |
+| `thorn-hedgehog` | 幽篁秘林 | 棘甲猬 |
+| `firefly-lamp` | 幽篁秘林 | 引路萤 |
+| `beetle-knight` | 幽篁秘林 | 碧甲卫 |
+| `silk-weaver` | 幽篁秘林 | 织星蛛 |
+| `moss-bear` | 幽篁秘林 | 青苔熊 |
+| `dryas-fairy` | 幽篁秘林 | 古树灵姬 |
+| `sand-scorpion` | 砾金古漠 | 赤尾蝎 |
+| `dune-lizard` | 砾金古漠 | 逐沙蜥 |
+| `rock-tortoise` | 砾金古漠 | 斑岩陆龟 |
+| `amber-bee` | 砾金古漠 | 琥珀蜂 |
+| `stone-jackal` | 砾金古漠 | 砾牙豺 |
+| `clay-golem` | 砾金古漠 | 赭陶灵 |
+| `desert-lynx` | 砾金古漠 | 暮沙猞猁 |
+| `sand-wraith` | 砾金古漠 | 风蚀游魂 |
+| `obsidian-roc` | 砾金古漠 | 黑曜岩鹰 |
+| `dune-serpent` | 砾金古漠 | 金鳞蟒 |
+| `golem-king` | 砾金古漠 | 岩庭巨像 |
+| `pharaoh-sphinx` | 砾金古漠 | 守陵翼狮 |
+| `snow-bunny` | 霜穹雪原 | 雪绒兔 |
+| `ice-seal` | 霜穹雪原 | 浮冰海豹 |
+| `frost-fox` | 霜穹雪原 | 寒枝狐 |
+| `snow-otter` | 霜穹雪原 | 清溪獭 |
+| `ice-wisp` | 霜穹雪原 | 冰晶灵 |
+| `frost-owl` | 霜穹雪原 | 月白鸮 |
+| `glacier-whelp` | 霜穹雪原 | 冰原幼灵 |
+| `snow-leopard` | 霜穹雪原 | 霜斑豹 |
+| `aurora-deer` | 霜穹雪原 | 极光鹿 |
+| `frost-titan` | 霜穹雪原 | 寒原巨人 |
+| `blizzard-spirit` | 霜穹雪原 | 朔风灵 |
+| `frost-monarch` | 霜穹雪原 | 霜穹守望者 |
 
 ## 异象与首领
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 主线地区 | 稳定 ID |
 | --- | --- | --- |
-| `mob-noise-slime` | &#x6742;&#x97F3;&#x56E2;&#x5B50; | 蚀噪游灵 |
-| `mob-flat-wraith` | &#x8FF7;&#x8DEF;&#x706F;&#x7075; | 迷途孤灯 |
-| `mob-leak-drone` | &#x7AA5;&#x661F;&#x7532;&#x866B; | 窥星甲虫 |
-| `mob-overfit-mimic` | &#x62DF;&#x5F62;&#x72F8; | 镜影狸 |
-| `boss-nan-hydra` | &#x8D64;&#x7130;&#x4E09;&#x9996;&#x517D; | 炽冕三首兽 |
-| `mob-vanish-wraith` | &#x96FE;&#x9690;&#x706F;&#x7075; | 雾栖灯灵 |
-| `mob-hallucination-drone` | &#x98DE;&#x955C;&#x54E8;&#x536B; | 飞镜哨卫 |
-| `mob-anchor-glitch` | &#x65B9;&#x7CD6;&#x602A; | 错界方灵 |
-| `mob-chrono-bug` | &#x9006;&#x65F6;&#x8424; | 逆时萤 |
-| `boss-blind-titan` | &#x53E4;&#x6728;&#x5DE8;&#x50CF; | 苍木古像 |
-| `mob-imbalance-swarm` | &#x5931;&#x5E8F;&#x8702;&#x7FA4; | 乱羽蜂群 |
-| `mob-forget-golem` | &#x9057;&#x5FD8;&#x77F3;&#x50CF; | 遗忘石像 |
-| `mob-modality-rift` | &#x88C2;&#x9699;&#x6E38;&#x7075; | 裂隙游灵 |
-| `mob-oom-leviathan` | &#x541E;&#x661F;&#x7532;&#x517D; | 噬穹巨甲 |
-| `boss-entropy-overlord` | &#x957F;&#x591C;&#x9886;&#x4E3B; | 永夜司命 |
+| 蚀噪游灵 | 听风原野 | `mob-noise-slime` |
+| 迷途孤灯 | 听风原野 | `mob-flat-wraith` |
+| 窥星甲虫 | 听风原野 | `mob-leak-drone` |
+| 镜影狸 | 听风原野 | `mob-overfit-mimic` |
+| 炽冕三首兽 | 听风原野 | `boss-nan-hydra` |
+| 雾栖灯灵 | 银叶林海 | `mob-vanish-wraith` |
+| 飞镜哨卫 | 银叶林海 | `mob-hallucination-drone` |
+| 错界方灵 | 银叶林海 | `mob-anchor-glitch` |
+| 逆时萤 | 银叶林海 | `mob-chrono-bug` |
+| 苍木古像 | 银叶林海 | `boss-blind-titan` |
+| 乱羽蜂群 | 星落海岸 | `mob-imbalance-swarm` |
+| 遗忘石像 | 星落海岸 | `mob-forget-golem` |
+| 裂隙游灵 | 星落海岸 | `mob-modality-rift` |
+| 噬穹巨甲 | 星落海岸 | `mob-oom-leviathan` |
+| 永夜司命 | 星落海岸 | `boss-entropy-overlord` |
 
 ## 秘境守护
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 秘境 | 稳定 ID |
 | --- | --- | --- |
-| `sanctuary-elite-cavern` | &#x6676;&#x80CC;&#x5CA9;&#x718A; | 晶背岩熊 |
-| `sanctuary-elite-grotto` | &#x94C3;&#x6F6E;&#x98DE;&#x9CD0; | 鸣潮飞鳐 |
-| `sanctuary-elite-illusion` | &#x6708;&#x955C;&#x7075;&#x72D0; | 月镜灵狐 |
-| `sanctuary-elite-ruins` | &#x66DC;&#x51A0;&#x72EE;&#x9E6B; | 曜冠狮鹫 |
+| 晶背岩熊 | 萤晶洞窟 | `sanctuary-elite-cavern` |
+| 鸣潮飞鳐 | 飞瀑花庭 | `sanctuary-elite-grotto` |
+| 月镜灵狐 | 月镜水廊 | `sanctuary-elite-illusion` |
+| 曜冠狮鹫 | 潮汐圣殿 | `sanctuary-elite-ruins` |
 
 ## 试炼庭主
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 试炼庭 | 稳定 ID |
 | --- | --- | --- |
-| `leader-leaf` | &#x836F;&#x8BED;&#x5E08;&#xB7;&#x828A; | 灵草司药·芊露 |
-| `leader-ember` | &#x94F8;&#x5B97;&#xB7;&#x708E; | 炽炉宗匠·炎穹 |
-| `leader-silk` | &#x5FA1;&#x866B;&#x5E08;&#xB7;&#x7EC7; | 星丝织者·绮罗 |
-| `leader-gale` | &#x8FFD;&#x98CE;&#x8005;&#xB7;&#x5C9A; | 风廊巡使·岚翊 |
-| `leader-sand` | &#x7F57;&#x6C99;&#xB7;&#x9614;&#x795E; | 沙海星测·罗沙 |
-| `leader-stone` | &#x523B;&#x5C71;&#xB7;&#x94F8; | 刻山匠师·砚川 |
-| `leader-frost` | &#x96EA;&#x4EBA;&#xB7;&#x7D20; | 霜镜守望·素雪 |
-| `leader-tide` | &#x542C;&#x6F6E;&#xB7;&#x6E2D; | 冻港潮使·渭澜 |
+| 灵草司药·芊露 | 灵叶庭 | `leader-leaf` |
+| 炽炉宗匠·炎穹 | 炽炉庭 | `leader-ember` |
+| 星丝织者·绮罗 | 茧丝庭 | `leader-silk` |
+| 风廊巡使·岚翊 | 风廊庭 | `leader-gale` |
+| 沙海星测·罗沙 | 沙海庭 | `leader-sand` |
+| 刻山匠师·砚川 | 磐岩庭 | `leader-stone` |
+| 霜镜守望·素雪 | 霜镜庭 | `leader-frost` |
+| 冻港潮使·渭澜 | 冻港庭 | `leader-tide` |
 
 ## 星曜试炼庭
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 徽章 | 稳定 ID |
 | --- | --- | --- |
-| `gym-leaf` | &#x7075;&#x53F6;&#x9053;&#x9986; | 灵叶庭 |
-| `gym-ember` | &#x70BD;&#x7089;&#x9053;&#x9986; | 炽炉庭 |
-| `gym-silk` | &#x8327;&#x4E1D;&#x9053;&#x9986; | 茧丝庭 |
-| `gym-gale` | &#x98CE;&#x5ECA;&#x9053;&#x9986; | 风廊庭 |
-| `gym-sand` | &#x6C99;&#x6D77;&#x9053;&#x9986; | 沙海庭 |
-| `gym-stone` | &#x78D0;&#x5CA9;&#x9053;&#x9986; | 磐岩庭 |
-| `gym-frost` | &#x971C;&#x955C;&#x9053;&#x9986; | 霜镜庭 |
-| `gym-tide` | &#x51BB;&#x6E2F;&#x9053;&#x9986; | 冻港庭 |
+| 灵叶庭 | 新芽徽章 | `gym-leaf` |
+| 炽炉庭 | 烬火徽章 | `gym-ember` |
+| 茧丝庭 | 蛛丝徽章 | `gym-silk` |
+| 风廊庭 | 追风徽章 | `gym-gale` |
+| 沙海庭 | 流沙徽章 | `gym-sand` |
+| 磐岩庭 | 磐岩徽章 | `gym-stone` |
+| 霜镜庭 | 霜华徽章 | `gym-frost` |
+| 冻港庭 | 寒潮徽章 | `gym-tide` |
 
 ## 区域旅人
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 主线地区 | 稳定 ID |
 | --- | --- | --- |
-| `npc-gym-wind` | &#x98CE;&#x8BED;&#x8005;&#xB7;&#x51CC; | 风语使·凌霄 |
-| `wanderer-start` | &#x62FE;&#x79CD;&#x4EBA;&#xB7;&#x79BE; | 拾种人·禾安 |
-| `npc-gym-eval` | &#x9274;&#x5FAE;&#x8005;&#xB7;&#x6C88; | 鉴微师·沈照 |
-| `wanderer-arch` | &#x6797;&#x95F4;&#x836F;&#x5E08;&#xB7;&#x8605; | 林间药师·蘅芷 |
-| `npc-gym-tide` | &#x6F6E;&#x6C50;&#x5B97;&#x5E08;&#xB7;&#x6E9F; | 潮汐领航·溟川 |
-| `wanderer-deep` | &#x89C2;&#x661F;&#x4EBA;&#xB7;&#x964C; | 观星人·陌尘 |
+| 风语使·凌霄 | 听风原野 | `npc-gym-wind` |
+| 拾种人·禾安 | 听风原野 | `wanderer-start` |
+| 鉴微师·沈照 | 银叶林海 | `npc-gym-eval` |
+| 林间药师·蘅芷 | 银叶林海 | `wanderer-arch` |
+| 潮汐领航·溟川 | 星落海岸 | `npc-gym-tide` |
+| 观星人·陌尘 | 星落海岸 | `wanderer-deep` |
 
 ## 居民
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+归帆集和云冠王城的街坊另见[双城居民稳定 ID](#双城居民稳定-id)。
+
+| 游戏名 | 所属城镇或地区 | 稳定 ID |
 | --- | --- | --- |
-| `npc-healer-chufeng` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x82D7; | 护理师·苗青 |
-| `npc-healer-wangshu` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x8568; | 护理师·蕨音 |
-| `npc-healer-jinsha` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x6CC9; | 护理师·泉清 |
-| `npc-healer-yuxue` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x6C64; | 护理师·汤雪 |
-| `npc-shop-chufeng` | &#x6742;&#x8D27;&#x94FA;&#x8001;&#x677F;&#xB7;&#x4E30; | 杂货商·丰年 |
-| `npc-shop-wangshu` | &#x884C;&#x5546;&#xB7;&#x9752; | 行商·青砚 |
-| `npc-shop-jinsha` | &#x5546;&#x961F;&#x961F;&#x957F;&#xB7;&#x9614; | 商队长·阔川 |
-| `npc-shop-yuxue` | &#x96EA;&#x5C4B;&#x5E97;&#x4E3B;&#xB7;&#x6696; | 雪屋店主·暖玉 |
-| `npc-storage-chufeng` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x7BB1; | 行囊保管人·常松 |
-| `npc-storage-wangshu` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x7ED3; | 行囊保管人·结萝 |
-| `npc-storage-jinsha` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x6C99; | 行囊保管人·沙岑 |
-| `npc-storage-yuxue` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x51B0; | 行囊保管人·冰绫 |
-| `npc-park-keeper` | &#x516C;&#x56ED;&#x7BA1;&#x7406;&#x5458;&#xB7;&#x8338; | 牧原看守·茸安 |
-| `npc-mayor` | &#x9547;&#x957F;&#xB7;&#x5E38; | 镇长·常衡 |
-| `npc-lore-keeper` | &#x8BB0;&#x4E8B;&#x5B98;&#xB7;&#x6587; | 记事官·文墨 |
-| `npc-treehouse-elder` | &#x6811;&#x5C4B;&#x957F;&#x8005;&#xB7;&#x677E; | 树屋长者·松庭 |
-| `npc-photographer` | &#x6444;&#x5F71;&#x5E08;&#xB7;&#x8424; | 留影师·萤秋 |
-| `npc-florist` | &#x82B1;&#x5320;&#xB7;&#x9ECE; | 花匠·黎歌 |
-| `npc-bloom-bunny` | &#x4FE1;&#x4F7F;&#x82B1;&#x51A0;&#x5154; | 信使锦冠兔 |
-| `npc-archaeologist` | &#x8003;&#x53E4;&#x5B66;&#x5BB6;&#xB7;&#x6CB3; | 考古学家·河远 |
-| `npc-oasis-merchant` | &#x7EFF;&#x6D32;&#x5546;&#x8D3E;&#xB7;&#x5954; | 绿洲商贾·奔川 |
-| `npc-village-mother` | &#x96EA;&#x5C4B;&#x6751;&#x957F;&#xB7;&#x6696; | 雪屋村长·暖烛 |
-| `npc-fishing-club` | &#x51B0;&#x9493;&#x4F1A;&#x957F;&#xB7;&#x6E0A; | 冰钓会长·渊白 |
-| `npc-forest-guide` | &#x68EE;&#x6797;&#x5411;&#x5BFC;&#xB7;&#x53F6; | 秘林向导·叶舟 |
-| `npc-forest-honey` | &#x91C7;&#x871C;&#x4EBA;&#xB7;&#x8299; | 采蜜人·芙蓉 |
-| `npc-forest-ranger` | &#x82D4;&#x5F84;&#x5DE1;&#x6797;&#x5458;&#xB7;&#x8471; | 苔径巡林员·苍筠 |
-| `npc-desert-scout` | &#x6C99;&#x65A5;&#x5019;&#xB7;&#x6C99; | 沙海斥候·沙衡 |
-| `npc-desert-tomb` | &#x9675;&#x5BDD;&#x5B88;&#x5893;&#x4EBA;&#xB7;&#x611A; | 陵寝守望者·渊默 |
-| `npc-frost-hunter` | &#x96EA;&#x539F;&#x730E;&#x624B;&#xB7;&#x67CF; | 雪原猎手·柏寒 |
-| `npc-ice-diver` | &#x51B0;&#x6F5C;&#x8005;&#xB7;&#x6F6D; | 冰潜者·潭影 |
-| `npc-ice-aurora` | &#x6781;&#x5149;&#x5B88;&#x671B;&#x8005;&#xB7;&#x6781; | 极光守望者·未央 |
-| `npc-town-chufeng` | &#x8BAD;&#x7EC3;&#x70ED;&#x72C2;&#xB7;&#x4E54; | 试炼学徒·乔木 |
-| `npc-town-yuxue` | &#x96EA;&#x539F;&#x5DE1;&#x903B;&#x5458;&#xB7;&#x6708; | 雪原巡逻员·月白 |
-| `npc-caravan-master` | &#x9A7C;&#x961F;&#x603B;&#x7BA1;&#xB7;&#x7855; | 驼队总管·硕岩 |
-| `npc-hidden-mist` | &#x96FE;&#x884C;&#x8005;&#xB7;&#x7483; | 雾行者·璃夜 |
-| `npc-hidden-dune` | &#x8499;&#x9762;&#x6398;&#x5BA2;&#xB7;&#x9619; | 蒙面掘客·阙影 |
-| `npc-hidden-aurora` | &#x6781;&#x5149;&#x9690;&#x8005;&#xB7;&#x7F57; | 极光隐者·罗星 |
+| 护理师·苗青 | 初风镇 | `npc-healer-chufeng` |
+| 护理师·蕨音 | 望树镇 | `npc-healer-wangshu` |
+| 护理师·泉清 | 金沙镇 | `npc-healer-jinsha` |
+| 护理师·汤雪 | 屿雪镇 | `npc-healer-yuxue` |
+| 杂货商·丰年 | 初风镇 | `npc-shop-chufeng` |
+| 行商·青砚 | 望树镇 | `npc-shop-wangshu` |
+| 商队长·阔川 | 金沙镇 | `npc-shop-jinsha` |
+| 雪屋店主·暖玉 | 屿雪镇 | `npc-shop-yuxue` |
+| 行囊保管人·常松 | 初风镇 | `npc-storage-chufeng` |
+| 行囊保管人·结萝 | 望树镇 | `npc-storage-wangshu` |
+| 行囊保管人·沙岑 | 金沙镇 | `npc-storage-jinsha` |
+| 行囊保管人·冰绫 | 屿雪镇 | `npc-storage-yuxue` |
+| 牧原看守·茸安 | 初风镇 | `npc-park-keeper` |
+| 镇长·常衡 | 初风镇 | `npc-mayor` |
+| 记事官·文墨 | 望树镇 | `npc-lore-keeper` |
+| 树屋长者·松庭 | 幽篁秘林 | `npc-treehouse-elder` |
+| 留影师·萤秋 | 望树镇 | `npc-photographer` |
+| 花匠·黎歌 | 望树镇 | `npc-florist` |
+| 信使锦冠兔 | 幽篁秘林 | `npc-bloom-bunny` |
+| 考古学家·河远 | 金沙镇 | `npc-archaeologist` |
+| 绿洲商贾·奔川 | 砾金古漠 | `npc-oasis-merchant` |
+| 雪屋村长·暖烛 | 霜穹雪原 | `npc-village-mother` |
+| 冰钓会长·渊白 | 霜穹雪原 | `npc-fishing-club` |
+| 秘林向导·叶舟 | 幽篁秘林 | `npc-forest-guide` |
+| 采蜜人·芙蓉 | 幽篁秘林 | `npc-forest-honey` |
+| 苔径巡林员·苍筠 | 幽篁秘林 | `npc-forest-ranger` |
+| 沙海斥候·沙衡 | 砾金古漠 | `npc-desert-scout` |
+| 陵寝守望者·渊默 | 砾金古漠 | `npc-desert-tomb` |
+| 雪原猎手·柏寒 | 霜穹雪原 | `npc-frost-hunter` |
+| 冰潜者·潭影 | 霜穹雪原 | `npc-ice-diver` |
+| 极光守望者·未央 | 霜穹雪原 | `npc-ice-aurora` |
+| 试炼学徒·乔木 | 初风镇 | `npc-town-chufeng` |
+| 雪原巡逻员·月白 | 屿雪镇 | `npc-town-yuxue` |
+| 驼队总管·硕岩 | 砾金古漠 | `npc-caravan-master` |
+| 雾行者·璃夜 | 幽篁秘林 | `npc-hidden-mist` |
+| 蒙面掘客·阙影 | 砾金古漠 | `npc-hidden-dune` |
+| 极光隐者·罗星 | 霜穹雪原 | `npc-hidden-aurora` |
 
 ## 区域
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 主线地区 | 稳定 ID |
 | --- | --- | --- |
-| `secret-forest` | &#x79D8;&#x5883;&#x68EE;&#x6797; | 幽篁秘林 |
-| `ruins-desert` | &#x9057;&#x8FF9;&#x6C99;&#x6F20; | 砾金古漠 |
-| `frostfield` | &#x51B0;&#x5C01;&#x96EA;&#x539F; | 霜穹雪原 |
+| 幽篁秘林 | 银叶林海 | `secret-forest` |
+| 砾金古漠 | 星落海岸 | `ruins-desert` |
+| 霜穹雪原 | 星落海岸 | `frostfield` |
 
 ## 进化形态
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+| 游戏名 | 伙伴 | 稳定 ID |
 | --- | --- | --- |
-| `foundation-stride` | &#x6E10;&#x6B65;&#xB7;&#x5C9A;&#x517D; | 逐风·苍岚灵狐 |
-| `foundation-transfer` | &#x8FC1;&#x79FB;&#xB7;&#x5C9A;&#x517D; | 凌霄·苍岚灵狐 |
-| `echo-discern` | &#x8FA8;&#x5FAE;&#xB7;&#x5FAA;&#x58F0;&#x56E2; | 闻潮·溯音灵 |
-| `echo-twinmirror` | &#x53CC;&#x955C;&#xB7;&#x5FAA;&#x58F0; | 双镜·溯音灵 |
-| `moss-ward` | &#x5B88;&#x52BF;&#xB7;&#x82D4;&#x7532; | 守林·苔纹甲 |
-| `moss-stargaze` | &#x89C2;&#x661F;&#xB7;&#x82D4;&#x76FE; | 观星·苔纹甲 |
-| `seedbell-core` | &#x7C7D;&#x6838;&#xB7;&#x82BD;&#x94C3; | 含苞·青芽灵 |
-| `seedbell-skycalyx` | &#x7A79;&#x94C3;&#xB7;&#x5929;&#x82BD; | 天绽·青芽灵 |
-| `kite-gale` | &#x51CC;&#x98CE;&#xB7;&#x5C71;&#x5C9A;&#x7FCE; | 凌风·山岚翎 |
-| `mirror-true` | &#x6620;&#x771F;&#xB7;&#x94F6;&#x53F6;&#x94C3; | 映真·银叶灵 |
-| `tide-clear` | &#x6F84;&#x6F6E;&#xB7;&#x66AE;&#x6F6E;&#x9CDE; | 澄潮·暮潮鳞 |
-| `shale-vein` | &#x5CA9;&#x7EB9;&#xB7;&#x783E;&#x6F6E;&#x9F9F; | 岩纹·磐汐龟 |
-| `swift-fleet` | &#x8FC5;&#x6B65;&#xB7;&#x6298;&#x7FBD;&#x96C0; | 破空·掠风雀 |
-| `cavern-spark-chime` | &#x6676;&#x9E23;&#xB7;&#x6676;&#x54CD;&#x7075; | 鸣玉·晶响灵 |
-| `foam-fin-beam` | &#x7011;&#x5149;&#xB7;&#x7011;&#x5F71;&#x9CD0; | 流光·瀑影鳐 |
-| `prism-moth-facet` | &#x6298;&#x5149;&#xB7;&#x955C;&#x7EB1;&#x86FE; | 折光·镜纱蛾 |
-| `astral-echo-radiance` | &#x661F;&#x8F89;&#xB7;&#x661F;&#x7A79;&#x6B8B;&#x54CD; | 曜日·星穹残响 |
+| 逐风·苍岚灵狐 | 苍岚灵狐 | `foundation-stride` |
+| 凌霄·苍岚灵狐 | 苍岚灵狐 | `foundation-transfer` |
+| 闻潮·溯音灵 | 溯音灵 | `echo-discern` |
+| 双镜·溯音灵 | 溯音灵 | `echo-twinmirror` |
+| 守林·苔纹甲 | 苔纹甲 | `moss-ward` |
+| 观星·苔纹甲 | 苔纹甲 | `moss-stargaze` |
+| 含苞·青芽灵 | 青芽灵 | `seedbell-core` |
+| 天绽·青芽灵 | 青芽灵 | `seedbell-skycalyx` |
+| 凌风·山岚翎 | 山岚翎 | `kite-gale` |
+| 映真·银叶灵 | 银叶灵 | `mirror-true` |
+| 澄潮·暮潮鳞 | 暮潮鳞 | `tide-clear` |
+| 岩纹·磐汐龟 | 磐汐龟 | `shale-vein` |
+| 破空·掠风雀 | 掠风雀 | `swift-fleet` |
+| 鸣玉·晶响灵 | 晶响灵 | `cavern-spark-chime` |
+| 流光·瀑影鳐 | 瀑影鳐 | `foam-fin-beam` |
+| 折光·镜纱蛾 | 镜纱蛾 | `prism-moth-facet` |
+| 曜日·星穹残响 | 星穹残响 | `astral-echo-radiance` |
 
-## 品牌
+## 遗迹与地图地区
 
-| 稳定 ID | 旧显示名 | 现显示名 |
+群岛地图的「遗迹」图层收录 21 处遗迹。第三列是「查找」显示的地区，方便按地名缩小范围。已经点亮的遗迹会显示「回访遗迹」。
+
+| 遗迹 ID | 地图名称 | 查找地区 |
 | --- | --- | --- |
-| `—` | &#x6674;&#x5C9A;&#x7269;&#x8BED; | 苍岚之境 |
-| `—` | &#x9752;&#x5C9A;&#x7269;&#x8BED; | 苍岚之境 |
-| `—` | &#x6674;&#x5D50;&#x7269;&#x8A9E; | Skyvale |
-| `—` | &#x51;&#x69;&#x6E;&#x67;&#x6C;&#x61;&#x6E;&#x20;&#x43;&#x68;&#x72;&#x6F;&#x6E;&#x69;&#x63;&#x6C;&#x65;&#x73; | Skyvale |
-| `—` | &#x45;&#x63;&#x68;&#x6F;&#x20;&#x49;&#x73;&#x6C;&#x65;&#x73; | Skyvale |
-| `—` | &#x4F59;&#x54CD;&#x7FA4;&#x5C9B; | 御风群岛 |
-| `—` | &#x6674;&#x5C9A;&#x7FA4;&#x5C9B; | 御风群岛 |
-| `—` | &#x7269;&#x8BED; | 纪行 |
-| `—` | &#x7269;&#x8A9E; | 紀行 |
-
-## 聚落与地貌
-
-| 稳定 ID | 旧显示名 | 现显示名 |
-| --- | --- | --- |
-| `—` | &#x4E91;&#x5E06;&#x5929;&#x57CE; | 云帆驿 |
-| `—` | &#x6674;&#x5E06;&#x82B1;&#x5761; | 朝岚花坡 |
-| `—` | &#x6674;&#x5C9A;&#x8349;&#x5761; | 朝岚花坡 |
-| `—` | &#x6674;&#x5C9A;&#x539F;&#x91CE; | 听风原野 |
-| `—` | &#x94C3;&#x98CE;&#x539F;&#x91CE; | 听风原野 |
-| `—` | &#x6668;&#x6C50;&#x539F;&#x91CE; | 听风原野 |
-| `—` | &#x94C3;&#x5E06;&#x96C6; | 归帆集 |
-| `—` | &#x94C3;&#x98CE;&#x9547; | 听风镇 |
-| `—` | &#x94C3;&#x98CE; | 听风 |
-| `—` | &#x971C;&#x94C3;&#x4E18; | 霜晶丘 |
-| `—` | &#x9752;&#x5C9A;&#x82B1;&#x7530; | 朝岚花田 |
-| `—` | &#x98CE;&#x94C3;&#x8349;&#x5761; | 栖风草坡 |
-| `—` | &#x98CE;&#x94C3;&#x9A7F;&#x7AD9; | 归帆驿站 |
-| `—` | &#x98CE;&#x94C3;&#x4E1C;&#x53E3; | 集市东口 |
-| `—` | &#x955C;&#x679D;&#x6797;&#x6D77; | 银叶林海 |
-| `—` | &#x66AE;&#x6F6E;&#x9057;&#x5883; | 星落海岸 |
-| `—` | &#x42;&#x65;&#x6C;&#x6C;&#x77;&#x69;&#x6E;&#x64;&#x20;&#x4D;&#x61;&#x72;&#x6B;&#x65;&#x74; | Homeward Market |
-| `—` | &#x42;&#x65;&#x6C;&#x6C;&#x77;&#x69;&#x6E;&#x64;&#x20;&#x48;&#x61;&#x72;&#x62;&#x6F;&#x72; | Dawn Harbor |
-| `—` | &#x42;&#x65;&#x6C;&#x6C;&#x77;&#x69;&#x6E;&#x64;&#x20;&#x4D;&#x65;&#x61;&#x64;&#x6F;&#x77; | Windward Fields |
-| `—` | &#x7C7D;&#x94C3;&#x5761; | 青芽坡 |
-| `—` | &#x74F7;&#x94C3;&#x8C37; | 瓷音谷 |
-| `—` | &#x6668;&#x6C50;&#x7C7D;&#x94C3;&#x5761; | 青芽坡 |
-| `—` | &#x955C;&#x679D;&#x6F6E;&#x7EB9;&#x6EAA; | 潮纹溪 |
-| `—` | &#x66AE;&#x6F6E;&#x98CE;&#x7FBD;&#x53F0; | 风羽台 |
-
-## 双城居民
-
-| 稳定 ID | 旧显示名 | 现显示名 |
-| --- | --- | --- |
-| `—` | &#x79BE;&#x94C3; | 禾音 |
-| `—` | &#x7FBD;&#x56E2; | 羽庭 |
-| `—` | &#x94C3;&#x9EA6; | 麦音 |
-| `—` | &#x9752;&#x5C9A;&#x20;&#xB7;&#x20;&#x8C03;&#x9999;&#x5E08; | 晴茉 · 调香师 |
-| `—` | &#x9165;&#x9165; | 桂酥 |
-| `—` | &#x5C0F;&#x6EE1;&#x20;&#xB7;&#x20;&#x82B1;&#x623F;&#x5B66;&#x5F92; | 穗满 · 花房学徒 |
-
-## 行旅与战斗
-
-| 稳定 ID | 旧显示名 | 现显示名 |
-| --- | --- | --- |
-| `—` | &#x5C0F;&#x53F6;&#x9F99; | 翠叶龙 |
-| `—` | &#x80A9;&#x4E0A;&#x53F6;&#x9F99; | 肩上翠叶龙 |
-| `—` | &#x98CE;&#x94C3;&#x4FE1;&#x4F7F; | 逐风信使 |
-| `—` | &#x661F;&#x661F;&#x53D1;&#x5939; | 星芒发夹 |
-| `—` | &#x516B;&#x5927;&#x9053;&#x9986; | 八座星曜试炼庭 |
-| `—` | &#x9053;&#x9986;&#x6311;&#x6218; | 星曜试炼庭 |
-| `—` | &#x6311;&#x6218;&#x9053;&#x9986; | 星曜试炼庭 |
-| `—` | &#x9053;&#x9986;&#x9986;&#x4E3B; | 试炼庭主 |
-| `—` | &#x9053;&#x9986;&#x5FBD;&#x7AE0; | 星曜徽章 |
-| `—` | &#x9053;&#x9986; | 试炼庭 |
-| `—` | &#x9986;&#x4E3B; | 庭主 |
-| `—` | &#x7CBE;&#x7075;&#x56FE;&#x9274; | 灵契博物志 |
-| `—` | &#x6674;&#x5C9A;&#x4F19;&#x4F34;&#x56FE;&#x9274; | 灵契博物志 |
-| `—` | &#x6674;&#x5C9A;&#x56FE;&#x9274; | 灵契博物志 |
-| `—` | &#x5BA0;&#x7269;&#x56FE;&#x9274; | 灵契博物志 |
-| `—` | &#x6674;&#x5C9A;&#x5BA0;&#x7269;&#x516C;&#x56ED; | 栖风牧原 |
-| `—` | &#x5BA0;&#x7269;&#x516C;&#x56ED; | 栖风牧原 |
-| `—` | &#x5BA0;&#x7269;&#x7E41;&#x6B96; | 灵脉共育 |
-| `—` | &#x5BA0;&#x7269;&#x7279;&#x8BAD; | 灵能研习 |
-| `—` | &#x4F19;&#x4F34;&#x7279;&#x8BAD; | 灵能研习 |
-| `—` | &#x80FD;&#x529B;&#x7279;&#x8BAD; | 灵能研习 |
-| `—` | &#x65C5;&#x4EBA;&#x884C;&#x88C5; | 行旅风物 |
-| `—` | &#x5BA0;&#x7269;&#x4E2D;&#x5FC3; | 灵契驿馆 |
-| `—` | &#x6269;&#x5C55;&#x5BA0;&#x7269; | 野外精灵 |
-| `—` | &#x91CE;&#x751F;&#x5BA0;&#x7269; | 野生精灵 |
-| `—` | &#x91CE;&#x602A; | 野外异象 |
-| `—` | &#x5BA0;&#x7269;&#x4E92;&#x52A8; | 灵契互动 |
-| `—` | &#x5BA0;&#x7269;&#x4EFB;&#x52A1; | 灵契委托 |
-| `—` | &#x98CE;&#x94C3;&#x5706;&#x821E; | 栖风圆舞 |
-| `—` | &#x98CE;&#x8BED;&#x20;&#x63;&#x68;&#x61;&#x6C;&#x6C;&#x65;&#x6E;&#x67;&#x65;&#x72; | 风语行者 |
-| `—` | &#x9274;&#x5FAE;&#x20;&#x63;&#x68;&#x61;&#x6C;&#x6C;&#x65;&#x6E;&#x67;&#x65;&#x72; | 明察之眼 |
-| `—` | &#x6F6E;&#x6C50;&#x20;&#x63;&#x68;&#x61;&#x6C;&#x6C;&#x65;&#x6E;&#x67;&#x65;&#x72; | 蹈浪行者 |
-| `—` | &#x661F;&#x843D;&#x6F;&#x62;&#x73;&#x65;&#x72;&#x76;&#x65;&#x72; | 星落观测员 |
-| `—` | &#x5B75;&#x5316;&#x6696;&#x5DE2; | 灵脉共育 |
-| `—` | &#x516C;&#x56ED;&#x4E0E;&#x7ADE;&#x6280; | 牧原与竞技 |
-| `—` | &#x5173;&#x95ED;&#x516C;&#x56ED; | 离开牧原 |
-| `—` | &#x516C;&#x56ED;&#x7684;&#x5927;&#x95E8; | 牧原的大门 |
-| `—` | &#x516C;&#x56ED;&#x5927;&#x95E8; | 牧原大门 |
-| `—` | &#x516C;&#x56ED;&#x5C1A;&#x672A;&#x5F00;&#x653E; | 牧原尚未开放 |
-| `—` | &#x9752;&#x5C9A;&#x5929;&#x5578; | 长空风啸 |
-| `—` | &#x62B1;&#x62B1; | 拥抱 |
-| `—` | &#x7FBD;&#x7FBD;&#x68D2; | 飞羽杖 |
-| `—` | &#x5F39;&#x5F39;&#x7403; | 回旋球 |
-| `—` | &#x5FAE;&#x98CE;&#x98CE;&#x7B5D; | 逐风纸鸢 |
-| `—` | &#x516C;&#x56ED;&#x94A5;&#x5319; | 牧原钥匙 |
-| `—` | &#x516C;&#x56ED;&#x5E38;&#x89C1; | 牧原常见 |
-| `—` | &#x53BB;&#x516C;&#x56ED;&#x73A9; | 去牧原玩 |
-| `—` | &#x9752;&#x5C9A;&#x91CE;&#x8003;&#x4EEA; | 行旅观测仪 |
-
-## 早期异名
-
-| 稳定 ID | 旧显示名 | 现显示名 |
-| --- | --- | --- |
-| `—` | &#x955C;&#x679D;&#x94C3; | 银叶灵 |
-| `—` | &#x53D1;&#x6563;&#x4E5D;&#x5934;&#x86C7; | 炽冕三首兽 |
-| `—` | &#x76F2;&#x76EE;&#x67B6;&#x6784;&#x6CF0;&#x5766; | 苍木古像 |
-| `—` | &#x71B5;&#x706D;&#x4E3B;&#x5BB0; | 永夜司命 |
-| `—` | &#x566A;&#x58F0;&#x541E;&#x566C;&#x4F53; | 蚀噪游灵 |
-| `—` | &#x8FC7;&#x62DF;&#x5408;&#x62DF;&#x6001;&#x517D; | 镜影狸 |
-| `—` | &#x5143;&#x521D;&#x542F;&#x7075; | 苍岚灵狐 |
-| `—` | &#x9752;&#x5C9A;&#x5F0F; | 群岛式 |
-| `—` | &#x9752;&#x5C9A;&#x98CE;&#x683C; | 群岛风格 |
-| `—` | &#x74E3;&#x86FE; | 绡花蛾 |
-| `—` | &#x7EC7;&#x4E1D;&#x86DB; | 织星蛛 |
-| `—` | &#x53F6;&#x72D0; | 柳尾狐 |
-| `—` | &#x6C99;&#x94B3;&#x874E; | 赤尾蝎 |
-| `—` | &#x6C99;&#x6F20;&#x731E;&#x7301; | 暮沙猞猁 |
-| `—` | &#x6C99;&#x4E18;&#x86C7; | 金鳞蟒 |
-| `—` | &#x9676;&#x5CA9;&#x9B54; | 赭陶灵 |
-| `—` | &#x5CA9;&#x9B54;&#x541B; | 岩庭巨像 |
-| `—` | &#x5C0F;&#x971C;&#x72D0; | 寒枝狐幼崽 |
-| `—` | &#x51B0;&#x5DDD;&#x20;&#x63;&#x6F;&#x72;&#x65; | 冰川深处 |
-| `—` | &#x8FD9;&#x76CF;&#x8424;&#x706F; | 这盏萤火灯 |
-
-## 遗迹双模式对照
-
-当前冒险地图使用第二列的遗迹名。第三列记录对应的原课程站名，供学习模式按相同的岛屿 ID 关联。
-
-| 遗迹 ID | 冒险模式 | 学习模式 |
-| --- | --- | --- |
-| `island-1-1` | 曙光星环 | 晨环回响台 |
-| `island-1-2` | 汲星井 | 回声量损井 |
-| `island-1-3` | 鸣帆峡 | 步幅峡谷 |
-| `island-1-4` | 三色藏珍库 | 三重封藏所 |
-| `island-1-5` | 双泉泊地 | 双谷辨真庭 |
-| `island-2-1` | 银枝观星坛 | 枝脉穹亭 |
-| `island-2-2` | 鹿影回廊 | 叶影叠纹阵 |
-| `island-2-3` | 林心引航台 | 听叶回廊 |
-| `island-2-4` | 隼羽望楼 | 像域巡望台 |
-| `island-2-5` | 月潮石阶 | 流刻长廊 |
-| `island-2-6` | 琥珀树庭 | 分枝判定园 |
-| `island-2-7` | 白鹿跃台 | 惯行石坡 |
-| `island-3-1` | 碎虹镜园 | 折光镜圃 |
-| `island-3-2` | 烬火船坞 | 逆光试炼庭 |
-| `island-3-3` | 落日锚庭 | 暮刻锚库 |
-| `island-3-4` | 白霜灯塔 | 霜封高塔 |
-| `island-3-5` | 织霞灯桥 | 低秩支流塔 |
-| `island-3-6` | 双星渡口 | 双生语义庭 |
-| `island-3-7` | 万帆铭廊 | 记忆石廊 |
-| `island-3-8` | 沉星海眼 | 失律深渊 |
-| `island-3-9` | 归航星庭 | 归潮庭 |
+| `island-1-1` | 曙光星环 | 听风原野 |
+| `island-1-2` | 汲星井 | 听风原野 |
+| `island-1-3` | 鸣帆峡 | 听风原野 |
+| `island-1-4` | 三色藏珍库 | 听风原野 |
+| `island-1-5` | 双泉泊地 | 西泠雪脊 |
+| `island-2-1` | 银枝观星坛 | 银叶林海 |
+| `island-2-2` | 鹿影回廊 | 银叶林海 |
+| `island-2-3` | 林心引航台 | 银叶林海 |
+| `island-2-4` | 隼羽望楼 | 银叶林海 |
+| `island-2-5` | 月潮石阶 | 银叶林海 |
+| `island-2-6` | 琥珀树庭 | 银叶林海 |
+| `island-2-7` | 白鹿跃台 | 银叶林海 |
+| `island-3-1` | 碎虹镜园 | 潮汐雷岬 |
+| `island-3-2` | 烬火船坞 | 星落海岸 |
+| `island-3-3` | 落日锚庭 | 星落海岸 |
+| `island-3-4` | 白霜灯塔 | 星落海岸 |
+| `island-3-5` | 织霞灯桥 | 星落海岸 |
+| `island-3-6` | 双星渡口 | 潮汐雷岬 |
+| `island-3-7` | 万帆铭廊 | 星落海岸 |
+| `island-3-8` | 沉星海眼 | 星落海岸 |
+| `island-3-9` | 归航星庭 | 星落海岸 |
 
 ## 七大生态区
 
@@ -886,7 +785,7 @@ Web 版的显示名以本表为准。后续引擎同步时按 ID 对照，保留
 | `cloud-rise` | 升云风道 | 云帆驿东塔 | 乘风上行 | 乘云渡（720 米） |
 | `cloud-return` | 乘云渡返程口 | 乘云渡 | 返回地表 | 云帆驿东塔 |
 
-云帆驿地表的塔和观测厅另有机关。以下列出初次靠近时的提示。
+云帆驿的两座风塔和观测厅也有机关。下表列出首次靠近时的提示。
 
 | 机关标识 | 地点或石印 | 互动 |
 | --- | --- | --- |
@@ -916,7 +815,7 @@ Web 版的显示名以本表为准。后续引擎同步时按 ID 对照，保留
 
 ## 八庭与徽章
 
-打开「伙伴中心」里的「星曜试炼庭」，按徽章顺序查找。下表的城镇名显示在试炼庭卡片上，群岛地图中的「试炼」图层另列野外试炼。
+打开「伙伴中心」里的「星曜试炼庭」，按徽章顺序查找。卡片上的城镇名说明试炼庭的归属。群岛地图的「试炼」图层列出野外试炼。
 
 | 顺序 | 城镇 | 试炼庭 | 庭主 | 徽章 |
 | --- | --- | --- | --- | --- |
@@ -1005,3 +904,317 @@ Web 版的显示名以本表为准。后续引擎同步时按 ID 对照，保留
 | 靠近水边，留出起跳空间 | 踏浪 |
 
 同行时的伴飞和协防，在能力按钮上分别叫「乘风飞行」和「展开护罩」。战斗中另有「协力追击」。
+
+## 存档说明
+
+伙伴、精灵、传送点和居民沿用原有标识。自定义昵称、已收服记录和已领取的奖励保留。旧档若已按原有 51 种精灵达成收集目标，尚未领取的里程碑奖励仍可领取。区域精灵需要实际收服才计入进度。
+
+旧档中的云帆驿仍在地面。首次前往高空群岛，可按[乘云路线](../world-walks.zh-CN.md#高空往返)前往，再在各岛中心点亮传送。
+
+<!-- 旧存档名称映射。按原标识、旧显示名、现显示名排列，供兼容性检查读取。
+| `foundation` | &#x5C0F;&#x5C9A;&#x517D; | 苍岚灵狐 |
+| `echo` | &#x5FAA;&#x58F0;&#x56E2; | 溯音灵 |
+| `moss` | &#x82D4;&#x7532; | 苔纹甲 |
+| `kite` | &#x5C71;&#x5C9A;&#x7FCE; | 山岚翎 |
+| `mirror` | &#x94F6;&#x53F6;&#x94C3; | 银叶灵 |
+| `tide` | &#x66AE;&#x6F6E;&#x9CDE; | 暮潮鳞 |
+| `seedbell` | &#x82BD;&#x94C3;&#x517D; | 青芽灵 |
+| `shale` | &#x783E;&#x6F6E;&#x9F9F; | 磐汐龟 |
+| `swift` | &#x6298;&#x7FBD;&#x96C0; | 掠风雀 |
+| `cavern-spark` | &#x6676;&#x54CD;&#x7075; | 晶响灵 |
+| `foam-fin` | &#x7011;&#x5F71;&#x9CD0; | 瀑影鳐 |
+| `prism-moth` | &#x955C;&#x7EB1;&#x86FE; | 镜纱蛾 |
+| `astral-echo` | &#x661F;&#x7A79;&#x6B8B;&#x54CD; | 星穹残响 |
+| `fluff-sparrow` | &#x7ED2;&#x7FBD;&#x96C0; | 霜羽雀 |
+| `gale-falcon` | &#x75BE;&#x98CE;&#x96BC; | 逐岚隼 |
+| `azure-plume` | &#x82CD;&#x7A79;&#x7FBD;&#x5723; | 穹霄神隼 |
+| `mist-fox` | &#x5C9A;&#x8033;&#x72D0; | 雾耳狐 |
+| `cloud-fox` | &#x8E0F;&#x4E91;&#x7075;&#x72D0; | 踏云灵狐 |
+| `nine-mists` | &#x4E5D;&#x5C9A;&#x5929;&#x72D0; | 九岚天狐 |
+| `bolt-swallow` | &#x7535;&#x5149;&#x71D5; | 飞电燕 |
+| `thunder-swallow` | &#x96F7;&#x7FBD;&#x71D5; | 霆羽燕 |
+| `violet-falcon` | &#x7D2B;&#x9704;&#x96F7;&#x96BC; | 紫霄雷隼 |
+| `chime-bud` | &#x98CE;&#x94C3;&#x94C3; | 栖风芽 |
+| `lily-sprite` | &#x94C3;&#x5170;&#x7CBE; | 幽兰灵 |
+| `vale-wind` | &#x5E7D;&#x8C37;&#x98CE;&#x7075; | 幽谷风灵 |
+| `sand-gull` | &#x6C99;&#x7FBD;&#x9E25; | 砂翎鸥 |
+| `whirl-gull` | &#x65CB;&#x98CE;&#x9E25; | 回岚鸥 |
+| `storm-plume` | &#x6C99;&#x66B4;&#x7FBD;&#x738B; | 掣沙苍隼 |
+| `mist-butterfly` | &#x9752;&#x5C9A;&#x8776; | 青绡蝶 |
+| `prism-butterfly` | &#x5E7B;&#x5F69;&#x8776; | 霞光蝶 |
+| `dream-moth` | &#x8776;&#x68A6;&#x4ED9; | 幻梦霓蛾 |
+| `bubble-toad` | &#x6CE1;&#x6CE1;&#x86D9; | 霁沫蛙 |
+| `wave-toad` | &#x78A7;&#x6CE2;&#x86D9; | 碧涟蛙 |
+| `abyss-toad` | &#x6CA7;&#x6E9F;&#x86D9;&#x795E; | 沧溟古蟾 |
+| `scale-fry` | &#x9CDE;&#x5149;&#x9C7C; | 沉光鱼 |
+| `brocade-carp` | &#x9526;&#x9CDE;&#x9CA4; | 流锦鲤 |
+| `dragon-carp` | &#x5316;&#x9F99;&#x9526;&#x9CA4; | 跃渊苍鲤 |
+| `jelly-mini` | &#x6C34;&#x6BCD;&#x5B9D; | 浮璃水母 |
+| `mirage-jelly` | &#x5E7B;&#x6CE2;&#x6C34;&#x6BCD; | 幻汐水母 |
+| `lantern-abyss` | &#x6DF1;&#x6E0A;&#x706F;&#x6BCD; | 幽灯古母 |
+| `shell-pebble` | &#x8D1D;&#x58F3;&#x8D1D; | 汐珠贝 |
+| `pearl-shell` | &#x73E0;&#x8D1D; | 皎月贝 |
+| `tide-tyrant` | &#x6F6E;&#x6C50;&#x8D1D;&#x738B; | 瀚潮砗磲 |
+| `mist-shark` | &#x96FE;&#x9C9B; | 隐雾鲛 |
+| `wave-shark` | &#x6D6A;&#x5203;&#x9CA8; | 斩潮鲨 |
+| `tide-shark` | &#x6CA7;&#x6F9C;&#x9CA8;&#x7687; | 沧澜巨鲨 |
+| `dew-snail` | &#x9732;&#x6EF4;&#x87BA; | 含露螺 |
+| `fog-snail` | &#x6668;&#x96FE;&#x87BA; | 晨雾螺 |
+| `veil-snail` | &#x96FE;&#x9690;&#x7075;&#x87BA; | 雾隐灵螺 |
+| `pebble-dumpling` | &#x5CA9;&#x56E2;&#x5B50; | 磐砾灵 |
+| `bulwark-tortoise` | &#x5CA9;&#x7532;&#x9F9F; | 重岩龟 |
+| `titan-rock` | &#x78D0;&#x5CA9;&#x5DE8;&#x7075; | 磐岩巨灵 |
+| `glint-mouse` | &#x6676;&#x9F20; | 萤石鼯 |
+| `radi-mouse` | &#x8F89;&#x6676;&#x9F20; | 辉棱鼯 |
+| `prism-beast` | &#x6676;&#x8000;&#x795E;&#x517D; | 星棱灵兽 |
+| `ember-loam` | &#x7194;&#x5CA9;&#x5B9D; | 熔星灵 |
+| `molten-core` | &#x7194;&#x6838;&#x517D; | 灼核兽 |
+| `magma-titan` | &#x708E;&#x7194;&#x5DE8;&#x50CF; | 赤熔古像 |
+| `moss-golem` | &#x82D4;&#x77F3;&#x7075; | 苍苔灵 |
+| `moss-idol` | &#x82CD;&#x82D4;&#x77F3;&#x50CF; | 青苔石像 |
+| `mountain-warden` | &#x5C71;&#x5CB3;&#x5B88;&#x62A4; | 镇岳古灵 |
+| `sand-crab` | &#x6C99;&#x87F9; | 潮砂蟹 |
+| `iron-claw` | &#x94C1;&#x87AF;&#x87F9; | 玄螯蟹 |
+| `reef-tyrant` | &#x7901;&#x5821;&#x87F9;&#x738B; | 礁堡巨蟹 |
+| `sprout-fawn` | &#x840C;&#x82BD;&#x9E7F; | 春芽鹿 |
+| `vine-snail` | &#x85E4;&#x58F3;&#x8717;&#x725B; | 蔓甲蜗 |
+| `mushroom-turtle` | &#x83CC;&#x76D6;&#x9F9F; | 月蕈龟 |
+| `petal-moth` | &#x82B1;&#x74E3;&#x86FE; | 绡花蛾 |
+| `leaf-fox` | &#x53F6;&#x5C3E;&#x72D0; | 柳尾狐 |
+| `bloom-bunny` | &#x82B1;&#x51A0;&#x5154; | 锦冠兔 |
+| `thorn-hedgehog` | &#x8346;&#x68D8;&#x523A;&#x732C; | 棘甲猬 |
+| `firefly-lamp` | &#x8424;&#x706F; | 引路萤 |
+| `beetle-knight` | &#x7532;&#x58F3;&#x9A91;&#x58EB; | 碧甲卫 |
+| `silk-weaver` | &#x7EC7;&#x4E1D;&#x5A18; | 织星蛛 |
+| `moss-bear` | &#x82D4;&#x85D3;&#x718A; | 青苔熊 |
+| `dryas-fairy` | &#x5FB7;&#x5F8B;&#x963F;&#x5FB7;&#x65AF; | 古树灵姬 |
+| `sand-scorpion` | &#x6C99;&#x874E; | 赤尾蝎 |
+| `dune-lizard` | &#x6C99;&#x4E18;&#x8725; | 逐沙蜥 |
+| `rock-tortoise` | &#x5CA9;&#x9F9F; | 斑岩陆龟 |
+| `amber-bee` | &#x7425;&#x73C0;&#x8702; | 琥珀蜂 |
+| `stone-jackal` | &#x77F3;&#x8C7A; | 砾牙豺 |
+| `clay-golem` | &#x9676;&#x5076;&#x9B54; | 赭陶灵 |
+| `desert-lynx` | &#x8352;&#x6F20;&#x7301; | 暮沙猞猁 |
+| `sand-wraith` | &#x6C99;&#x7075; | 风蚀游魂 |
+| `obsidian-roc` | &#x9ED1;&#x66DC;&#x5CA9;&#x9E70; | 黑曜岩鹰 |
+| `dune-serpent` | &#x6C99;&#x4E18;&#x87D2; | 金鳞蟒 |
+| `golem-king` | &#x5CA9;&#x5DE8;&#x738B; | 岩庭巨像 |
+| `pharaoh-sphinx` | &#x9675;&#x5BDD;&#x65AF;&#x82AC;&#x514B;&#x65AF; | 守陵翼狮 |
+| `snow-bunny` | &#x96EA;&#x5154; | 雪绒兔 |
+| `ice-seal` | &#x51B0;&#x6D77;&#x8C79; | 浮冰海豹 |
+| `frost-fox` | &#x971C;&#x72D0; | 寒枝狐 |
+| `snow-otter` | &#x96EA;&#x736D; | 清溪獭 |
+| `ice-wisp` | &#x51B0;&#x7075; | 冰晶灵 |
+| `frost-owl` | &#x971C;&#x9E2E; | 月白鸮 |
+| `glacier-whelp` | &#x51B0;&#x5DDD;&#x5E7C;&#x517D; | 冰原幼灵 |
+| `snow-leopard` | &#x96EA;&#x8C79; | 霜斑豹 |
+| `aurora-deer` | &#x6781;&#x5149;&#x9E7F; | 极光鹿 |
+| `frost-titan` | &#x51B0;&#x971C;&#x5DE8;&#x4EBA; | 寒原巨人 |
+| `blizzard-spirit` | &#x66B4;&#x98CE;&#x7075; | 朔风灵 |
+| `frost-monarch` | &#x971C;&#x541B;&#x4E3B; | 霜穹守望者 |
+| `mob-noise-slime` | &#x6742;&#x97F3;&#x56E2;&#x5B50; | 蚀噪游灵 |
+| `mob-flat-wraith` | &#x8FF7;&#x8DEF;&#x706F;&#x7075; | 迷途孤灯 |
+| `mob-leak-drone` | &#x7AA5;&#x661F;&#x7532;&#x866B; | 窥星甲虫 |
+| `mob-overfit-mimic` | &#x62DF;&#x5F62;&#x72F8; | 镜影狸 |
+| `boss-nan-hydra` | &#x8D64;&#x7130;&#x4E09;&#x9996;&#x517D; | 炽冕三首兽 |
+| `mob-vanish-wraith` | &#x96FE;&#x9690;&#x706F;&#x7075; | 雾栖灯灵 |
+| `mob-hallucination-drone` | &#x98DE;&#x955C;&#x54E8;&#x536B; | 飞镜哨卫 |
+| `mob-anchor-glitch` | &#x65B9;&#x7CD6;&#x602A; | 错界方灵 |
+| `mob-chrono-bug` | &#x9006;&#x65F6;&#x8424; | 逆时萤 |
+| `boss-blind-titan` | &#x53E4;&#x6728;&#x5DE8;&#x50CF; | 苍木古像 |
+| `mob-imbalance-swarm` | &#x5931;&#x5E8F;&#x8702;&#x7FA4; | 乱羽蜂群 |
+| `mob-forget-golem` | &#x9057;&#x5FD8;&#x77F3;&#x50CF; | 遗忘石像 |
+| `mob-modality-rift` | &#x88C2;&#x9699;&#x6E38;&#x7075; | 裂隙游灵 |
+| `mob-oom-leviathan` | &#x541E;&#x661F;&#x7532;&#x517D; | 噬穹巨甲 |
+| `boss-entropy-overlord` | &#x957F;&#x591C;&#x9886;&#x4E3B; | 永夜司命 |
+| `sanctuary-elite-cavern` | &#x6676;&#x80CC;&#x5CA9;&#x718A; | 晶背岩熊 |
+| `sanctuary-elite-grotto` | &#x94C3;&#x6F6E;&#x98DE;&#x9CD0; | 鸣潮飞鳐 |
+| `sanctuary-elite-illusion` | &#x6708;&#x955C;&#x7075;&#x72D0; | 月镜灵狐 |
+| `sanctuary-elite-ruins` | &#x66DC;&#x51A0;&#x72EE;&#x9E6B; | 曜冠狮鹫 |
+| `leader-leaf` | &#x836F;&#x8BED;&#x5E08;&#xB7;&#x828A; | 灵草司药·芊露 |
+| `leader-ember` | &#x94F8;&#x5B97;&#xB7;&#x708E; | 炽炉宗匠·炎穹 |
+| `leader-silk` | &#x5FA1;&#x866B;&#x5E08;&#xB7;&#x7EC7; | 星丝织者·绮罗 |
+| `leader-gale` | &#x8FFD;&#x98CE;&#x8005;&#xB7;&#x5C9A; | 风廊巡使·岚翊 |
+| `leader-sand` | &#x7F57;&#x6C99;&#xB7;&#x9614;&#x795E; | 沙海星测·罗沙 |
+| `leader-stone` | &#x523B;&#x5C71;&#xB7;&#x94F8; | 刻山匠师·砚川 |
+| `leader-frost` | &#x96EA;&#x4EBA;&#xB7;&#x7D20; | 霜镜守望·素雪 |
+| `leader-tide` | &#x542C;&#x6F6E;&#xB7;&#x6E2D; | 冻港潮使·渭澜 |
+| `gym-leaf` | &#x7075;&#x53F6;&#x9053;&#x9986; | 灵叶庭 |
+| `gym-ember` | &#x70BD;&#x7089;&#x9053;&#x9986; | 炽炉庭 |
+| `gym-silk` | &#x8327;&#x4E1D;&#x9053;&#x9986; | 茧丝庭 |
+| `gym-gale` | &#x98CE;&#x5ECA;&#x9053;&#x9986; | 风廊庭 |
+| `gym-sand` | &#x6C99;&#x6D77;&#x9053;&#x9986; | 沙海庭 |
+| `gym-stone` | &#x78D0;&#x5CA9;&#x9053;&#x9986; | 磐岩庭 |
+| `gym-frost` | &#x971C;&#x955C;&#x9053;&#x9986; | 霜镜庭 |
+| `gym-tide` | &#x51BB;&#x6E2F;&#x9053;&#x9986; | 冻港庭 |
+| `npc-gym-wind` | &#x98CE;&#x8BED;&#x8005;&#xB7;&#x51CC; | 风语使·凌霄 |
+| `wanderer-start` | &#x62FE;&#x79CD;&#x4EBA;&#xB7;&#x79BE; | 拾种人·禾安 |
+| `npc-gym-eval` | &#x9274;&#x5FAE;&#x8005;&#xB7;&#x6C88; | 鉴微师·沈照 |
+| `wanderer-arch` | &#x6797;&#x95F4;&#x836F;&#x5E08;&#xB7;&#x8605; | 林间药师·蘅芷 |
+| `npc-gym-tide` | &#x6F6E;&#x6C50;&#x5B97;&#x5E08;&#xB7;&#x6E9F; | 潮汐领航·溟川 |
+| `wanderer-deep` | &#x89C2;&#x661F;&#x4EBA;&#xB7;&#x964C; | 观星人·陌尘 |
+| `npc-healer-chufeng` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x82D7; | 护理师·苗青 |
+| `npc-healer-wangshu` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x8568; | 护理师·蕨音 |
+| `npc-healer-jinsha` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x6CC9; | 护理师·泉清 |
+| `npc-healer-yuxue` | &#x62A4;&#x7406;&#x5458;&#xB7;&#x6C64; | 护理师·汤雪 |
+| `npc-shop-chufeng` | &#x6742;&#x8D27;&#x94FA;&#x8001;&#x677F;&#xB7;&#x4E30; | 杂货商·丰年 |
+| `npc-shop-wangshu` | &#x884C;&#x5546;&#xB7;&#x9752; | 行商·青砚 |
+| `npc-shop-jinsha` | &#x5546;&#x961F;&#x961F;&#x957F;&#xB7;&#x9614; | 商队长·阔川 |
+| `npc-shop-yuxue` | &#x96EA;&#x5C4B;&#x5E97;&#x4E3B;&#xB7;&#x6696; | 雪屋店主·暖玉 |
+| `npc-storage-chufeng` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x7BB1; | 行囊保管人·常松 |
+| `npc-storage-wangshu` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x7ED3; | 行囊保管人·结萝 |
+| `npc-storage-jinsha` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x6C99; | 行囊保管人·沙岑 |
+| `npc-storage-yuxue` | &#x5BC4;&#x5B58;&#x5458;&#xB7;&#x51B0; | 行囊保管人·冰绫 |
+| `npc-park-keeper` | &#x516C;&#x56ED;&#x7BA1;&#x7406;&#x5458;&#xB7;&#x8338; | 牧原看守·茸安 |
+| `npc-mayor` | &#x9547;&#x957F;&#xB7;&#x5E38; | 镇长·常衡 |
+| `npc-lore-keeper` | &#x8BB0;&#x4E8B;&#x5B98;&#xB7;&#x6587; | 记事官·文墨 |
+| `npc-treehouse-elder` | &#x6811;&#x5C4B;&#x957F;&#x8005;&#xB7;&#x677E; | 树屋长者·松庭 |
+| `npc-photographer` | &#x6444;&#x5F71;&#x5E08;&#xB7;&#x8424; | 留影师·萤秋 |
+| `npc-florist` | &#x82B1;&#x5320;&#xB7;&#x9ECE; | 花匠·黎歌 |
+| `npc-bloom-bunny` | &#x4FE1;&#x4F7F;&#x82B1;&#x51A0;&#x5154; | 信使锦冠兔 |
+| `npc-archaeologist` | &#x8003;&#x53E4;&#x5B66;&#x5BB6;&#xB7;&#x6CB3; | 考古学家·河远 |
+| `npc-oasis-merchant` | &#x7EFF;&#x6D32;&#x5546;&#x8D3E;&#xB7;&#x5954; | 绿洲商贾·奔川 |
+| `npc-village-mother` | &#x96EA;&#x5C4B;&#x6751;&#x957F;&#xB7;&#x6696; | 雪屋村长·暖烛 |
+| `npc-fishing-club` | &#x51B0;&#x9493;&#x4F1A;&#x957F;&#xB7;&#x6E0A; | 冰钓会长·渊白 |
+| `npc-forest-guide` | &#x68EE;&#x6797;&#x5411;&#x5BFC;&#xB7;&#x53F6; | 秘林向导·叶舟 |
+| `npc-forest-honey` | &#x91C7;&#x871C;&#x4EBA;&#xB7;&#x8299; | 采蜜人·芙蓉 |
+| `npc-forest-ranger` | &#x82D4;&#x5F84;&#x5DE1;&#x6797;&#x5458;&#xB7;&#x8471; | 苔径巡林员·苍筠 |
+| `npc-desert-scout` | &#x6C99;&#x65A5;&#x5019;&#xB7;&#x6C99; | 沙海斥候·沙衡 |
+| `npc-desert-tomb` | &#x9675;&#x5BDD;&#x5B88;&#x5893;&#x4EBA;&#xB7;&#x611A; | 陵寝守望者·渊默 |
+| `npc-frost-hunter` | &#x96EA;&#x539F;&#x730E;&#x624B;&#xB7;&#x67CF; | 雪原猎手·柏寒 |
+| `npc-ice-diver` | &#x51B0;&#x6F5C;&#x8005;&#xB7;&#x6F6D; | 冰潜者·潭影 |
+| `npc-ice-aurora` | &#x6781;&#x5149;&#x5B88;&#x671B;&#x8005;&#xB7;&#x6781; | 极光守望者·未央 |
+| `npc-town-chufeng` | &#x8BAD;&#x7EC3;&#x70ED;&#x72C2;&#xB7;&#x4E54; | 试炼学徒·乔木 |
+| `npc-town-yuxue` | &#x96EA;&#x539F;&#x5DE1;&#x903B;&#x5458;&#xB7;&#x6708; | 雪原巡逻员·月白 |
+| `npc-caravan-master` | &#x9A7C;&#x961F;&#x603B;&#x7BA1;&#xB7;&#x7855; | 驼队总管·硕岩 |
+| `npc-hidden-mist` | &#x96FE;&#x884C;&#x8005;&#xB7;&#x7483; | 雾行者·璃夜 |
+| `npc-hidden-dune` | &#x8499;&#x9762;&#x6398;&#x5BA2;&#xB7;&#x9619; | 蒙面掘客·阙影 |
+| `npc-hidden-aurora` | &#x6781;&#x5149;&#x9690;&#x8005;&#xB7;&#x7F57; | 极光隐者·罗星 |
+| `secret-forest` | &#x79D8;&#x5883;&#x68EE;&#x6797; | 幽篁秘林 |
+| `ruins-desert` | &#x9057;&#x8FF9;&#x6C99;&#x6F20; | 砾金古漠 |
+| `frostfield` | &#x51B0;&#x5C01;&#x96EA;&#x539F; | 霜穹雪原 |
+| `foundation-stride` | &#x6E10;&#x6B65;&#xB7;&#x5C9A;&#x517D; | 逐风·苍岚灵狐 |
+| `foundation-transfer` | &#x8FC1;&#x79FB;&#xB7;&#x5C9A;&#x517D; | 凌霄·苍岚灵狐 |
+| `echo-discern` | &#x8FA8;&#x5FAE;&#xB7;&#x5FAA;&#x58F0;&#x56E2; | 闻潮·溯音灵 |
+| `echo-twinmirror` | &#x53CC;&#x955C;&#xB7;&#x5FAA;&#x58F0; | 双镜·溯音灵 |
+| `moss-ward` | &#x5B88;&#x52BF;&#xB7;&#x82D4;&#x7532; | 守林·苔纹甲 |
+| `moss-stargaze` | &#x89C2;&#x661F;&#xB7;&#x82D4;&#x76FE; | 观星·苔纹甲 |
+| `seedbell-core` | &#x7C7D;&#x6838;&#xB7;&#x82BD;&#x94C3; | 含苞·青芽灵 |
+| `seedbell-skycalyx` | &#x7A79;&#x94C3;&#xB7;&#x5929;&#x82BD; | 天绽·青芽灵 |
+| `kite-gale` | &#x51CC;&#x98CE;&#xB7;&#x5C71;&#x5C9A;&#x7FCE; | 凌风·山岚翎 |
+| `mirror-true` | &#x6620;&#x771F;&#xB7;&#x94F6;&#x53F6;&#x94C3; | 映真·银叶灵 |
+| `tide-clear` | &#x6F84;&#x6F6E;&#xB7;&#x66AE;&#x6F6E;&#x9CDE; | 澄潮·暮潮鳞 |
+| `shale-vein` | &#x5CA9;&#x7EB9;&#xB7;&#x783E;&#x6F6E;&#x9F9F; | 岩纹·磐汐龟 |
+| `swift-fleet` | &#x8FC5;&#x6B65;&#xB7;&#x6298;&#x7FBD;&#x96C0; | 破空·掠风雀 |
+| `cavern-spark-chime` | &#x6676;&#x9E23;&#xB7;&#x6676;&#x54CD;&#x7075; | 鸣玉·晶响灵 |
+| `foam-fin-beam` | &#x7011;&#x5149;&#xB7;&#x7011;&#x5F71;&#x9CD0; | 流光·瀑影鳐 |
+| `prism-moth-facet` | &#x6298;&#x5149;&#xB7;&#x955C;&#x7EB1;&#x86FE; | 折光·镜纱蛾 |
+| `astral-echo-radiance` | &#x661F;&#x8F89;&#xB7;&#x661F;&#x7A79;&#x6B8B;&#x54CD; | 曜日·星穹残响 |
+| `—` | &#x6674;&#x5C9A;&#x7269;&#x8BED; | 苍岚之境 |
+| `—` | &#x9752;&#x5C9A;&#x7269;&#x8BED; | 苍岚之境 |
+| `—` | &#x6674;&#x5D50;&#x7269;&#x8A9E; | Skyvale |
+| `—` | &#x51;&#x69;&#x6E;&#x67;&#x6C;&#x61;&#x6E;&#x20;&#x43;&#x68;&#x72;&#x6F;&#x6E;&#x69;&#x63;&#x6C;&#x65;&#x73; | Skyvale |
+| `—` | &#x45;&#x63;&#x68;&#x6F;&#x20;&#x49;&#x73;&#x6C;&#x65;&#x73; | Skyvale |
+| `—` | &#x4F59;&#x54CD;&#x7FA4;&#x5C9B; | 御风群岛 |
+| `—` | &#x6674;&#x5C9A;&#x7FA4;&#x5C9B; | 御风群岛 |
+| `—` | &#x7269;&#x8BED; | 纪行 |
+| `—` | &#x7269;&#x8A9E; | 紀行 |
+| `—` | &#x4E91;&#x5E06;&#x5929;&#x57CE; | 云帆驿 |
+| `—` | &#x6674;&#x5E06;&#x82B1;&#x5761; | 朝岚花坡 |
+| `—` | &#x6674;&#x5C9A;&#x8349;&#x5761; | 朝岚花坡 |
+| `—` | &#x6674;&#x5C9A;&#x539F;&#x91CE; | 听风原野 |
+| `—` | &#x94C3;&#x98CE;&#x539F;&#x91CE; | 听风原野 |
+| `—` | &#x6668;&#x6C50;&#x539F;&#x91CE; | 听风原野 |
+| `—` | &#x94C3;&#x5E06;&#x96C6; | 归帆集 |
+| `—` | &#x94C3;&#x98CE;&#x9547; | 听风镇 |
+| `—` | &#x94C3;&#x98CE; | 听风 |
+| `—` | &#x971C;&#x94C3;&#x4E18; | 霜晶丘 |
+| `—` | &#x9752;&#x5C9A;&#x82B1;&#x7530; | 朝岚花田 |
+| `—` | &#x98CE;&#x94C3;&#x8349;&#x5761; | 栖风草坡 |
+| `—` | &#x98CE;&#x94C3;&#x9A7F;&#x7AD9; | 归帆驿站 |
+| `—` | &#x98CE;&#x94C3;&#x4E1C;&#x53E3; | 集市东口 |
+| `—` | &#x955C;&#x679D;&#x6797;&#x6D77; | 银叶林海 |
+| `—` | &#x66AE;&#x6F6E;&#x9057;&#x5883; | 星落海岸 |
+| `—` | &#x42;&#x65;&#x6C;&#x6C;&#x77;&#x69;&#x6E;&#x64;&#x20;&#x4D;&#x61;&#x72;&#x6B;&#x65;&#x74; | Homeward Market |
+| `—` | &#x42;&#x65;&#x6C;&#x6C;&#x77;&#x69;&#x6E;&#x64;&#x20;&#x48;&#x61;&#x72;&#x62;&#x6F;&#x72; | Dawn Harbor |
+| `—` | &#x42;&#x65;&#x6C;&#x6C;&#x77;&#x69;&#x6E;&#x64;&#x20;&#x4D;&#x65;&#x61;&#x64;&#x6F;&#x77; | Windward Fields |
+| `—` | &#x7C7D;&#x94C3;&#x5761; | 青芽坡 |
+| `—` | &#x74F7;&#x94C3;&#x8C37; | 瓷音谷 |
+| `—` | &#x6668;&#x6C50;&#x7C7D;&#x94C3;&#x5761; | 青芽坡 |
+| `—` | &#x955C;&#x679D;&#x6F6E;&#x7EB9;&#x6EAA; | 潮纹溪 |
+| `—` | &#x66AE;&#x6F6E;&#x98CE;&#x7FBD;&#x53F0; | 风羽台 |
+| `—` | &#x79BE;&#x94C3; | 禾音 |
+| `—` | &#x7FBD;&#x56E2; | 羽庭 |
+| `—` | &#x94C3;&#x9EA6; | 麦音 |
+| `—` | &#x9752;&#x5C9A;&#x20;&#xB7;&#x20;&#x8C03;&#x9999;&#x5E08; | 晴茉 · 调香师 |
+| `—` | &#x9165;&#x9165; | 桂酥 |
+| `—` | &#x5C0F;&#x6EE1;&#x20;&#xB7;&#x20;&#x82B1;&#x623F;&#x5B66;&#x5F92; | 穗满 · 花房学徒 |
+| `—` | &#x5C0F;&#x53F6;&#x9F99; | 翠叶龙 |
+| `—` | &#x80A9;&#x4E0A;&#x53F6;&#x9F99; | 肩上翠叶龙 |
+| `—` | &#x98CE;&#x94C3;&#x4FE1;&#x4F7F; | 逐风信使 |
+| `—` | &#x661F;&#x661F;&#x53D1;&#x5939; | 星芒发夹 |
+| `—` | &#x516B;&#x5927;&#x9053;&#x9986; | 八座星曜试炼庭 |
+| `—` | &#x9053;&#x9986;&#x6311;&#x6218; | 星曜试炼庭 |
+| `—` | &#x6311;&#x6218;&#x9053;&#x9986; | 星曜试炼庭 |
+| `—` | &#x9053;&#x9986;&#x9986;&#x4E3B; | 试炼庭主 |
+| `—` | &#x9053;&#x9986;&#x5FBD;&#x7AE0; | 星曜徽章 |
+| `—` | &#x9053;&#x9986; | 试炼庭 |
+| `—` | &#x9986;&#x4E3B; | 庭主 |
+| `—` | &#x7CBE;&#x7075;&#x56FE;&#x9274; | 灵契博物志 |
+| `—` | &#x6674;&#x5C9A;&#x4F19;&#x4F34;&#x56FE;&#x9274; | 灵契博物志 |
+| `—` | &#x6674;&#x5C9A;&#x56FE;&#x9274; | 灵契博物志 |
+| `—` | &#x5BA0;&#x7269;&#x56FE;&#x9274; | 灵契博物志 |
+| `—` | &#x6674;&#x5C9A;&#x5BA0;&#x7269;&#x516C;&#x56ED; | 栖风牧原 |
+| `—` | &#x5BA0;&#x7269;&#x516C;&#x56ED; | 栖风牧原 |
+| `—` | &#x5BA0;&#x7269;&#x7E41;&#x6B96; | 灵脉共育 |
+| `—` | &#x5BA0;&#x7269;&#x7279;&#x8BAD; | 灵能研习 |
+| `—` | &#x4F19;&#x4F34;&#x7279;&#x8BAD; | 灵能研习 |
+| `—` | &#x80FD;&#x529B;&#x7279;&#x8BAD; | 灵能研习 |
+| `—` | &#x65C5;&#x4EBA;&#x884C;&#x88C5; | 行旅风物 |
+| `—` | &#x5BA0;&#x7269;&#x4E2D;&#x5FC3; | 灵契驿馆 |
+| `—` | &#x6269;&#x5C55;&#x5BA0;&#x7269; | 野外精灵 |
+| `—` | &#x91CE;&#x751F;&#x5BA0;&#x7269; | 野生精灵 |
+| `—` | &#x91CE;&#x602A; | 野外异象 |
+| `—` | &#x5BA0;&#x7269;&#x4E92;&#x52A8; | 灵契互动 |
+| `—` | &#x5BA0;&#x7269;&#x4EFB;&#x52A1; | 灵契委托 |
+| `—` | &#x98CE;&#x94C3;&#x5706;&#x821E; | 栖风圆舞 |
+| `—` | &#x98CE;&#x8BED;&#x20;&#x63;&#x68;&#x61;&#x6C;&#x6C;&#x65;&#x6E;&#x67;&#x65;&#x72; | 风语行者 |
+| `—` | &#x9274;&#x5FAE;&#x20;&#x63;&#x68;&#x61;&#x6C;&#x6C;&#x65;&#x6E;&#x67;&#x65;&#x72; | 明察之眼 |
+| `—` | &#x6F6E;&#x6C50;&#x20;&#x63;&#x68;&#x61;&#x6C;&#x6C;&#x65;&#x6E;&#x67;&#x65;&#x72; | 蹈浪行者 |
+| `—` | &#x661F;&#x843D;&#x6F;&#x62;&#x73;&#x65;&#x72;&#x76;&#x65;&#x72; | 星落观测员 |
+| `—` | &#x5B75;&#x5316;&#x6696;&#x5DE2; | 灵脉共育 |
+| `—` | &#x516C;&#x56ED;&#x4E0E;&#x7ADE;&#x6280; | 牧原与竞技 |
+| `—` | &#x5173;&#x95ED;&#x516C;&#x56ED; | 离开牧原 |
+| `—` | &#x516C;&#x56ED;&#x7684;&#x5927;&#x95E8; | 牧原的大门 |
+| `—` | &#x516C;&#x56ED;&#x5927;&#x95E8; | 牧原大门 |
+| `—` | &#x516C;&#x56ED;&#x5C1A;&#x672A;&#x5F00;&#x653E; | 牧原尚未开放 |
+| `—` | &#x9752;&#x5C9A;&#x5929;&#x5578; | 长空风啸 |
+| `—` | &#x62B1;&#x62B1; | 拥抱 |
+| `—` | &#x7FBD;&#x7FBD;&#x68D2; | 飞羽杖 |
+| `—` | &#x5F39;&#x5F39;&#x7403; | 回旋球 |
+| `—` | &#x5FAE;&#x98CE;&#x98CE;&#x7B5D; | 逐风纸鸢 |
+| `—` | &#x516C;&#x56ED;&#x94A5;&#x5319; | 牧原钥匙 |
+| `—` | &#x516C;&#x56ED;&#x5E38;&#x89C1; | 牧原常见 |
+| `—` | &#x53BB;&#x516C;&#x56ED;&#x73A9; | 去牧原玩 |
+| `—` | &#x9752;&#x5C9A;&#x91CE;&#x8003;&#x4EEA; | 行旅观测仪 |
+| `—` | &#x955C;&#x679D;&#x94C3; | 银叶灵 |
+| `—` | &#x53D1;&#x6563;&#x4E5D;&#x5934;&#x86C7; | 炽冕三首兽 |
+| `—` | &#x76F2;&#x76EE;&#x67B6;&#x6784;&#x6CF0;&#x5766; | 苍木古像 |
+| `—` | &#x71B5;&#x706D;&#x4E3B;&#x5BB0; | 永夜司命 |
+| `—` | &#x566A;&#x58F0;&#x541E;&#x566C;&#x4F53; | 蚀噪游灵 |
+| `—` | &#x8FC7;&#x62DF;&#x5408;&#x62DF;&#x6001;&#x517D; | 镜影狸 |
+| `—` | &#x5143;&#x521D;&#x542F;&#x7075; | 苍岚灵狐 |
+| `—` | &#x9752;&#x5C9A;&#x5F0F; | 群岛式 |
+| `—` | &#x9752;&#x5C9A;&#x98CE;&#x683C; | 群岛风格 |
+| `—` | &#x74E3;&#x86FE; | 绡花蛾 |
+| `—` | &#x7EC7;&#x4E1D;&#x86DB; | 织星蛛 |
+| `—` | &#x53F6;&#x72D0; | 柳尾狐 |
+| `—` | &#x6C99;&#x94B3;&#x874E; | 赤尾蝎 |
+| `—` | &#x6C99;&#x6F20;&#x731E;&#x7301; | 暮沙猞猁 |
+| `—` | &#x6C99;&#x4E18;&#x86C7; | 金鳞蟒 |
+| `—` | &#x9676;&#x5CA9;&#x9B54; | 赭陶灵 |
+| `—` | &#x5CA9;&#x9B54;&#x541B; | 岩庭巨像 |
+| `—` | &#x5C0F;&#x971C;&#x72D0; | 寒枝狐幼崽 |
+| `—` | &#x51B0;&#x5DDD;&#x20;&#x63;&#x6F;&#x72;&#x65; | 冰川深处 |
+| `—` | &#x8FD9;&#x76CF;&#x8424;&#x706F; | 这盏萤火灯 |
+-->

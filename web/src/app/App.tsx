@@ -1,23 +1,20 @@
 import { primeTerrainAtlas, settleTerrainAtlas, terrainProgress, watchTerrain } from '@/world/render/terrainAtlas';
 import { terrainAtlasUrl } from '@/world/render/terrainAtlasUrl';
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { enterLandscapePlay } from '@/world/ui/fullscreenPlay';
-import { PagePassage, ScenePassage } from '@/world/ui/ScenePassage';
-import { entryForRoute, parseHash, useRoute } from '@/app/router';
+import { ScenePassage } from '@/world/ui/ScenePassage';
 import { applyTheme, applyUiEffects, useSettings } from '@/app/settings';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import { toast } from '@/app/toast';
 import { Toaster } from '@/ui/components';
 import { BRAND } from './brand';
-import { MissingRoute, ModeChoice } from './ModeChoice';
 import { initAssetRegistry } from '@/world/nodes/assetRegistry';
+import './journey-error.css';
 
-const StudyRoutes = lazy(() => import('./StudyRoutes'));
 async function openWorld(signal: AbortSignal) {
   primeTerrainAtlas(terrainAtlasUrl);
   const [module] = await Promise.all([import('@/world/WorldPage'), initAssetRegistry()]);
-  // Run on each entry. Importing a save in the other mode can change the
-  // current traveller after the WorldPage module is cached.
+  // Wait for both the atlas and the current traveller before first reveal.
   if (!signal.aborted) await Promise.all([settleTerrainAtlas(), module.prepareWorld(signal)]);
   return module.WorldPage;
 }
@@ -46,13 +43,18 @@ function WorldRoute() {
     const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
     if (!touch) return;
     const guardState = { skyvaleWorldGuard: 1 };
-    if (window.history.state?.skyvaleWorldGuard !== 1) {
-      try { window.history.pushState(guardState, '', window.location.href); } catch { /* embedded frame */ }
+    const entryUrl = location.href;
+    if (history.state?.skyvaleWorldGuard !== 1) {
+      try {
+        history.replaceState({ ...history.state, skyvaleWorldEntry: 1 }, '', entryUrl);
+        history.pushState(guardState, '', entryUrl);
+      } catch { return; } // Some embedded frames cannot change history.
     }
     let lastBackAt = -Infinity;
     const onPopState = (event: PopStateEvent) => {
-      if (entryForRoute(parseHash(window.location.hash), useSettings.getState().gameMode) !== 'adventure') return;
-      if (event.state?.skyvaleWorldGuard === 1) return;
+      // Native hash navigation also emits popstate, usually with null state.
+      // Intercept only the entry immediately behind our touch guard.
+      if (event.state?.skyvaleWorldEntry !== 1 || location.href !== entryUrl) return;
       const now = performance.now();
       if (now - lastBackAt < 2500) {
         if (window.history.length > 1) window.history.back();
@@ -60,7 +62,7 @@ function WorldRoute() {
       }
       lastBackAt = now;
       try { window.history.pushState(guardState, '', window.location.href); } catch { /* embedded frame */ }
-      toast('已防误触拦截边缘返回 · 再退一次或从右上角菜单返回首页');
+      toast('再返回一次即可离开游戏');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -83,11 +85,10 @@ function WorldRoute() {
         setFailed(true);
       }} />
   ), [WorldPage]);
-  if (failed) return <main className="journey-start" role="alert">
+  if (failed) return <main className="journey-error" role="alert">
     <header><span>{BRAND.en}</span><h1>旅程暂时中断</h1>
       <p>无法加载或验证冒险资源。请检查网络后重新进入。</p></header>
-    <nav><button type="button" className="journey-mode" onClick={() => location.reload()}>重新进入</button>
-      <a className="journey-mode" href="#/start">返回启程页</a></nav>
+    <nav><button type="button" className="journey-retry" onClick={() => location.reload()}>重新进入</button></nav>
   </main>;
   return <>
     <Suspense fallback={null}>{game}</Suspense>
@@ -96,54 +97,26 @@ function WorldRoute() {
 }
 
 export function App() {
-  const route = useRoute();
-  const gameMode = useSettings(s => s.gameMode);
-  const entry = entryForRoute(route, gameMode);
-  const surface = entry === 'adventure' ? 'game' : 'web';
-  const themePref = useSettings((state) => state.theme) ?? (surface === 'game' ? 'dark' : 'light');
-  const uiEffects = useSettings((state) => state.uiEffects);
+  const theme = useSettings(state => state.theme) ?? 'dark';
+  const uiEffects = useSettings(state => state.uiEffects);
   const reducedMotion = useReducedMotion();
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.surface = surface;
-    // Direct URLs set this in index.html before the first paint. Also cover
-    // in-app entry and restore normal document insets when leaving the game.
-    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (viewport) {
-      const normal = viewport.content
-        .replace(/,\s*maximum-scale=1(?:\.0)?/g, '')
-        .replace(/,\s*user-scalable=no/g, '')
-        .replace(/,\s*viewport-fit=cover/g, '');
-      const next = surface === 'game'
-        ? normal + ', maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
-        : normal;
-      if (next !== viewport.content) viewport.content = next;
-    }
-    applyTheme(themePref);
-    if (themePref !== 'system') return;
+    applyTheme(theme);
+    if (theme !== 'system') return;
     const query = window.matchMedia('(prefers-color-scheme: light)');
     const onChange = () => applyTheme('system');
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
-  }, [themePref, surface]);
+  }, [theme]);
 
-  useLayoutEffect(() => {
-    applyUiEffects(uiEffects);
-  }, [uiEffects]);
-
+  useLayoutEffect(() => { applyUiEffects(uiEffects); }, [uiEffects]);
   useEffect(() => {
     document.documentElement.dataset.motion = reducedMotion ? 'reduced' : 'full';
   }, [reducedMotion]);
 
-  return (
-    <>
-      <Suspense fallback={<PagePassage message="正在翻开旅行手册…" />}>
-        {entry === 'adventure' ? <WorldRoute />
-          : entry === 'choice' ? <ModeChoice />
-          : entry === 'study' ? <StudyRoutes route={route} />
-          : <MissingRoute />}
-      </Suspense>
-      <Toaster />
-    </>
-  );
+  return <>
+    <WorldRoute />
+    <Toaster />
+  </>;
 }

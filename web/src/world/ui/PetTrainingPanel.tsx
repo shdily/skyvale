@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card, CardHead, Tag } from '@/ui/components';
 import { EV_MAX_PER_STAT, EV_TOTAL_MAX, STAT_KEYS, STAT_LABELS, expProgress } from '../rpg/petStats';
 import { petLabel, type PetInstance } from '../rpg/petBreeding';
@@ -10,7 +10,10 @@ import {
 import { getPetSkills, previewTrainingSupply, type TrainingSupply } from '../state/rosterState';
 import { countItem, itemById, type Inventory } from '../state/items';
 import { pendingPrompts } from '../rpg/skillLearning';
+import { isProtectedItem } from '../state/inventory';
+import { ItemArt } from './ItemArt';
 import './pet-care.css';
+import './training-supplies.css';
 
 interface Relay {
   def: TrainingDef;
@@ -20,43 +23,92 @@ interface Relay {
 
 const chimes = ['左铃', '中铃', '右铃'];
 
+const statMarks = {
+  hp: 'M12 20C10 18 3 14 3 8a5 5 0 0 1 9-2 5 5 0 0 1 9 2c0 6-7 10-9 12ZM5 12h4l2-4 2 7 2-3h4',
+  atk: 'm8 13 9-10 4 0v4l-10 9M6 11l7 7M9 15l-5 5-1-1 5-5M4 17l3 3',
+  def: 'M12 2 4 5v6q0 6 8 11 8-5 8-11V5ZM12 6v11M7 9h10',
+  spa: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3ZM4 4l2 2m14-2-2 2M4 20l2-2m14 2-2-2',
+  spd: 'M12 2 4 5v6q0 6 8 11 8-5 8-11V5Zm0 5 3 4-3 5-3-5Z',
+  spe: 'M3 10h9l-5 11L21 6h-9l3-4M3 14h4M2 18h2',
+};
+
 function TrainingSupplies({ pet, inventory, onUse }: {
   pet: PetInstance;
   inventory?: Readonly<Inventory>;
-  onUse: (offer: TrainingSupply) => void;
+  onUse: (offer: TrainingSupply) => TrainingOutcome;
 }) {
   const [pending, setPending] = useState<{ offer: TrainingSupply; message: string } | null>(null);
+  const [receipt, setReceipt] = useState<Pick<TrainingOutcome, 'ok' | 'message'>>();
+  const section = useRef<HTMLElement>(null);
+  const returnKey = useRef('');
+  const choose = (offer: TrainingSupply, message: string) => {
+    returnKey.current = offer.stat ?? offer.itemId;
+    setReceipt(undefined);
+    setPending({ offer, message });
+  };
+  // Replacing the choices removes the initiating button from the DOM.
+  // Keep Enter away from the paid action and return to the same choice on cancel.
+  useEffect(() => {
+    const root = section.current;
+    if (!root || !returnKey.current) return;
+    const focus = pending ? root.querySelector('button') : receipt ? root.querySelector('output')
+      : root.querySelector<HTMLButtonElement>(`[data-choice="${returnKey.current}"]`);
+    if (!pending) returnKey.current = '';
+    if (focus && !focus.matches(':disabled')) {
+      focus.focus({ preventScroll: true });
+      focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [pending, receipt]);
+
   const dust = countItem(inventory, 'dust-exp');
   const patterns = (['pattern-wind', 'pattern-tide', 'pattern-rock'] as const)
     .filter(id => countItem(inventory, id) > 0);
-  if (pending) return <section aria-label="确认道具培养" data-supply={pending.offer.itemId}>
+  if (pending) return <section ref={section} aria-label="确认道具培养" data-supply={pending.offer.itemId}>
+    <ItemArt id={pending.offer.itemId} size={40} />
     <strong>{petLabel(pet)} · {pending.message}</strong>
-    <p>将消耗{itemById(pending.offer.itemId)?.name} ×1，背包剩余 {pending.offer.owned - 1}。</p>
+    <p>{isProtectedItem(pending.offer.itemId) && <span className="supply-rare">珍稀</span>}
+      将消耗{itemById(pending.offer.itemId)?.name} ×1，背包剩余 {pending.offer.owned - 1}。</p>
     <div className="pet-care__actions">
       <Button variant="ghost" onClick={() => setPending(null)}>取消</Button>
-      <Button variant="primary" onClick={() => { setPending(null); onUse(pending.offer); }}>确认使用</Button>
+      <Button variant="primary" onClick={() => {
+        const { ok, message } = onUse(pending.offer);
+        setReceipt({ ok, message });
+        setPending(null);
+      }}>确认使用</Button>
     </div>
   </section>;
-  return <section aria-label="道具培养">
+  return <section ref={section} aria-label="道具培养">
+    {receipt && <output className="pet-care__message" role="status" tabIndex={-1}
+      data-ok={receipt.ok}>{receipt.message}</output>}
     <p>无需训练体力，不占每日次数。星尘为一项努力值加 20 点，同系纹路最多升 2 级，达到进化等级后由你选择形态。</p>
     {dust > 0 && <>
-      <div className="pet-care__growth"><strong>经验星尘 ×{dust}</strong><span>选择一项努力值</span></div>
+      <div className="pet-care__growth">
+        <strong><ItemArt id="dust-exp" size={32} />经验星尘 ×{dust}</strong>
+        <span>选择一项努力值</span>
+      </div>
       <div className="pet-care__options">
         {STAT_KEYS.map(stat => {
           const { offer, message } = previewTrainingSupply(pet, inventory, 'dust-exp', stat);
-          return <Button key={stat} size="sm" variant="subtle" disabled={!offer}
-            onClick={() => offer && setPending({ offer, message })}>
+          return <Button key={stat} data-choice={stat} size="sm" variant="subtle" disabled={!offer}
+            onClick={() => offer && choose(offer, message)}>
+            <svg aria-hidden="true" className="supply-stat" width="24" height="24" viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d={statMarks[stat]} />
+            </svg>
             <span>{STAT_LABELS[stat]} · {pet.evs[stat] ?? 0}<small>{offer ? '努力值 +20' : message}</small></span>
           </Button>;
         })}
       </div>
     </>}
-    {patterns.length > 0 && <div className="pet-care__options">
+    {patterns.length > 0 && <div className="pet-care__options supply-patterns">
       {patterns.map(id => {
         const { offer, message } = previewTrainingSupply(pet, inventory, id);
-        return <Button key={id} data-supply={id} size="sm" variant="subtle" disabled={!offer}
-          onClick={() => offer && setPending({ offer, message })}>
-          <span>{itemById(id)?.name} ×{countItem(inventory, id)}<small>{message}</small></span>
+        return <Button key={id} data-supply={id} data-choice={id} size="sm" variant="subtle" disabled={!offer}
+          onClick={() => offer && choose(offer, message)}>
+          <ItemArt id={id} size={36} />
+          <span>{itemById(id)?.name} ×{countItem(inventory, id)}
+            <small><span className="supply-rare">珍稀</span>{message}</small>
+          </span>
         </Button>;
       })}
     </div>}
@@ -174,7 +226,7 @@ export function PetTrainingPanel({ pets, onTrain, onPetUpdated, onBack, inventor
             <p>努力值 {total}/{EV_TOTAL_MAX} · 单项上限 {EV_MAX_PER_STAT} · 每日回满体力</p>
             {mode === 'supply' && onSupply ? (
               <TrainingSupplies key={pet.uid} pet={pet} inventory={inventory}
-                onUse={offer => setMessage(onSupply(offer).message)} />
+                onUse={onSupply} />
             ) : <div className="pet-care__options">
               {TRAININGS.map(def => {
                 const check = canTrain(pet, def, meta);

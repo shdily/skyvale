@@ -15,15 +15,21 @@ async function checkPosters(){
   const viewport={width:844,height:390};
   const page=await browser.newPage({viewport,screen:viewport,hasTouch:true,isMobile:true});
   try {
-    await page.route(/\/WorldPage-[^/]+\.js$/,()=>{});
-    await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
+    await page.route(/\/WorldPage(?:-[\w-]+\.js|\.tsx)(?:\?.*)?$/,()=>{});
+    await page.goto(new URL('#/world',url).href,{waitUntil:'domcontentloaded'});
     const art='.world__loading img.first-light';
     const loaded=async()=>page.waitForFunction(selector=>document.querySelector(selector)?.naturalWidth>0,art);
     await loaded();
     const first=await page.locator(art).first().evaluate(el=>el.currentSrc);
     assert.equal(first,await page.locator('link[rel=preload][as=image]').evaluate(el=>el.href));
+    // The shell shuffles six landscape views. React moves the active view
+    // to the tail, leaving the next one at the head, even on a cache hit.
+    await page.waitForFunction(first=>first.endsWith('/art/'+document.documentElement.dataset.posters.split(' ').at(-1)),first);
     const deck=await page.evaluate(()=>document.documentElement.dataset.posters.split(' '));
-    assert.equal(new Set(deck).size,4);
+    const landscape=['first-light.webp','bellwind-harbor.webp','starfall-lake.webp','silverleaf-grove.webp',
+      'harbor-trail.webp','whale-aurora.webp'];
+    assert.equal(new Set(deck).size,6);
+    assert.deepEqual([...deck].sort(),landscape.sort());
     await page.screenshot({path:join(out,'opening.png')});
     await page.waitForFunction(({art,first})=>{
       const frames=document.querySelectorAll(art);
@@ -41,7 +47,7 @@ async function checkPosters(){
       assert.ok(bar && bar.width>width*.75 && bar.x>=0 && bar.x+bar.width<=width && bar.y+bar.height<=height);
       await page.screenshot({path:join(out,width+'-loading.png')});
     }
-    report.posters={first,second};
+    report.posters={first,second,deck};
   } finally { await page.close(); }
 }
 try {
@@ -75,7 +81,7 @@ try {
         };
       });
     });
-    await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
+    await page.goto(new URL('#/world',url).href,{waitUntil:'domcontentloaded'});
     const portrait=touch && width<height;
     if(portrait){
       const turn=page.locator('.turn-phone:modal');

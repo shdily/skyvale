@@ -26,6 +26,29 @@ const offeredPaw = new Vector3(.49,.234,.839).normalize();
 const shortest = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 type Touch = 'pet' | 'feed' | 'highFive';
+
+// The field owns a permanent follower or a visiting actor, never both for
+// one touch. Visitors disappear on dismissal, but the player can still ease
+// out using the pose already sampled on the last frame.
+const followers = new WeakMap<Object3D,PartnerReactions>();
+const releases = new WeakMap<Object3D,()=>void>();
+
+export function fieldActionSide(actor: Object3D) {
+  return followers.get(actor)?.actionSide ?? 0;
+}
+
+export function onFieldTouchRelease(actor: Object3D, release?: () => void) {
+  if (release) releases.set(actor,release);
+  else releases.delete(actor);
+}
+
+export function releaseFieldTouch(actor: Object3D): boolean {
+  const release = releases.get(actor);
+  const returning = followers.get(actor)?.withdraw();
+  release?.();
+  return !!release || !!returning;
+}
+
 // A rigid sculpt supplies direct references at assembly. This keeps the
 // per-model attachment points inside the corresponding optional asset module.
 type RigidContacts = {
@@ -203,7 +226,8 @@ export class PartnerReactions {
 
   private rigid?: RigidContacts;
   private readonly ornaments: {node: Object3D; rest: Vector3}[] = [];
-  constructor(private readonly group: Group) {}
+  private withdrawing = false;
+  constructor(private readonly group: Group) { followers.set(group,this); }
 
   bindRigid(parts?: RigidContacts) {
     this.restore();
@@ -240,6 +264,7 @@ export class PartnerReactions {
   private tall = false;
   private longStep = false;
   private cheerX = 0;
+  private flank = 1;
 
   // Keep the celebratory turn beside the traveller. Unlike a touch cue the
   // animal has no outstretched paw to separate its chest from the player.
@@ -253,10 +278,10 @@ export class PartnerReactions {
       const shoulder = player.getObjectByName('upper_arm_'+side);
       const elbow = shoulder?.getObjectByName('forearm_'+side);
       const hand = elbow?.getObjectByName('hand_'+side);
-      if (shoulder && elbow && hand && shoulder.position.x>0) {
+      if (shoulder && elbow && hand && this.flank*shoulder.position.x>0) {
         const tip = hand.getObjectByName('attack_tip');
         const grip = tip ? Math.max(.15,tip.position.length()) : .15;
-        sleeve = Math.max(sleeve,shoulder.position.x+elbow.position.length()+hand.position.length()+grip);
+        sleeve = Math.max(sleeve,this.flank*shoulder.position.x+elbow.position.length()+hand.position.length()+grip);
       }
     }
     group.updateWorldMatrix(true,true);
@@ -269,7 +294,8 @@ export class PartnerReactions {
       const box = node.geometry.boundingBox;
       if (!box || box.isEmpty()) return;
       bounds.copy(box).applyMatrix4(this.inverse.multiplyMatrices(local,node.matrixWorld));
-      const x = -bounds.min.x*group.scale.x, z = bounds.max.z*group.scale.z;
+      const x = (this.flank < 0 ? bounds.max.x : -bounds.min.x)*group.scale.x;
+      const z = bounds.max.z*group.scale.z;
       for (const yaw of [.84,1.02,1.20]) reach = Math.max(reach,Math.cos(yaw)*x+Math.sin(yaw)*z);
     });
     this.cheerX = sleeve+reach+.06;
@@ -507,17 +533,44 @@ export class PartnerReactions {
     this.time = this.phase = this.weight = this.pace = 0;
   }
 
-  begin(action: PartnerAction, player: Object3D, actor?: HdPet) {
+  // A follower may start on the opposite side of the player while routing
+  // around an obstacle. Choose the hand by its destination, not that start.
+  get actionSide() {
+    return this.gesture && this.group.parent === this.player ? this.flank : 0;
+  }
+
+  begin(action: PartnerAction, player: Object3D, actor?: HdPet, side = 1) {
     if (!this.group.visible || !this.group.parent || player === this.group) return false;
     this.restore();
     setPartnerContact(this.group);
+    this.withdrawing = false;
     this.capture();
-    if (contactAction(action)) this.prepareMark(action, actor);
-    else if (action === 'cheer') this.planCheer(player);
+    this.flank = side < 0 ? -1 : 1;
+    if (contactAction(action)) {
+      this.prepareMark(action, actor);
+      if (side < 0) {
+        // Rotate the entire contact plan about the player. The chosen pad,
+        // wing and muzzle stay on their original skeleton and surface.
+        this.facing -= 2*Math.atan2(this.reach.x,this.reach.z);
+        this.reach.x *= -1;
+      }
+    } else if (action === 'cheer') this.planCheer(player);
     this.player = player;
     this.gesture = action;
     this.clip = actor && responses[action].find(name => actor.model.clips.includes(name));
     this.impact = undefined;
+    return true;
+  }
+
+  // Return from the displayed pose, even if the panel closes during
+  // approach. Drop the active action and the marker immediately. The next
+  // simulation tick restores the joint layer before sampling locomotion.
+  withdraw() {
+    if (!this.player || !contactAction(this.gesture)) return false;
+    this.capture();
+    setPartnerContact(this.group);
+    this.gesture = this.clip = undefined;
+    this.withdrawing = true;
     return true;
   }
 
@@ -531,6 +584,7 @@ export class PartnerReactions {
       this.gesture = undefined;
       this.clip = undefined;
     }
+    this.withdrawing = false;
     this.impact = action;
     this.remaining = seconds;
   }
@@ -538,6 +592,7 @@ export class PartnerReactions {
   reset() {
     this.restore();
     setPartnerContact(this.group);
+    this.withdrawing = false;
     this.player = this.gesture = this.clip = this.impact = undefined;
     this.bow = this.wag = this.raise = this.soften = this.pace = 0;
   }
@@ -549,10 +604,11 @@ export class PartnerReactions {
     if (!player) return;
     if (!group.parent || (airborne && gesture !== 'flight')) { this.reset(); return; }
     this.time += Math.max(0, dt);
-    const p = this.phase = this.time / (gesture ? PARTNER_ACTION_SECONDS[gesture] : .18);
+    const p = this.phase = this.time / (gesture ? PARTNER_ACTION_SECONDS[gesture] : this.withdrawing ? .32 : .18);
     this.bow = this.wag = this.raise = this.soften = this.pace = 0;
     if (p >= 1 - 1e-8) {
       setPartnerContact(group);
+      this.withdrawing = false;
       this.player = this.gesture = this.clip = undefined;
       return;
     }
@@ -560,6 +616,10 @@ export class PartnerReactions {
       const back = 1 - smooth(p, 0, 1);
       group.position.lerp(this.start, back);
       group.rotation.y += shortest(this.yaw - group.rotation.y) * back;
+      if (this.withdrawing && grounded && dt > 0) {
+        this.pace = Math.hypot(group.position.x-this.previous.x,group.position.z-this.previous.z)/dt;
+        this.previous.copy(group.position);
+      }
       return;
     }
     const approach = smooth(p, 0, .26);
@@ -588,8 +648,10 @@ export class PartnerReactions {
     const stride = this.longStep && gesture==='highFive' ? .25 : .20;
     const walkIn = grounded && touch ? smooth(p,0,stride) : approach;
     const walkOut = grounded && touch ? 1-smooth(p,1-stride,1) : weight;
-    const facing = touch ? this.facing : gesture === 'guard' || gesture === 'assist' ? 0 : -1.02;
-    const target = gesture === 'cheer' ? this.target.set(this.cheerX,0,.34) : this.target.set(.50,0,.20);
+    const facing = touch ? this.facing : gesture === 'guard' || gesture === 'assist' ? 0 : -1.02*this.flank;
+    const target = gesture === 'cheer'
+      ? this.target.set(this.flank*this.cheerX,0,.34)
+      : this.target.set(this.flank*.50,0,.20);
     if (touch) {
       // Place the face, wing or pad at the mark, not the root beneath it.
       const c = Math.cos(facing), s = Math.sin(facing);
@@ -610,10 +672,10 @@ export class PartnerReactions {
       if (!floatTouch) group.position.lerp(target, walkOut);
       group.rotation.y += shortest(facing - group.rotation.y) * walkOut;
     }
-    group.rotation.y += .18 * this.wag;
+    group.rotation.y += this.flank * .18 * this.wag;
     if (!grounded) {
       group.rotation.x += this.bow * .36;
-      group.rotation.z += .18 * this.raise + .13 * this.wag;
+      group.rotation.z += .18 * this.raise + this.flank * .13 * this.wag;
     }
     if (dt > 0) this.pace = Math.hypot(group.position.x - this.previous.x, group.position.z - this.previous.z) / dt;
     this.previous.copy(group.position);
