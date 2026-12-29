@@ -2,168 +2,134 @@
 
 # Skyvale · 苍岚之境｜御风群岛与灵契纪行
 
-**Befriend wild spirits and ride the wind across the islands.**
+**Meet your first spirit in a field of wildflowers. Fly together to a city above the clouds.**
 
-[简体中文](./README.zh-CN.md) · [Play locally](#quick-start) · [Island guide](#island-guide) · [Training lab](#training-lab)
-
-[Display names and stable IDs](./docs/contracts/names.md)
+[简体中文](./README.zh-CN.md) · [Quick start](#quick-start) · [Companions and combat](#companions-and-combat) · [Island guide](#island-guide) · [Controls](#controls)
 
 </div>
 
-![A traveller and a blue spirit among wildflowers, overlooking a lakeside castle and sailing ships at sunset](./docs/showcase/journey/harbor-meadow.webp)
+![A traveller and companion above the harbour](./docs/showcase/web/01-tidewatch.webp)
 
-*Dawn Meadow at sunset. New journeys start on this hillside. To visit from an existing save, search the travel chart for 朝岚花坡 and select 传送.*
+> **HD gameplay gallery** · All 24 screenshots come from the HD build. The open-source game uses its original character and creature models. The HD model pack is separate and is not included in this repository.
 
-## Your first expedition
+Skyvale is an open-source 3D action RPG set on a chain of islands. Start in Dawn Meadow, find wild spirits and build a team to take on the trial courts and their rivals. Between fights you can share a piece of fruit with your companion, run a parcel across town or watch the sails turn red at sunset.
 
-Skyvale is an open-source 3D adventure RPG. In Adventure mode, the default mode, follow your compass from Dawn Meadow to Windward Fields.
-
-Pick up a letter at Homeward Market and ride through the streets with your companion. In Cloud Crown, take off from the falconry and fly through eight golden rings.
-
-The two towns have 62 residents and 12 commissions between them. The field guide covers 87 wild species across nine regions. The town handbook suggests [68 places to look](./docs/contracts/names.md#野外出没地) for 51 of them and lists the preferred conditions for 36 more from the forest, desert and snowfields. The spirits you meet can change with the terrain, time of day and weather.
-
-On safe ground outside combat or a trial, open **旅行行囊 → 伙伴** to see the companion roster (伙伴名册). To switch companions, select **设为同行** first. Tap **互动** on the current companion’s card to pet them (抚摸), offer fruit (递果子), high-five (击掌) or cheer them on (加油). The traveller and companion respond to each other. Tap **×** (结束互动) or press `Esc` to close.
-
-Choose **乘风飞行** to fly side by side (伴飞), **展开护罩** for a protective shield (协防), or **协力追击** for a follow-up attack. Each fighter keeps their own resonance when you switch. At three points, they can use a **Resonance Art** (共鸣技). See the [companion and battle guide](./docs/progress/fusion.md) for controls and checks.
-
-| Follow the pennants through Homeward Market | Meet a wild spirit under the blossoms |
+| A red cape above the harbour | A blue companion by the harbour |
 | :---: | :---: |
-| ![The traveller and companion on a market street lined with colourful stalls](./docs/progress/spring/street.webp) | ![A small blue and white spirit approaches the party under a flowering tree](./docs/progress/spring/wild.webp) |
-
-## Island guide
-
-Look for red sails along the southern shore and a flying whale between the snowy peaks. After dark, take off with your companion to catch the northern lights above Cloud Crown.
-
-| Red Sails Anchorage | Snowfall in Cloudwhale Fjord |
-| :---: | :---: |
-| ![Two red-sailed vessels beneath a bright blue sky](./docs/showcase/journey/red-sails.webp) | ![A whale gliding between snowy cliffs above the pines](./docs/showcase/journey/sky-whale.webp) |
-| **The lantern bridge to the pagoda** | **The reflecting pool in Moonmirror Gallery** |
-| ![Rows of lanterns and pink blossoms leading to a pagoda at dusk](./docs/showcase/journey/lanterns.webp) | ![Arches and hanging blossoms reflected in a starlit sanctuary](./web/public/art/sanctuary-illusion-ocean.webp) |
-| **Above the falls at Golden Rim** | **Flying over Cloud Crown by moonlight** |
-| ![An earlier flight scene above the waterfalls of Golden Rim](./docs/showcase/journey/canyon-flight.webp) | ![A view above the castle spires under a blue-green aurora](./docs/showcase/journey/aurora.webp) |
-
-These Web edition landscapes have the controls hidden. The two flight images show an earlier version of the character animations. See the [capture notes and six full-resolution scenes](./docs/showcase/MANIFEST.md) and [more views of the towns and their quests](./docs/progress/threejs-handoff.md#本次实景).
-
-## Training lab
-
-Optional study mode includes **20 guided chapters and an open lab**. Choose a topic or jump straight into an experiment. Make a prediction, change one setting and check your idea against the plot.
-
-| Two moons · Watch the decision boundary bend | Attention · Pick a word and follow its connections |
-| :---: | :---: |
-| ![Two-moons classifier at step 180 with its decision boundary and training curves](./docs/showcase/journey/moons.webp) | ![Attention arcs, a weight heatmap and the calculation for one attention head](./docs/showcase/journey/attention.webp) |
-| **Autograd · Trace how two gradients add up** | **Pipeline · Assemble and train a digit classifier** |
-| ![Step four of backpropagation highlighting gradient accumulation](./docs/showcase/journey/autograd.webp) | ![A training pipeline with dataset, model, optimiser and results](./docs/showcase/journey/pipeline.webp) |
-
-Training runs in your browser. The digit examples come from the project’s [synthetic data generator](./tools/generate_synthetic_digits.mjs). No account is required. Story and playtest progress are saved separately in the current browser.
+| ![A red cape above the harbour](./docs/showcase/web/17-windward.webp) | ![A blue companion by the harbour](./docs/showcase/web/18-harbour-paws.webp) |
 
 ## Quick start
 
-### 1. Run the Web edition
+Use a WebGL 2 browser and Node.js 22. From the repository root, run these commands.
 
-Use Node.js 20 or later. Node.js 22 is recommended. From the repository root, run
-
-```bash
+```sh
 cd web
 npm ci
 npm run dev
 ```
 
-Use the address printed by Vite. These shortcuts work on the default port, 5173. The game and lab interfaces are in Chinese.
+Open the address printed by Vite to enter the game. The interface is in Chinese. These shortcuts use the default port.
 
-| What to try | Local link |
+| Local link | Where to begin |
 | --- | --- |
-| Start at the meadow and unlock regions through quests | [Story](http://127.0.0.1:5173/?playtest=0#/world) |
-| Explore with the gates open. Some encounters still require a minimum level. | [Playtest](http://127.0.0.1:5173/?playtest=1#/world) |
-| Go straight to an experiment | [Two moons](http://127.0.0.1:5173/#/lab?tab=moons) · [Attention](http://127.0.0.1:5173/#/lab?tab=attention) · [Autograd](http://127.0.0.1:5173/#/lab?tab=autograd) · [Pipeline](http://127.0.0.1:5173/#/pipeline) |
+| [Start your adventure](http://127.0.0.1:5173/) | Follow the story, unlock regions, catch wild spirits and level up your team. |
+| [Explore freely](http://127.0.0.1:5173/?playtest=1#/world) | Start with open gates to visit towns, try flying and scout different regions. |
 
-#### Movement and flight
+No account is required. Your browser keeps separate saves for the adventure and the open-gate playtest. To resume, use the same browser profile, site and port. Clearing site data removes local saves.
 
-Use landscape orientation on phones. For free flight, choose a companion with **乘风飞行** and wait for at least 15% stamina. The controls below use the default key bindings.
+## Companions and combat
 
-| Action | Touch | Physical keyboard and mouse |
-| --- | --- | --- |
-| Move and look around | Touch the lower left to anchor the joystick and drag to steer. Swipe on the right to turn the camera and pinch to zoom. | Move with `W A S D` or the arrow keys. Drag to look around. |
-| Take off or land | Tap **乘风飞行** to launch, then **降落** to land. | Press `E` to use your companion’s ability. Press it again in flight to land. |
-| Boost in flight | Tap **加速** once to lock boost on. Tap again to release it. | Hold `Shift` to boost. |
-| Climb or dive | Hold **升空** to climb or **俯冲** to dive. | Hold `Space` to climb. Hold `Q` or `Ctrl` to dive. |
-| Interact nearby | Tap the action prompt beside a person or object. | Press `F` when the prompt appears. |
+| A traveller in the market | Butterfly wings in the wildflowers |
+| :---: | :---: |
+| ![A traveller in the market](./docs/showcase/web/19-town-portrait.webp) | ![Butterfly wings in the wildflowers](./docs/showcase/web/20-grove-spirit.webp) |
 
-On foot, releasing the joystick stops movement. In flight, touch and keyboard inputs are independent. Releasing the stick, an altitude button or `Shift` leaves touch boost locked. Landing, switching away from the game or rotating the screen clears the lock.
+On level ground, open 旅行行囊 → 伙伴, choose a bonded companion, then tap 设为同行 and 互动. Offer fruit, pet your companion, try a high-five or cheer them on.
 
-![The touch joystick held forward while the player pans towards the harbour on a landscape phone layout](./docs/showcase/journey/touch.png)
+| A high-five with a companion | Sharing fruit in the wildflowers |
+| :---: | :---: |
+| ![A high-five with a companion](./docs/showcase/web/14-companion.webp) | ![Sharing fruit in the wildflowers](./docs/showcase/web/15-orchard-treat.webp) |
 
-*Chrome touch emulation at 844 × 390. Open 菜单 → 帧率 and tap the FPS reading to choose automatic, smooth or high-resolution rendering. On iPhone, 菜单 → 全屏指南 offers Home Screen instructions when browser fullscreen is unavailable.*
+- **Find a companion.** Which of the 87 wild species you encounter depends on habitat, time and weather. Come back to the same lakeshore after nightfall to see who else is out.
+- **Watch for an opening.** Dodge as an attack lands, then chain hits to break your opponent’s guard. Hits, guard breaks and perfect dodges build energy. Each fighter keeps their own pool when you switch. Once the cooldown ends, press `3` to spend 75 energy on a Resonance Art.
+- **Build your team.** Level up, track down evolution tokens or arrange an exchange with 蓝靛 at the dye works. Test your party in eight trial courts, four sanctuaries and three boss fights.
 
-Run `npm run typecheck` in `web/` to check types. Build with either `npm run build` for story mode or `npm run build:playtest` for exploration. Both write to `web/dist/`. Then use `npm run preview` locally or `npm run play:lan` to try the build on a phone over a trusted local network.
+[Companion guide](./docs/progress/fusion.md) · [Wild habitats](./docs/contracts/names.md#野外出没地) · [Recipes](./docs/contracts/names.md#药剂台配方)
 
-### Choose an edition
+| A traveller on the snow trail | A ray-shaped spirit over the lakeshore |
+| :---: | :---: |
+| ![A traveller on the snow trail](./docs/showcase/web/21-snow-scout.webp) | ![A ray-shaped spirit over the lakeshore](./docs/showcase/web/22-tide-pool.webp) |
 
-| | Web | Godot |
-| --- | --- | --- |
-| Entry point | [web/](./web) · Desktop and mobile browsers with WebGL 2 | [godot/](./godot) · Native project targeting desktop, Android and iOS |
-| Stack | Three.js r170, React 18, TypeScript, Vite 6, TensorFlow.js | Godot 4.8, Mobile renderer, Jolt Physics, GDScript |
-| Highlights | Open world, interactive chapters, 3D loss surfaces and browser training | 3D exploration, turn-based companion battles, procedural models and learning experiments |
+## Island guide
 
-### 2. Run the Godot 4.8 Edition (`godot/`)
+### Your first day in Dawn Meadow
 
-Requires **Godot 4.8** (Mobile renderer + Jolt Physics).
+| The first steps across the meadow | Red trees and a waterfall at Mirror Lake |
+| :---: | :---: |
+| ![The first steps across the meadow](./docs/showcase/web/02-meadow.webp) | ![Red trees and a waterfall at Mirror Lake](./docs/showcase/web/03-lake.webp) |
 
-1. Open Godot 4.8 and import `godot/project.godot`.
-2. Press **F5** to launch `res://scenes/Main.tscn`.
+Walk about ten metres northeast from the map marker for 朝岚花坡. Look for a glint in the grass and choose 折光寻虹 to line up the light from the prism. For another puzzle, open the stamp book (奇遇集章册) in your pack (旅行行囊) and track a missing stamp.
 
-**Headless verification & test suite:**
+**Brew a healing potion.** From the meadow marker walk six metres south for a dew leaf (露凝叶), then eleven metres southwest for a honeyfruit (阳蜜果). Open 旅行行囊 → 伙伴中心 → 商店 → 药剂台 and mix one of each. The resulting potion restores 30% of a conscious fighter’s maximum health.
 
-```bash
-# 1. Headless resource import & parse check
-godot --headless --path godot --import --quit
+### Follow the river into town
 
-# 2. Player reachability gate (0 unexplained orphan scripts)
-python3 tools/verify_reachability.py --gate
+| Golden hour on the hillside | The waterwheel by the stream |
+| :---: | :---: |
+| ![Golden hour on the hillside](./docs/showcase/web/04-golden-grove.webp) | ![The waterwheel by the stream](./docs/showcase/web/05-mill.webp) |
 
-# 3. Core logic & 21-chapter AI kernel unit tests (2,513 assertions)
-godot --headless --path godot --script res://tests/run_core_tests.gd
+Enter Homeward Market (归帆集) from the east. Look for 禾音 at the post station and accept 长街急件. Pick up the mailbag and follow the gold rings to the west market. At the shop, sell surplus materials and buy the last ingredients for your next expedition.
 
-# 4. Optional: numerical parity against Karpathy's micrograd (< 1e-12)
-GODOT_BIN=/path/to/godot python3 tools/verify_micrograd_parity.py
-```
+| A walk through the market stalls | The towers and dome of the capital |
+| :---: | :---: |
+| ![A walk through the market stalls](./docs/showcase/web/06-market.webp) | ![The towers and dome of the capital](./docs/showcase/web/07-capital.webp) |
 
-### 3. Reproducible Procedural Generators (`tools/`)
+Homeward Market and Cloud Crown (云冠王城) have 62 residents and 12 commissions between them. Six pay out daily and the rest reward you once. In the capital, try the flight course at the falconry or circle around to the south side of the fountain to guide a fish through a hoop.
 
-- **Synthetic handwritten-digit dataset (CC0/MIT)**: `node tools/generate_synthetic_digits.mjs`
-- **Sync Web world/knowledge JSON → Godot**: `node tools/sync_legacy_data.mjs`
-- **Bake Godot harbor optical columns**: `node tools/bake_harbor_optical_columns.mjs`
-- **Bake Godot painterly & UI textures**: `python3 tools/bake_painterly_textures.py` and `python3 tools/bake_godot_extras.py`
-- **Bake Godot flora `.res` meshes from Web MIT sources**: `node tools/bake_godot_flora.mjs` followed by `godot --headless --path godot --script ../tools/bake_godot_flora.gd`
-- **Regenerate Godot Field Almanac HUD vector atlas**: `node tools/regenerate_field_art_svg.mjs`
-- **Bake Godot limestone relief resource**: `godot --headless --path godot --script ../tools/bake_limestone_relief.gd`
-- **Build Godot `.glb` character/pet/landmark kits (Blender)**: `blender --background --python tools/blender_pipeline.py`
-- **Optional Web 4K wave tables**: Python scripts in `web/assets/generated/*.py`
+### Blossom paths and snowy peaks
 
----
+| Blossoms beside the coastal pagoda | Companions on the snow trail |
+| :---: | :---: |
+| ![Blossoms beside the coastal pagoda](./docs/showcase/web/08-pagoda.webp) | ![Companions on the snow trail](./docs/showcase/web/09-fir-trail.webp) |
 
-## Repository Structure
+Walk eighteen metres north of 绯霞塔. On the west side of the path, start on the flower where the butterfly lands. Visit each bloom once, moving horizontally or vertically. In the snowfields, walk eighteen metres south from 云鲸峡. Play four beats on the wind chimes, then look for the whale.
 
-```text
-skyvale/
-├── web/                     # Three.js r170 + React 18 + Vite 6 + TensorFlow.js edition
-├── godot/                   # Godot 4.8 Mobile + Jolt Physics native edition
-├── shared/                  # Shared 21-chapter curriculum (CC BY-SA 4.0) & dataset docs
-├── tools/                   # Sync, parity, synthetic-digit, texture, Blender & gate scripts
-├── docs/                    # Live Web showcase, knowledge verification & basemap evaluations
-├── .github/workflows/       # Web CI (web-ci.yml) & Godot CI (godot-mobile.yml)
-├── LICENSE                  # MIT License (code & original tools/assets)
-├── NOTICE.md                # License layering, trademarks & zero-weights policy
-├── THIRD-PARTY-NOTICES.md   # Upstream attributions, transitive licenses & verification scope
-├── CONTRIBUTING.md          # Bilingual contributor guide & PR checklist
-└── CODE_OF_CONDUCT.md       # Contributor Covenant v2.1 (adapted)
-```
+| A sky whale beneath the aurora | Skimming the dunes at speed |
+| :---: | :---: |
+| ![A sky whale beneath the aurora](./docs/showcase/web/10-whale.webp) | ![Skimming the dunes at speed](./docs/showcase/web/11-dunes.webp) |
 
----
+### Cross the clouds at 780 metres
 
-## Licensing, Attribution & Transparency
+Step into the wind ring outside the east tower at 云帆驿 and choose 乘风上行. The current lifts you to 乘云渡, 720 metres above sea level. Follow the gold-edged bridges across 翡翠屿 and 悬泉花园, then head south for 天空之城. Visit the centre of each island to unlock a return trip.
 
-- **Original code, shaders & procedural scripts**: [MIT License](./LICENSE)
-- **Curriculum text, knowledge cards & scene JSON (`shared/content/`)**: [CC BY-SA 4.0](./shared/content/LICENSE-CC-BY-SA.md)
-- **Synthetic digit dataset**: CC0-1.0 / MIT (generated by `tools/generate_synthetic_digits.mjs`)
-- **Third-party ported modules, dependencies & verification limits**: see [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md), [web/assets/CREDITS.md](./web/assets/CREDITS.md), and [NOTICE.md](./NOTICE.md).
-- **Contributions**: see [CONTRIBUTING.md](./CONTRIBUTING.md) — pull requests for Web, Godot 4.8, curriculum localization, and original stylized art are welcome!
+| Sunset on the sky bridge | The hanging vines of the sky garden |
+| :---: | :---: |
+| ![Sunset on the sky bridge](./docs/showcase/web/12-cloud-bridge.webp) | ![The hanging vines of the sky garden](./docs/showcase/web/13-sky-garden.webp) |
+
+| A traveller and a bird on the cloud bridge | A gentle touch on the hillside |
+| :---: | :---: |
+| ![A traveller and a bird on the cloud bridge](./docs/showcase/web/23-island-wind.webp) | ![A gentle touch on the hillside](./docs/showcase/web/24-gentle-touch.webp) |
+
+The seven ground regions and the sky islands hold 48 discoveries, 42 treasures and 49 gathering spots. [Eight short walks](./docs/world-walks.zh-CN.md) lists starting points, directions and distances in Chinese.
+
+## Controls
+
+![Landscape touch controls at the market gate](./docs/showcase/web/16-touch.webp)
+
+On a phone, turn to landscape, steer with your left thumb, swipe on the right to turn the camera and pinch to zoom. Combat controls support left- and right-handed layouts, 110% and 120% button sizes and high contrast. Tap the flight boost once to lock it on and again to release it.
+
+| Activity | Default keyboard and mouse controls |
+| --- | --- |
+| Explore | `W A S D` or arrows to move, drag to look, scroll to zoom, `Shift` to sprint, `J` to jump, `Q` to dodge |
+| Travel | `F` to interact, `R` to ride, `E` for your companion’s ability, `M` for the map, `P` for photo mode |
+| Fly | Bring a companion with 乘风飞行. Use `E` to take off or land, `Shift` to boost, Space to climb, `Q` or `Ctrl` to dive |
+| Fight | Hold `J` or left-click to chain attacks, Space or right-click to dodge, `1`–`7` for skills, `Q` to switch, `R` for potions, `Esc` to pause |
+
+Landscapes and portraits come from the game camera. We used built-in controls for positioning and framing, and prepared saves for some shots. Flight, interactions and touch controls show the live interface. The phone view uses Chrome touch emulation. Open an image for the full view or see the [capture log](./docs/showcase/MANIFEST.md) for locations and build details.
+
+## Build and contribute
+
+The Web game uses Three.js, React, TypeScript and Vite. In `web/`, run `npm run build` to create `dist/`, then `npm run preview` to play locally. For a phone on the same local network, run `npm run play:lan` after building and open the address it prints.
+
+- **Checks** — Run `npm run typecheck` and verify the public build with `npm run verify:oss`. See the [Web regression guide](./web/scripts/qa/regression/README.md).
+- **Contribute** — [Contributing guide](./CONTRIBUTING.md) · [Code of conduct](./CODE_OF_CONDUCT.md) · [Report an issue](https://github.com/shdily/skyvale/issues)
+- **Licensing** — Original code uses the [MIT license](./LICENSE). See the [notice](./NOTICE.md), [art credits](./web/assets/CREDITS.md) and [third-party notices](./THIRD-PARTY-NOTICES.md) for asset terms.

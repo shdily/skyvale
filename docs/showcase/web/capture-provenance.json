@@ -1,231 +1,825 @@
 {
-  "sourceUrl": "https://github.com/shdily/skyvale",
-  "capturedFromBaseCommit": "1153ab93c85a4149d75b7e2536ac30f8807ebe2b",
-  "webTreeSha": "f6a41e59f38ea8ef517555196a5817243db1ce7c",
-  "verifyCommand": "git rev-parse HEAD:web",
-  "buildCommand": "cd web && npm run build:playtest",
-  "captureRoute": "?playtest=1#/world",
-  "distFileCount": 84,
-  "distManifestSha256": "066e3c8ad0b89b40113481251ba3c0bf28f1635a330f9e521d581b3982c920b6",
+  "version": 2,
+  "build": "hd-only",
+  "publicEdition": "original-models",
+  "capturedFromBaseCommit": "c1ddc5a1d8f741b1c158ba7aaac358d16bc681d2",
+  "webTreeSha": "a4ef8024bf3ae0f51869aa9cf25edc802664ae89",
+  "distManifestSha256": "f6ed3c1ed10216ca8ea0eeb99baa8033f138e999776e22ddfd1c050c16905871",
+  "distFileCount": 122,
   "keyBundles": {
-    "assets/WorldPage-CclkdBtM.css": "09af38104fc9a5afb5e71fd5ae0f07b80c85b41cfc2c02bde1a306c005f00d2f",
-    "assets/WorldPage-DKmXtM-r.js": "33559f3bca115b416b9304acb5caf5c0f19272a6206fa9a4782c02e49f26e02c",
-    "assets/index-BCIizhdT.js": "832071ca67abbcd65d4b53eea14eb72b7696a9c05cd2c826e2ef7087864370dc",
-    "assets/index-BD8G3VB2.css": "20753118d40fc712a9c8e9b73c7172dc42da5288862701ba68a31ce3869596e0",
-    "assets/index-CNQ8VAAC.js": "1bdcce3552f2cb7844661ec2633cd086128a3e0d670f04f9f2c5031e0c955141",
-    "assets/index-CvA8hOao.js": "e507c16df27f7e3c1a750038a483391ae0df8470cd1b726113a40d398cbb0e72",
-    "assets/three-bep_lkLB.js": "b0118bc0323aac7fa356654ade6e405fc6b858a699dc50c8072875f6d628596f",
-    "index.html": "4272c285e23263e749dcd6ca9fd10bcc1bab927ea67a4f18bee4b58204b54d6a"
+    "assets/WorldPage-DAZeuWxg.js": "3468b3d8eb0daa380de4f727ababced1c45bda61329aa39a887cfc2669d8e304",
+    "assets/character-motion-CWC5kWdI.js": "0de1617af7a7d295b4012298af6da2e2def301e4d39d6febb16704459f1717f2",
+    "assets/city-art-Cj2ziq7v.js": "13331397bc289cff0b5629930b5b779fe2093ecee16a2b4c2a86383b5c880a8c",
+    "assets/index-BKxWSl6E.js": "6e9576df5d68db85a8a70c3ceaa658f7b44f56048081020004ecbf4b2820bc82",
+    "assets/landscape-BOqj20Tr.js": "00ca69ed78ea1c65c0d11d4ec2260473cba63e90451b370d6484a257272d7864",
+    "index.html": "65fe3e7fe80edff3e714500540ed847495e59db2f322cf2e818336ca1a4cd131"
   },
-  "envInfo": {
-    "engine": "Three.js r170 (WebGL 2)",
-    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-    "canvasBuffer": [
-      2560,
-      1440
-    ],
-    "dpr": 1
-  },
-  "errors": [],
   "captures": [
     {
-      "file": "01-bellwind-meadow-hud.png",
-      "regionId": "sector-start",
-      "regionName": "Sector I · Windward Fields (一区 · 听风原野)",
-      "desc": "Clear sunlit wildflower meadow with live redesigned Skyvale Field Almanac HUD, hero, companion, 1.1 Ring Pipeline monument & distant Floating Sky City",
-      "hudVisible": true,
-      "weather": "clear",
-      "sanctuary": null,
-      "player": [
-        42,
-        2.1,
-        -2
-      ],
-      "eye": [
-        36.5,
-        4.06,
-        5.2
-      ],
-      "target": [
-        57.5,
-        6.86,
-        -23
-      ],
-      "fov": 49,
+      "id": "01-tidewatch",
+      "file": "01-tidewatch.webp",
+      "method": "portrait",
       "dimensions": [
         2560,
         1440
       ],
-      "kb": 4622.2,
-      "sha256": "c338ff0af8560f62a82e2b2f8b1cb998e809518c2c0a5ba09ea2aec1ad313d8a",
-      "capturedAt": "2026-12-25T09:20:49.466Z",
-      "cameraMode": "explicit-frame-camera"
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:33:03.773Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -65,
+        2.76099,
+        -18
+      ],
+      "clock": "dusk",
+      "weather": "sunset",
+      "nativeSha256": "008d301375e5a48853752794e1567ab2f9e876de74b6c7e38f3eaf778d8ee230",
+      "sha256": "2d75ee9ce4cc919797dc6853733bf22f9e61fbb90ab92a940edb3b1366ecfe84",
+      "eye": [
+        -60.6926,
+        4.20931,
+        -19.2405
+      ],
+      "focus": [
+        -64.79137,
+        3.98611,
+        -18.9564
+      ],
+      "subject": "pair"
     },
     {
-      "file": "02-silverleaf-mirror-lake.png",
-      "regionId": "sector-arch",
-      "regionName": "Sector II · Silverleaf Woods & Mirror Lake (二区 · 银叶林海)",
-      "desc": "Clear sunlit wildflower slope with butterflies, hero, companion, 2.2 Convolutional Feature-Map monument & Mirror Lake reflections",
-      "hudVisible": false,
-      "weather": "clear",
-      "sanctuary": null,
-      "player": [
-        176,
-        1.6,
-        -56
-      ],
-      "eye": [
-        185,
-        6.84,
-        -44.5
-      ],
-      "target": [
-        161,
-        4.44,
-        -79
-      ],
-      "fov": 49,
+      "id": "02-meadow",
+      "file": "02-meadow.webp",
+      "method": "photo",
       "dimensions": [
         2560,
         1440
       ],
-      "kb": 4799.8,
-      "sha256": "f31100920cfbe8084e3cca52443636aada16749efa9fbb096cc48484008a43a4",
-      "capturedAt": "2026-12-25T09:20:52.560Z",
-      "cameraMode": "explicit-frame-camera"
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:33:07.042Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -50,
+        5.87217,
+        -21
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "8a238113caa4b2056eaafce038bc735521a233679c16b20b0b3339839d64c176",
+      "sha256": "5248a4161ff8d2d57f6e781cc426f5402e0c755eca8834d97963277a1694ea47"
     },
     {
-      "file": "03-starfall-coast-snow.png",
-      "regionId": "sector-deep",
-      "regionName": "Sector III · Starfall Coast (三区 · 星落海岸)",
-      "desc": "Winter snowfall over 3.3 stepped training-horizon monument, hero & companion in snowy wildflowers, cyan portal & Stage 3 castle",
-      "hudVisible": false,
+      "id": "03-lake",
+      "file": "03-lake.webp",
+      "method": "photo",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:35:22.659Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        220,
+        1.725,
+        -40
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "dd7ac449727c7dbda04ba9bd6c93917a2b4c26c5b79599155ca3f6e959d0b459",
+      "sha256": "e455806979fbe4e3defc0d6dfe3b3845545ec92320329c196a17df2709e0317c"
+    },
+    {
+      "id": "04-golden-grove",
+      "file": "04-golden-grove.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:35:27.062Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -53,
+        5.28631,
+        -10
+      ],
+      "clock": "dusk",
+      "weather": "sunset",
+      "nativeSha256": "3ec149c4768eddc8d60b3aa9107bc7bb691837644bfa907de8651623f972d10f",
+      "sha256": "a5f75f89dad6b50f2a384abe9bfb224edea4da3cb84a3bb30f45ca1cf65a8617",
+      "eye": [
+        -50.35295,
+        6.61501,
+        -9.698
+      ],
+      "focus": [
+        -52.86343,
+        6.71801,
+        -10.45369
+      ],
+      "subject": "hero"
+    },
+    {
+      "id": "05-mill",
+      "file": "05-mill.webp",
+      "method": "photo",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:35:30.466Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -362.2,
+        39.12,
+        157.35
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "385b1d24005faf0b8ba26204bda3f57c5159cd9df6b166da531e9e8c3412f345",
+      "sha256": "a0cf1d2680a854a7c567388b5b800bba94e84f6be3d032d6c224ea79369d7fb5"
+    },
+    {
+      "id": "06-market",
+      "file": "06-market.webp",
+      "method": "photo",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:33:10.303Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -253,
+        39.12,
+        124.8
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "b40f1526ac89ede9ae9095a112be11d7e512d7401c426991ff8398d5914e7289",
+      "sha256": "ca020dc4c5fabb8efa6c8eccfdbed0604332369cb73ef90cc25d28fb9dfe9d8b"
+    },
+    {
+      "id": "07-capital",
+      "file": "07-capital.webp",
+      "method": "photo",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:33:13.454Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        746,
+        62.105,
+        8
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "0de842c889629d16377692adc69cd266861578bfe4f0fef993f1b310db82487c",
+      "sha256": "adc7d219ac5319ba7f90b40675fcd9179bb09ee44d36b4c587d71536ecdaebb5"
+    },
+    {
+      "id": "08-pagoda",
+      "file": "08-pagoda.webp",
+      "method": "photo",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:33:19.401Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -48.3,
+        7,
+        558
+      ],
+      "clock": "dawn",
+      "weather": "clear",
+      "nativeSha256": "fa6774d02531c4c4292f89bc75088d90d9ad27d52b83449ec6998e9330124095",
+      "sha256": "6945b06fdcee5733dda8ce6f75e7e7224e0013d49c583349acb62c917759d778"
+    },
+    {
+      "id": "09-fir-trail",
+      "file": "09-fir-trail.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:35:43.710Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -404,
+        75,
+        -552
+      ],
+      "clock": "day",
       "weather": "snow",
-      "sanctuary": null,
-      "player": [
-        453,
-        15.3,
-        33
-      ],
+      "nativeSha256": "d70f9b9f9a3e6b486ab409709ce5b43486624f1655e92f4ab0adb9e72ae92982",
+      "sha256": "aeb4d5bb8430cb1feb4095fbf8084d5a9900d924e85841dc6a28667f330b3ade",
       "eye": [
-        458.2,
-        20.09,
-        39.8
+        -402.2155,
+        76.21818,
+        -548.73606
       ],
-      "target": [
-        440,
-        18.49,
-        17
+      "focus": [
+        -403.10555,
+        76.17078,
+        -552.37309
       ],
-      "fov": 49,
+      "subject": "pair"
+    },
+    {
+      "id": "10-whale",
+      "file": "10-whale.webp",
+      "method": "photo",
       "dimensions": [
         2560,
         1440
       ],
-      "kb": 3932.3,
-      "sha256": "ab5fe7a4a3ffe38d6f67d0980d62d2183d632fa118e54521e42de3726a9c7948",
-      "capturedAt": "2026-12-25T09:20:55.527Z",
-      "cameraMode": "explicit-frame-camera"
-    },
-    {
-      "file": "04-golden-rim-overlook-sunset.png",
-      "regionId": "vista-golden-rim",
-      "regionName": "South Expedition · Golden Rim Overlook (南境远征 · 金穗望川台)",
-      "desc": "Golden sunset over red/violet wildflower cliff, hero & companion, twin cascading waterfalls, canyon cliffs & Floating Sky City",
-      "hudVisible": false,
-      "weather": "sunset",
-      "sanctuary": null,
-      "player": [
-        -51,
-        30,
-        221
-      ],
-      "eye": [
-        -52,
-        32.8,
-        227.4
-      ],
-      "target": [
-        -27,
-        19,
-        76
-      ],
-      "fov": 49,
-      "dimensions": [
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:35:50.073Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
         2560,
         1440
       ],
-      "kb": 4293.6,
-      "sha256": "88d062273959697401215b4365afe2af0a70b0b2bb670a355ad1fbc7bba6149c",
-      "capturedAt": "2026-12-25T09:20:58.492Z",
-      "cameraMode": "explicit-frame-camera"
-    },
-    {
-      "file": "05-bellwind-harbor-sunset.png",
-      "regionId": "bellwind-harbor",
-      "regionName": "Dawn Harbor Citadel (晨汐海港)",
-      "desc": "Golden sunset over Dawn Harbor Citadel, stone pier, hero & companion, Skyvale-crested sailing galleon, warm lanterns & K01 harbor bay",
-      "hudVisible": false,
-      "weather": "sunset",
-      "sanctuary": null,
-      "player": [
-        -87,
-        0.3,
-        10
+      "location": [
+        230,
+        57,
+        -560
       ],
-      "eye": [
-        -78,
-        2.62,
-        10.62
-      ],
-      "target": [
-        -147,
-        19.5,
-        10
-      ],
-      "fov": 49,
-      "dimensions": [
-        2560,
-        1440
-      ],
-      "kb": 3305.6,
-      "sha256": "af580b3b93c5eb8279abc0d51b743acbf567c83d31eeddbe560c69caaf9a875f",
-      "capturedAt": "2026-12-25T09:21:01.515Z",
-      "cameraMode": "explicit-frame-camera"
-    },
-    {
-      "file": "06-mirror-illusion-sanctuary.png",
-      "regionId": "mirror-illusion",
-      "regionName": "Mirror Illusion Sanctuary (秘境 · 镜面幻境圣所)",
-      "desc": "Starlit night inside Mirror Illusion Sanctuary with gothic arches, weeping cherry blossoms, galaxy full-moon sky, hero & planar water reflections",
-      "hudVisible": false,
+      "clock": "night",
       "weather": "clear",
-      "sanctuary": "mirror-illusion",
-      "player": [
-        0,
-        0,
-        34
-      ],
-      "eye": null,
-      "target": null,
-      "fov": 49,
+      "nativeSha256": "5d8867b4d0023fbe983a0bc06360166984d0057361d229d9dec7b3c5e6151944",
+      "sha256": "e2f07a40a9c144eaeb7dfcc74332eccc7bc2022298d3317b227082f10ac018ae"
+    },
+    {
+      "id": "11-dunes",
+      "file": "11-dunes.webp",
+      "method": "flight",
       "dimensions": [
         2560,
         1440
       ],
-      "kb": 3170.4,
-      "sha256": "c13fb9d99a6f4d24cbb27c03e223678ad33817b220360f9aacb473cad38c54ae",
-      "capturedAt": "2026-12-25T09:21:05.230Z",
-      "cameraMode": "sanctuary-default-orbit",
-      "cameraParams": {
-        "yaw": 0,
-        "tilt": 0.08,
-        "zoom": 10
-      },
-      "cameraNullReason": "Captured with sanctuary default orbit camera via __worldPlacePlayer(0, 34, 0, 0.08, 10) without calling __worldFrameCamera; world-space eye/target were not read back and are kept null rather than fabricated."
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:37:12.093Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        378.1741,
+        18.04682,
+        92.59172
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "dd0ff332583f1d7af70643c3a67c6b2d0a11681033cf33f269db8f576bebfa7b",
+      "sha256": "2b502199f696bb23c765dcb036023fc8b7a9d546aef6db50f4df578bf1991b48",
+      "gliding": true,
+      "boosting": true,
+      "speed": 31.99996
+    },
+    {
+      "id": "12-cloud-bridge",
+      "file": "12-cloud-bridge.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:46:55.298Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        170.54,
+        775.47983,
+        -327.18
+      ],
+      "clock": "dusk",
+      "weather": "sunset",
+      "nativeSha256": "08af50c8a54a4f259c5f511035cfa928f0436dc32c92ac0d73884fc9c1e1c35b",
+      "sha256": "2ab899ef2903115528c8ad88ed87840494d3c254cb43436e88c698de2f4dc385",
+      "eye": [
+        172.012,
+        777.11459,
+        -325.45562
+      ],
+      "focus": [
+        170.29256,
+        777.06443,
+        -326.88166
+      ],
+      "subject": "hero"
+    },
+    {
+      "id": "13-sky-garden",
+      "file": "13-sky-garden.webp",
+      "method": "photo",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:36:06.267Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        83.165,
+        807.23881,
+        -223.5
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "8341fd49ae4bb54e6fc1a8f94ee3c913b581e190eb54cbe245b23438e7522ce1",
+      "sha256": "58bd4066d88b99b205432ae3c75e5ce46b56d3fb0db0a7f8a7ad242632f54b66"
+    },
+    {
+      "id": "14-companion",
+      "file": "14-companion.webp",
+      "method": "gesture",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:40:48.205Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        1920,
+        1080
+      ],
+      "location": [
+        -59,
+        5.03293,
+        2
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "f96d30bd9b98101c8fbdb9624b46b75d17656684086a0a970c5fe7756d916d64",
+      "sha256": "7e75ae5e4dad8e3756aa4ab9b57cb78b4c3749ca9f87b12dede61a92a5a2bbec",
+      "trustedClick": true,
+      "phase": 0.48889,
+      "action": "highFive"
+    },
+    {
+      "id": "15-orchard-treat",
+      "file": "15-orchard-treat.webp",
+      "method": "gesture",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:36:39.131Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        1920,
+        1080
+      ],
+      "location": [
+        -50,
+        5.87217,
+        -21
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "3f4db553fe29e96ef80bccbb0b84525412a510bebd9758410e44590dfacdcf32",
+      "sha256": "1bc40ed68aefa1f7a82cf8c825fe66360a86f4906ba4531df00d9ed69ac3117c",
+      "trustedClick": true,
+      "phase": 0.48485,
+      "action": "feed"
+    },
+    {
+      "id": "16-touch",
+      "file": "16-touch.webp",
+      "method": "touch",
+      "dimensions": [
+        1864,
+        860
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:37:32.413Z",
+      "tier": "hd-only",
+      "dpr": 2,
+      "viewport": [
+        932,
+        430
+      ],
+      "location": [
+        -222.55,
+        39.12,
+        123.25
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "a30d62955154576881c638ac3bdf7940f1c3c9fd31a34b65ca22d7b1091e71bf",
+      "sha256": "0c7dc9392365b74aa6e5a0e1b8925ca2971519f4164e591d9240df115eb59300",
+      "emulatedTouch": true
+    },
+    {
+      "id": "17-windward",
+      "file": "17-windward.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:33:34.107Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -59,
+        5.03293,
+        2
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "172e807f18c921f07f4692de300f6bb70e020bfabb58e2f0756607470551a68a",
+      "sha256": "48271a00d8aa5b317a19d10a8bfa771e05616b5155f7d3038313aded287dc5cc",
+      "eye": [
+        -57.08862,
+        6.83093,
+        3.13694
+      ],
+      "focus": [
+        -59.11655,
+        6.75653,
+        2.27383
+      ],
+      "subject": "hero"
+    },
+    {
+      "id": "18-harbour-paws",
+      "file": "18-harbour-paws.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:46:14.388Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -61,
+        4.48942,
+        1
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "c1186449f77f9ae0f89b089e81d6cd5273223ab75337d06d5d8c44b546ec25fa",
+      "sha256": "e63aab079fc1decd19f57154d5268070540a065ecc4aeaad25a245132280d425",
+      "eye": [
+        -58.323,
+        6.82238,
+        -0.66537
+      ],
+      "focus": [
+        -59.95288,
+        6.53488,
+        -1.3784
+      ],
+      "subject": "pet"
+    },
+    {
+      "id": "19-town-portrait",
+      "file": "19-town-portrait.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:46:27.156Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -240.9,
+        39.12,
+        123.9
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "aeb1be17ca47ca607d90e75a9991de86234fa211adacb3d44d8bca8c1edcb60c",
+      "sha256": "23a65c55f10858022d991632789053f7594668aa67398e8a1162123dd1ef0783",
+      "eye": [
+        -239.23022,
+        40.59496,
+        124.09668
+      ],
+      "focus": [
+        -240.86244,
+        40.5517,
+        124.26475
+      ],
+      "subject": "hero"
+    },
+    {
+      "id": "20-grove-spirit",
+      "file": "20-grove-spirit.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:39:01.981Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -53,
+        5.28631,
+        -10
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "18d2201e58b6216c35c5344604242bb818e3d846dac0dbfa2dfede48ea1170ff",
+      "sha256": "c2aaa30212a79ade90af659bc3d8b27226ec94b2640d774bb1767006935481e3",
+      "eye": [
+        -52.72139,
+        7.07981,
+        -11.53524
+      ],
+      "focus": [
+        -53.6997,
+        6.98801,
+        -11.34444
+      ],
+      "subject": "pet"
+    },
+    {
+      "id": "21-snow-scout",
+      "file": "21-snow-scout.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:46:42.391Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -404,
+        75,
+        -552
+      ],
+      "clock": "day",
+      "weather": "snow",
+      "nativeSha256": "48921087608a93089bd8c8c0b5448395430224f2608bdb0ba94ff4a1e5f63f27",
+      "sha256": "8de3a22bb2f048b3e8fdf930c96b49da8096f7e88e4b996997e84822c8e0342d",
+      "eye": [
+        -404.56703,
+        76.68981,
+        -550.16604
+      ],
+      "focus": [
+        -404.49735,
+        76.64715,
+        -552.01871
+      ],
+      "subject": "hero"
+    },
+    {
+      "id": "22-tide-pool",
+      "file": "22-tide-pool.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:39:30.482Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        -61.7,
+        3.48865,
+        -20
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "dd0a82a6cd79df1542cbafe495f9d17bb9bcdd2f59da245c22694b087082bbf1",
+      "sha256": "a72db2897fd0b64ea0224e96db4177ce914aea55595ad080cc61f8f155f93b1a",
+      "eye": [
+        -61.23633,
+        5.19463,
+        -21.40775
+      ],
+      "focus": [
+        -62.19093,
+        5.18783,
+        -21.43391
+      ],
+      "subject": "pet"
+    },
+    {
+      "id": "23-island-wind",
+      "file": "23-island-wind.webp",
+      "method": "portrait",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:35:09.751Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "location": [
+        170.54,
+        775.47983,
+        -327.18
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "0bac9947040c85387a06a4ca4c1c4b9ad3cf0fceda21007187ee9957f8656315",
+      "sha256": "bdda36163440fef47981849a3a695a136b117e9f4f8b75fb160c628dfdf92056",
+      "eye": [
+        173.32103,
+        776.95589,
+        -325.90248
+      ],
+      "focus": [
+        170.76638,
+        776.56169,
+        -327.97843
+      ],
+      "subject": "pair"
+    },
+    {
+      "id": "24-gentle-touch",
+      "file": "24-gentle-touch.webp",
+      "method": "gesture",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "hdVerified": true,
+      "overlay": false,
+      "glError": 0,
+      "capturedAt": "2026-12-29T08:41:04.977Z",
+      "tier": "hd-only",
+      "dpr": 1,
+      "viewport": [
+        1920,
+        1080
+      ],
+      "location": [
+        -65,
+        2.76099,
+        -18
+      ],
+      "clock": "day",
+      "weather": "clear",
+      "nativeSha256": "74a3eb46c1c1a4bae1b9aecdbdb6eb27f42595a12e8aa29baf5f61c75984003b",
+      "sha256": "c3ab8782c6573171999eca54de87386f022968dae2c550308d666d321cb06f45",
+      "trustedClick": true,
+      "phase": 0.48451,
+      "action": "pet"
     }
-  ],
-  "commitClosureNote": "Git commit hashes cannot embed their own future SHA-1; verify code equivalence on HEAD via `git rev-parse HEAD:web` === `webTreeSha` and empty `git diff <capturedFromBaseCommit>..HEAD -- web`.",
-  "distManifestFormula": "Recursively list all files under dist/, normalize relative paths to POSIX \"/\", sort lexicographically, format each line as \"<sha256>  <relpath>\\n\", and take SHA-256 of the UTF-8 manifest text.",
-  "verifyScript": "node tools/verify_showcase_provenance.mjs [--dist <path>]"
+  ]
 }

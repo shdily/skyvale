@@ -35,7 +35,7 @@
 
 | 素材 | 路径 | 来源 | 许可 |
 |---|---|---|---|
-| 项目实机展示截图（6 区各 1 张，2560×1440） | `docs/showcase/web/01..06*.png`、`docs/showcase/MANIFEST.md` | 本项目自身 Web（Three.js r170）无窗口后台实机运行截取，每区 1 张 | MIT |
+| 高清版实机图集（24 张） | [取景与版本记录](../../docs/showcase/MANIFEST.md) | 本项目 Web 游戏相机与实玩界面，按原始尺寸转为 WebP。开源版使用原有角色与宠物模型 | 仅展示游戏画面，高精模型和贴图未随图集发布 |
 | Web 版实机海报（7 张，1280×720） | `web/public/art/{bell-market,cloud-crown,sanctuary-illusion-ocean,showcase-harbor-sunset,sky-city,tide-eve,world-canyon-dawn}.webp` | 本项目 Three.js 场景实机截图，压缩为 WebP | MIT |
 | 云冠王城、归帆集扩建对比（4 张） | `docs/progress/world-expansion/*.webp` | 本项目 Web 版扩建前后实机截图，压缩为 WebP | MIT |
 

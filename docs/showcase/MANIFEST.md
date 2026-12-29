@@ -1,71 +1,57 @@
-# Skyvale screenshots · 画面与来源
+# Skyvale · 高清版实机图集
 
-## README gallery · 首页图集
+[中文介绍](../../README.zh-CN.md) · [English overview](../../README.md) · [拍摄记录](./web/capture-provenance.json)
 
-The English and Chinese guides use the same 14 images. Eleven new captures live in [journey/](./journey/). They show the local Web build during development, with the new starting position in place. Landscape views use the game’s camera and weather controls with the HUD hidden. The four lab panels show the running application. These are separate from the six archived PNGs below.
+这 24 张画面来自同一份高清版 Web 游戏。开源版使用原有角色和宠物模型，仓库不含高精模型、贴图或对应的映射表。下方链接打开原尺寸的 WebP 画面。
 
-中英文首页共用 14 张图，其中 11 张是本次开发期间在本地 Chrome 拍摄的 Web 版画面。风景照隐藏了操作界面，实验图保留了实际控件和读数。封面使用游戏内夕照天气，新档仍按游戏的天气设置进入。触屏图来自桌面浏览器模拟，不能用来判断手机真机帧率。
+All 24 stills come from the HD build of the Web game. The open-source edition uses its original character and creature models. No private model pack is distributed here. Portraits use the game's framing controls, and the landscape phone view is a touch simulation in Chrome.
 
-| Capture · 截图 | View · 取景 | Reproduction · 复现条件 |
-| --- | --- | --- |
-| [Harbor Meadow · 朝岚花坡](./journey/harbor-meadow.webp) | 1920 × 900 | Fresh story save, sunset · 新存档，夕照 `(-65, -18, 1.51, -0.15, 9.7)` |
-| [Red Sails · 赤帆泊](./journey/red-sails.webp) | 1920 × 1080 | Clear · 晴 `(634, 561, 3.08, -0.06, 14)` |
-| [Cloudwhale Fjord · 云鲸峡](./journey/sky-whale.webp) | 1920 × 1080 | Snow · 雪 `(231, -554, -0.063, -0.16, 12)` |
-| [Lanterns · 绯霞塔](./journey/lanterns.webp) | 1920 × 1080 | Sunset · 夕照 `(-49, 553, 3.14, -0.12, 15)` |
-| [Golden Rim · 金穗望川台](./journey/canyon-flight.webp) | 1920 × 1080 | Clear · 晴 `(-51, 215, -0.03, 0.17, 9.5)`, fly for about 0.95 s |
-| [Cloud Crown · 云冠王城](./journey/aurora.webp) | 1920 × 1080 | Night · 晴夜 `(747, 18, 0.22, -0.04, 9)`, fly for about 2.7 s |
-| [Touch controls · 横屏移动](./journey/touch.png) | 844 × 390 | Chrome touch emulation, DPR 3, CSS pixels · [phone-stick.mjs](../../web/scripts/qa/phone-stick.mjs) |
-| [Two moons · 双月分类](./journey/moons.webp) | 1440 × 900 | `#/lab?tab=moons` · step 180 |
-| [Attention · 注意力](./journey/attention.webp) | 1440 × 900 | `#/lab?tab=attention` · token weights |
-| [Autograd · 自动微分](./journey/autograd.webp) | 1440 × 900 | `#/lab?tab=autograd` · step 4 of 6 |
-| [Pipeline · 训练管线](./journey/pipeline.webp) | 1440 × 900 | `#/pipeline` · completed training run |
-| [Market · 归帆集](../progress/spring/street.webp) · [Encounter · 野外相遇](../progress/spring/wild.webp) | 1080 × 608 | [Spring town captures · 双城迎春实景](../progress/threejs-handoff.md#本次实景) |
-| [Mirror Illusion · 镜面幻境](../../web/public/art/sanctuary-illusion-ocean.webp) | 1280 × 720 | [In-game loading gallery · 加载画面来源](../../web/assets/CREDITS.md) |
+## 画面索引
 
-Camera tuples follow `__worldPlacePlayer(x, z, yaw, tilt, zoom)` on `?playtest=1#/world`. For flight, press `E` and hold `W` + `Space`. Clouds, companions and flight timing vary between runs. See [NOTICE](../../NOTICE.md) and [asset credits](../../web/assets/CREDITS.md) for licensing.
+坐标依次是拍摄时旅人的 X、Y、Z，单位为米。Y 表示高度。取景相机的位置另记在拍摄记录中。天气和时段可以分别选择。
 
-取景参数依次为横坐标、纵深、朝向、俯仰和镜头距离。飞行画面按 `E` 起飞后按住 `W` 和空格。云层、精灵动作和飞行位置会随拍摄时刻变化。许可分层见[项目声明](../../NOTICE.md)与[素材署名](../../web/assets/CREDITS.md)。
+| 画面 | 取景方式 | 时段与天气 | 旅人坐标 | 像素 |
+| --- | --- | --- | --- | ---: |
+| [01 · 朝岚花坡 · 旅人与伙伴在海堡前迎着晚风](./web/01-tidewatch.webp) | 旅伴同框 | 傍晚 · 晚霞 | `-65.0, 2.8, -18.0` | 2560 × 1440 |
+| [02 · 朝岚花坡的第一程](./web/02-meadow.webp) | 游戏相机 | 白天 · 晴 | `-50.0, 5.9, -21.0` | 2560 × 1440 |
+| [03 · 镜湖岸边的红杉与瀑布](./web/03-lake.webp) | 游戏相机 | 白天 · 晴 | `220.0, 1.7, -40.0` | 2560 × 1440 |
+| [04 · 花坡暮色里的旅人](./web/04-golden-grove.webp) | 人物近景 | 傍晚 · 晚霞 | `-53.0, 5.3, -10.0` | 2560 × 1440 |
+| [05 · 溪桥边的水车](./web/05-mill.webp) | 游戏相机 | 白天 · 晴 | `-362.2, 39.1, 157.3` | 2560 × 1440 |
+| [06 · 归帆集的彩棚与长街](./web/06-market.webp) | 游戏相机 | 白天 · 晴 | `-253.0, 39.1, 124.8` | 2560 × 1440 |
+| [07 · 云冠王城的尖塔与穹顶](./web/07-capital.webp) | 游戏相机 | 白天 · 晴 | `746.0, 62.1, 8.0` | 2560 × 1440 |
+| [08 · 绯霞塔与海岸花树](./web/08-pagoda.webp) | 游戏相机 | 清晨 · 晴 | `-48.3, 7.0, 558.0` | 2560 × 1440 |
+| [09 · 雪松与灯笼下的旅伴](./web/09-fir-trail.webp) | 旅伴同框 | 白天 · 雪 | `-404.0, 75.0, -552.0` | 2560 × 1440 |
+| [10 · 极光下的云鲸峡](./web/10-whale.webp) | 游戏相机 | 夜晚 · 晴 | `230.0, 57.0, -560.0` | 2560 × 1440 |
+| [11 · 贴着沙丘加速飞行](./web/11-dunes.webp) | 飞行界面 | 白天 · 晴 | `378.2, 18.0, 92.6` | 2560 × 1440 |
+| [12 · 云桥晚霞里的旅人](./web/12-cloud-bridge.webp) | 人物近景 | 傍晚 · 晚霞 | `170.5, 775.5, -327.2` | 2560 × 1440 |
+| [13 · 巨树云庭的垂藤](./web/13-sky-garden.webp) | 游戏相机 | 白天 · 晴 | `83.2, 807.2, -223.5` | 2560 × 1440 |
+| [14 · 伸手和小伙伴击掌](./web/14-companion.webp) | 互动界面 | 白天 · 晴 | `-59.0, 5.0, 2.0` | 1920 × 1080 |
+| [15 · 在花丛里给伙伴递果子](./web/15-orchard-treat.webp) | 互动界面 | 白天 · 晴 | `-50.0, 5.9, -21.0` | 1920 × 1080 |
+| [16 · 归帆集街口的横屏触控界面](./web/16-touch.webp) | 触屏模拟 | 白天 · 晴 | `-222.6, 39.1, 123.3` | 1864 × 860 |
+| [17 · 朝岚花坡的红披风](./web/17-windward.webp) | 人物近景 | 白天 · 晴 | `-59.0, 5.0, 2.0` | 2560 × 1440 |
+| [18 · 海堡前的蓝色伙伴](./web/18-harbour-paws.webp) | 宠物近景 | 白天 · 晴 | `-61.0, 4.5, 1.0` | 2560 × 1440 |
+| [19 · 戴护目镜的集市旅人](./web/19-town-portrait.webp) | 人物近景 | 白天 · 晴 | `-240.9, 39.1, 123.9` | 2560 × 1440 |
+| [20 · 花海里的蝶翼伙伴](./web/20-grove-spirit.webp) | 宠物近景 | 白天 · 晴 | `-53.0, 5.3, -10.0` | 2560 × 1440 |
+| [21 · 雪径上的持杖旅人](./web/21-snow-scout.webp) | 人物近景 | 白天 · 雪 | `-404.0, 75.0, -552.0` | 2560 × 1440 |
+| [22 · 湖岸上空的鳐形伙伴](./web/22-tide-pool.webp) | 宠物近景 | 白天 · 晴 | `-61.7, 3.5, -20.0` | 2560 × 1440 |
+| [23 · 云桥上的旅人与飞鸟](./web/23-island-wind.webp) | 旅伴同框 | 白天 · 晴 | `170.5, 775.5, -327.2` | 2560 × 1440 |
+| [24 · 在花坡俯身抚摸伙伴](./web/24-gentle-touch.webp) | 互动界面 | 白天 · 晴 | `-65.0, 2.8, -18.0` | 1920 × 1080 |
 
-## Archived Web captures · 2026-12-25 历史原图
+## 这些画面是怎么拍的
 
-The six original 2560 × 1440 PNGs in [web/](./web/) are tied to the historical Web tree recorded below. The original verifier checks that exact tree, so a newer checkout with changes to `web/` will fail its HEAD comparison. Those checks do not describe the README gallery.
+- **19 张相机照片**　在 Chrome 硬件 WebGL 2 下加载高清版，通过项目内置的定位工具到达拍摄点，选择时段与天气。打开减弱动态效果设置，用游戏的 `P` 键拍照模式保存 PNG。其中 11 张用内置的 `__worldFrameCamera` 设定机位与取景中心，记录中可查看 `eye` 和 `focus`。这些角度包含日常跟随镜头看不到的正面。
+- **3 张伙伴互动**　为更换同行者和旅人外观，在独立浏览器环境中准备了存档和外观偏好。打开游戏的伙伴互动面板，分别点击击掌、递果子和抚摸。用浏览器测试时钟逐帧推进到动作中段，保留实玩界面。记录中的 `phase` 是动作进度。
+- **1 张加速飞行**　用键鼠操作起飞、加速与俯冲，保留速度和飞行状态。**1 张触控界面**来自 Chrome 横屏模拟，视口为 932 × 430，设备像素比为 2。该图仅展示布局，手机性能仍需真机测试。
+- **图像处理**　原始 PNG 仅按原像素尺寸编码为 WebP。没有裁切、补绘、调色或叠加宣传插画。图集中的角色和宠物来自游戏渲染。网页预览可能缩小图片。
 
-下方六张 2560 × 1440 PNG 和对应构建记录属于 2026-12-25 的存档。原校验工具要求检出的 Web 代码树与当时一致，后续改过 Web 的版本会在 HEAD 对比时报告差异。历史清单不用于校验上方的新图。
+## 版本与校验
 
-## Machine-Verifiable Provenance / 可机械核验的构建与提交闭环
+拍摄时使用 [Web 源码 c1ddc5a1](https://github.com/shdily/skyvale/tree/c1ddc5a1d8f741b1c158ba7aaac358d16bc681d2/web)。拍摄后更新了图集和素材署名，游戏代码保持一致。原始 PNG 和高清构建由拍摄方本地保留。
 
-Full machine-readable metadata is recorded in [capture-provenance.json](./web/capture-provenance.json) and verified by the in-repo script [tools/verify_showcase_provenance.mjs](../../tools/verify_showcase_provenance.mjs):
+在带有上述提交历史的仓库根目录运行以下命令，可以核对代码版本、两份介绍的图片顺序、24 份 WebP 的尺寸和摘要。只下载源代码压缩包时，Git 版本检查无法运行。
 
-- **Commit & Tree Closure（提交与代码树闭环）**：
-  - Because a Git commit hash cannot embed its own future SHA-1, source identity is closed via the immutable `web/` Git tree hash:
-  - `capturedFromBaseCommit`: `1153ab93c85a4149d75b7e2536ac30f8807ebe2b`（祖先提交，执行 `git merge-base --is-ancestor 1153ab93c85a4149d75b7e2536ac30f8807ebe2b HEAD` 应返回 `0`）
-  - `webTreeSha`: `f6a41e59f38ea8ef517555196a5817243db1ce7c`（执行 `git rev-parse HEAD:web` 须与该值完全一致，且 `git diff 1153ab93c85a4149d75b7e2536ac30f8807ebe2b..HEAD -- web` 为空）
-- **`distManifestSha256` Calculation（构建产物清单哈希算法）**：
-  - Value: `066e3c8ad0b89b40113481251ba3c0bf28f1635a330f9e521d581b3982c920b6`（84 built files from `cd web && npm run build:playtest`）
-  - Formula: recursively list all files under `dist/`, normalize relative paths to POSIX `/` and lexicographically sort (`Array.prototype.sort()`), format each line as `<lowercase-hex-sha256>  <relpath>` (two spaces), join with `\n` plus a trailing `\n`, and take UTF-8 SHA-256 of the resulting manifest text.
-  - Note: `web/dist/` is intentionally not committed to Git; key bundle hashes (`index.html`, `WorldPage-*.js/css`, `three-*.js`) and `distManifestSha256` can be re-checked against any local rebuild or archived `dist` snapshot using:
-    ```bash
-    node tools/verify_showcase_provenance.mjs
-    node tools/verify_showcase_provenance.mjs --dist web/dist
-    ```
-  - Caveat: Vite/esbuild bundle hashes are deterministic for identical Node/dependency lockfiles, though minor environment differences can change chunk hashes even when `HEAD:web` is identical.
+```sh
+node tools/verify_showcase_provenance.mjs
+```
 
-## Web Edition (`web/` — Three.js r170) — 6 Regions, 1 Shot per Region
-
-- **License / Provenance**: MIT License (Copyright (c) 2026 The Skyvale Contributors). Rendered purely from in-repo procedural geometry (`web/src/world/**`), MIT procedural cloud density (`web/assets/generated/harbor-cloud-density.py`), MIT **Skyvale Field Almanac HUD** (`web/src/world/ui/`), and verified MIT painterly shaders ported strictly from Small Magic v2.2.1 (`MIT`, Copyright (c) 2026 Patch) and Painted Valley `e523a37e` (`MIT`, Copyright (c) 2026 Patch). See `THIRD-PARTY-NOTICES.md`.
-
-| File | Game Region / 实际区域 | Weather / Mode | HUD | Highlights |
-| --- | --- | --- | --- | --- |
-| [01-bellwind-meadow-hud.png](./web/01-bellwind-meadow-hud.png) | **Sector I · Windward Fields**（一区 · 听风原野 `sector-start`） | Clear Day | **Live Field Almanac HUD** | Redesigned original HUD (slate-teal telemetry card, astrolabe compass, bottom-center horizontal companion deck), hero + companion, `1.1` Ring Pipeline monument & floating Sky City |
-| [02-silverleaf-mirror-lake.png](./web/02-silverleaf-mirror-lake.png) | **Sector II · Silverleaf Woods**（二区 · 银叶林海 `sector-arch`） | Clear Day | Hidden | Wildflower slope with butterflies, hero + companion, glowing blue `2.2` CNN Feature-Map Pyramid monument & Mirror Lake reflections |
-| [03-starfall-coast-snow.png](./web/03-starfall-coast-snow.png) | **Sector III · Starfall Coast**（三区 · 星落海岸 `sector-deep`） | Winter Snow | Hidden | Falling snow, `3.3` stepped training-horizon monument, glowing cyan portal, frosted conifers & Stage 3 red-roof castle |
-| [04-golden-rim-overlook-sunset.png](./web/04-golden-rim-overlook-sunset.png) | **South Expedition · Golden Rim Overlook**（南境远征 · 金穗望川台 `vista-golden-rim`） | Golden Sunset | Hidden | Red/violet wildflower cliff, hero + companion, twin cascading waterfalls, sunlit canyon cliff & distant Floating Sky City |
-| [05-bellwind-harbor-sunset.png](./web/05-bellwind-harbor-sunset.png) | **Dawn Harbor Citadel**（晨汐海港） | Golden Sunset | Hidden | Harbor stone bridge, hero + companion, Skyvale-crested sailing galleon, warm pier lanterns & K01 sparkling harbor water |
-| [06-mirror-illusion-sanctuary.png](./web/06-mirror-illusion-sanctuary.png) | **Mirror Illusion Sanctuary**（秘境 · 镜面幻境 `mirror-illusion`） | Starlit Night | Hidden | Starlit gothic arches, weeping cherry blossoms, galaxy full-moon sky, hero + spirit companion & planar mirror-pool reflections |
-
-> **Camera Note for `06-mirror-illusion-sanctuary.png`**: Captured via the sanctuary's default orbit camera (`__worldEnterSanctuary('mirror-illusion', true)` + `__worldPlacePlayer(0, 34, 0, 0.08, 10)` at `fov = 49°`) without calling `__worldFrameCamera(eye, target)`. Because the capture script did not read back world-space `camera.position` / `target`, `eye` and `target` are honestly recorded as `null` in `capture-provenance.json` rather than fabricated.
-
-## Godot 4.8 Edition Status / Godot 4.8 端状态说明
-
-- **Live 3D Screenshots**: **None included (0 images)**. On Windows, `Godot_v4.8-stable_win64_console.exe --display-driver headless` forces the `dummy` renderer (no rendered pixels), while Vulkan/D3D12/OpenGL3 require `--display-driver windows` (creates a visible desktop window). To strictly avoid desktop windows and never substitute outdated captures, Godot screenshots are honestly omitted until silent offscreen GPU rendering is available.
-- **Verified Headless Checks**: Godot 4.8 `--headless --import --quit`, player reachability gate (`100.0%`, 0 unexplained orphans), all `2,513` core logic & 21-chapter AI kernel tests (`0 failed`), and `< 1e-12` Karpathy `micrograd` numerical parity are all verified on this release.
+如果持有拍摄时的高清构建和原始 PNG，可将路径分别传给 `--dist` 与 `--originals`，额外比对构建清单和原图摘要。校验程序不需要联网或下载高精资产。

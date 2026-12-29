@@ -51,4 +51,4 @@ npm run dev
 
 ## 本次实景
 
-[公开版游戏图集](../showcase/MANIFEST.md)按地点和玩法列出实机画面，标有拍照模式、操作界面和触屏模拟的区别。查看截图对应的提交和原始尺寸，可打开[拍摄记录](../showcase/web/capture-provenance.json)。复查画面时，使用同一份公开构建，按[八条散步路线](../world-walks.zh-CN.md)到达相应地点。
+[高清版游戏图集](../showcase/MANIFEST.md)收录 24 张实机画面，区分了游戏相机、伙伴互动、飞行和触控模拟。[拍摄记录](../showcase/web/capture-provenance.json)列出了对应的提交、坐标与原始尺寸。使用开源版也能按[八条散步路线](../world-walks.zh-CN.md)游览这些地区，角色和宠物使用原有模型，外观会有差别。
