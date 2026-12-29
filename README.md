@@ -1,3 +1,5 @@
+> **Study branch** · This branch keeps the original Web course, lab and adventure in one build. From `web/`, run `npm ci` and `npm run dev`, then append `#/start` to the local URL and choose 智识学习. For the current game, use [main](https://github.com/shdily/skyvale/tree/main).
+
 <div align="center">
 
 # Skyvale · 苍岚之境｜御风群岛与灵契纪行

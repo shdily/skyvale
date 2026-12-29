@@ -1,3 +1,5 @@
+> **学习分支**　这里保留原版课程、实验室与冒险。进入 `web/`，依次运行 `npm ci` 和 `npm run dev`，在本地网址末尾加上 `#/start`，选择「智识学习」。新版游戏请看 [main](https://github.com/shdily/skyvale/tree/main)。
+
 <div align="center">
 
 # Skyvale · 苍岚之境｜御风群岛与灵契纪行
