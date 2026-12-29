@@ -49,7 +49,7 @@ export default defineConfig({
           // Reuse the existing WorldPage art request for the route's scenery.
           // Landscape owns the shared terrain and shaders and never imports it.
           if (/^(?:GrandWorldLandmarks|AdventureCommons|CrownHorizon|FrontierLandmarks|waysideWonders|explorationTrails|trailStops|trailVisits|trailVignettes|frontier(?:Craft|Crags|Roofs|Tide|Uplands))\.ts$/.test(file)) return 'city-art';
-          if (/^(?:SkyCapital|skyCapital|skyHall|WindCity|lodge(?:Room|Joinery)|castleTrim|citadelHeraldry|strongholdHalls|crown(?:Fireworks|Architecture))/.test(file)) return 'city-art';
+          if (/^(?:SkyCapital|skyCapital|skyHall|skyTrailBeacons|WindCity|lodge(?:Room|Joinery)|castleTrim|citadelHeraldry|strongholdHalls|crown(?:Fireworks|Architecture))/.test(file)) return 'city-art';
           if (/^(?:StreetMargins|street(?:Crowd|Figures)|villageTrades|market(?:Architecture|Clock|Houses|Joinery|Ornament|Stalls)|parkCraft|hillsideCraft)/.test(file)) return 'city-art';
           if (/^(?:Gorge|RiverCascades|RiparianDetails|lake|harbor(?:Ranges|Timber)|grotto|tide|dawn|ExpeditionVistas|sunlitEscarpment|ForageWorld)/.test(file)) return 'city-art';
           if (/^(?:caveSeams|campSurfaceProfiles|HallSignals|campGarden|mountainRidge|CampPaving|galleonHull|treeSanctuary|gardenQuarters|FarRanges|mirrorBasin|watersideLife|cosmos|scifiEnvironment|environment)/.test(file)) return 'city-art';

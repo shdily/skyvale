@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CompanionRoam, type CompanionRange } from './CompanionRoam';
 import type { PartnerAction } from './partnerActions';
 import { PartnerReactions } from './partnerReactions';
-import { guideLodgeCompanion } from '../render/lodgeSites';
+import { guideLodgeCompanion, nearLodge } from '../render/lodgeSites';
+import { FollowerStep } from './companionSpace';
 import CoarseFoundation from './coarseFoundation';
 import { HdPet, type PetAction } from './PetPortrait';
 import type { HdHandle } from './hdActors';
@@ -18,6 +19,7 @@ export class FoundationCompanion {
   readonly roam = new CompanionRoam();
   private readonly localPosition = new THREE.Vector3();
   private readonly formation = new THREE.Vector3();
+  private readonly followStep = new FollowerStep();
   private formScale = 1;
   readonly body = {radius:1.15,foldedRadius:.90,front:1.67,back:2.23,height:2.34,crouch:0,hover:false};
   private wasRiding = false;
@@ -89,12 +91,13 @@ export class FoundationCompanion {
   }
 
   update(dt: number, visible: boolean, riding: boolean, flying: boolean, speed: number, reducedMotion: boolean,
-    surface?: Pick<GroundTravelController,'sampleVisualGround'>, immersion = 0, range?: CompanionRange, held?: {x:number;z:number}): void {
+    surface?: Pick<GroundTravelController,'sampleVisualGround'> & Partial<Pick<GroundTravelController,'fitCompanionSlot'>>,
+    immersion = 0, range?: CompanionRange, held?: {x:number;z:number}): void {
     if (this.disposed) return;
     this.response.restore();
     const wasVisible = this.group.visible;
     this.group.visible = visible;
-    if (!visible) {this.roam.reset(); this.response.reset(); return;}
+    if (!visible) {this.roam.reset(); this.response.reset(); this.followStep.reset(); return;}
     const escort = flying && !riding;
     if (riding && this.response.active) this.response.reset();
     this.flightTime = escort && !reducedMotion ? this.flightTime + dt : 0;
@@ -122,12 +125,19 @@ export class FoundationCompanion {
     // Lower the head to investigate plants. Pitching the torso would lever
     // the hind feet off a flat path and detach a rider from the saddle.
     if (this.roam.pace>0) speed=this.roam.pace;
-    if (!riding && !flying && this.group.parent) {
-      guideLodgeCompanion(this.group.parent,this.group.position);
+    const owner = this.group.parent;
+    if (!riding && !flying && owner) {
+      guideLodgeCompanion(owner,this.group.position);
       if (held) { this.group.position.x = held.x; this.group.position.z = held.z; }
-      else if (!this.response.active) range?.fitCompanionSlot?.(this.group.parent,this.group.position,
-        this.group.rotation.y,this.body);
-    }
+      // A menu pauses exploration, but the visible scene still has obstacles.
+      const space = range ?? surface;
+      const fitted = !held && !this.response.active &&
+        space?.fitCompanionSlot?.(owner,this.group.position,this.group.rotation.y,this.body);
+      if (fitted && this.roam.activity==='following' && !nearLodge(owner.position.x,owner.position.z,18)) {
+        speed=this.followStep.apply(space,owner,this.group.position,this.body,dt,speed);
+        this.group.rotation.y=this.followStep.contour(space,owner,this.group.position,this.body);
+      } else this.followStep.reset();
+    } else this.followStep.reset();
     // Riding changes the shared seat transform, never the animal's stature.
     this.group.scale.setScalar(this.formScale);
     if (this.actor) {

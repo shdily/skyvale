@@ -14,6 +14,9 @@ const ivory = new THREE.Color('#fff4bc');
 const bloom = new THREE.Color('#c280ff');
 const lagoon = new THREE.Color('#3eeae5');
 const apricot = new THREE.Color('#ff762e');
+const tea = new THREE.Color('#f7bb83');
+const seaFoam = new THREE.Color('#bde6ca');
+const leafLight = new THREE.Color('#80be75');
 
 // A single buffer per island contains folded leaves, the spine of each
 // raceme and its bells. Paired strand endpoints share the same wind phase.
@@ -109,7 +112,7 @@ export class SkyFlowers {
       for(const t of plots)if(Math.hypot(p.x-t.x,p.z-t.z)<t.radius+margin)return false;
       return true;
     };
-    const dyed=id==='tree'||id==='bells'?lagoon:id==='orchard'?honey:bloom;
+    const dyed=id==='tree'||id==='bells'?lagoon:id==='orchard'?tea:bloom;
     const point=(a:number,d:number,h:number)=>new THREE.Vector3(x+Math.cos(a)*d,y+h,z+Math.sin(a)*d);
     // Loose banks on the turf. On paved islands restrict planting to the
     // verge, leaving a broad apron around the arrival and palace.
@@ -122,17 +125,17 @@ export class SkyFlowers {
       const p=point(a,distance,-.03);
       if(!clear(p,.71))continue;
       const patch=Math.sin(.42*p.x+.12*p.z)+.63*Math.sin(.75*p.z-.18*p.x);
-      const size=.321+.26*random();
+      const size=.245+.211*random();
       for(let k=0;k<4;k++){
         const len=size*(.63+.37*random()),phase=random();
-        if(!compact||k<3)this.leaf(p,a+k*2.4,len,k%3?lime:jade,phase);
+        if(!compact||k<3)this.leaf(p,a+k*2.4,len,k%3?leafLight:jade,phase);
       }
       if(patch<-.25||random()<.23)continue;
       for(let k=0;k<2;k++){
         const phase=random(),angle=a+k*2.48;
         const tip=p.clone().add(new THREE.Vector3(Math.cos(angle)*.183,size+.24*phase,Math.sin(angle)*.183));
         this.thread(p,tip,.014,0,.134,phase);
-        this.head(tip,phase<.21?ivory:patch>.45?dyed:honey,.092+.043*phase,1,.134,phase);
+        this.head(tip,phase<.21?ivory:patch>.45?dyed:seaFoam,.074+.038*phase,1,.134,phase);
       }
     }
     // Arch intact vines over the low coping before the free ends descend.
@@ -195,7 +198,8 @@ export function skyFlowersMaterial(motion:THREE.IUniform<number>){
       vec3 tint=vPetal;
       if(vFloret>.5){
         float r=length(vCup), a=atan(vCup.y,vCup.x+.0001);
-        float d=r*(1.19+.164*cos(5.*a+vPhase*9.)+.067*sin(3.*a));
+        float lobe=cos(5.*a+vPhase*9.);
+        float d=r*(1.32+.287*lobe+.058*sin(3.*a));
         if(vFloret==2.){
           float flute=.65-.28*vCup.y+.049*sin(11.*vCup.x);
           d=max(length(vec2(vCup.x/.49,max(0.,vCup.y-.39)/.54))*
@@ -211,7 +215,8 @@ export function skyFlowersMaterial(motion:THREE.IUniform<number>){
           tint+=vec3(.55,.26,.09)*(1.-smoothstep(.08,.30,length(vCup-vec2(-.3,.48))));
           core=0.;
         }else{
-          tint=mix(tint,vec3(1.,.57,.10),core);
+          tint*=.93-.09*lobe*smoothstep(.2,.69,r);
+          tint=mix(tint,vec3(1.,.65,.26),core);
           tint+=.10*smoothstep(.66,1.,d);
         }
       }

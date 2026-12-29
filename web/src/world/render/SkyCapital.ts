@@ -8,6 +8,7 @@ import { painterlyAir } from './painterly/air';
 import { shadowed } from './painterly/paint';
 import { assembleSkyCapitalHalls } from './skyCapitalHalls';
 import { assembleSkyCapitalGardens } from './skyCapitalGardens';
+import { grassIsland, IslandSoil, SkyCapitalMeadow } from './skyCapitalMeadow';
 
 type Point=readonly [number,number,number];
 // Share one typed staging buffer between successive spans and islands.
@@ -73,6 +74,26 @@ class SkyStone extends CourtBuilder {
     mesh.name=name;
     mesh.castShadow=mesh.receiveShadow=true;
     return mesh;
+  }
+
+  *lawn(site:SkyIsland,edge:number,n:number){
+    const soil=new IslandSoil(site);
+    const rows=Math.ceil((edge-.031)/1.55);
+    let radius=edge;
+    for(let j=1;j<=rows;j++){
+      const inner=edge-(edge-.031)*j/rows,first=this.cursor;
+      this.lathe(site.x,site.y,site.z,[[radius,0],[inner,0]],'#ffffff',4,n);
+      // All coincident vertices sample the same ground pigment, including
+      // the azimuth seam. Keep the top exactly on the travel surface.
+      for(let i=first*3;i<this.cursor*3;i+=3) {
+        const dye=soil.sample(this.points[i],this.points[i+2]).pigment;
+        this.pigments[i]=dye.r;
+        this.pigments[i+1]=dye.g;
+        this.pigments[i+2]=dye.b;
+      }
+      radius=inner;
+      if(j%4===0)yield;
+    }
   }
 }
 
@@ -215,13 +236,15 @@ function mosaic(a:CourtBuilder,x:number,y:number,z:number,r:number,phase:number,
   }
 }
 
-function* terrace(a:CourtBuilder,p:SkyIsland,n:number){
+function* terrace(a:SkyStone,p:SkyIsland,n:number){
   const {x,y,z,r}=p;
-  const turf=p.id==='tree'?'#76b766':p.id==='garden'?'#83bf69':p.id==='orchard'?'#82bc5b':undefined;
   const edge=r/cos(Math.PI/n),hub=Math.min(6.6,r*.25);
   // A flat landable surface up to the inscribed circle. The middle of
   // the small pole ring is capped separately to avoid zero area faces.
-  a.lathe(x,y,z,[[edge,-.185],[edge,0],[.031,0]],turf??'#e5d3b8',turf?4:1,n);
+  if(grassIsland(p)){
+    a.lathe(x,y,z,[[edge,-.185],[edge,0]],limestone,0,n);
+    yield* a.lawn(p,edge,n);
+  }else a.lathe(x,y,z,[[edge,-.185],[edge,0],[.031,0]],'#e5d3b8',1,n);
   a.quad([x-.04,y-.003,z+.04],[x+.04,y-.003,z+.04],[x+.04,y-.003,z-.04],[x-.04,y-.003,z-.04],ivory,1);
   const lanes=lanesOf(p);
   const radial=(t:number,d:number,h:number):Point=>[x+sin(t)*d,y+h,z+cos(t)*d];
@@ -558,6 +581,7 @@ export class SkyCapital {
   private readonly flow=currentMaterial(this.journey);
   private readonly districts:District[]=[];
   private readonly geometry:THREE.BufferGeometry[]=[];
+  private meadow?:SkyCapitalMeadow;
   private released=false;
 
   constructor(compact:boolean,mode?:typeof deferred) {
@@ -637,7 +661,11 @@ export class SkyCapital {
       }
       this.attach(yield* assembleSkyCapitalHalls(compact));
       yield;
-      this.attach(yield* assembleSkyCapitalGardens(compact));
+      const gardens=yield* assembleSkyCapitalGardens(compact);
+      this.attach(gardens);
+      yield;
+      this.meadow=yield* SkyCapitalMeadow.assemble(compact);
+      gardens.group.add(this.meadow.mesh);
       complete=true;
     }finally{
       if(!complete)this.dispose();
@@ -649,12 +677,14 @@ export class SkyCapital {
     const phase=this.journey.w+(reduced?0:Math.max(0,dt));
     this.journey.set(feet.x,feet.y,feet.z,phase);
     for(const part of this.districts)part.update?.(dt,feet,reduced);
+    this.meadow?.update(dt,feet,reduced);
   }
 
   dispose(){
     if(this.released)return;
     this.released=true;
     this.group.removeFromParent();
+    this.meadow?.dispose();
     for(const part of this.districts)part.dispose();
     this.districts.length=0;
     this.group.clear();

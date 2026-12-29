@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ROAMING_SPOTS, type RoamingSpot } from './roamingCatalog';
 import { clearingSpot, WILD_CLEARINGS } from './wildClearings';
 import { createRoamingModel, type RoamingModel } from './roamingModel';
+import { RoamingSupport } from './roamingSupport';
 import type { HeightAt } from './renderedGround';
 import { regionById, rollFieldEncounter, timeSlotAt,
   type TimeSlotId, type WildEncounter } from '../rpg/wildEncounter';
@@ -178,6 +179,7 @@ export class RoamingPets {
   readonly group=new THREE.Group();
   private readonly shade=contactShade();
   private readonly matrix=new THREE.Matrix4();
+  private readonly stance=new THREE.Vector3();
   private readonly sightings:Sighting[];
   private readonly fieldSeed:number;
   private readonly clearings:(Sighting|undefined)[]=[];
@@ -362,6 +364,8 @@ export class RoamingPets {
       const root=model.mesh;
       if (fresh) {
         r.track=model.aquatic && r.pool ? swimTrack(spot,r.pool,model.heightM,this.ground) : undefined;
+        if(!model.aquatic && root instanceof THREE.SkinnedMesh)
+          model.support=new RoamingSupport(root,model.heightM,!!model.airborne,this.ground,waterAt,spot.x,spot.z);
         first=undefined;
         root.name=spot.id;
         root.userData.speciesId=r.individual.speciesId;
@@ -424,6 +428,11 @@ export class RoamingPets {
         x=spot.x+side*bank.z+inland*bank.x;
         z=spot.z-side*bank.x+inland*bank.z;
       }
+      const support=model.support;
+      if(support?.shifted) {
+        support.place(x,z,feet,this.stance);
+        x=this.stance.x;z=this.stance.z;
+      }
       let bed=this.ground(x,z);
       if(!model.aquatic && bed<waterAt(x,z)) {
         // A thin inlet can fall between two sampled rays. Stop just inside
@@ -456,7 +465,8 @@ export class RoamingPets {
       root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(fresh || reducedMotion?1:1-Math.exp(-dt*8));
       // HD instances still need distance, the support sample and LOD updates
       // while their animation clock is frozen by the motion preference.
-      if(model.shown || !reducedMotion || fresh || r.posed!==alert) {
+      const changed=support?.prepare(x,z,y,root.rotation.y);
+      if(changed || model.shown || !reducedMotion || fresh || r.posed!==alert) {
         if(r.track)swim(model,Math.min(r.track.draft,y-bed-.015),t,reducedMotion,alert);
         model.pose(reducedMotion?1.8:t,alert,reducedMotion?0:dt,d,pace,r.startle>0);
         r.posed=reducedMotion?alert:-1;
@@ -469,7 +479,11 @@ export class RoamingPets {
       }
       r.startle=reducedMotion?0:Math.max(0,r.startle-Math.min(dt,.1));
       const size=Math.max(.065,root.scale.x*model.shadow);
-      this.matrix.makeScale(size,1,size).setPosition(x,y+.024,z);
+      if(support) {
+        support.alignShadow(this.matrix);
+        this.matrix.scale(this.stance.set(size,1,size));
+      } else this.matrix.makeScale(size,1,size);
+      this.matrix.setPosition(x,y+.024,z);
       this.shade.setMatrixAt(visible++,this.matrix);
     }
     if(this.wildFoot)this.updateBrush(this.wildFoot,brush,brushDistance,dt,reducedMotion);
@@ -500,7 +514,7 @@ export class RoamingPets {
       const mesh=r.model.mesh;
       // At a steep bank use the dry lip of the pool as a second point
       // of approach. Swimming to a moving fin must not be mandatory.
-      const shore=r.model.aquatic && r.pool && Math.abs(feet.y-r.floor)<=2.6;
+      const shore=(r.model.support?.shifted || r.model.aquatic && r.pool) && Math.abs(feet.y-r.floor)<=2.6;
       const level=Math.abs(feet.y-mesh.position.y)<=2.6;
       if (!level && !shore) continue;
       const d=Math.min(level ? (feet.x-mesh.position.x)**2+(feet.z-mesh.position.z)**2 : Infinity,

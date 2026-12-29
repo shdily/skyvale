@@ -14,7 +14,7 @@ const renderRoot=new URL('world/render/',src);
 const functions=new Map([
   ['MarketTown','linden'],['townStreets','tree'],['townSpring','miniatureGarden'],
   ['royalStreets','gardenTree'],['painterly/cityLindens',null],['painterly/cityPlanters',null],
-  ['painterly/cityLeafPaint',null],
+  ['painterly/cityLeafPaint',null],['painterly/cityCitrus',null],['marketCraft',null],
 ]);
 const hooks=registerHooks({
   resolve(id,context,next){
@@ -45,7 +45,7 @@ const {MarketTown}=await get('MarketTown'),{HighCastle}=await get('HighCastle');
 const {Branches}=await get('painterly/branches');
 const {PAINTER_SUN_DIRECTION:sun}=await get('painterly/palette');
 const {Craft,LEAF:BED_LEAF,WOOD,STONE,FLAG,FABRIC}=await get('marketCraft');
-const {CITY_CROWN:CANOPY,CITY_LEAF:LEAF,CITY_LEAF_PAINT}=await get('painterly/cityLeafPaint');
+const {CITY_CROWN:CANOPY,CITY_LEAF:LEAF,CITY_BARK,CITY_CITRUS,CITY_LEAF_PAINT}=await get('painterly/cityLeafPaint');
 assert.ok(CITY_LEAF_PAINT.includes('cityLeafPaint('));
 const {linden}=await get('MarketTown'),{tree}=await get('townStreets');
 const {miniatureGarden}=await get('townSpring'),{gardenTree}=await get('royalStreets');
@@ -76,6 +76,10 @@ Branches.prototype.limb=function(...args){
 };
 Craft.prototype.plant=function(...args) {
   const [,,kind,x,y,z]=args;
+  if(kind===CITY_CITRUS){
+    const [w,h,d]=args.slice(6);
+    fruit.push({at:new THREE.Vector3(x,y,z),scale:new THREE.Vector3(1/w,1/h,1/d)});
+  }
   if(kind===CANOPY&&y>2){
     pads.push(new THREE.Vector3(x,y,z));
     shoulder=args;
@@ -99,8 +103,8 @@ for(const [name,shape] of Object.entries(shapes)){
   };
 }
 
-// Both jewel and puff are indexed or unindexed unit icosahedra. An edge of
-// the static canopy must reach inside the fruit's inscribed sphere.
+// The mandarin and the old orchard fruit both enclose a .79 unit sphere.
+// A static canopy edge must reach inside that sphere.
 function checkFruit(g) {
   const p=g.attributes.position,paint=g.attributes.pigment.array,ids=g.index.array;
   const tri=new THREE.Triangle(),out=new THREE.Vector3(),zero=new THREE.Vector3();
@@ -161,7 +165,7 @@ function verifyBed(parts,type,i,report) {
         if(d.y>soil&&Math.abs(a.y-soil+.007)<.00003&&Math.abs(b.y-soil+.007)<.00003)gravel++;
         if(a.y>soil&&Math.max(Math.abs(a.y-b.y),Math.abs(a.y-d.y))<.00003)levels.push(a.y-soil);
       }
-      if(kind===WOOD)continue;
+      if(kind===WOOD||kind===CITY_BARK)continue;
       for(const v of [a,b,d]){
         const r=type==='royal'?Math.hypot(v.x-x,v.z-z):Math.max(Math.abs(v.x-x),Math.abs(v.z-z));
         assert.ok(v.y<=cap&&r+(kind===BED_LEAF?.05:0)<=edge+.00003,'planter exceeds walking clearance');
@@ -466,7 +470,7 @@ function verifyTree(type,i,compact,report) {
     const {position:p,pigment:color,normal}=g.attributes;
     const paint=color.array;
     for(let j=0;j<p.count;j++){
-      const kind=paint[j*4+3],y=p.getY(j);
+      const id=paint[j*4+3],kind=id===CITY_BARK?WOOD:id,y=p.getY(j);
       const dx=p.getX(j)-x,dz=p.getZ(j)-z;
       const r=y<3.2&&(type==='plum'||type==='fruit')?3.2*k:radius;
       if(kind!==WOOD&&kind!==CANOPY&&kind!==LEAF){
@@ -516,7 +520,10 @@ for(const compact of [true,false]){
   assert.equal(report.planters,137);
   assert.equal(report.fruit,compact?326:422);
   assert.equal(report.silks,compact?0:330);
-  assert.equal(report.triangles,compact?308897:447740);
+  // Each spring spray uses two fewer vertices on the inner rings. Each
+  // pair of mandarins gains two smooth 48-face peels in place of 20 faces.
+  const delta=230*28-BLOSSOM_PLOTS.length*(compact?13:18)*4;
+  assert.equal(report.triangles,(compact?308897:447740)+delta);
   assert.equal(report.blades,compact?42916:64140);
   assert.ok(report.minRootDepth>.05);
   assert.equal(report.projections,435);

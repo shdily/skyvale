@@ -33,8 +33,10 @@ export function marketPaint(wardRibs=0){
           vTownPaint.w=8./255.;
           sway=.105+.049*sin(6.46*front+.51*site.y)+.018*sin(14.15*front+.398*site.y);
         } else if (kind==13.) {
-          vTownPaint.w=10./255.;
           sway=.006+.016*sin(7.1*front+.93*site.y)+.002*sin(15.*front+2.2*site.x);
+          // Preserve the rest coordinate of the painted lip without another
+          // varying. 16 * |sway| <= .384, so rounding still selects 13.
+          vTownPaint.w=(13.+16.*sway)/255.;
         } else {
           sway=.012+.009*sin(7.1*front);
         }
@@ -57,6 +59,7 @@ export function marketPaint(wardRibs=0){
       float kind=floor(vTownPaint.w*255.+.5);
       vec3 c=vTownPaint.rgb;
       float zoom=max(.0001,length(fwidth(q)));
+      float townPitch=length(fwidth(p));
       float fine=1.-smoothstep(.06,.34,zoom);
       float wash=aNoise(q*2.1);
       float key=smoothstep(-.17,.74,dot(n,uSun))*sunReach();
@@ -109,6 +112,15 @@ export function marketPaint(wardRibs=0){
       } else if(kind==5.) {
         float ripple=aNoise(4.8*q+uNow*vec2(-.33,.22));
         spec=vec3(.06,.33,.37)*(.4+.65*ripple)+vec3(.54,.86,.87)*smoothstep(.74,.91,ripple);
+      } else if(kind==14.) {
+        c=springBark(c,p,n,townPitch);
+        spec=c*stormLight(p,n);
+      } else if(kind==15.) {
+        c=springRind(c,p,n,townPitch);
+        vec3 eye=normalize(cameraPosition-p);
+        float sheen=max(0.,dot(reflect(-uSun,n),eye));
+        spec=c*(.113+stormLight(p,n))
+          +vec3(.63,.38,.096)*pow(sheen,16.)*key*cloudSun();
       } else if(kind>=9.) {
         // Keep the projected sphere normal, including on the two-sided
         // silhouette blades. Snow rests on the upper half of a bough.
@@ -119,8 +131,12 @@ export function marketPaint(wardRibs=0){
         vec3 lime=vec3(.58,.801,.116);
         vec3 lift=mix(c*vec3(.69,.76,.92),c*vec3(1.22,1.14,1.07),top);
         c=mix(lift,mix(mix(teal,c,top),lime,.35*top*top),evergreen);
-        if(kind==10.)c*=vec3(1.21,1.13,1.);
-        if(kind==12.)c=cityLeafPaint(c,p,n,top);
+        if(kind==10.||kind==13.)c*=vec3(1.21,1.13,1.);
+        if(kind==12.||kind==13.) {
+          vec3 rest=p;
+          if(kind==13.)rest.xz-=uWind.xy*((255.*vTownPaint.w-13.)*(uWind.z*uHighland/16.));
+          c=cityLeafPaint(c,rest,n,top,townPitch);
+        }
         float frost=max(uFrost,float(kind==11.));
         c=mix(c,vec3(.761,.904,.997),frost*smoothstep(.32,.66,top)*.93);
         key=smoothstep(-.36,.74,dot(n,uSun))*sunReach();

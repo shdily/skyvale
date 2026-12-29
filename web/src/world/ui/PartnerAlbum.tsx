@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@/ui/components';
-import { beatsElement, moveInfo, skills } from '../combat/petBattle';
+import { beatsElement, type PetFighter } from '../combat/petBattle';
+import { playerMoves } from '../combat/actionMoves';
 import type { CompanionRosterProps } from './CompanionRoster';
 import { PartnerMark } from './PartnerMark';
 import { buildAlbum, collectionStats, evolutionPreview, stageView, growthAction, ELEMENTS, type AlbumElement } from './albumUtils';
@@ -8,6 +9,20 @@ import type { CompanionId } from '@/world/rpg/modelCompanions';
 import './partner-album.css';
 
 type AlbumProps = Pick<CompanionRosterProps,'owned'|'activeId'|'cores'|'onEquip'|'onTrain'|'onGestures'>;
+
+/** 与实战按钮顺序一致。额外装备的招式由技能页单独展示。 */
+export function AlbumBattleMoves({ fighter }: { fighter: PetFighter }) {
+  const moves = playerMoves({ ...fighter, fighter }).slice(0, 4);
+  return <>{moves.map((move, index) => (
+    <p key={move.id}>
+      <b>{move.name}</b>{' '}
+      {move.id === 'pulse' ? '普攻造成伤害时积攒 13 点能量' : <>
+        {move.id === 'resonance' && <>共鸣技 · 点按第三招或按 {index} · 消耗 {move.cost} 点能量 · </>}
+        {move.description} · 冷却 {move.cd} 秒
+      </>}
+    </p>
+  ))}</>;
+}
 
 function Panorama() {
   return <svg className="album-view" viewBox="0 0 240 260" aria-hidden="true">
@@ -131,10 +146,7 @@ export function PartnerAlbum({owned, activeId, cores, onTrain, onEquip, onGestur
         <div className="album-detail" ref={detail}>
           {combat ? <>
             <strong>体力 {fighter.max}　战力 {fighter.power}　速度 {fighter.speed}</strong>
-            {skills.map(skill=>{
-              const move=moveInfo(fighter,skill);
-              return <p key={skill}><b>{move.name}</b> {move.note}</p>;
-            })}
+            <AlbumBattleMoves fighter={fighter} />
           </> : <>
             <strong>{p.abilityLabel}</strong>
             <p>{p.role} · {p.description}</p>

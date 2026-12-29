@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Button, Dialog } from '@/ui/components';
+import { playerMoves } from '../combat/actionMoves';
 import {
   dexDetail, dexEntries, dexProgress, milestoneStatuses,
   type DexState, type DexDetail, type DexEntryView, type MilestoneStatus,
@@ -308,6 +309,28 @@ const RARITY_DOT: Record<Rarity, string> = {
   common: '#9db4c6', rare: '#7fd8c8', epic: '#c8a5f7', legendary: '#f2cd88',
 };
 
+/** 用物种的原生招式与进化阶段预览倍率，不受当前队伍的装备影响。 */
+export function DexBattleMoves({ species, moves }: Pick<DexDetail, 'species' | 'moves'>) {
+  const { id, name, element, stats } = species;
+  const actions = playerMoves({
+    id, name, element, speciesId: id, moves: species.moves,
+    hp: stats.hp, max: stats.hp, power: stats.atk, speed: stats.spe,
+  });
+  return <div className="pet-album__moves">
+    {moves.map(move => {
+      const signature = move.id === species.signature;
+      const action = actions.find(a => a.id === (signature ? 'signature' : move.id));
+      return <div className="pet-album__move" key={move.id}>
+        <b>{move.name}</b>
+        <span className="note">{signature && '招牌招式 · '}{move.note}</span>
+        {action && action.power > 0 && <span className="pw">威力 ×{action.power}</span>}
+        {signature && action?.shape === 'heal' && action.restore &&
+          <span className="pw">回复 {Math.round(action.restore * 100)}%</span>}
+      </div>;
+    })}
+  </div>;
+}
+
 function EncounterHint({ detail }: { detail: DexDetail }) {
   const region = regionById(detail.regionId);
   const slot = speciesSlot(detail.species.id);
@@ -398,15 +421,7 @@ function DexDetailView({ detail, dex, pets, onVisitPet }: {
       {revealed && moves.length > 0 && (
         <>
           <h4 className="pet-album__section-title">可学会的招式</h4>
-          <div className="pet-album__moves">
-            {moves.map(move => (
-              <div className="pet-album__move" key={move.id}>
-                <b>{move.name}</b>
-                <span className="note">{move.id === species.signature && '招牌招式 · '}{move.note}</span>
-                {move.power > 0 && <span className="pw">威力 {move.power}</span>}
-              </div>
-            ))}
-          </div>
+          <DexBattleMoves species={species} moves={moves} />
         </>
       )}
 

@@ -3,18 +3,22 @@
 // checkpoint, island discoveries, scripted movement or clock overrides.
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
-import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { committed } from './adventure-save.mjs';
+const saveSource=new URL('./adventure-save.mjs',import.meta.url);
+const { committed } = await import((existsSync(saveSource)?saveSource:pathToFileURL(resolve('scripts/qa/adventure-save.mjs'))).href);
+const argv=process.argv.slice(2);
 
-const { values: args, positionals } = parseArgs({ allowPositionals:true, options:{
+const { values: args, positionals } = parseArgs({args:argv.map((v,i)=>v==='--json'&&(!argv[i+1]||argv[i+1].startsWith('--'))?'--json=-':v),allowPositionals:true, options:{
   url:{type:'string'}, touch:{type:'boolean'}, json:{type:'string'},
   'self-test':{type:'boolean'}, headed:{type:'boolean'}, 'executable-path':{type:'string'},
 }});
 assert.ok(!positionals.length || (positionals.length===1 && positionals[0]==='desktop' && !args.touch));
 const touch = !!args.touch;
+const print=(...items)=>{if(args.json!=='-')console.log(...items);};
 const url = new URL(args.url ?? 'http://127.0.0.1:4173/');
 assert.ok(['localhost','127.0.0.1','[::1]'].includes(url.hostname) && /^https?:$/.test(url.protocol));
 assert.ok(!url.username && !url.password && (!url.hash || url.hash==='#/world'));
@@ -36,6 +40,36 @@ const route = ['relay','jade','garden','capital','bells','tree','orchard'].map(i
 assert.equal(seconds,19);
 assert.deepEqual([low.y,high.y,route[3].y,route[5].y,rings.length],[84,720,780,809,15]);
 assert.equal(route.reduce((mask,p)=>mask|p.bit,0),127);
+// Use the production data to allow only the prompt actually under the feet.
+// The earlier guard against ground-floor merchants and instruments still holds.
+const worldSource = file => {
+  const local = new URL('../../src/world/'+file,import.meta.url);
+  return existsSync(local) ? local : pathToFileURL(resolve('src/world',file));
+};
+async function skyModule(file) {
+  const data = stripTypeScriptTypes(readFileSync(worldSource(file),'utf8'),{mode:'transform'})
+    .replaceAll("'../graph/skyCapital'",JSON.stringify(worldSource('graph/skyCapital.ts').href));
+  return import('data:text/javascript,'+encodeURIComponent(data));
+}
+const { SKY_TRAIL_VISITS:lamps, nearbySkyTrailVisit }=await skyModule('render/skyTrailVisits.ts');
+const { nearbySkyLookout }=await skyModule('render/skyLookouts.ts');
+const { SECRET_SITES }=await import(worldSource('graph/secretSites.ts').href);
+const upperSecrets=SECRET_SITES.filter(s=>s.y!==undefined);
+const titles={prism:'折光寻虹',beacon:'回应灯号',trail:'循迹寻宝',garden:'唤蝶开花',chime:'拨响风铃',pond:'引鱼跃水'};
+function upperPrompt(p) {
+  if (Math.abs(p.y-high.y)<=.25 && gap(p,high)<=high.r) return {id:'cloud-return',action:'返回地表',name:'云帆驿 · 东塔'};
+  const secret=upperSecrets.find(s=>Math.abs(s.y-p.y)<=1.32 && gap(s,p)<=3.1);
+  if(secret) return {...secret,action:titles[secret.kind]};
+  return nearbySkyTrailVisit(p)??nearbySkyLookout(p);
+}
+function checkData() {
+  assert.equal(lamps.length,23);
+  assert.equal(upperSecrets.length,6);
+  for(const p of [...lamps,...upperSecrets])assert.equal(upperPrompt(p)?.id,p.id);
+  assert.equal(upperPrompt(high)?.action,'返回地表');
+  assert.equal(upperPrompt({x:241.5,y:780,z:-243})?.action,'观景');
+}
+
 const start = {x:245.6,z:-243,yaw:0,visitedWorld:true};
 const fixture = {
   xp:1500,cores:220,travellerId:'rowan',upgrades:{thruster:3},
@@ -49,7 +83,7 @@ const round = x=>+x.toFixed(3);
 const point = p=>[p.x,p.y,p.z].map(round);
 const near = (a,b,t=.035)=>assert.ok(Math.abs(a-b)<=t,a+' vs '+b);
 const report = { mode:touch?'touch':'desktop', stage:'launch', stamps:[], moves:[], trips:[], warps:[], errors:[], passed:false };
-const phase = name=>{ report.stage=name; console.log('sky-journey',name); };
+const phase = name=>{ report.stage=name; print('sky-journey',name); };
 
 // Camera yaw zero points north. Pick the closest cardinal key, then trim
 // the bearing with one captured drag. Touch can steer in any direction.
@@ -188,10 +222,10 @@ function selfTest(){
       near(y*Math.cos(heading)-x*Math.sin(heading),(b.z-a.z)/gap(a,b),1e-8);
     }
   }
-  console.log('PASS sky journey numeric self-test, 2 transfers, 6 spans, 30 bearings, invalid traces rejected. Browser not run.');
+  print('PASS sky journey numeric self-test, 2 transfers, 6 spans, 30 bearings, invalid traces rejected. Browser not run.');
 }
 
-async function journey(page) {
+async function journey(page,extension) {
   const wait = (fn,arg=null,timeout=18000)=>page.waitForFunction(fn,arg,{timeout}).then(h=>h.dispose());
   const state = ()=>page.evaluate(()=>window.__skyQA.sample());
   const el = selector=>page.locator(selector);
@@ -300,7 +334,7 @@ async function journey(page) {
     });
     const result=verifyTrip(trace);
     report.trips.push(result);
-    console.log('transfer',JSON.stringify(result));
+    print('transfer',JSON.stringify(result));
   }
 
   async function aim(target) {
@@ -326,7 +360,7 @@ async function journey(page) {
     throw Error('camera did not follow trusted drag');
   }
 
-  async function leg(target,label,upper=true){
+  async function leg(target,label,upper=true,sloped=false){
     phase(label);
     const initial=await state();
     if(upper) await page.evaluate(()=>window.__skyQA.beginWalk());
@@ -383,7 +417,8 @@ async function journey(page) {
     }
     const p=await state();
     assert.ok(gap(p,target)<radius,label+' actual '+point(p)+' target '+point(target));
-    near(p.y,target.y);
+    if(sloped)near(p.y,skyDeck(p.x,p.z,.45));
+    else near(p.y,target.y);
     assert.equal(p.high,upper);
     const steps=upper?await page.evaluate(()=>{
       const records=window.__skyQA.walk;
@@ -395,6 +430,25 @@ async function journey(page) {
     return p;
   }
 
+  async function verifyUpperPrompt(){
+    const p=await state(),expected=upperPrompt(p);
+    assert.ok(p.high && !p.transit && !p.rescue,'expected upper ground');
+    await wait(expected=>{
+      const all=document.querySelectorAll('.world__interact-prompt');
+      if(!expected)return all.length===0;
+      if(all.length!==1)return false;
+      const label=all[0].querySelector(':scope > span')?.firstChild?.textContent?.trim();
+      const name=all[0].querySelector('strong')?.textContent?.trim();
+      return label===expected.action && name===expected.name;
+    },expected??null,5500);
+    assert.equal(await prompt.count(),expected?1:0,'unexpected interaction on upper floor');
+    if(expected) {
+      assert.equal(await prompt.locator('strong').textContent(),expected.name);
+      assert.equal(await prompt.locator(':scope > span').evaluate(n=>n.firstChild.textContent.trim()),expected.action);
+    }
+    return expected;
+  }
+
   async function checkHud(dest,count) {
     await wait(({name,y,count})=>{
       const brand=document.querySelector('.world__brand-meta');
@@ -403,7 +457,7 @@ async function journey(page) {
         alt?.querySelector('span')?.textContent===y+' m' && alt.textContent.includes('云印 '+count+'/7');
     },{name:dest.name,y:dest.y,count});
     assert.equal(await hud.locator('.world__sky-altitude').count(),1);
-    if(dest.id!=='relay') assert.equal(await prompt.count(),0,'lower-world prompt on '+dest.id);
+    await verifyUpperPrompt();
   }
 
   phase('first gate, old east tower');
@@ -418,6 +472,7 @@ async function journey(page) {
   const takeoff=await leg(low,'walk to east lift',false);
   let last=await saved(0,takeoff,false);
   await trip('up');
+  if(extension) return extension.afterLift({page,wait,state,el,press,prompt,settle,saved,boot,leg,trip,verifyUpperPrompt,report,phase,touch,lamps,upperSecrets,upperPrompt,route,high,low,gap,point});
   let mask=0;
   for(const [i,dest] of route.entries()){
     const p=i ? await leg(dest,'walk '+dest.name) : await state();
@@ -466,7 +521,7 @@ async function journey(page) {
   if(!touch) await page.keyboard.press('f');
   await page.waitForTimeout(650);
   assert.ok(distance(await state(),above)<.05);
-  assert.equal(await prompt.count(),0);
+  assert.equal((await verifyUpperPrompt())?.action,'观景','wrong upper view above old vane');
   const final=await saved(mask,above,true);
   assert.equal(final.game.xp,last.game.xp,'revisit paid a second time');
   report.oldVane={low:point(before),high:point(above),signals:final.game.windSignals??0};
@@ -482,7 +537,7 @@ async function journey(page) {
   assert.deepEqual(report.errors,[]);
 }
 
-async function run(){
+async function run(extension){
   const { chromium }=await import('playwright');
   const executablePath=args['executable-path'] ?? process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
   const browser=await chromium.launch({headless:!args.headed,...(executablePath?{executablePath}:{channel:'chrome'})});
@@ -504,9 +559,11 @@ async function run(){
         report.errors.push(report.stage+' '+m.text().slice(0,400));
     });
     await page.addInitScript(installObserver);
-    await journey(page);
+    if(extension) await page.addInitScript(extension.install);
+    await journey(page,extension);
+    assert.deepEqual(report.errors,[]);
     report.passed=true;
-    console.log('PASS sky-journey',JSON.stringify(report));
+    print('PASS',extension?'sky-trail':'sky-journey',JSON.stringify(report));
   } catch(error) {
     report.failure=String(error);
     if(page && !page.isClosed()) report.atFailure=await page.evaluate(()=>({
@@ -520,9 +577,17 @@ async function run(){
     throw error;
   } finally {
     await browser.close();
-    if(args.json)await writeFile(args.json,JSON.stringify(report,null,2)+'\n');
+    if(args.json==='-')console.log(JSON.stringify(report));
+    else if(args.json){await mkdir(dirname(resolve(args.json)),{recursive:true});await writeFile(args.json,JSON.stringify(report,null,2)+'\n');}
   }
 }
 
-if(args['self-test'])selfTest();
-else await run();
+export async function runSkyCheck(extension) {
+  checkData();
+  if(args['self-test']){
+    selfTest();
+    if(extension)extension.selfTest({upperPrompt,lamps,upperSecrets,route,high,low,gap,touch,skyDeck});
+    if(args.json==='-')console.log(JSON.stringify({passed:true,mode:'cpu',lamps:lamps.length,skySecrets:upperSecrets.length}));
+  } else await run(extension);
+}
+if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url)await runSkyCheck();

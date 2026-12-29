@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ExpandedSpecies } from '../rpg/petStats';
 import { roamingCoat } from './roamingCoat';
 import { FieldMotion, type FieldGesture, type FieldRole } from './fieldGesture';
+import type { RoamingSupport } from './roamingSupport';
 export type { FieldGesture } from './fieldGesture';
 
 // Keep the draw count independent of the number of articulated parts. All
@@ -29,6 +30,8 @@ export interface RoamingModel {
   readonly heightM:number;
   readonly centerY:number;
   readonly crest:number;
+  readonly airborne?:boolean;
+  support?:RoamingSupport;
   waterline?:SwimLine;
   pose(time:number, alert:number, dt?:number, distance?:number, speed?:number, startled?:boolean,
     gesture?:FieldGesture):void;
@@ -357,6 +360,14 @@ export class FieldRig {
     // vertical component, in root space, without updating the scene graph
     // or allocating per frame. This follows raised pincers and folded wings.
     const measure=()=>{
+      const support=model.support;
+      if(support) {
+        support.begin();
+        if(!hovers) {
+          root.quaternion.copy(support.rotation);
+          root.position.y=-floor;
+        }
+      }
       for(let i=0;i<this.bones.length;i++) {
         const bone=this.bones[i], m=transforms[i];
         m.compose(bone.position,bone.quaternion,bone.scale);
@@ -365,11 +376,23 @@ export class FieldRig {
       let min=Infinity, max=-Infinity;
       for(let i=0,k=0;i<pos.length;i+=3,k+=4) {
         const j=joints[k], p=this.pivots[j], m=transforms[j].elements;
-        const y=m[1]*(pos[i]-p.x)+m[5]*(pos[i+1]-p.y)+m[9]*(pos[i+2]-p.z)+m[13];
+        const dx=pos[i]-p.x,dy=pos[i+1]-p.y,dz=pos[i+2]-p.z;
+        const y=m[1]*dx+m[5]*dy+m[9]*dz+m[13];
         if(y<min)min=y;
         if(y>max)max=y;
+        if(support?.articulated)support.record(j,y);
+        if(support && y<support.maxY)
+          support.include(j,m[0]*dx+m[4]*dy+m[8]*dz+m[12],y,m[2]*dx+m[6]*dy+m[10]*dz+m[14]);
       }
-      if((!hovers && !swims) || (swims && model.waterline)) {
+      if(support?.articulated && support.settle(transforms,this.parents)) {
+        min=support.bottom;
+        max=support.top;
+      } else if(support && Number.isFinite(support.offset)) {
+        const lift=hovers?Math.max(0,support.offset):support.offset;
+        root.position.y+=lift;
+        min+=lift;
+        max+=lift;
+      } else if((!hovers && !swims) || (swims && model.waterline)) {
         // The lowest point moves between the tail lobes and the fins. Apply
         // the draft to the live pose so bobbing never lifts a resting swimmer.
         const support=swims ? model.waterline!.bottom/scale : 0;
@@ -384,10 +407,11 @@ export class FieldRig {
     mesh.boundingSphere.radius+=Math.abs(floor)+.45+(hovers?1.1/scale:swims?(.7*heightM+.2)/scale:0);
     this.pos.length=this.index.length=this.uv.length=this.flow.length=this.rgb.length=this.joints.length=0;
     const model:RoamingModel = {
-      mesh,range:this.range,shadow:this.shadow,heightM,
+      mesh,range:this.range,shadow:this.shadow,heightM,airborne:hovers,
       get centerY(){return (low+high)*.5;},
       get crest(){return high;},
       pose:(time,alert,_dt,_distance,_speed,_startled,gesture)=>{
+        model.support?.restore();
         motion?.restore();
         this.t=time;this.attention=alert;
         this.glance=0;

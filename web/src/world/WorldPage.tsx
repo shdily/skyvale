@@ -98,6 +98,10 @@ import {
 } from '@/world/graph/worldContent';
 import { CITY_WARP, INSTRUMENTS, windActionLabel, windBearing, windDeck, windInstrument, windObjective, type WindAction } from './graph/windReach';
 import { SkyCapital } from './render/SkyCapital';
+import { SkyTrailBeacons } from './render/skyTrailBeacons';
+import { nearbySkyTrailVisit, type SkyTrailVisit } from './render/skyTrailVisits';
+import { nearbySkyLookout } from './render/skyLookouts';
+import { SkyTrailGame, useSkyTrailButton } from './ui/SkyTrailVisit';
 import { skyArrival } from './render/skyArrival';
 import { SKY_STOPS, SKY_PORTS, skyBearing, skyDistrict, skyHint, skyPort, windExitBearing, type SkyPort, type SkyStop } from './graph/skyTrail';
 import { WindCity } from './render/WindCity';
@@ -476,6 +480,7 @@ interface WorldRefs {
   foundationEquipped: boolean;
   fieldSites: CompanionFieldSites;
   hallSignals: HallSignals;
+  skyBeacons: SkyTrailBeacons;
   city: WindCity;
   habitatTrails: HabitatTrails;
   observingHabitat: boolean;
@@ -616,6 +621,7 @@ type NearbyInteraction =
   | { kind: 'treasure'; target: TreasureSite }
   | { kind: 'forage'; target: ForageSite }
   | { kind: 'secret'; target: SecretSite }
+  | { kind: 'skyLamp'; target: SkyTrailVisit }
   | { kind: 'wayside'; target: TrailVisit }
   | { kind: 'citizen'; target: Citizen }
   | { kind:'merchant'; target: MerchantStall }
@@ -819,6 +825,12 @@ function resolveNearbyInteraction(
     if (!world.lockedEnemyId && !world.trial.id && !world.cruise.skyTransit && !speaker) {
       const secret = world.secrets?.nearby(feet);
       if (secret) return {kind:'secret', target:secret};
+      if (world.cruise.inSkyCapital) {
+        const lamp = nearbySkyTrailVisit(feet);
+        if (lamp) return { kind: 'skyLamp', target: lamp };
+        const lookout = nearbySkyLookout(feet);
+        if (lookout) return { kind: 'wayside', target: lookout };
+      }
     }
   }
   // Never offer a chest or merchant several hundred metres below the player.
@@ -1136,6 +1148,20 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   // undefined closes the journal. null opens the overview without a physical site.
   const [activeTreasure, setActiveTreasure] = useState<TreasureSite | null>();
   const [discovery,setDiscovery] = useState<SecretSite>();
+  const [skyLamp, setSkyLamp] = useState<SkyTrailVisit>();
+  // The wind trail is replayable. Never write its lights into the save or stamp book.
+  const skyLamps = useRef(0);
+  const activeLamp = useRef<SkyTrailVisit>();
+  const closeSkyLamp = useCallback(() => {
+    activeLamp.current = undefined;
+    setSkyLamp(undefined);
+  }, []);
+  const lightSkyLamp = useCallback((site: SkyTrailVisit) => {
+    if (activeLamp.current !== site) return;
+    if (skyLamps.current & site.bit) worldRef.current?.skyBeacons.light(site.id);
+    skyLamps.current |= site.bit;
+    audio.cue('ui');
+  }, []);
   type FieldReceipt = Pick<DiscoveryReceipt, 'text' | 'first' | 'regionComplete'> & { flight?: boolean };
   const [discoveryReward, setDiscoveryReward] = useState<FieldReceipt>();
   const [trailNote, setTrailNote] = useState<{ site: TrailVisit; text: string; key: number }>();
@@ -1347,7 +1373,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   phaseRef.current = machine.phase;
   selectedIdRef.current = machine.islandId;
-  const fieldPanelOpen = Boolean(discovery || journalOrigin || gestures || activeTreasure !== undefined || activeNpc || trainingId || cityPage || choosingTraveller || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
+  const fieldPanelOpen = Boolean(discovery || skyLamp || journalOrigin || gestures || activeTreasure !== undefined || activeNpc || trainingId || cityPage || choosingTraveller || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
   otherOverlayOpen.current = Boolean(crossing || duel || activeNpc || trainingId || forgeOpen || logOpen || wildEncounter || fieldPanelOpen);
 
   const selectedIsland = machine.islandId ? islandById(machine.islandId) : null;
@@ -1452,7 +1478,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   // Keep the backdrop live for greetings, pet care and physical treasure sites.
   // All panels own input. Pure menu transitions can retain the last world frame.
-  const liveInteraction = !!(discovery || duel || localHost || gestures || visit || activeNpc || activeTreasure || (trainingId && trainingId === game.activeCompanion));
+  const liveInteraction = !!(discovery || skyLamp || duel || localHost || gestures || visit || activeNpc || activeTreasure || (trainingId && trainingId === game.activeCompanion));
   useLayoutEffect(() => {
     if (!ready) return;
     if (fieldPanelOpen) {
@@ -1605,6 +1631,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     setActiveTreasure(undefined);
     ritualRef.current = null;
     setDiscovery(undefined);
+    closeSkyLamp();
     setDiscoveryReward(undefined);
     setJournalOrigin(undefined);
     setForgeOpen(false);
@@ -2684,6 +2711,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     yield assembling.keep(city);
     const skyCapital = yield* SkyCapital.assemble(compact);
     yield assembling.keep(skyCapital);
+    const skyBeacons = new SkyTrailBeacons(compact);
+    yield assembling.keep(skyBeacons);
     let skyStatus='', highLayer=false, lastStamp=0;
     const horizon = new CrownHorizon(compact);
     yield assembling.keep(horizon);
@@ -2731,7 +2760,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       yield assembling.keep(node);
     }
 
-    linkOutdoor(escarpment.mesh, expedition.group, city.group, skyCapital.group, horizon.group, riparian.group, cascades.group,
+    linkOutdoor(escarpment.mesh, expedition.group, city.group, skyCapital.group, skyBeacons.group, horizon.group, riparian.group, cascades.group,
       gorgeWater.group, gorgeRock.group, lakeFalls.group, ridgeWaterfalls.group, dragon.group, roads.group,
       gates.group, arenas.group, ...Array.from(islands.values(), node => node.group));
     onProgress(76);
@@ -2856,6 +2885,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const outdoorGroups: THREE.Object3D[] = [
       city.group,
       skyCapital.group,
+      skyBeacons.group,
       horizon.group,
       lights.group,
       sky.mesh,
@@ -3114,6 +3144,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       foundationEquipped: snap.activeCompanion === FOUNDATION_ID,
       fieldSites,
       hallSignals,
+      skyBeacons,
       city,
       habitatTrails,
       observingHabitat: false,
@@ -3598,6 +3629,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       get actionState(){return duelView.current?.state ?? null;},
       get actionReady(){return duelView.current?.ready ?? false;},
       get skyHigh(){return cruise.inSkyCapital;},
+      get skyLamps(){return skyLamps.current;},
+      get activeLamp(){return activeLamp.current?.id ?? null;},
       get skyTransit(){return cruise.skyTransit;},
       get skyTransitPhase(){return cruise.skyTransitPhase;},
       get skyRescuing(){return cruise.skyRescuing;},
@@ -4103,6 +4136,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       world.hallSignals.update(dt,groundScratch,motionRef.current);
       city.update(dt,motionRef.current);
       skyCapital.update(dt,groundScratch,motionRef.current);
+      skyBeacons.update(paused && !activeLamp.current ? 0 : dt, groundScratch, motionRef.current,
+        skyLamps.current, activeLamp.current?.id, camera.position);
       const formation = cliffFlocks.update(paused ? 0 : dt, groundScratch,
         !paused && (world.cruise.flying || world.cruise.gliding || world.cruise.companionFlying),
         motionRef.current);
@@ -4538,6 +4573,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       expedition.dispose();
       cliffFlocks.dispose();
       skyCapital.dispose();
+      skyBeacons.dispose();
       city.dispose();
       horizon.dispose();
       cascades.dispose();
@@ -5187,6 +5223,18 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       return;
     }
     if (!action) return;
+    if (action.kind === 'skyLamp') {
+      if (activeLamp.current) return;
+      const site = action.target;
+      if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
+      world.cruise.facePoint(site.anchorX, site.anchorZ);
+      world.adventurer.interact();
+      world.saveCheckpoint();
+      setDiscoveryReward(undefined);
+      activeLamp.current = site;
+      setSkyLamp(site);
+      return;
+    }
     if (action.kind === 'wayside') {
       const site = action.target;
       const next = site.nextId && SECRET_STOPS.find(stop => stop.id === site.nextId);
@@ -5198,7 +5246,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         } else world.adventurer.interact();
       } else if (site.kind === 'lookout' || site.kind === 'tracks') {
         const focus = next || INSTRUMENTS.find(point => point.id === site.nextId) || site;
-        world.cruise.sightTrail(focus.x, focus.z);
+        if (world.cruise.inSkyCapital) world.cruise.facePoint(focus.x, focus.z);
+        else world.cruise.sightTrail(focus.x, focus.z);
         world.adventurer.greet();
       } else {
         world.adventurer.interact();
@@ -5768,6 +5817,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   let prompt: { label: string; name: string } | undefined;
   if (nearbyInteraction) {
     switch (nearbyInteraction.kind) {
+      case 'skyLamp':
       case 'wayside': {
         const { name, action } = nearbyInteraction.target;
         prompt = { name, label: action };
@@ -5858,6 +5908,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       }
     }
   }
+  const showNearbyPrompt = !courier && !activeHall && !trialActive && !wildEncounter && !captureVisible &&
+    !activeNpc && !forgeOpen && !logOpen && !worldRef.current?.lockedEnemyId && !skyLamp;
+  useSkyTrailButton(showNearbyPrompt && ready && !photoMode && !fieldPanelOpen && !crossing &&
+    nearbyInteraction?.kind === 'skyLamp' && !!prompt, () => {
+    if (nearbyInteraction?.kind === 'skyLamp') interact(nearbyInteraction);
+  });
   const radarStations = useMemo(
     () => WORLD_ISLANDS.map((def) => ({ def, ...projectRadar(def.position[0], def.position[2]) })),
     [],
@@ -6617,9 +6673,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         )}
 
       {/* Nearby NPC Quick Talk Prompt Pill */}
-      {!courier && nearbyInteraction && !activeHall && prompt && !trialActive && !wildEncounter && !captureVisible && !activeNpc && !forgeOpen && !logOpen
-        && !worldRef.current?.lockedEnemyId
-        && (
+      {showNearbyPrompt && nearbyInteraction && prompt && (
         <>
         {speaking && nearbyInteraction.target === speaking && (
           <aside className="world__citizen" role="status">
@@ -7133,6 +7187,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           setJournalOrigin(undefined);
           if (stop) trackField(stop);
         }} />}
+      {skyLamp && createPortal(<SkyTrailGame site={skyLamp} reducedMotion={reduceMotion}
+        onLit={lightSkyLamp} onClose={closeSkyLamp} />, document.body)}
       {discovery && createPortal(<SecretEncounter site={discovery} partner={activeCompanion?.name ?? '同行伙伴'}
         cleared={!!game.secrets?.includes(discovery.id)}
         onPulse={value => {if (ritualRef.current) ritualRef.current.progress=value;}}

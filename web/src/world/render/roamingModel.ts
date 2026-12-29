@@ -1,6 +1,7 @@
 import { expandedSpeciesById } from '../rpg/petStats';
 import { Color, Group, Mesh, ShaderMaterial, type Object3D } from 'three';
 import { FieldRig, type FieldGesture, type SwimLine } from './roamingRig';
+import type { RoamingSupport } from './roamingSupport';
 import { acquireHd, type HdHandle } from '../nodes/hdActors';
 import { getHdModel } from '../nodes/assetRegistry';
 import type { HeightAt } from './renderedGround';
@@ -24,6 +25,8 @@ export interface RoamingModel {
   readonly centerY: number;
   readonly crest: number;
   readonly aquatic: boolean;
+  readonly airborne?: boolean;
+  support?: RoamingSupport;
   waterline?: SwimLine;
   readonly shown?: () => boolean;
   pose(time: number, alert: number, dt?: number, distance?: number, speed?: number, startled?: boolean,

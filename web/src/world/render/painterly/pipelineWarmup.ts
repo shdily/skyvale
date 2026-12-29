@@ -667,8 +667,13 @@ export class PipelineWarmup {
             node instanceof THREE.InstancedMesh ? node.count : 1;
           const field = visible && !node.frustumCulled && geometry instanceof THREE.InstancedBufferGeometry &&
             Number.isFinite(copies) && copies > 1;
+          // The small dome can shade the entire reflected sky on the first
+          // frame. Prioritize its existing far-depth probe ahead of larger
+          // scenery, even when the draw deadline cuts the queue short.
+          const dome = visible && !node.frustumCulled && paint instanceof THREE.ShaderMaterial &&
+            paint.side === THREE.BackSide && !paint.depthWrite && !!paint.uniforms.uCloudAtlas;
           const priority = additive || weather ? -1 : town || contact || actor ? 0 : eligible ? .5 :
-            field ? .75 : visible ? 1 : marker ? 1.5 : 2;
+            field || dome ? .75 : visible ? 1 : marker ? 1.5 : 2;
           const size = (geometry.index?.count ?? geometry.attributes.position.count) *
             (Number.isFinite(copies) ? copies : 1);
           // A shared material's currentProgram is the last variant compiled.
@@ -870,13 +875,17 @@ export class PipelineWarmup {
           for (const probe of probes) { scene.remove(probe); release(probe); }
           for (const material of borrowed) material.dispose();
         }
+        // Fence the last draw before giving the stream another opportunity
+        // to hit its deadline. The common tail drains both outstanding syncs.
+        if (i === queue.length) break;
         if (queued === BATCH) {
           if (!submit() || !(yield* drain(1))) return;
           queued = 0;
         }
-        // Use spare time in this RAF for the next tiny batch. The shared
-        // stream budget and two outstanding fences remain the hard limits.
-        yield queued ? 'more' : 'wait';
+        // Polling a slow batch can already have consumed one or more RAFs.
+        // Reuse the frame that observed completion if it has not drawn yet.
+        // The stream budget, per-frame draw cap and fence depth still apply.
+        yield queued || drawFrame !== this.frame ? 'more' : 'wait';
       }
       if (queued && !submit()) return;
       yield* drain(0);

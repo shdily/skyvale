@@ -1,6 +1,7 @@
 /** Dedicated pigment IDs keep urban crowns separate from hedges, snowy
  * boughs, flower beds and the broader vegetation system. */
 export const CITY_CROWN=12, CITY_LEAF=13;
+export const CITY_BARK=14, CITY_CITRUS=15;
 
 // Mark the static shoulders in metres, without camera-facing coordinates,
 // time or a texture lookup. Wind is carried only by the separate leaf tips.
@@ -20,8 +21,7 @@ float cityLeafStroke(vec2 uv,float blur) {
   return smoothstep(-blur,blur,edge)*(seed.y*1.68-.77);
 }
 
-vec3 cityLeafPaint(vec3 color,vec3 p,vec3 n,float top) {
-  float footprint=length(fwidth(p));
+vec3 cityLeafPaint(vec3 color,vec3 p,vec3 n,float top,float footprint) {
   float mass=1.-smoothstep(.085,.224,footprint);
   if(mass<.002)return color;
   // Crossed projections keep the marks on the rounded masses where a
@@ -39,5 +39,36 @@ vec3 cityLeafPaint(vec3 color,vec3 p,vec3 n,float top) {
   // Grazing light leaves small honey-coloured flecks among the cooler folds.
   wash+=vec3(.149,.105,.036)*max(0.,tip-.24)*fine*(.35+.65*sunward)*(.3+.7*top);
   return max(wash,color*.28);
+}
+
+// Two continuous projections, gently bent around knots. The lower and
+// upper arms can meet without a line where a dominant texture axis flips.
+vec3 springBark(vec3 color,vec3 p,vec3 n,float pitch) {
+  float nearBark=1.-smoothstep(.027,.105,pitch);
+  if(nearBark<.002)return color;
+  vec2 across=vec2(p.x-.36*p.z,p.z+.36*p.x);
+  float knot=aNoise(vec2(across.x*2.83+across.y*3.14,p.y*1.43));
+  vec2 grain=across*vec2(6.71,7.25)+knot*1.41+.16*sin(p.y*2.65+across*4.1);
+  vec2 t=abs(fract(grain)-.5);
+  float weight=abs(n.z-.36*n.x);
+  float line=mix(t.y,t.x,smoothstep(.12,.99,weight));
+  float aa=pitch*1.71;
+  float split=1.-smoothstep(.013,.076+aa,line);
+  float curl=1.-smoothstep(.019,.081+aa,abs(line-.132));
+  float fibre=sin(16.4*(line+.24*knot))*(1.-smoothstep(.006,.03,pitch));
+  return color*(.83+.27*knot+nearBark*(.15*curl-.32*split+.081*fibre))
+    +nearBark*vec3(.029,.011,.003)*curl;
+}
+
+// The peel is opaque. Let the lower cheek take reflected amber light,
+// leaving the shine and the small dimple at the stem on the real normal.
+vec3 springRind(vec3 color,vec3 p,vec3 n,float pitch) {
+  float cheek=smoothstep(-.98,.78,n.y);
+  float pore=1.-smoothstep(.008,.041,pitch);
+  float oil=pore*(aNoise(vec2(p.x+.45*p.y,p.z-.64*p.y)*37.)-.5);
+  vec3 fruit=color*mix(vec3(.79,.49,.32),vec3(1.21,1.16,.88),cheek);
+  fruit+=vec3(.083,.052,.011)*oil;
+  float stalk=smoothstep(.913,.98,n.y+.017*cos(n.x*31.)*cos(n.z*29.));
+  return mix(fruit,vec3(.091,.188,.031),stalk);
 }
 `;

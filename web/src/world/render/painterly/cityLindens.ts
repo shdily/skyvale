@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { FABRIC, WOOD, type Craft, type Point } from '../marketCraft';
 import { Branches } from './branches';
-import { CITY_CROWN, CITY_LEAF } from './cityLeafPaint';
+import { CITY_BARK, CITY_CROWN, CITY_LEAF } from './cityLeafPaint';
 
 const tau=Math.PI*2;
-const forms=new Map<number,{body:THREE.BufferGeometry; tips:THREE.BufferGeometry; sides:number}>();
+const forms=new Map<number,{body:THREE.BufferGeometry; tips:THREE.BufferGeometry; sides:number; shoulder:number}>();
 
 // Wind-blown blades turn both up and down. Orient the whole fold toward
 // its painted shoulder, keeping the same midrib and the same two triangles.
@@ -36,8 +36,8 @@ function fold(p:number[],n:number[],index:number[],start:number) {
 /** A bank of leaves grows out along local +Z. Its shoulder is cupped and the
  * lip breaks up into overlapping fans. Shade by the smooth shoulder normal
  * even on the folded leaves, so the lobes do not light as separate facets. */
-function spray(compact:boolean,small:boolean,shape:number) {
-  const key=shape+(small?4:0)+(compact?8:0);
+function spray(compact:boolean,small:boolean,shape:number,spring:boolean) {
+  const key=shape+(small?4:0)+(compact?8:0)+(spring?16:0);
   const cached=forms.get(key);
   if(cached)return cached;
   const phase=shape*1.79;
@@ -56,19 +56,23 @@ function spray(compact:boolean,small:boolean,shape:number) {
     p.length=n.length=index.length=0;
     return g;
   }
-  const hem=(a:number)=>.89+.089*Math.cos(3*a+phase)+.069*Math.sin(5*a-phase);
-  const curl=(a:number)=>.13*Math.sin(a+phase)+.14*Math.cos(3*a-phase);
+  const hem=(a:number)=>spring ? .942+.049*Math.cos(3*a+phase)+.036*Math.sin(5*a-phase)
+    : .89+.089*Math.cos(3*a+phase)+.069*Math.sin(5*a-phase);
+  const curl=(a:number)=>(spring?.53:1)*(.13*Math.sin(a+phase)+.14*Math.cos(3*a-phase));
   vertex(.09*Math.cos(phase),.96,-.11,0,1,0);
   // The shoulder and underside have shorter perimeters than the lip. Join
   // their half-density rings by angle; every tip keeps its own hem vertex.
   let prior=0,last=1;
+  // Spring sprays have a softer outline, so their two inner rings can share
+  // one more corner. Keep every vertex and wind-blown blade along the lip.
+  const shoulder=Math.ceil(sides/2)-(spring?1:0);
   for(let j=0;j<3;j++){
-    const count=j===1?sides:Math.ceil(sides/2),row=p.length/3;
+    const count=j===1?sides:shoulder,row=p.length/3;
     for(let i=0;i<count;i++){
       const a=tau*i/count,x=Math.cos(a),z=Math.sin(a);
-      const r=hem(a)*(j===1?1:j===0?.769:.72);
-      const y=(j===0?.659:j===1?.024:-.52)+curl(a)*(j===1?1:.67);
-      vertex(x*r,y,z*r,x,y*1.24,z);
+      const r=hem(a)*(j===1?1:j===0?(spring?.808:.769):.72);
+      const y=(j===0?(spring?.59:.659):j===1?.024:-.52)+curl(a)*(j===1?1:.67);
+      vertex(x*r,y,z*r,x,y*(spring?1.68:1.24),z);
       if(j===0)index.push(0,row+(i+1)%count,row+i);
       if(j===2)index.push(row+i,row+(i+1)%count,row+count);
     }
@@ -100,7 +104,28 @@ function spray(compact:boolean,small:boolean,shape:number) {
         const t=u+(r-.27)*twist;
         vertex(x*r-z*u,v,z*r+x*u,x-z*t,v*(.93+twist)+.18*u,z+x*t);
       };
-      if(j===0&&i%2===0){
+      if(spring) {
+        // Broad paired leaves form short rounded lobes. Their shoulders
+        // nearly meet at the rim, with a few smaller fans on either face.
+        const sweep=tilt*.58, arc=.041*Math.sin(3*a+phase);
+        if(!j&&!(i%2)){
+          point(.25,0,.43);
+          point(.68,sweep*.42-.208,.71+arc);
+          point(.747,sweep,.814+arc);
+          point(.702,sweep*.51+.194,.744+arc);
+        }else if(j&&i%2){
+          point(.255,0,-.32);
+          point(.473,sweep*.5-.19,-.659+arc);
+          point(.564,sweep,-.739+arc);
+          point(.504,sweep*.49+.196,-.628+arc);
+        }else{
+          const h=y+sign*(.252+arc);
+          point(w*.477,0,y*.74);
+          point(w*.983,sweep*.48-.193,h-.071);
+          point(w+.099,sweep,h+.113*sign);
+          point(w*.979,sweep*.44+.192,h+.061);
+        }
+      }else if(j===0&&i%2===0){
         point(.256,0,.53);
         point(.61,tilt*.56-.129,.752);
         point(.612,tilt,.98+.06*Math.cos(3*a+phase));
@@ -120,7 +145,7 @@ function spray(compact:boolean,small:boolean,shape:number) {
       fold(p,n,index,start);
     }
   }
-  const result={body,tips:pack(),sides};
+  const result={body,tips:pack(),sides,shoulder};
   forms.set(key,result);
   return result;
 }
@@ -179,14 +204,14 @@ export function cityLinden(c:Craft,near:Craft,t:Tree) {
   const local=(a:number,r:number,y:number)=>new THREE.Vector3(r*Math.sin(a),y,r*Math.cos(a));
   let order=0;
   const pad=(batch:Craft,at:THREE.Vector3,angle:number,w:number,h:number,d:number,tone:number,small=false)=>{
-    const form=spray(compact,small,(order++ + seed)%4);
+    const form=spray(compact,small,(order++ + seed)%4,spring);
     const {body,tips}=form;
     const u=x+at.x,v=z+at.z;
     batch.plant(body,colors[tone],CITY_CROWN,u,at.y,v,w,h,d,angle);
     // Keep a permanent silhouette, wind and shade on the main shoulders.
     // The fine desktop highlights use the street's existing detail buffer.
     const fringe=!compact&&(small||tone===2)?near:batch;
-    fringe.plant(tips,colors[Math.min(tone+1,3)],CITY_LEAF,u,at.y,v,w,h,d,angle);
+    fringe.plant(tips,colors[spring?tone:Math.min(tone+1,3)],CITY_LEAF,u,at.y,v,w,h,d,angle);
     return form;
   };
   const wood=new Branches(new THREE.Color(bark));
@@ -211,7 +236,7 @@ export function cityLinden(c:Craft,near:Craft,t:Tree) {
     const arm=wood.limb([start,shoulder,elbow,tip],radius*(upper?.41:.56),radius*(market?.052:.094),
       compact?4:5,compact?5:6);
     const w=reach*(upper?.49:.442), d=.348*reach, h=depth*.256;
-    const {body,sides}=pad(c,tip,a,w,h,d,upper?1:0);
+    const {body,sides,shoulder:row}=pad(c,tip,a,w,h,d,upper?1:0);
     const turn=a+side*(.387+.084*Math.sin(phase-i));
     const spur=local(turn,(upper?.393:.502)*reach,y+depth*(upper?.113:.094));
     if(!spring||i%2===0) {
@@ -226,7 +251,7 @@ export function cityLinden(c:Craft,near:Craft,t:Tree) {
     // Pick a real edge of the indexed shell, from its lip towards the lower
     // ring. A fixed radial offset would leave fruit floating in the notches.
     const edge=(offset:number,drop:number):Point=>{
-      const row=Math.ceil(sides/2), j=Math.round(sides/4+offset);
+      const j=Math.round(sides/4+offset);
       const lip=1+row+j, under=1+row+sides+Math.floor(j*row/sides);
       const p=body.attributes.position, sn=Math.sin(a), cs=Math.cos(a);
       const dx=w*THREE.MathUtils.lerp(p.getX(lip),p.getX(under),drop);
@@ -247,7 +272,7 @@ export function cityLinden(c:Craft,near:Craft,t:Tree) {
   pad(c,head,lean,.555*reach,.232*depth,.499*reach,2);
   pad(c,local(lean-2.31,.157*reach,split+depth*.847),lean-2.31,.447*reach,.142*depth,.416*reach,2,true);
   const trunk=wood.build();
-  c.plant(trunk,bark,WOOD,x,0,z,1,1,1);
+  c.plant(trunk,bark,spring?CITY_BARK:WOOD,x,0,z,1,1,1);
   trunk.dispose();
   return anchors;
 }

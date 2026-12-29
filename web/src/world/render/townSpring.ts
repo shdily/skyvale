@@ -3,6 +3,7 @@ import { brass, cherry, Facade, pi, sides, turn, type StreetArt } from './townDe
 import { BLOSSOM_PLOTS, EAST_POST, SPRING_CARTS, SPRING_FRAMES } from './townPlan';
 import { SHOPS } from './marketLayout';
 import { cityLinden } from './painterly/cityLindens';
+import { springCitrus } from './painterly/cityCitrus';
 import { cityPlanter } from './painterly/cityPlanters';
 
 const scarlet='#e82b27',orange='#ff8d27',vermilion='#ff4524',gold='#ffce57';
@@ -70,9 +71,8 @@ function miniatureGarden(art:StreetArt,plot:typeof BLOSSOM_PLOTS[number],seed:nu
   for(const [j,b] of arms.entries()) {
     const [u,h,w]=b.edge(-.5,.66);
     if(variant===2){
-      n.puff(orange,u,h-.17*k,w,.328*k,.331*k,.33*k,LAMP);
-      const [px,py,pz]=b.edge(.5,.36);
-      n.puff(gold,px,py-.12*k,pz,.24*k,.245*k,.226*k,LAMP);
+      springCitrus(n,[u,h,w],k,false,seed+j);
+      springCitrus(n,b.edge(.5,.36),k,true,seed+j+.5);
     }else{
       flower(n,u,h,w,.391*k,j%2?cream:'#ffc2c2',j+seed);
       if(!c.compact)flower(n,...b.edge(.5,.34),.237*k,'#ffdc7d',j+seed+2);

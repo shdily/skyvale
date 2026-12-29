@@ -15,6 +15,14 @@ const cpu = (names, args, options) => add('cpu', names, args, options);
 cpu('adventure-league adventure-migration save-opaque-roundtrip adventure-progress adventure-story frame-stream render-pass-cpu sun-cascades');
 const nameInputs = ['../docs/contracts/names.md', '../README.md', '../README.zh-CN.md'];
 cpu('names', [], { inputs: nameInputs, note: 'CPU name audit only. The optional --save path is registered as names.save.' });
+cpu('player-copy', [], { inputs: [...nameInputs, '../docs/world-walks.zh-CN.md', '../docs/progress', '../docs/showcase'] });
+cpu('companion-sightlines city-citrus sky-capital-meadow', [], { nodeArgs:['--single-threaded'] });
+add('hd','companion-sightlines',['--pack','$pack'],{
+  id:'companion-sightlines.pack',variantOf:'companion-sightlines',nodeArgs:['--single-threaded'],
+});
+cpu('pipeline-deadline', [], { nodeArgs: ['--single-threaded', '--experimental-transform-types'] });
+cpu('sky-trail-visits sky-trail-beacons field-footing battle-copy', [], { nodeArgs: ['--single-threaded'] });
+cpu('sky-trail-live', ['--self-test'], { id:'sky-trail-live.self-test', variantOf:'sky-trail-live', nodeArgs:['--single-threaded'] });
 cpu('crown-architecture qa-reflection-window district-cache qa-dual-clip qa-creek-window qa-water-cost', [], { nodeArgs: ['--experimental-transform-types'] });
 cpu('qa-mirror-horizon', ['--world'], { nodeArgs: ['--experimental-transform-types'], timeout: 900 });
 cpu('preload-upload pipeline-warmup flutter-cpu chart-preparation hd-detail-transition prompt-shadow field-prompt-shadow');
@@ -264,6 +272,8 @@ game('supply-live',['--url','$url','--json','$report'],{timeout:600});
 game('passage-art-live',['--url','$url','--json','$report'],{timeout:600});
 game('medicine-trip-live',['--url','$url','--json','$report'],{timeout:600});
 game('region-palette',['--url','$url','--json','$report'],{timeout:1200});
+game('sky-trail-live', ['--url','$url','--json','$report'], {timeout:900});
+game('phone-dual-touch', ['$url'], {timeout:600});
 game('league-ladder-live',['--url','$url','--json','$report'],{
   story:'adventure-fixture',timeout:1800,note:'Trained party with empty badge wall. All league victories are played in the UI.',
 });
@@ -401,6 +411,7 @@ variant('supply-live','touch',['--url','$url','--touch','--json','$report']);
 variant('passage-art-live','touch',['--url','$url','--touch','--json','$report']);
 variant('medicine-trip-live','touch',['--url','$url','--touch','--json','$report']);
 variant('region-palette', 'touch', ['--url','$url','--touch','--json','$report']);
+variant('sky-trail-live','touch',['--url','$url','--touch','--json','$report']);
 variant('hd-live', 'touch', ['$hd-dist', '$report', 'touch']);
 for(const name of ['sky-journey-live','secret-live','merchant-live','guest-live']){
   variant(name,'touch',['--url','$url','--touch','--json','$report']);
