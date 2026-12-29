@@ -1,27 +1,168 @@
 .partner-gestures {
+  --gesture-edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --gesture-bottom: max(3dvh, calc(8px + env(safe-area-inset-bottom)));
+  --gesture-top: max(6px, calc(3px + env(safe-area-inset-top)));
+  --gesture-cell: clamp(44px, 8dvw, 62px);
+  --gesture-height: 54px;
+  --gesture-gap: 3px;
+  --gesture-padding: 5px;
   position: fixed;
-  inset: auto 0 max(4vh, calc(10px + env(safe-area-inset-bottom)));
+  inset: auto 0 var(--gesture-bottom);
+  width: max-content;
+  max-width: calc(100dvw - var(--gesture-edge) - var(--gesture-edge));
   margin: 0 auto;
   padding: 0;
-  max-width: calc(100dvw - 20px);
-  border: 1px solid #e3fff38f;
-  border-radius: 24px;
+  border: 0;
   color: #fffcdf;
-  background: #103643ed;
-  box-shadow: 0 4px 0 #10303bd4, 0 12px 26px #11375357;
-  &::backdrop { background: linear-gradient(transparent 58%, #062e401a 86%, #082e4050); }
-  & .partner-gestures__tray { display:flex; gap:4px; align-items:center; padding:6px; }
-  & span { padding-inline: 12px; font-weight:700; font-size:14px; }
-  & button {
-    display:grid; place-items:center; gap:4px; cursor:pointer; border:0; border-radius:17px;
-    width:clamp(46px, 12dvw, 66px); min-height:54px; padding:5px 1px;
-    font:inherit; font-size:13px; font-weight:700; background:transparent; color:inherit;
+  background: transparent;
+  overflow: visible;
+  &::backdrop { background: linear-gradient(transparent 72%, #062e4015 88%, #082e4042); }
+  & .partner-gestures__tray {
+    display: flex;
+    align-items: center;
+    gap: var(--gesture-gap);
+    padding: var(--gesture-padding);
+    border-radius: 23px;
+    border: 1px solid #d7ffef99;
+    background: linear-gradient(170deg, #194d57f5, #113543f7 60%, #123845f7);
+    box-shadow: inset 0 1px #eefff332, 0 3px 0 #082e38cf, 0 9px 21px #092a3e4d;
   }
-  & button:is(:hover,:focus-visible,[data-last]) { background:#e3f9df; color:#174955; }
-  & button:focus-visible { outline:2px solid #f7cd78; outline-offset:1px; }
-  & button:active { background:#fed982; }
-  & svg { width:22px; height:22px; }
+  & .partner-gestures__name {
+    padding-inline: 10px;
+    max-width: 9em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffe7aa;
+  }
+  & .partner-gestures__hint {
+    /* Keep status at the top of the safe viewport, even when the tray wraps. */
+    position: absolute;
+    inset: calc(100% + var(--gesture-bottom) - 100dvh + var(--gesture-top)) 0 auto;
+    width: max-content;
+    max-width: 100%;
+    max-height: 22dvh;
+    box-sizing: border-box;
+    overflow: auto;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+    text-align: center;
+    color: #ffedbd;
+    font-size: 13px;
+    line-height: 1.45;
+    font-weight: 600;
+    &:not(:empty) {
+      padding: 5px 13px;
+      border: 1px solid #f6d48f80;
+      border-radius: 17px;
+      background: #103542f7;
+      box-shadow: 0 3px 12px #082b3e33;
+    }
+  }
+  & button {
+    box-sizing: border-box;
+    flex: none;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 3px;
+    width: var(--gesture-cell);
+    min-width: 0;
+    min-height: var(--gesture-height);
+    padding: 3px 1px;
+    cursor: pointer;
+    touch-action: manipulation;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.18;
+    font-weight: 700;
+    white-space: nowrap;
+    letter-spacing: 0;
+  }
+  & button[data-scene] { color: #a9f0f1; }
+  & button[data-scene="recall"], & button[data-scene="call"] { color: #ffe3a1; }
+  & button[data-scene="call"] { background: #fbe19b; color: #16434b; }
+  & button:enabled:is(:focus-visible,[data-last]) { background: #e3f9df; color: #174955; }
+  & button:focus-visible { outline: 2px solid #f7cd78; outline-offset: 1px; }
+  & button:enabled:active { background: #fed982; color: #143f48; }
+  & button:disabled { opacity: .49; cursor: default; }
+  & svg { width: 22px; height: 22px; }
+  & .partner-gestures__close { color: #e1f6eb; }
+  & .partner-gestures__close svg {
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: #74bfce31;
+  }
 }
-@media (max-width:520px) {
-  .partner-gestures span { display:none; }
+@media (hover: hover) {
+  .partner-gestures button:enabled:hover { background: #e3f9df; color: #174955; }
+}
+@media (max-width: 690px) {
+  .partner-gestures .partner-gestures__name { display: none; }
+}
+@media (max-width: 550px) {
+  /* At this width every key is 44px. Query the space between both safe edges. */
+  .partner-gestures {
+    width: 100%;
+    container: partner-controls / inline-size;
+  }
+  .partner-gestures .partner-gestures__tray {
+    width: max-content;
+    max-width: 100%;
+    margin-inline: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+@media (max-width: 440px) {
+  .partner-gestures {
+    --gesture-gap: 2px;
+    --gesture-padding: 4px;
+    --gesture-height: 50px;
+    & button { font-size: 12px; }
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .partner-gestures {
+    --gesture-height: 44px;
+    --gesture-padding: 3px;
+    --gesture-gap: 2px;
+    --gesture-bottom: max(6px, calc(3px + env(safe-area-inset-bottom)));
+    & button { gap: 1px; font-size: 12px; border-radius: 14px; }
+    & svg { width: 19px; height: 19px; }
+    & .partner-gestures__hint { font-size: 12px; }
+  }
+}
+@media (max-width: 389px) {
+  .partner-gestures {
+    --gesture-edge: max(1px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --gesture-gap: 0px;
+    --gesture-padding: 2px;
+  }
+}
+/* Eight keys use up to 385px with normal gaps, or 358px with just the rim. */
+@container partner-controls (358px <= width < 385px) {
+  .partner-gestures .partner-gestures__tray[data-expanded] {
+    width: 100%;
+    padding-inline: 2px;
+    column-gap: 0;
+    justify-content: space-between;
+  }
+}
+@container partner-controls (width < 358px) {
+  .partner-gestures .partner-gestures__tray[data-expanded] {
+    display: grid;
+    grid-template-columns: repeat(4, var(--gesture-cell));
+    padding: 4px;
+    gap: 3px;
+  }
 }

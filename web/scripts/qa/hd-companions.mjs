@@ -22,6 +22,7 @@ const source = `
   export { ModelCompanion } from './src/world/nodes/ModelCompanion';
   export { createPortrait } from './src/world/nodes/CompanionPortrait';
   export { PARTNER_ACTION_SECONDS } from './src/world/nodes/partnerActions';
+  export { getPartnerContact } from './src/world/nodes/partnerContact';
   export { CompanionFieldSites } from './src/world/nodes/CompanionFieldSites';
   export { WILD_HABITATS } from './src/world/rpg/wildHabitats';
   export { streamFor } from './src/scene3d/manager/FrameStream';
@@ -169,10 +170,57 @@ function newSession(tier) {
 }
 
 function checkClip(pet, model, name) {
+  const bone = posedRoot(pet);
+  assert.equal(model.clips[Math.round(bone.position.x * 1000) - 1], name, model.entityId);
+}
+
+function posedRoot(pet) {
   let bone;
   pet.hd.root.traverseVisible(node => { if (node.isBone && node.name === 'root') bone = node; });
   assert.ok(bone, 'expected a visible, posed root bone');
-  assert.equal(model.clips[Math.round(bone.position.x * 1000) - 1], name, model.entityId);
+  return bone;
+}
+
+function checkHitRecovery(mount, model) {
+  // The fixture encodes clip numbers as millimetres of root translation.
+  // A blended value is not a clip number. Verify the actual pose on the
+  // first frame, throughout the 125 ms fade and after idle freezes.
+  const from = model.clips.indexOf('hit') + 1;
+  const to = model.clips.indexOf('idle') + 1;
+  assert.ok(from && to);
+  let elapsed = 0;
+  for (const dt of [.02, .02, .02, .02, .02, .02, .005, .02]) {
+    mount.update(dt, true, false, true, 8, true);
+    elapsed += dt;
+    const expected = T.MathUtils.lerp(from,to,T.MathUtils.smoothstep(elapsed,0,.125));
+    const actual = posedRoot(mount).position.x * 1000;
+    assert.ok(Math.abs(actual - expected) < 1e-5, 'hit recovery at ' + elapsed + 's: ' + actual + ' vs ' + expected);
+  }
+}
+
+// The fixture has an empty player root. Its sleeve envelope is .94 m,
+// or 1.22 m for the wider swing beside a rigid flying familiar. Project
+// the nearest corner of each visible part through the three turn poses.
+function cheerMark(pet, owner, mount) {
+  const group = pet.group;
+  group.updateWorldMatrix(true, true);
+  const local = group.matrixWorld.clone().invert();
+  const corner = new T.Vector3();
+  let reach = 0;
+  group.traverseVisible(node => {
+    if (!node.isMesh || !node.geometry.getAttribute('position')) return;
+    const box = new T.Box3().setFromBufferAttribute(node.geometry.getAttribute('position'))
+      .applyMatrix4(local.clone().multiply(node.matrixWorld));
+    if (box.isEmpty()) return;
+    for (const angle of [-1.20, -1.02, -.84]) {
+      corner.set(box.min.x, 0, box.max.z).multiply(group.scale)
+        .applyAxisAngle(T.Object3D.DEFAULT_UP, angle);
+      reach = Math.max(reach, -corner.x);
+    }
+  });
+  assert.ok(reach > 0, 'empty cheer envelope');
+  const sleeve = mount || pet.hd ? .94 : 1.22;
+  return owner.localToWorld(new T.Vector3(sleeve + reach + .06, 0, .34));
 }
 
 function interactions(pet, id, owner, surface, models, app, fixture) {
@@ -181,7 +229,7 @@ function interactions(pet, id, owner, surface, models, app, fixture) {
   const ground = mount || ['quadruped', 'biped'].includes(model?.rig);
   const retained = fixture.retained;
   const original = pet.hd;
-  const mark = owner.localToWorld(new T.Vector3(.50, 0, .20));
+  const slot = owner.localToWorld(new T.Vector3(.50, 0, .20));
   const world = new T.Vector3();
   const step = (dt, reduced, flying = false) => mount
     ? pet.update(dt, true, false, flying, 0, reduced, surface)
@@ -191,7 +239,10 @@ function interactions(pet, id, owner, surface, models, app, fixture) {
   for (const reduced of [false, true]) {
     for (const [action, seconds] of Object.entries(app.PARTNER_ACTION_SECONDS)) {
       assert.ok(pet.interactWithPlayer(action, owner));
+      const mark = action === 'cheer' ? cheerMark(pet, owner, mount) : slot;
       assert.ok(pet.interactionLift(action) > 0);
+      const touch = ['pet','feed','highFive'].includes(action);
+      const previous = pet.group.position.clone();
       for (let frame = 1; frame <= 40; frame++) {
         step(seconds / 40, reduced);
         assert.equal(pet.group.parent, owner);
@@ -199,12 +250,43 @@ function interactions(pet, id, owner, surface, models, app, fixture) {
         assert.equal(pet.hd, original);
         assert.equal(pet.group.scale.distanceTo(scale), 0);
         assert.equal(pet.partnerAction, frame < 40 ? action : undefined);
+        const travel = pet.group.position.distanceTo(previous);
+        assert.ok(travel < .42, 'discontinuous approach or departure');
+        fixture.maxTravel = Math.max(fixture.maxTravel ?? 0, travel);
+        previous.copy(pet.group.position);
+        if (frame === 40 || !touch) assert.equal(app.getPartnerContact(pet.group), undefined);
         pet.group.getWorldPosition(world);
         assert.ok(world.toArray().every(Number.isFinite));
         if (ground) assert.ok(Math.abs(world.y - surface.sampleVisualGround(world.x, world.z)) < .001);
         if (frame >= 11 && frame <= 28) {
-          const error = Math.hypot(world.x - mark.x, world.z - mark.z);
-          assert.ok(error < .001, id + ' ' + action + ' missed the hand by ' + error);
+          const centreError = Math.hypot(world.x - mark.x, world.z - mark.z);
+          let error = centreError;
+          if (touch) {
+            const contact = app.getPartnerContact(pet.group);
+            const probe = pet.group.userData.partnerContact;
+            assert.ok(contact?.target.isMesh && contact.point && contact.normal);
+            assert.ok(Math.abs(contact.normal.length()-1) < .001);
+            assert.equal(probe.target,contact.target.uuid);
+            assert.ok(Number.isInteger(probe.vertex));
+            // Synthetic rig fixtures omit skin weights. Public meshes are real.
+            const local = new T.Vector3().fromBufferAttribute(contact.target.geometry.attributes.position,probe.vertex);
+            error = local.distanceTo(contact.point);
+            const point = owner.worldToLocal(contact.target.localToWorld(local));
+            const small = ground && model && model.heightM * scale.y < .85;
+            // The flying high five presents a wing from the side, in a slot
+            // 5 cm wider and 3 cm farther forward than the muzzle actions.
+            const wing = !ground && action === 'highFive';
+            const offset = Math.hypot(point.x-(wing ? .45 : .40),point.z-(wing ? .33 : small ? .31 : .30));
+            if (!ground) {
+              const height = {pet:1.02, feed:.99, highFive:1.08}[action];
+              assert.ok(Math.abs(point.y-height) < .001, 'hovering surface at wrong height');
+            }
+            assert.ok(offset < (ground ? .14 : .001), 'surface outside hand approach');
+            fixture.maxContactOffset = Math.max(fixture.maxContactOffset ?? 0, offset);
+            fixture.maxHistoricalOffset = Math.max(fixture.maxHistoricalOffset ?? 0, centreError);
+            fixture.surfaceFrames = (fixture.surfaceFrames ?? 0) + 1;
+          }
+          assert.ok(error < .001, id + ' ' + action + ' contact error ' + error);
           fixture.maxReachError = Math.max(fixture.maxReachError ?? 0, error);
           fixture.contacts = (fixture.contacts ?? 0) + 1;
         }
@@ -247,7 +329,8 @@ function interactions(pet, id, owner, surface, models, app, fixture) {
     assert.ok(pet.interactWithPlayer('flight', owner));
     for (let i = 0; i < 30; i++) step(.016, false, true);
     assert.equal(pet.partnerAction, 'flight');
-    assert.ok(pet.group.position.x > 1.55 && pet.group.position.z < -.50);
+    assert.ok(Math.hypot(pet.group.position.x-3.90*pet.group.scale.x,
+      pet.group.position.y-.83,pet.group.position.z-.70)<.12,'mounted species flight formation');
     assert.ok(pet.group.position.y > .7);
     step(.5, true, true);
     assert.equal(pet.partnerAction, undefined);
@@ -293,7 +376,13 @@ async function exercise(tier) {
     mount.playAction('hit', .2);
     for (let i = 0; i < 4; i++) mount.update(.055, true, true, false, 5, true);
     checkClip(mount, model, 'hit');
-    mount.update(.02, true, false, true, 8, true);
+    checkHitRecovery(mount, model);
+    checkClip(mount, model, 'idle');
+    // Once the preceding idle has frozen, a new hit must still blend back.
+    mount.playAction('hit', .2);
+    for (let i = 0; i < 4; i++) mount.update(.055, true, false, true, 8, true);
+    checkClip(mount, model, 'hit');
+    checkHitRecovery(mount, model);
     checkClip(mount, model, 'idle');
   } else {
     assert.ok(mount.group.getObjectByName('starter-head'));
@@ -407,7 +496,9 @@ async function exercise(tier) {
   console.log(tier, { species: app.MODEL_COMPANIONS.length, covered: models.length, reads: fixture.reads,
     retained: fixture.retained, released: fixture.released, portraits: fixture.draws / 2,
     soles: fixture.soles ?? 0, maxError: fixture.maxError ?? 0,
-    responses: fixture.responses, contacts: fixture.contacts, maxReachError: fixture.maxReachError });
+    responses: fixture.responses, contacts: fixture.contacts, maxReachError: fixture.maxReachError,
+    surfaceFrames: fixture.surfaceFrames, maxContactOffset: fixture.maxContactOffset,
+    maxHistoricalOffset: fixture.maxHistoricalOffset, maxTravel: fixture.maxTravel });
 }
 
 async function reusePortrait() {

@@ -1,11 +1,17 @@
 import * as THREE from 'three';
-import { passClip } from './passClip';
+import { passClip, shadowPatches } from './passClip';
 import { worldHorizonFor } from './terrainHorizon';
 import { addOccluderFaces } from './earlyDepth';
 import { openPage, unpackPage, type PageRanges } from './districtPages';
 
 const identity = new THREE.Matrix4();
 type Part = { box: THREE.Box3; source?: THREE.Mesh };
+// These batches use identity instance transforms. The render pass and the
+// depth-floor test can share the same bounds without a second scene walk.
+const fixedParts = new WeakMap<THREE.BatchedMesh, Map<number, Part>>();
+export function staticShadowParts(batch: THREE.BatchedMesh) {
+  return fixedParts.get(batch)?.values();
+}
 const frontFirst = (a: {z:number}, b: {z:number}) => a.z-b.z;
 
 // These vertices already live in a common local frame. Keep transforms on
@@ -14,6 +20,7 @@ const frontFirst = (a: {z:number}, b: {z:number}) => a.z-b.z;
 function makeBatch(size: number, vertices: number, indices: number, material: THREE.Material) {
   const batch = new THREE.BatchedMesh(size, vertices, indices, material);
   const parts = new Map<number, Part>();
+  fixedParts.set(batch,parts);
   const clip = new THREE.Matrix4(), frustum = new THREE.Frustum();
   const translation = new THREE.Matrix4(), offset = new THREE.Vector3(), world = new THREE.Box3();
   batch.perObjectFrustumCulled = true;
@@ -24,14 +31,24 @@ function makeBatch(size: number, vertices: number, indices: number, material: TH
     // The district origin is translated, while the rocks use world coordinates.
     // Test only exact translations. Keep local boxes for the per-pass frustum.
     const atOrigin = batch.matrixWorld.equals(identity);
-    const horizon = atOrigin || translation.copyPosition(batch.matrixWorld).equals(batch.matrixWorld)
-      ? worldHorizonFor(camera) : undefined;
-    if (horizon && !atOrigin) offset.setFromMatrixPosition(batch.matrixWorld);
+    const translated = atOrigin || translation.copyPosition(batch.matrixWorld).equals(batch.matrixWorld);
+    const horizon = translated ? worldHorizonFor(camera) : undefined;
+    const patches = shadowPatches(camera);
+    if ((horizon || patches) && translated && !atOrigin) offset.setFromMatrixPosition(batch.matrixWorld);
     let keep = 0;
     for (let i = 0; i < list.length; i++) {
       const item = list[i], part = parts.get(item.start)!;
       if (part.source?.visible === false || !frustum.intersectsBox(part.box)) continue;
-      if (horizon && horizon.hides(atOrigin ? part.box : world.copy(part.box).translate(offset))) continue;
+      if (horizon || patches) {
+        const box = atOrigin ? part.box : translated ? world.copy(part.box).translate(offset)
+          : world.copy(part.box).applyMatrix4(batch.matrixWorld);
+        if (horizon?.hides(box)) continue;
+        if (patches) {
+          let j=0;
+          while (j<patches.length && !patches[j].intersectsBox(box)) j++;
+          if (j===patches.length) continue;
+        }
+      }
       list[keep++] = item;
     }
     list.length = keep;
@@ -57,15 +74,34 @@ function makeBatch(size: number, vertices: number, indices: number, material: TH
 }
 
 export function batchStones(stones: THREE.BufferGeometry[], material: THREE.Material) {
+  const steps = batchStoneSteps(stones,material);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+/** Keep the copied batch private until its complete set of per-rock bounds
+ * is ready. The caller owns the input geometries throughout assembly. */
+export function* batchStoneSteps(stones: THREE.BufferGeometry[], material: THREE.Material) {
   let vertices = 0, indices = 0;
   for (const g of stones) {
     vertices += g.attributes.position.count;
     indices += g.index!.count;
   }
   const { batch, append } = makeBatch(stones.length,vertices,indices,material);
-  for (const g of stones) append(g);
-  batch.computeBoundingSphere();
-  return batch;
+  let complete = false;
+  try {
+    for (const g of stones) {
+      yield;
+      append(g);
+    }
+    yield;
+    batch.computeBoundingSphere();
+    complete = true;
+    return batch;
+  } finally {
+    if (!complete) batch.dispose();
+  }
 }
 
 function groupKey(node: THREE.Mesh) {

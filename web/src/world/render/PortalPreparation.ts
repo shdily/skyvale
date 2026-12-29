@@ -18,9 +18,10 @@ export class PortalPreparation {
   private requested = false;
   private built = false;
   private settle!: (stage: SanctuaryStage | null) => void;
+  private release: VoidFunction;
 
   constructor(
-    private readonly stage: SanctuaryStage,
+    stage: SanctuaryStage,
     renderer: WebGLRenderer,
     link: () => Generator<number | void, void>,
     interacting: () => boolean = () => false,
@@ -43,12 +44,28 @@ export class PortalPreparation {
     const existing = new Set(programs());
     const pending = new Set<LinkedProgram>();
     const inFlight = new Set<LinkedProgram>();
+    const dispose = () => stage.dispose();
+    this.release = () => {
+      if (!parallel || !linking || stream.closed) return dispose();
+      // Chrome may still have driver completion queries outstanding for
+      // these links. Detach immediately, but keep the materials alive until
+      // the queries finish. Do not block the next district on a GL sync.
+      const waiting = programs().filter(p => !existing.has(p) && !p.isReady());
+      if (!waiting.length) return dispose();
+      stream.enqueue(() => {
+        const live = programs();
+        for (const p of waiting) if (live.includes(p) && !p.isReady()) return 'wait';
+        dispose();
+        return 'done';
+      }, false, dispose);
+    };
     let linkedAt = 0;
     let lastSubmission = 0;
     let lastFrame = -1, deadline = 0;
     let allLinked = false;
     const finish = () => {
       this.stop = this.onLink = undefined;
+      if (!pending.size) this.release = dispose;
       this.built = true;
       this.settle(stage);
       return 'done' as const;
@@ -148,7 +165,7 @@ export class PortalPreparation {
       this.assembly?.return();
     } finally {
       this.assembly = undefined;
-      this.stage.dispose();
+      this.release();
       this.settle(null);
     }
   }

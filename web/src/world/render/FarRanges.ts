@@ -3,6 +3,7 @@ import { FAR_SITES } from '../graph/outerRanges';
 import type { HeightAt } from './renderedGround';
 import { marketPaint } from './marketCraft';
 import { ScenicBatch, ScenicPlan } from './farScenery';
+import { dressPolarFirs } from './painterly/polarFirPaint';
 import { iceArch, observatory, snowGrove, whaleFjord } from './polarReach';
 import { mushroomForest, pagoda, lotusBay, redSails } from './southernCays';
 
@@ -34,6 +35,7 @@ export class FarRanges {
       const d=(feet.x-site.x)**2+(feet.z-site.z)**2;
       if(!entry.scene && d<range*range){
         entry.scene=new ScenicBatch(entry.plan,this.compact,this.material);
+        dressPolarFirs(entry.scene);
         this.group.add(entry.scene.group);
       }
       if(!entry.scene)continue;
@@ -43,7 +45,7 @@ export class FarRanges {
         entry.scene=null;
       } else {
         entry.scene.group.visible=d<(range+18)**2;
-        if(entry.scene.group.visible)entry.scene.update(dt,feet.y);
+        if(entry.scene.group.visible)entry.scene.update(dt,feet.y,feet);
       }
     }
   }

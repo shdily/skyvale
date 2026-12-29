@@ -181,28 +181,68 @@ type ArchProfile = 'pointed' | 'round' | 'vista' | 'lunar';
 export function cutStoneArchGeometry(radius:number, width:number, depth:number, profile:ArchProfile, segments=13) {
   const center = radius * 0.35;
   const steps = Math.max(profile === 'vista' ? 8 : 5, Math.ceil(radius * 1.45));
-  const pos: number[] = [], uv: number[] = [], size: number[] = [];
+  // Two dressed faces and four side walls. Each rim shares its inside
+  // vertices with the flat face so a single chamfer can roll into the light.
+  const blocks = profile === 'round' ? Math.max(0, Math.ceil(segments)) : steps * (profile === 'pointed' ? 2 : 4);
+  const vertices = blocks * 40;
+  const pos = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3);
+  const uv = new Float32Array(vertices * 2), size = new Float32Array(vertices * 3);
+  const indices = new (vertices < 65536 ? Uint16Array : Uint32Array)(blocks * 84);
+  let cursor = 0, index = 0;
   const point = (side: number, rad: number, t: number, z: number) => {
     const a = Math.acos(center / rad) * t;
     return new THREE.Vector3(side * (rad * Math.cos(a) - center), rad * Math.sin(a), z);
   };
-  function face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, seed: number) {
-    const corners = [a,b,c,d], coords = [[0,0],[1,0],[1,1],[0,1]];
-    const w = (a.distanceTo(b) + c.distanceTo(d)) / 2;
-    const h = (a.distanceTo(d) + b.distanceTo(c)) / 2;
-    for (const i of [0,1,2,0,2,3]) {
-      pos.push(...corners[i].toArray());
-      uv.push(...coords[i]);
-      size.push(w,h,seed);
-    }
+  function vertex(x:number,y:number,z:number,nx:number,ny:number,nz:number,
+    u:number,v:number,w:number,h:number,seed:number) {
+    const i = cursor * 3;
+    pos[i] = x; pos[i+1] = y; pos[i+2] = z;
+    normal[i] = nx; normal[i+1] = ny; normal[i+2] = nz;
+    size[i] = w; size[i+1] = h; size[i+2] = seed;
+    uv[cursor*2] = u; uv[cursor*2+1] = v;
+    cursor++;
   }
+  function quad(a:number,b:number,c:number,d:number) {
+    indices[index++] = a; indices[index++] = b; indices[index++] = c;
+    indices[index++] = a; indices[index++] = c; indices[index++] = d;
+  }
+  const us = [0,1,1,0], vs = [0,0,1,1];
   function wedge(front: THREE.Vector3[], seed: number) {
-    const back = front.map(p => new THREE.Vector3(p.x,p.y,-p.z));
-    face(front[0],front[1],front[2],front[3],seed);
-    face(back[3],back[2],back[1],back[0],seed);
+    const [a,b,c,d] = front, z = a.z;
+    const lengths = [a.distanceTo(b),b.distanceTo(c),c.distanceTo(d),d.distanceTo(a)];
+    const w = (lengths[0]+lengths[2])*.5, h = (lengths[1]+lengths[3])*.5;
+    // Keep the old chord at the shoulder, right through the crown and down
+    // to the spring. Slender lunar fillets need proportionally smaller cuts.
+    const bevel = Math.min(.038+.012*seed, .12*w, .12*h, .28*z);
+    const shoulder = z - .75*bevel, pad = (z-shoulder)/(2*z);
+    const face = cursor;
+    for (let i = 0; i < 4; i++) {
+      const u = us[i] ? 1-bevel/w : bevel/w, v = vs[i] ? 1-bevel/h : bevel/h;
+      const x = (1-v)*(a.x+(b.x-a.x)*u) + v*(d.x+(c.x-d.x)*u);
+      const y = (1-v)*(a.y+(b.y-a.y)*u) + v*(d.y+(c.y-d.y)*u);
+      vertex(x,y,z,0,0,1,u,v,w,h,seed);
+      vertex(x,y,-z,0,0,-1,u,1-v,w,h,seed);
+    }
+    quad(face,face+2,face+4,face+6);
+    quad(face+7,face+5,face+3,face+1);
     for (let j = 0; j < 4; j++) {
-      const k = (j+1) % 4;
-      face(front[k],front[j],back[j],back[k],seed);
+      const k = (j+1) % 4, p = front[j], q = front[k], len = lengths[j];
+      const nx = (q.y-p.y)/len, ny = (p.x-q.x)/len;
+      const rim = cursor;
+      // These unit normals are tilted towards the end face. Each stone
+      // keeps one continuous UV panel through the bevel, including its inlay.
+      vertex(p.x,p.y,shoulder,nx*.96,ny*.96,.28,us[j],vs[j],w,h,seed);
+      vertex(q.x,q.y,shoulder,nx*.96,ny*.96,.28,us[k],vs[k],w,h,seed);
+      vertex(p.x,p.y,-shoulder,nx*.96,ny*.96,-.28,us[j],1-vs[j],w,h,seed);
+      vertex(q.x,q.y,-shoulder,nx*.96,ny*.96,-.28,us[k],1-vs[k],w,h,seed);
+      quad(rim,rim+1,face+2*k,face+2*j);
+      quad(rim+3,rim+2,face+2*j+1,face+2*k+1);
+      const wall = cursor;
+      vertex(q.x,q.y,shoulder,nx,ny,0,0,pad,len,2*z,seed);
+      vertex(p.x,p.y,shoulder,nx,ny,0,1,pad,len,2*z,seed);
+      vertex(p.x,p.y,-shoulder,nx,ny,0,1,1-pad,len,2*z,seed);
+      vertex(q.x,q.y,-shoulder,nx,ny,0,0,1-pad,len,2*z,seed);
+      quad(wall,wall+1,wall+2,wall+3);
     }
   }
   if (profile === 'round') {
@@ -248,10 +288,11 @@ export function cutStoneArchGeometry(radius:number, width:number, depth:number, 
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
-  geometry.setAttribute('cutSize', new THREE.Float32BufferAttribute(size,3));
-  geometry.computeVertexNormals();
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normal,3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv,2));
+  geometry.setAttribute('cutSize', new THREE.BufferAttribute(size,3));
+  geometry.setIndex(new THREE.BufferAttribute(indices,1));
   return geometry;
 }
 

@@ -20,7 +20,7 @@ const bundle = buildSync({
   define: { 'import.meta.env': JSON.stringify({ MODE: 'production', DEV: false }) },
   stdin: {
     contents: [
-      "export { DirectionalLight, Vector2, Vector3, Vector4 } from 'three'",
+      "export { Color, DirectionalLight, Vector2, Vector3, Vector4 } from 'three'",
       "export { useSettings } from './src/app/settings'",
       "export { ADVENTURE_GATES } from './src/world/render/adventureLocations'",
       "export { REQUIRED_NAME, PACK_PATH } from './scripts/hdPack'",
@@ -113,8 +113,10 @@ for (const [up, moonlight, layer, density] of mistCases) {
 const camera = new api.Vector3(), channel = new api.Vector3(-9, 23, 59);
 const layerMat = () => ({ uniforms: { uOpacity: {} } });
 const weather = Object.assign(Object.create(api.WeatherSystem.prototype), {
-  clock: 0, field: u, travel: new api.Vector2(), layers: new api.Vector4(), moonlight: 0,
+  clock: 0, strikeSerial: 0, field: u, travel: new api.Vector2(), layers: new api.Vector4(), moonlight: 0,
   rainMesh: {}, rainbowMesh: {}, snowFinePoints: {}, snowExtras: [], mistGroup: {}, lowCapacity: true,
+  clearMist: new api.Color(), mistTarget: new api.Color(), westernSun: 1,
+  mistMat: { uniforms: { uColor: { value: new api.Color() }, uOpacity: { value: 0 } } },
   rainMat: { uniforms: { uTime: {}, uCamPos: { value: new api.Vector3() }, uOpacity: {} } },
   lightningDirection: new api.Vector3(), lightningSource: new api.Vector3(), lanternSprites: [],
   lightningBolts: [{ group: {}, origin: channel, x: channel.x, z: channel.z, channel,
@@ -158,6 +160,7 @@ for (const reduced of [false, true]) {
   assert.ok(reduced ? peak > .119 && peak <= .12 : peak === 1);
   flashes.push({ reduced, peaks, peak });
 }
+assert.equal(weather.strikeSerial, 2);
 assert.ok(maxRainError < 1e-12);
 // A change of direction at the same instant must not relocate the bank.
 const held = cloud.clone();

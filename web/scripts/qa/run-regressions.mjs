@@ -10,8 +10,8 @@ import { auditManifest, auditInput, inputKeys } from './regression/preflight.mjs
 
 const runnerRoot = fileURLToPath(new URL('../../', import.meta.url));
 process.chdir(runnerRoot);
-const args = Object.fromEntries('group only out url play-url dev-url previous-url instrumented-url dist probes checkpoint save landmarks reference stations timeout python hd-dist pack mapping baseline-dir atlas check-root history-root'.split(' ').map(k => [k, { type: 'string' }]));
-const { values: flags } = parseArgs({ options: { ...args, help: { type: 'boolean' }, list: { type: 'boolean' }, check: { type: 'boolean' }, 'require-pack': { type: 'boolean' } } });
+const args = Object.fromEntries('group only out url play-url play-dist dev-url previous-url instrumented-url dist probes checkpoint save landmarks reference stations timeout python hd-dist pack mapping baseline-dir atlas check-root history-root'.split(' ').map(k => [k, { type: 'string' }]));
+const { values: flags } = parseArgs({ options: { ...args, help: { type: 'boolean' }, list: { type: 'boolean' }, check: { type: 'boolean' }, attest: { type: 'boolean' }, 'require-pack': { type: 'boolean' } } });
 if (flags.help) {
   console.log([
     '在 web 目录使用 Node 24 运行。默认只运行 CPU，所有子进程逐个执行。',
@@ -21,9 +21,11 @@ if (flags.help) {
     '',
     '--group 可选 cpu、build、browser、render、hd、study、legacy、performance、material、support 或 all。',
     '--list 列出参数。--check 只核对清单、代码、依赖和本地文件，不启动浏览器或探测服务器。',
+    '--attest 在实跑批次前后分别核对本机源码、依赖、产物和指定预览响应。核对失败仅标为未确认，保留原始测试结果。',
     '--check-root 仅配合 --check 或 --list 使用，指定集成后的 web 目录。报告仍写入运行器所在工作区。',
     '全量执行前须有独占的浏览器测试时段。先启动 OSS 本地预览，然后沿用预检命令并移除 --check。',
     '--url 指定 OSS 预览。--play-url 可单独指定试玩构建，默认使用同站的 ?playtest=1。',
+    '--play-dist 配合 --attest 指定试玩预览自己的构建目录，省略时仍按 --dist 进行比对。',
     '--dist 指向 OSS 构建目录。--hd-dist 指向生产精模构建。全套会对两者分别运行纯净度、数值和双端帧率测试。',
     'world-source-current 和 world-source-current.hd 在内存重建当前版本。world-source-audit 单列为旧版打包检查。',
     'field-journey 分别检查 OSS 和精模包的桌面、触屏任务。四项均要求真实硬件和独占的浏览器时段。',
@@ -60,6 +62,12 @@ const providers = {
   checkpoint: ['campaign-opening', 'after-architecture.json'],
 };
 const selected = manifest.filter(job => (group === 'all' || job.group === group) && (!only || only.includes(job.id)));
+// The current route produces authentic unedited IndexedDB records without
+// depending on the optional historical teaching campaign.
+if (selected.some(j => j.id === 'adventure-campaign')) {
+  providers.save = ['adventure-campaign', 'after-ending.json'];
+  providers.checkpoint = ['adventure-campaign', 'before-final-boss.json'];
+}
 if (only && selected.length !== new Set(only).size) {
   throw Error('Some requested cases are outside --group ' + group + '. Use --group all --only ' + flags.only);
 }
@@ -105,13 +113,14 @@ const shared = {
   'baseline-touch': join(baseline, 'wave0-touch.json'),
   atlas: at(flags.atlas),
   'hd-dist': at(flags['hd-dist']),
+  'play-dist': at(flags['play-dist']),
   dist: resolve(flags.dist || 'dist'), probes: at(flags.probes), checkpoint: at(flags.checkpoint),
   save: at(flags.save), reference: at(flags.reference), landmarks: at(flags.landmarks),
 };
 function save() {
   run.elapsedMs = Date.now() - started;
   run.counts = Object.fromEntries(['Pass','Fail','Blocked','Review'].map(s => [s, run.results.filter(r => r.status === s).length]));
-  run.complete = run.results.length === jobs.length && !abort.signal.aborted;
+  run.complete = run.results.length === jobs.length && !abort.signal.aborted && run.attestation?.state !== 'pending';
   run.nonTestItems = run.results.filter(r => r.excluded).length;
   run.hasUnknownScripts = !!(audit.missing.length || audit.unknown.length);
   writeFileSync(join(destination, 'summary.json'), JSON.stringify(run, null, 2) + '\n');
@@ -121,6 +130,15 @@ function save() {
 }
 console.log('Output', destination);
 save();
+// Keep both input scans entirely outside case timers and all frame probes.
+let finishAttestation;
+if (flags.attest && !flags.check) {
+  try {
+    const {beginAttestation}=await import('./regression/attestation.mjs');
+    finishAttestation=await beginAttestation({web:runnerRoot,jobs,shared,flags,run});
+  } catch { run.attestation={state:'unverified',reason:'before-scan'}; }
+  save();
+}
 for (const job of jobs) {
   if (abort.signal.aborted) break;
   const start = Date.now(), dir = join(destination, job.id), log = join(dir, 'run.log');
@@ -158,7 +176,7 @@ for (const job of jobs) {
       if (flags[key]) argv.push(name, resolve(flags[key]));
     }
     argv.push('--require-pack');
-    const pack = resolve(flags.pack || baseEnv.SKYVALE_ASSET_PACK_DIR || 'private-assets/hd-pack');
+    const pack = shared.pack;
     if (!existsSync(join(pack, 'pack-manifest.json'))) problems.push('Missing production pack-manifest.json in --pack');
     if (!flags['hd-dist']) problems.push('Missing --hd-dist for the production output check');
     for (const key of ['hd-dist', 'pack', 'mapping']) {
@@ -170,7 +188,7 @@ for (const job of jobs) {
   if (job.file.endsWith('/world-source-current.mjs')) {
     extra.QA_PYTHON = python;
     if (job.id === 'world-source-current.hd') {
-      const pack = resolve(flags.pack || baseEnv.SKYVALE_ASSET_PACK_DIR || 'private-assets/hd-pack');
+      const pack = shared.pack;
       if (!existsSync(join(pack,'pack-manifest.json'))) problems.push('Missing production pack-manifest.json in --pack');
       if (flags.pack) extra.SKYVALE_ASSET_PACK_DIR = pack;
     }
@@ -236,6 +254,12 @@ for (const job of jobs) {
   console.log(status, item.id, item.elapsedMs + 'ms', reason);
   save();
 }
+if (finishAttestation) {
+  try { run.attestation=abort.signal.aborted ? {state:'unverified',reason:'interrupted'} : await finishAttestation(); }
+  catch { run.attestation={state:'unverified',reason:'after-scan'}; }
+  save();
+}
+if (run.attestation) console.log('Attestation',run.attestation.state,run.attestation.count||0);
 console.log('Summary', run.counts, 'elapsed', run.elapsedMs + 'ms');
 const incompleteInventory = (audit.missing.length || audit.unknown.length) && group === 'all' && !only;
 if (incompleteInventory) console.error('Incomplete inventory', audit);

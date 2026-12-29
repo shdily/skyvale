@@ -2,16 +2,16 @@
 // 野外精灵参战桥接（RosterFighter 适配器）
 // ----------------------------------------------------------------------------
 // 把 PetInstance + roster 技能状态（loadout / 技能书）适配为 petBattle.PetFighter
-// 兼容对象，让 51 物种野外精灵（uid 索引）能进入回合制战斗循环。
+// 兼容对象，让 87 种野外精灵（按 uid 索引）能进入回合制战斗循环。
 // 对应 docs/world-rpg-architecture §1.2 的预留设计。
 //
 // 设计要点：
 // · id：用 PetInstance.uid 受控转型为 CompanionId。不放宽 PetFighter.id 类型为
 //   `CompanionId | string`——那会波及 PetBattlePanel / PartnerMark 等禁改 UI 文件；
-//   uid 永远查不到知识伙伴定义（companionById → undefined），由 petBattle 的
-//   `companionById(...)?.ability ?? role ?? 'assist'` 兜底，13 只知识伙伴零回归。
+//   uid 查不到旅途伙伴定义（companionById → undefined），由 petBattle 的
+//   `companionById(...)?.ability ?? role ?? 'assist'` 兜底。13 位旅途伙伴仍按自身能力判定。
 // · role：species.role 是风味称号（如「疾风幼雏」），无法直接映射三定位，
-//   按种族六维推断（inferRole，51 物种分布 assist 20 / guard 16 / flight 15）。
+//   按种族六维推断（inferRole，87 种中 assist 38 / guard 26 / flight 23）。
 // · 数值刻度：六维 → petStats.toCombatProfile（hp≈100–220 / power≈15–60 /
 //   speed≈8–24），与现有 petBattle 刻度一致；六维原值随 RosterFighter.meta
 //   携带，供 worldBattle 的 skillsExpanded 伤害公式（computeDamage）使用。

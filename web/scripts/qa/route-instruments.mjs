@@ -38,7 +38,12 @@ try {
     };
     const press=el=>touch?el.tap():el.click();
     const curtain=page.locator('.turn-phone:modal');
-    await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
+    const entry=new URL(url);
+    // Preview unlocks both gates. Exercise the locked route and its journal
+    // warning on a fresh adventure save, keeping desktop on the supplied URL.
+    if(touch)entry.searchParams.set('playtest','0');
+    entry.hash='/world';
+    await page.goto(entry.href,{waitUntil:'domcontentloaded'});
     if(touch) {
       await curtain.waitFor({timeout:30000});
       await page.keyboard.press('Escape');
@@ -52,7 +57,18 @@ try {
     const mission=page.locator('.world__mission-bearing');
     const menu=page.locator('.world__travel-toggle');
     const mail=page.locator('.voyage-mail');
-    await press(page.locator('.explore-fold'));
+    const fold=page.locator('.explore-fold');
+    if(touch){
+      assert.deepEqual(await page.evaluate(()=>[window.__worldPerf.gate1,window.__worldPerf.gate2]),[false,false]);
+      assert.equal(await page.locator('.world').getAttribute('data-playtest'),null);
+      // The sidebar control lives in the drawer in landscape.
+      await press(menu);
+      assert.equal(await menu.getAttribute('aria-expanded'),'true');
+    }
+    assert.equal(await fold.getAttribute('aria-expanded'),'false');
+    await press(fold);
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    assert.equal(await page.locator('.world').getAttribute('data-panels'),'expanded');
     await mission.waitFor();
     assert.equal(await mission.getAttribute('aria-expanded'),'false');
     await shot('start-hud');
@@ -87,6 +103,7 @@ try {
       await press(log.getByRole('button',{name:'手记',exact:true}));
       await press(log.getByRole('navigation',{name:'营地快捷通行'}).getByRole('button',{name:'银叶林海'}));
       await page.locator('.toast-stack').getByText(/先完成萤晶洞窟/).waitFor();
+      assert.equal(await page.locator('.world').getAttribute('data-land'),'sector-start');
       await shot('warning');
       if(await log.isVisible())await press(log.getByRole('button',{name:'关闭旅图'}));
       await page.locator('.toast').waitFor({state:'hidden'});

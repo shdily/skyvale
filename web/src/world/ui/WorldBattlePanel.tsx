@@ -53,8 +53,9 @@ const skillIcon = (pet: PetFighter, id: string): VoyageMark =>
 /** 技能展示信息：核心四技走 moveInfo；槽位技能按 skillsExpanded → petSpecies 招式表解析。 */
 function skillView(pet: PetFighter, id: string): { name: string; note: string } {
   if (CORE.includes(id)) {
-    const move = moveInfo(pet, id);
-    return { name: id === 'signature' ? moveDefById(pet.signature)?.name ?? '招牌技' : move.name, note: move.note };
+    const signature = id === 'signature' ? moveDefById(pet.signature) : undefined;
+    const move = signature ?? moveInfo(pet, id);
+    return { name: move.name || '招牌技', note: move.note };
   }
   const expanded = skillById(id);
   if (expanded) return { name: expanded.name, note: expanded.desc };
@@ -87,7 +88,12 @@ function Health({ unit, foe = false, partnerId, cue }: {
       <i style={{ width: percent + '%', backgroundColor: percent < 25 ? '#ff9072' : undefined }} />
     </div>
     <div>
-      <small>{'boss' in unit ? '野外异象 · Lv.' + unit.level : 'Lv.' + (unit.level ?? 1) + ' · 共鸣 ' + unit.charge + '/3'}</small>
+      {'boss' in unit
+        ? unit.healsLeft === undefined ? <small>野外异象 · Lv.{unit.level}</small>
+          : <small title="每场只能回复一次。回合开始时，体力不高于一半才会使用。">
+            Lv.{unit.level} · {unit.healsLeft ? '半血回复 ×1' : '回复已用尽'}
+          </small>
+        : <small>Lv.{unit.level ?? 1} · 共鸣 {unit.charge}/3</small>}
       {!('boss' in unit) && <span className="duel__gems" aria-hidden="true">{[1, 2, 3].map(n =>
         <i key={n} data-lit={unit.charge >= n} />)}</span>}
       <strong>{unit.hp} / {unit.max}</strong>
@@ -132,11 +138,15 @@ export function WorldBattlePanel({ initial, pets, onBeat, onVictory, onLeave, on
     if (!busy && !panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [busy, picker, leaving, state.result]);
 
-  const choose = (action: WorldBattleAction) => {
-    if (locked.current) return;
-    const beats = playWorldTurn(state, action);
+  const choose = (action: WorldBattleAction | 'retry') => {
+    if (locked.current || (action === 'retry' && !lost)) return;
+    // Keep the returning individual and the health meters on the same beat.
+    const beats: WorldBattleBeat[] = action === 'retry'
+      ? [{ state: initial, source: 'swap', text: initial.team[initial.active].name + '再次应声上场', damage: 0 }]
+      : playWorldTurn(state, action);
     if (!beats.length) return;
     showPicker(false);
+    if (action === 'retry') setPlanning(false);
     setBusy(true);
     locked.current = true;
     const show = (index: number) => {
@@ -156,13 +166,6 @@ export function WorldBattlePanel({ initial, pets, onBeat, onVictory, onLeave, on
       }, () => show(index + 1));
     };
     show(0);
-  };
-
-  const rematch = () => {
-    setState(initial);
-    const text = initial.team[initial.active].name + '再次应声上场';
-    setMessage(text);
-    onBeat({ state: initial, source: 'swap', text, damage: 0 });
   };
 
   const claimReward = () => {
@@ -227,7 +230,7 @@ export function WorldBattlePanel({ initial, pets, onBeat, onVictory, onLeave, on
       {!busy && (won || lost || fled || leaving) ? <div className="duel__outcome">
         {won ? <button className="duel__primary" onClick={claimReward}>领取奖励 · 经验 +{state.expGained}</button>
         : lost ? <>
-          <button className="duel__primary" onClick={rematch}>再战一次</button>
+          <button className="duel__primary" onClick={() => choose('retry')}>再战一次</button>
           <button onClick={() => { team.release(); onLeave(); }}>撤离战斗</button>
         </>
         : fled ? <>

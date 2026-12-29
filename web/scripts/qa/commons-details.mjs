@@ -42,7 +42,7 @@ try {
     const mesh=name=>camp.group.getObjectByName(name);
     const props=names.map(mesh);
     const footings=camp.obstacles.filter(o=>o.footing);
-    assert.equal(footings.length,8);
+    assert.equal(footings.length,12);
     let triangles=0,released=0,paints=0;
     for(const [i,m] of props.entries()){
       assert.ok(m?.isMesh,names[i]);

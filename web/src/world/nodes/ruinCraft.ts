@@ -82,7 +82,7 @@ export class RuinCraft {
   private vertices = 0;
   private indices = 0;
 
-  private add(shape: THREE.BufferGeometry, tint: string, finish: number, p: Point, size: Point,
+  add(shape: THREE.BufferGeometry, tint: string, finish: number, p: Point, size: Point,
     rz = 0, ry = 0, rx = 0, rotation?: THREE.Quaternion) {
     const transform = new THREE.Matrix4().compose(local.fromArray(p),
       rotation ?? axis.setFromEuler(angles.set(rx,ry,rz,'YXZ')), half.fromArray(size));
@@ -130,7 +130,15 @@ export class RuinCraft {
   }
 
   finish() {
-    const g = new THREE.BufferGeometry();
+    const steps = this.finishSteps();
+    let result = steps.next();
+    while (!result.done) result = steps.next();
+    return result.value;
+  }
+
+  /** Stage only CPU arrays until the last step. A cancelled bake can be
+   * restarted from the same authored pieces without a partial geometry. */
+  *finishSteps(): Generator<void, THREE.BufferGeometry> {
     const vertices = this.vertices;
     const xyz = new Float32Array(vertices*3), norm = new Int8Array(vertices*3);
     const coords = new Float32Array(vertices*3), extents = new Float32Array(vertices*4);
@@ -138,7 +146,9 @@ export class RuinCraft {
     const index = vertices < 65536 ? new Uint16Array(this.indices) : new Uint32Array(this.indices);
     const hue = new THREE.Color();
     let first = 0, cursor = 0, seed = 0;
-    for (const {shape, tint, finish, transform, size} of this.parts) {
+    const box = new THREE.Box3();
+    const point = new THREE.Vector3();
+    function write({shape, tint, finish, transform, size}: Piece) {
       const {position, normal: n} = shape.attributes;
       if (!shape.boundingBox) shape.computeBoundingBox();
       shape.boundingBox!.getCenter(middle);
@@ -160,18 +170,49 @@ export class RuinCraft {
         extents[k] = half.x*size[0]; extents[k+1] = half.y*size[1]; extents[k+2] = half.z*size[2]; extents[k+3] = seed;
         paint[k] = r; paint[k+1] = green; paint[k+2] = b; paint[k+3] = finish;
       }
-      if (shape.index) for (const id of shape.index.array) index[cursor++] = first + id;
-      else for (let i = 0; i < position.count; i++) index[cursor++] = first + i;
+      if (shape.index) {
+        const ids = shape.index.array;
+        for (let j = 0; j < ids.length; j++) index[cursor++] = first + ids[j];
+      } else {
+        for (let j = 0; j < position.count; j++) index[cursor++] = first + j;
+      }
       first += position.count;
     }
+
+    let allowance = 0;
+    for (const piece of this.parts) {
+      // Never suspend with live shared transform scratch. Other ruin builders
+      // may run between successive steps.
+      const count = piece.shape.attributes.position.count;
+      if (allowance < count) {
+        yield;
+        allowance = 192;
+      }
+      allowance -= count;
+      write(piece);
+    }
+    // Match Three's Box3 and Sphere passes on the rounded positions.
+    for (let i = 0; i < xyz.length; i += 3) {
+      if (i % 1536 === 0) yield;
+      box.expandByPoint(point.fromArray(xyz,i));
+    }
+    const sphere = new THREE.Sphere();
+    box.getCenter(sphere.center);
+    let maxDistance = 0;
+    for (let i = 0; i < xyz.length; i += 3) {
+      if (i % 1536 === 0) yield;
+      maxDistance = Math.max(maxDistance, sphere.center.distanceToSquared(point.fromArray(xyz,i)));
+    }
+    sphere.radius = Math.sqrt(maxDistance);
+    const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(xyz,3));
     g.setAttribute('normal', new THREE.BufferAttribute(norm,3,true));
     g.setAttribute('pieceCoord', new THREE.BufferAttribute(coords,3));
     g.setAttribute('pieceExtent', new THREE.BufferAttribute(extents,4));
     g.setAttribute('pigment', new THREE.BufferAttribute(paint,4,true));
     g.setIndex(new THREE.BufferAttribute(index,1));
-    g.computeBoundingBox();
-    g.computeBoundingSphere();
+    g.boundingBox = box;
+    g.boundingSphere = sphere;
     this.parts.length = 0;
     this.vertices = this.indices = 0;
     return g;

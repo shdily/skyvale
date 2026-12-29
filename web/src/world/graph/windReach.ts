@@ -2,8 +2,8 @@
 export const RIDGE_EDGE = -185;
 export const NORTH_EDGE = -304;
 export const CITY_WARP = {
-  id:'sky-windward', sectorId:'sector-arch', name:'云帆天城', sky:true,
-  x:198, z:-201, landing:{x:198,z:-195.4,name:'天城南台'}, hint:'沿北坡的金边风桥上城。西塔藏着白昼的风，东塔留着夜里的风。',
+  id:'sky-windward', sectorId:'sector-arch', name:'云帆驿', sky:true,
+  x:198, z:-201, landing:{x:198,z:-195.4,name:'驿站南台'}, hint:'沿北坡的金边风桥到驿站。西塔藏着白昼的风，东塔留着夜里的风。绕到东塔外沿可乘风升至天空之城。',
 } as const;
 
 export const PLATFORMS = {
@@ -114,10 +114,44 @@ const pillars=[
   ...GALLERIES.flatMap(g=>g.columns),
   ...WATCHES,...INSTRUMENTS.map(p=>({...p,radius:.94,height:3.8})),
 ];
-/** Keep pillars solid at their real heights and leave the valley floor accessible. */
+// Match WindCity.crossing in the sloping span's local frame. Its level
+// aprons run onto the landing discs, but the rails stop at the end posts.
+function hitsWindRail(s:SkySpan,x:number,z:number,pad:number,y?:number) {
+  const dx=x-s.a.x, dz=z-s.a.z;
+  const d=dx*s.ux+dz*s.uz;
+  const endGap=Math.max(0,s.start-d,d-s.end);
+  if(endGap>pad+.28)return false;
+  const across=Math.abs(dx*s.uz-dz*s.ux);
+  const edge=Math.abs(across-(s.half-.21));
+  if(edge>pad+.325)return false;
+  const above=y===undefined?0:y-deckHeight(s,d);
+  // Keep a continuous footprint from the stone curb to the handrail.
+  // A jumping walker must not land wedged inside the wider curb. Account
+  // for the rise across the uphill half of the travel cylinder.
+  const rise=pad*(1+s.slope);
+  if(above>=-.35-rise && above<=1.12+rise) {
+    const curb=Math.max(0,Math.abs(across-(s.half-.27))-.265);
+    if(curb*curb+Math.max(0,endGap-.12)**2<=pad*pad)return true;
+  }
+  // Every second post carries a taller lamp. Do not extend its cap over
+  // the entire crossing or a low flight between lamps would hit empty air.
+  const length=s.end-s.start, bays=Math.ceil(length/3.3);
+  const i=Math.max(0,Math.min(bays,Math.round((d-s.start)*bays/length)));
+  const post=s.start+i*length/bays;
+  const height=y===undefined?0:y-deckHeight(s,post);
+  if(height<-.26-pad || height>(i%2 ? 1.31 : 1.99)+pad)return false;
+  const along=Math.abs(d-post);
+  if(Math.max(0,along-.28)**2+Math.max(0,edge-.28)**2+
+     Math.max(0,height-1.31,-.26-height)**2<=pad*pad)return true;
+  return i%2===0 && Math.max(0,along-.22)**2+Math.max(0,edge-.22)**2+
+    Math.max(0,height-1.99,1.30-height)**2<=pad*pad;
+}
+
+/** Keep rails and pillars solid at their real heights and leave the valley accessible. */
 export function blockedInWindCity(x:number,z:number,clearance:number,eyeY?:number){
-  if (z> -175) return false;
-  if (z> -197 || x<140 || x>260) return false;
+  if (z> -175 || z< -298 || x<114 || x>260) return false;
+  for(const s of SPANS)if(hitsWindRail(s,x,z,clearance,eyeY))return true;
+  if (z> -197 || x<140) return false;
   for(const p of pillars){
     const dx=x-p.x,dz=z-p.z;
     if(dx*dx+dz*dz>(clearance+p.radius)**2) continue;

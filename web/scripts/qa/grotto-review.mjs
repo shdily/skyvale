@@ -20,7 +20,9 @@ const browser=await chromium.launch({channel:'chrome'});
 try {
   for (const mode of ['direct','approach','compact']){
     const compact=mode==='compact';
-    const page=await browser.newPage({storageState,viewport:compact?{width:844,height:390}:{width:1920,height:1080},deviceScaleFactor:1});
+    const viewport=compact?{width:844,height:390}:{width:1920,height:1080};
+    const page=await browser.newPage({storageState,viewport,screen:viewport,hasTouch:compact,
+      isMobile:compact,deviceScaleFactor:1});
     page.on('pageerror',e=>report.errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())});
     await page.addInitScript({content:outputFiles[0].text+'\nwindow.courtMath=courtMath;'});
@@ -197,6 +199,7 @@ try {
       const events=window.courtEvents;
       const first=events.find(t=>t.name==='render' && t.start>=start);
       return {low:window.__worldPerf.sanctuaryLowSpec,meshes,triangles,pbr,materials:materials.size,
+        touch:matchMedia('(pointer: coarse)').matches,ram:navigator.deviceMemory,cores:navigator.hardwareConcurrency,
         bridge,sockets,decks,points,misses,maxError,firstRenderMs:first.start+first.dt-start,
         events:events.filter(t=>t.name==='compile'||t.dt>8||t===first)};
     },{...timing,dawn});
@@ -311,7 +314,14 @@ try {
   }
   assert.deepEqual(report.errors,[]);
   for(const s of report.samples) {
-    assert.equal(s.low,s.mode==='compact');
+    // Memory may change the upload budget. The room keeps its authored detail.
+    assert.equal(s.touch,s.mode==='compact',s.mode+' input');
+    assert.equal(s.low,false,s.mode+' unexpectedly reduced room detail');
+    if(s.mode==='compact') assert.deepEqual([s.ram,s.cores],[2,4]);
+    for(const key of ['meshes','triangles','materials','points']) {
+      assert.ok(s[key]>0,s.mode+' missing '+key);
+      assert.equal(s[key],report.samples[0][key],s.mode+' '+key+' differs from direct entry');
+    }
     assert.equal(s.pbr,0);
     assert.equal(s.misses,0);
     assert.ok(s.maxError<.04);

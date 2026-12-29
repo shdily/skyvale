@@ -87,7 +87,7 @@ try {
     const button=page.locator('.world__mission-switch');
     if (await button.isVisible()) {
       if(width===667) await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});
-      await button.tap();
+      if(touch)await button.tap();else await button.click();
       await page.waitForTimeout(280);
       await snap('hint');
       assert.equal(await button.getAttribute('aria-expanded'),'true');

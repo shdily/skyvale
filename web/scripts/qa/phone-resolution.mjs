@@ -17,7 +17,7 @@ try {
   const page=await browser.newPage({viewport,screen:viewport,deviceScaleFactor:3,hasTouch:true,isMobile:true});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',e=>{if(e.type()==='error'||/GL_INVALID|context lost/i.test(e.text()))errors.push(e.text())});
+  page.on('console',e=>{if(e.type()==='error'||/GL_INVALID|Shader Error|context lost/i.test(e.text()))errors.push(e.text())});
   await page.addInitScript(()=>{
     const next=window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame=fn=>window.slowFrames?next(()=>next(fn)):next(fn);
@@ -25,7 +25,7 @@ try {
     window.__THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
       if(!r.isWebGLRenderer)return;
       const draw=r.render;
-      let water, reflected=0;
+      let water, reflected=0, target;
       r.render=function(scene,camera) {
         const rt=r.getRenderTarget(), canvas=r.domElement;
         if(!canvas.matches('.world__canvas canvas'))return draw.apply(this,arguments);
@@ -40,6 +40,7 @@ try {
         }
         if(rt?.depthTexture && rt.texture.type===1016 && camera.isPerspectiveCamera) {
           if(rt.width!==canvas.width || rt.height!==canvas.height)throw Error('HDR size mismatch');
+          target=rt.texture;
           const s=window.meter??={canvas,widths:[],sizes:[],frames:0,mirrors:0,unpaired:0};
           if(s.canvas!==canvas)throw Error('world canvas replaced');
           if(s.widths.at(-1)!==rt.width || s.sizes.at(-1)?.[1]!==rt.height){
@@ -52,6 +53,8 @@ try {
         const result=draw.apply(this,arguments);
         if(!rt && material?.uniforms?.tDrawn && window.meter){
           const s=window.meter;
+          if(!target||material.uniforms.tDrawn.value!==target)throw Error('Missing matching HDR pass');
+          target=undefined;
           if(!r.shadowMap.enabled || (!s.samples && material.defines?.RESOLVE_CONTOURS!==1))throw Error('AA or shadows missing');
           if(reflected!==1)s.unpaired++;
           s.mirrors+=reflected;

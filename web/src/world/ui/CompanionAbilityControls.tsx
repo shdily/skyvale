@@ -5,7 +5,7 @@ import { Button } from '@/ui/components';
 import type { FieldTrialDefinition, FieldTrialRun } from '../rpg/fieldTrials';
 import { COMPANION_ABILITY_LABELS } from '../rpg/modelCompanions';
 import { useTouchAction } from './useTouchAction';
-import { capturePointer, releasePointer, watchPlayInput } from './playInput';
+import { capturePointer, ownsPointer, releasePointer, watchPlayInput } from './playInput';
 import './flight-controls.css';
 
 export function createCompanionAbilityFeedback() {
@@ -27,6 +27,7 @@ export function createCompanionAbilityFeedback() {
       for (const listener of listeners) listener();
     },
     getFlight: () => flight,
+    getFlightMode: () => !flight.airborne ? 'ground' : flight.landing ? 'landing' : 'flying',
     updateFlight(airborne:boolean, landing:boolean, stamina:number) {
       // Never advertise 15% (ready to launch) or a full bar early.
       const percent = Math.floor(stamina * 100);
@@ -76,9 +77,19 @@ export function FlightClimb({ feedback, climb, dive }: { feedback: Feedback; cli
     active.set(false);
   }
 
+  function available(id: number | 'Enter') {
+    const active = held.current;
+    if (!active) return true;
+    if (active.id === 'Enter' || (active.id !== id && ownsPointer(active.element, active.id))) return false;
+    release();
+    return true;
+  }
+
   useEffect(() => {
     if (!enabled) return;
-    const stop = watchPlayInput(release);
+    const stop = watchPlayInput(release, id => {
+      if (held.current?.id === id) release();
+    });
     return () => { stop(); release(); };
   }, [enabled, climb, dive]);
   if (!enabled) return null;
@@ -91,15 +102,15 @@ export function FlightClimb({ feedback, climb, dive }: { feedback: Feedback; cli
       aria-label={descending ? '按住俯冲' : '按住升空'} aria-keyshortcuts={descending ? 'Q' : 'Space'}
       title={descending ? '按住俯冲 · Q 键' : '按住升空 · 空格键，摇杆或移动键控制方向'}
       onPointerDown={e => {
-        if (e.button !== 0 || held.current) return;
+        if (e.button !== 0 || !available(e.pointerId)) return;
         e.preventDefault();
-        capturePointer(e.currentTarget, e.pointerId);
+        if (!capturePointer(e.currentTarget, e.pointerId)) return;
         held.current = { id: e.pointerId, element: e.currentTarget, set };
         set(true);
       }}
       onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
       onKeyDown={e => {
-        if (e.key !== 'Enter' || held.current || e.repeat) return;
+        if (e.key !== 'Enter' || e.repeat || !available('Enter')) return;
         e.preventDefault();
         held.current = { id: 'Enter', element: e.currentTarget, set };
         set(true);
@@ -146,6 +157,7 @@ export function CompanionAbilityButton({ feedback, label, activate, ability }: {
       size="sm"
       variant="ghost"
       className="world__companion-ability"
+      data-field-ability={ability}
       data-assist={assist}
       title={ability === 'assist' ? '伙伴协力破障、追击，在野外可加速疾行 4 秒' : '伙伴能力 · ' + label}
       disabled={coolingDown}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { painterlyAir } from './air';
 import { shadowed } from './paint';
+import type { RootSpan } from './groveRoots';
 
 const TAU = 2 * Math.PI;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -14,6 +15,7 @@ export class Branches {
   private readonly grain: number[] = [];
   private readonly indices: number[] = [];
   private readonly tint: number[] = [];
+  private readonly rootsByVertex: RootSpan[] = [];
   private serial = 0;
 
   constructor(private readonly base: THREE.Color) {}
@@ -66,14 +68,17 @@ export class Branches {
   }
 
   roots(origin: THREE.Vector3, scale: number, count: number, compact: boolean) {
+    const sides = compact ? 5 : 7;
     for (let j = 0; j < count; j++) {
+      const first = this.points.length / 3;
       const a = TAU * j / count + .18 * Math.sin(j * 1.7);
       const reach = scale * (1.82 + .42 * Math.cos(j * 4.1));
       const knot = (r: number, h: number, turn: number) =>
         new THREE.Vector3(origin.x + reach * r * Math.cos(a + turn), h * scale,
           origin.z + reach * r * Math.sin(a + turn));
       this.limb([origin, knot(.3, .58, .13), knot(.68, .28, -.07), knot(1, -.34, .18)],
-        scale * .35, scale * .055, compact ? 4 : 5, compact ? 5 : 7);
+        scale * .35, scale * .055, compact ? 4 : 5, sides);
+      this.rootsByVertex.push({ first, end: this.points.length / 3, sides });
     }
   }
 
@@ -82,6 +87,7 @@ export class Branches {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.points, 3));
     g.setAttribute('wood', new THREE.Float32BufferAttribute(this.grain, 4));
     g.setAttribute('tint', new THREE.Float32BufferAttribute(this.tint, 3));
+    if (this.rootsByVertex.length) g.userData.rootSpans = this.rootsByVertex;
     g.setIndex(this.indices);
     g.computeVertexNormals();
     g.computeBoundingBox();
@@ -106,7 +112,7 @@ export function barkMaterial() {
       #ifdef USE_INSTANCING
         tree *= instanceMatrix;
       #endif
-      vWoodWorld = (tree * vec4(position, 1.)).xyz;
+      vWoodWorld = (tree * vec4(transformed, 1.)).xyz;
       vWoodN = inverseTransformDirection(normalize(transformedNormal), viewMatrix);
       vWoodTint = tint;
       vBark = wood;`,

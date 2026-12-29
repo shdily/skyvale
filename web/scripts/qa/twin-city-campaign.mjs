@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {actionPanel,actionDecision,playAction} from './action-campaign.mjs';
 
 const routes={
   courier:[[-230,124],[-246,124],[-270,124],[-297,124],[-330,124],[-355,124],[-372,124],[-372,112]],
@@ -271,7 +272,7 @@ async function browserTest(args){
     await page.locator('.chart-shortcut').click();
     await map().waitFor();
     assert.equal(await dialog().count(),0);
-    assert.equal(await page.locator('.city-run:visible,.trn--battle:visible,.treasure-book:visible').count(),0);
+    assert.equal(await page.locator('.city-run:visible,.trn--battle:visible,.treasure-book:visible,'+actionPanel+':visible').count(),0);
   }
   async function toBook(){
     await openMap();
@@ -317,31 +318,40 @@ async function browserTest(args){
     assert.deepEqual((await page.locator('.city-stock b').allTextContents()).map(Number),expected(ids));
   }
 
-async function battle(){
+  async function battle(){
     const trainer=page.locator('.trn-card').filter({hasText:'拾种人·禾安'});
     await button(trainer,'发起挑战').click();
-    await only('battle blocks map',page.locator('.trn--battle'),true);
-    const outcome=page.locator('.trn__outcome');
-    const turns=[];
-    for(let n=0;n<24;n++){
-      await page.waitForFunction(()=>document.querySelector('.trn__outcome,.trn__moves button:enabled'));
-      if(await outcome.isVisible())break;
-      const enabled=await page.locator('.trn__moves button:enabled').evaluateAll(list=>list.map(el=>el.dataset.skill));
-      const action=['resonance','signature','pulse'].find(k=>enabled.includes(k));
-      assert.ok(action,'no available skill');
-      const turn=await dialog().locator('.dialog__eyebrow').innerText();
-      await page.locator('.trn__moves [data-skill="'+action+'"]').click();
-      turns.push(action);
-      await page.waitForFunction(before=>document.querySelector('.trn__outcome')
-        ||document.querySelector('.trn--battle')?.closest('.dialog')?.querySelector('.dialog__eyebrow')?.innerText!==before,
-        turn);
+    const arena=page.locator(actionPanel);
+    const exclusive=async()=>{
       assert.equal(await page.locator('#travel-log,.treasure-book:visible,.town-book:visible').count(),0);
-    }
+    };
+    let opened=false;
+    const live=await playAction(page,{
+      mode:'trainer',
+      async onLive(){
+        await only('battle blocks map',arena,true);
+        await exclusive();
+        assert.equal(await arena.getAttribute('aria-label'),'拾种人·禾安');
+      },
+      decide(s){
+        if(!opened){
+          opened=true;
+          return {direction:{x:0,z:1},dodge:true};
+        }
+        return actionDecision(s);
+      },
+      async beforeFinish(row){
+        await exclusive();
+        assert.ok(row.dodges>0 && row.movement>0);
+        assert.ok(row.moves.some(id=>id!=='pulse'),'No skill used against the traveller');
+      },
+    });
+    const outcome=page.locator('.trn__outcome');
+    await outcome.waitFor();
     assert.equal(await outcome.getAttribute('data-outcome'),'won');
     await outcome.locator('.trn__first').waitFor();
-    assert.ok(turns.length>0);
     assert.ok((await committed(report.seals.length,true)).defeatedEnemies['wanderer-start']);
-    report.battle={trainer:'wanderer-start',turns};
+    report.battle={trainer:'wanderer-start',...live};
     await button(outcome,'返回世界').click();
     await dialog().waitFor({state:'detached'});
   }

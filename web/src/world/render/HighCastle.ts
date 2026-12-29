@@ -28,7 +28,7 @@ export class HighCastle {
   private city?:RoyalCity;
   readonly assembly: Generator<void, void>;
 
-  constructor(compact:boolean, staged=false) {
+  constructor(private readonly compact:boolean, staged=false) {
     this.assembly=this.assemble(compact);
     if(!staged) while(!this.assembly.next().done) { /* synchronous entry */ }
   }
@@ -86,14 +86,14 @@ export class HighCastle {
     work.garden();
     finish('王城·双泉庭',work);
     yield;
-    this.city=new RoyalCity();
+    this.city=new RoyalCity(compact);
     yield* this.city.assemble(this.group,compact);
   }
 
   // Worker packets carry numeric child slots. Use the existing material
   // factories on the render thread to share live weather and terrain uniforms.
   streamMaterials() {
-    this.city ??= new RoyalCity();
+    this.city ??= new RoyalCity(this.compact);
     return [this.ceramics,this.masonry,this.city.streamPaint];
   }
 
@@ -288,7 +288,7 @@ class CastleWorks {
     this.tiles.inlay(...point(0,-.18,.21),w+.95,.33,.59,yaw,ivory);
     if(h>12) glassTracery(this.stone,point,h,half);
     if(h>8){
-      this.tiles.inlay(...point(0,h*.41,.27),.11,h*.86,.14,yaw,gold);
+      this.tiles.inlay(...point(0,h*.41,.27),Math.min(.2,w*.055),h*.86,.14,yaw,gold);
       this.tiles.inlay(...point(0,h*.43,.28),w,.15,.16,yaw,brass);
       this.tiles.inlay(...point(0,h*.675,.28),w,.09,.16,yaw,gold);
     }
@@ -480,31 +480,88 @@ class CastleWorks {
       const front=stair.start-stair.tread*i;
       const y=base+(i+.5)*stair.rise;
       const mid=(end+front)/2;
-      this.tiles.box(0,y,mid,width,stair.rise,front-end,0,i%2===0?ivory:limestone);
+      this.tiles.stair(0,y,mid,width,stair.rise,front-end,i%2===0?ivory:limestone);
       if(base===PAVING){
-        this.tiles.inlay(0,y+.007,mid,4.73,stair.rise+.018,front-end+.013,0,garnet);
+        this.tiles.stair(0,y+.007,mid,4.73,stair.rise+.018,front-end+.013,garnet,true);
         for(const s of SIDES) this.tiles.inlay(s*2.16,y+.018,mid,.094,stair.rise+.022,front-end+.017,0,gold);
       }
       if(base===NAVE) {
-        this.tiles.inlay(0,y+.008,mid,4.84,stair.rise+.02,front-end+.015,0,garnet);
+        this.tiles.stair(0,y+.008,mid,4.84,stair.rise+.02,front-end+.015,garnet,true);
         for(const sign of SIDES) this.tiles.inlay(2.23*sign,y+.02,mid,.12,stair.rise+.02,front-end+.038,0,gold);
       }
     }
   }
 
-  private chandelier(z:number) {
+  // Each bay spans the space between a pair of vault ribs. Walk outwards
+  // from a glass boss to the star, folded gold edge and square timber bed.
+  // Keep every face inside the existing ceiling volume (y >= 29).
+  private coffers() {
     const a=this.stone;
-    const n=this.compact?8:12;
-    a.lathe(0,0,z,[[.06,14.5],[.8,15.75],[.16,17.5]],aqua,6,n);
-    a.lathe(0,0,z,[[.7,16.1],[.13,17.8],[.08,30]],gold,2,n);
+    for(let bay=0;bay<BAYS.length-1;bay++) {
+      const z=(BAYS[bay]+BAYS[bay+1])*.5;
+      for(const lane of [-1,0,1]){
+        const center=bay===1 && lane===0;
+        const x=lane*7.6,n=center?16:8;
+        const cool=lane?bay!==1:bay===2;
+        const glass=cool?'#7ee1ee':center?'#ffe7ac':'#ffad58';
+        const enamel=cool?['#138492','#3b588d']:['#bc3958','#8c2953'];
+        const section=(i:number):Point[]=>{
+          const angle=i*2*pi/n,dx=Math.sin(angle),dz=Math.cos(angle);
+          const reach=3.68/Math.max(Math.abs(dx),Math.abs(dz));
+          const star=i%2?1.24:center?2.71:lane && (i===2 || i===6)?2.8:2.38;
+          const at=(r:number,y:number):Point=>[x+dx*r,y,z+dz*r];
+          return [at(.026,29.19),at(.58,29.48),at(star,29.29),at(star+.16,29.18),
+            at(reach-.54,29.59),at(reach-.28,29.08),at(reach,29.68)];
+        };
+        let left=section(0);
+        for(let i=0;i<n;i++){
+          const right=section(i+1);
+          const band=(j:number,tone:string,finish=2)=>
+            a.quad(left[j],right[j],right[j+1],left[j+1],tone,finish);
+          band(0,glass,6);
+          band(1,center?(i%2?'#ffac41':'#ffda72'):enamel[i%2],center?2:3);
+          band(2,i%2?brass:gold);
+          band(3,i%2?'#253b73':'#302d5b',3);
+          band(4,i%2?'#72402e':'#965232');
+          band(5,gold);
+          left=right;
+        }
+        // The two remaining sockets receive the actual suspension rods.
+        if(lane || center) a.quad([x-.13,29.22,z],[x,29.22,z-.13],
+          [x+.13,29.22,z],[x,29.22,z+.13],gold,2);
+      }
+    }
+  }
+
+  // The entry sun carries upright flames. The smaller moon near the throne
+  // suspends alternating drops below its ring, framing the rose behind it.
+  private chandelier(z:number,moon:boolean) {
+    const a=this.stone,n=moon?(this.compact?6:8):(this.compact?8:10);
+    const rim=moon?16.87:15.97,radius=moon?2.45:2.93,arm=radius-.19;
+    const hub=moon?19.87:19.54;
+    a.lathe(0,0,z,[[.064,14.33],[moon ? .67 : .43,15.29],[moon ? .78 : .91,16.21],
+      [.52,17.37],[.16,18.06]],moon?'#7cddff':'#ffcc66',6,n);
+    a.lathe(0,0,z,[[.54,17.28],[.75,17.52],[.19,18.19],[.15,hub+.19]],
+      moon?peacock:brass,2,n);
+    a.lathe(0,0,z,[[.105,hub],[.085,28.79],[.49,29.13],[.48,29.54]],gold,2,8);
+    // The spindle seals the hub and the gold lip seals the rim.
+    a.lathe(0,hub-.17,z,[[.13,0],[.42,0],[.42,.29],[.13,.29]],gold,2,6);
+    a.lathe(0,rim,z,[[radius-.43,.31],[radius-.43,0],[radius,0],[radius,.31]],
+      moon?indigo:brass,2,n);
+    a.band(0,rim+.31,z,radius+.065,.51,.11,gold,n);
     for(let i=0;i<n;i++){
       const yaw=i*2*pi/n;
       const pos=(r:number,h:number):Point=>[r*Math.sin(yaw),h,z+r*Math.cos(yaw)];
-      this.tiles.inlay(...pos(1.4,17.54),.08,3.86,.08,yaw,gold,-pi/4);
-      a.lathe(...pos(2.68,16.1),[[.1,0],[.28,.39],[.04,1.34]],amber,6,6);
+      const drop=hub-rim-.25;
+      this.tiles.inlay(...pos(arm/2,hub-drop/2),.1,Math.hypot(arm,drop)+.06,.1,yaw,gold,-Math.atan2(arm,drop));
+      if(moon){
+        a.lathe(...pos(arm,rim),[[.041,i%2?-1.25:-1.88],[.31,-.57],[.13,.14]],
+          i%2?'#82b5ff':'#8bf1f5',6,6);
+      }else{
+        a.lathe(...pos(arm,rim+.36),[[.11,0],[.26,.38],[.036,i%2?1.11:1.58]],
+          i%2?amber:'#ffebaf',6,6);
+      }
     }
-    a.band(0,15.88,z,2.94,.53,.38,gold,n);
-    a.band(0,16.28,z,2.86,.35,.14,brass,n);
   }
 
   hall() {
@@ -540,7 +597,9 @@ class CastleWorks {
       this.vault(z,17.52,11.85,10.65,.94,1.17,brass);
       b.inlay(0,29.52,z,40,.48,1.52,0,gold);
     }
-    for(const z of [-15.5,-33.5]) this.chandelier(z);
+    this.coffers();
+    this.chandelier(-15.5,false);
+    this.chandelier(-33.5,true);
     this.rose(0,18.65,-44.91,8);
     throneScreen(a,THRONE);
     for(const side of SIDES) compass(a,side*8.97,NAVE+.029,-15.5,1.78);

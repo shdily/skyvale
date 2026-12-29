@@ -10,11 +10,13 @@ import type { HeightAt } from './renderedGround';
 import { worldUniforms } from './painterly/worldUniforms';
 import { treasureGeometry } from './treasureCraft';
 
+export const TREASURE_REACH = 3.8;
 type Feet = {x:number; y:number; z:number};
 const scale: Record<TreasureKind,number> = { wood:1, fine:1.075, grand:1.18, rune:1.05, vista:1 };
 const bearing: Record<TreasureKind,number> = { wood:.81, fine:.81, grand:.81, rune:.787, vista:.656 };
 const sparkleHeight: Record<TreasureKind,number> = { wood:1.47, fine:1.57, grand:1.82, rune:2, vista:2.04 };
 const lift = 1.86;
+const afterglow = .92;
 
 interface Display {
   site: TreasureSite;
@@ -22,7 +24,8 @@ interface Display {
   body: THREE.Mesh;
   lid?: THREE.Mesh;
   received: boolean;
-  open: number;
+  elapsed: number;
+  opening?: THREE.MeshLambertMaterial;
 }
 
 // All distant reflections share one depth-tested draw. The old map remains
@@ -70,6 +73,7 @@ export class TreasureWorld {
   private readonly bright = ruinPaint(true,false);
   private readonly patina = ruinPaint(false,false);
   private readonly flight = new TreasureFlight();
+  private readonly spareLights: THREE.MeshLambertMaterial[] = [];
   private readonly motion = { value:1 };
   private readonly marks = new THREE.Float32BufferAttribute(new Float32Array(TREASURE_SITES.length).fill(1),1);
   private readonly glints = new THREE.Points(new THREE.BufferGeometry(),sparklePaint(this.motion));
@@ -106,7 +110,7 @@ export class TreasureWorld {
       body.userData.treasureId = site.id;
       body.matrixAutoUpdate = false;
       root.add(body);
-      const display: Display = {site,root,body,received:false,open:0};
+      const display: Display = {site,root,body,received:false,elapsed:0};
       if (art.lid) {
         const lid = new THREE.Mesh(art.lid,this.bright);
         lid.name = 'hinged-lid';
@@ -136,36 +140,72 @@ export class TreasureWorld {
     this.group.add(this.glints);
   }
 
-  setReduceMotion(reduce: boolean) { this.motion.value = reduce ? 0 : 1; }
+  setReduceMotion(reduce: boolean) {
+    this.motion.value = reduce ? 0 : 1;
+    if (!reduce) return;
+    for (let i=0;i<this.displays.length;i++) {
+      const d=this.displays[i];
+      if (d.opening) this.settle(d,i);
+    }
+    this.refreshMarks();
+  }
+
+  private settle(d:Display,i:number) {
+    if (d.opening) {
+      this.spareLights.push(d.opening);
+      d.opening=undefined;
+    }
+    d.body.material=d.received?this.patina:this.bright;
+    if (d.lid) {
+      d.lid.material=d.body.material;
+      d.elapsed=0;
+      d.lid.rotation.x=d.received?-lift:0;
+    }
+    this.marks.setX(i,d.received?0:1);
+    this.marks.needsUpdate=true;
+  }
+
+  private refreshMarks() {
+    this.glints.visible=this.displays.some(e=>!e.received || !!e.opening);
+  }
   /** Call this when replacing the flight controller without replacing the scene. */
   resetFlight() { this.flight.reset(); }
 
   sync(progress?: TreasureProgress) {
     this.progress = readTreasure(progress);
-    let dirty = false;
+    // A single live find can glow. Restoring a different ledger should
+    // settle existing lids without starting dozens of remote animations.
+    let gains = 0;
+    let restored = this.first;
+    if (!restored) for (const d of this.displays) {
+      const paid = !!this.progress.sites[d.site.id];
+      if (paid === d.received) continue;
+      if (!paid || ++gains > 1) { restored = true; break; }
+    }
     for (let i=0;i<this.displays.length;i++) {
       const d = this.displays[i], paid = !!this.progress.sites[d.site.id];
-      if (paid === d.received) continue;
-      dirty = true;
-      d.received = paid;
-      this.marks.setX(i,paid ? 0 : 1);
-      d.body.material = paid ? this.patina : this.bright;
-      if (d.lid) {
-        d.lid.material = d.body.material;
-        d.open = paid && (this.first || !this.motion.value) ? 1 : 0;
-        d.lid.rotation.x = -lift*d.open;
+      if (paid === d.received) {
+        if (restored && d.opening) this.settle(d,i);
+        continue;
       }
+      d.received = paid;
+      if (paid && d.lid && !restored && this.motion.value) {
+        // Keep light on the catch while the lid lifts. Only this chest gets
+        // the animated material, protecting other chests of the same type.
+        d.opening=this.spareLights.pop() ?? ruinPaint(true,false);
+        d.opening.color.r=1;
+        d.opening.emissiveIntensity=this.bright.emissiveIntensity;
+        d.body.material=d.lid.material=d.opening;
+        d.elapsed=0;
+      } else this.settle(d,i);
     }
-    if (dirty) {
-      this.marks.needsUpdate = true;
-      this.glints.visible = this.displays.some(d=>!d.received);
-    }
+    this.refreshMarks();
     this.first = false;
   }
 
   /** A person on a bridge above a chest must not reach the valley below. */
   nearby(feet: Feet): TreasureSite | null {
-    let best: TreasureSite | null = null, range = 3.8*3.8;
+    let best: TreasureSite | null = null, range = TREASURE_REACH * TREASURE_REACH;
     if (!this.group.visible || !Number.isFinite(feet.y)) return null;
     for (const {site,root} of this.displays) {
       if (Math.abs(feet.y-root.position.y)>1.75) continue;
@@ -176,12 +216,19 @@ export class TreasureWorld {
   }
 
   update(dt:number, feet:Feet, pass?:TreasurePass | null): TreasureNotice | null {
-    for (const d of this.displays) {
-      const p = d.root.position;
+    for (let i=0;i<this.displays.length;i++) {
+      const d=this.displays[i], p=d.root.position;
       d.root.visible = (p.x-feet.x)**2+(p.z-feet.z)**2+(p.y-feet.y)**2 < 184*184;
-      if (!d.lid || !d.received || d.open >= 1) continue;
-      d.open = this.motion.value ? Math.min(1,d.open+Math.max(0,dt)*1.72) : 1;
-      d.lid.rotation.x = -lift*d.open*d.open*(3-2*d.open);
+      if (!d.opening || !d.lid || !(dt>0)) continue;
+      d.elapsed+=dt;
+      if (d.elapsed>=afterglow) { this.settle(d,i); this.refreshMarks(); continue; }
+      d.lid.rotation.x=-lift*THREE.MathUtils.smoothstep(d.elapsed*1.72,0,1);
+      if (d.elapsed<=.14) continue;
+      const amount=1-THREE.MathUtils.smoothstep(d.elapsed,.14,afterglow);
+      d.opening.color.r=amount;
+      d.opening.emissiveIntensity=THREE.MathUtils.lerp(this.patina.emissiveIntensity,this.bright.emissiveIntensity,amount);
+      this.marks.setX(i,amount);
+      this.marks.needsUpdate=true;
     }
     if (!this.group.visible || dt === 0 && !pass) return null;
     const notice = this.flight.update(pass);
@@ -198,6 +245,9 @@ export class TreasureWorld {
     this.library.clear();
     this.bright.dispose();
     this.patina.dispose();
+    for (const d of this.displays) d.opening?.dispose();
+    for (const light of this.spareLights) light.dispose();
+    this.spareLights.length=0;
     this.glints.geometry.dispose();
     this.glints.material.dispose();
     this.group.clear();

@@ -2,7 +2,9 @@
 // No ground data or shader uniforms are supplied by the test.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 const [before,after,out]=process.argv.slice(2);
@@ -10,12 +12,69 @@ const bakedReference=process.argv.includes('--baked-reference');
 assert.ok(before && after && out,'terrain-atlas.mjs PREVIOUS_URL URL OUT [--baked-reference]');
 await mkdir(out,{recursive:true});
 const report={runs:[],errors:[]};
+const current=before==='--current-proof';
+const cpuFile=join(out,'cpu.json');
+const buffers=join(out,'buffers');
+let cpu;
+if(current) {
+  assert.ok(process.argv[5],'--current-proof requires the built atlas');
+  execFileSync(process.execPath,['--single-threaded','--v8-pool-size=1','scripts/qa/terrain-atlas-current.mjs',
+      process.argv[5],cpuFile,'-',buffers],{windowsHide:true,stdio:'inherit'});
+  cpu=JSON.parse(await readFile(cpuFile,'utf8'));
+  assert.equal(cpu.passed,true);
+  report.reference=cpu.reference;
+  report.packet=cpu.packet;
+}
+// The two WebGL paths must agree bit for bit on every attribute. When a
+// Node/Chrome math library rounds differently, also check each coordinate
+// against the independent CPU reference, with a tenth of a millimetre cap.
+async function verifyReference(page,run) {
+  const {mode,hashes,instances,vertices}=run;
+  const ref=cpu.runs.find(r=>r.mode===mode && r.source==='original');
+  assert.equal(run.coarse,mode==='compact');
+  assert.equal(instances,ref.instances);
+  assert.equal(vertices,ref.vertices);
+  assert.deepEqual(Object.keys(hashes).sort(),Object.keys(ref.hashes).sort());
+  run.vectors={};
+  for(const [key,expected] of Object.entries(ref.hashes)) {
+    if(hashes[key]===expected) continue;
+    if(key!=='position' && key!=='normal')assert.equal(hashes[key],expected,mode+' '+key);
+    const reference=await readFile(join(buffers,mode+'-'+key+'.bin'));
+    const rendered=Buffer.from(await page.evaluate(name=>{
+      const land=window.observedView.scene.getObjectByName('macro-continent')
+        .children.find(o=>o.geometry?.attributes.aGorgeWetness);
+      const a=land.geometry.attributes[name].array;
+      if(!(a instanceof Float32Array))throw Error(name+' not Float32');
+      return new Uint8Array(a.buffer,a.byteOffset,a.byteLength).toBase64();
+    },key),'base64');
+    const xyz=(data,check)=>{
+      assert.equal(data.byteLength,vertices*12);
+      assert.equal(createHash('sha256').update(data).digest('hex'),check);
+      return new Float32Array(data.buffer,data.byteOffset,3*vertices);
+    };
+    const a=xyz(reference,expected),b=xyz(rendered,hashes[key]);
+    let maximum=0,changed=0,worst=-1;
+    for(let i=0;i<a.length;i+=3) {
+      const x=a[i]-b[i],y=a[i+1]-b[i+1],z=a[i+2]-b[i+2];
+      if(key==='position')assert.ok(x===0 && z===0,'terrain shifted at vertex '+i/3);
+      const error=Math.sqrt(x*x+y*y+z*z);
+      assert.ok(Number.isFinite(error));
+      if(error>0)changed++;
+      if(error>maximum){maximum=error;worst=i/3;}
+    }
+    run.vectors[key]={vertices,maximum,changed,worst};
+    assert.ok(maximum<0.0001,mode+' '+key+' '+JSON.stringify(run.vectors[key]));
+  }
+}
 const browser=await chromium.launch({channel:'chrome'});
 try {
   for (const mode of ['regular','compact','review']) {
-    for (const source of ['original','baked','missing']) {
-      if (mode==='review' && source==='missing') continue;
-      const page=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1});
+    for (const source of current?['baked','missing']:['original','baked','missing']) {
+      if (!current && mode==='review' && source==='missing') continue;
+      const landscape={width:932,height:430};
+      const page=await browser.newPage(current && mode==='compact'
+        ? {viewport:landscape,screen:landscape,hasTouch:true,isMobile:true,deviceScaleFactor:3}
+        : {viewport:{width:1920,height:1080},deviceScaleFactor:1});
       page.on('pageerror',e=>report.errors.push(e.message));
       page.on('console',m=>{if (m.type()==='error') report.errors.push(m.text());});
       const url=source==='original'?before:after;
@@ -78,13 +137,15 @@ try {
           const pieces=await Promise.all(arrays.map(a=>hash(a)));
           hashes[key]=await hash(new TextEncoder().encode(pieces.join('/')));
         }
-        return {hashes,instances,vertices:attributes.position.count,programs:renderer.info.programs.length};
+        return {coarse:matchMedia('(pointer: coarse)').matches,hashes,instances,vertices:attributes.position.count,programs:renderer.info.programs.length};
       });
       report.runs.push({source,mode,maps,...evidence});
       console.log(mode,source,evidence.vertices,evidence.programs,maps.length);
+      if(current)await verifyReference(page,report.runs.at(-1));
       await page.close();
       assert.deepEqual(maps.map(m=>m[0]),source==='original' && !bakedReference?[]:[source==='missing'?204:200]);
       const original=report.runs.find(r=>r.mode===mode);
+      assert.equal(evidence.vertices,original.vertices);
       assert.equal(evidence.instances,original.instances);
       assert.deepEqual(evidence.hashes,original.hashes);
     }

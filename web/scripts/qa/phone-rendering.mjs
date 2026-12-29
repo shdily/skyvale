@@ -50,7 +50,9 @@ try{
       };
     });
   },compact);
-  await page.goto(url+'#/world');
+  const target=new URL(url);
+  target.hash='/world';
+  await page.goto(target.href);
   const snap=name=>page.screenshot({path:join(out,profile+'-'+name+'.png'),scale:'css'});
   if(off||software){
     const panel=page.locator('.world-fallback');
@@ -92,11 +94,24 @@ try{
     await snap('fallback');
     if(software){
       await panel.locator('.flat-atlas__chart button').nth(2).tap();
+      assert.match(await panel.locator('h1').innerText(),/鸣帆峡/);
       await panel.locator('.flat-atlas__go').tap();
+      // FlatAtlas retries the selected adventure station. The study route
+      // Changing modes is an explicit action on the start page.
+      await page.waitForFunction(()=>location.hash==='#/world?node=island-1-3');
+      await page.evaluate(() => { location.hash = '#/start'; });
+      await page.locator('.journey-start [data-mode="study"]').tap();
+      await page.getByRole('button',{name:'浏览学习路线',exact:true}).tap();
+      await page.waitForFunction(()=>location.hash==='#/start?guide=1');
+      await page.getByRole('button',{name:'直接进入第 1.3 章',exact:true}).tap();
       await page.waitForFunction(()=>location.hash==='#/chapter/1.3');
       await page.waitForTimeout(850);
       await snap('chapter');
-    }else await panel.locator('button').last().tap();
+    }else{
+      await panel.locator('footer button').last().tap();
+      await page.waitForFunction(()=>location.hash==='#/start');
+      await page.locator('.journey-start [data-mode="study"]').waitFor();
+    }
     await page.waitForFunction(()=>!location.hash.startsWith('#/world'));
     report.exit=page.url();
     assert.deepEqual(report.errors,[]);

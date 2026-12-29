@@ -2,6 +2,7 @@ import { LUNAR_SKY } from './painterly/lunarSky';
 import { dawnSconce } from './dawnBraziers';
 import { caveOculus, dawnLock } from './caveSeams';
 import { addDawnHall } from './dawnHall';
+import { caveBlock, CaveCourse, cavePaint, finishCavernArch, grottoVault } from './cavernStone';
 import { addGrottoGarden } from './grottoGarden';
 import { grottoQuay, createGardenStone, lotusCage, gardenApse } from './grottoQuays';
 import { batchTideStone, buildTideCrown, tideIslets } from './tideCrown';
@@ -13,6 +14,7 @@ import { createJoinery } from './painterly/joinery';
 import { createBrazierFire, type Brazier } from './painterly/brazierFire';
 import { createReflectedPool, GROTTO_COURTS, GROTTO_LEVEL, GROTTO_LAMPS, GROTTO_ZONE, GROTTO_EDGE, GROTTO_DEPTHS } from './painterly/reflectedPool';
 import { mirrorCauseway } from './painterly/mirrorCauseway';
+import { moonFoot, moonShaft, MoonStone } from './painterly/moonStone';
 import { createPainterlySkyMaterial } from './painterly/sky';
 import { PAINTER_SUN_DIRECTION } from './painterly/palette';
 import { painterlyAir } from './painterly/air';
@@ -463,9 +465,11 @@ export class SanctuaryStage {
       runeRing.position.y = 0.16;
       g.add(floorPlate, runeRing);
       for (const side of [-1, 1]) {
-        const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 0.95), stoneMat);
+        const plinth = new THREE.Mesh(this.def.id === 'mirror-illusion'
+          ? moonFoot(.95,.55) : new THREE.BoxGeometry(.95,.55,.95), stoneMat);
         plinth.position.set(side * 2.45, 0.28, 0);
-        const bollard = new THREE.Mesh(makeFlutedColumnGeometry(0.24, 0.30, 2.25, 14), stoneMat);
+        const bollard = new THREE.Mesh(this.def.id === 'mirror-illusion'
+          ? moonShaft(.24,.30,2.25,14) : makeFlutedColumnGeometry(.24,.30,2.25,14), stoneMat);
         bollard.position.set(side * 2.45, 1.55, 0);
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.24, 0.28, 16), bronzeMat);
         cap.position.set(side * 2.45, 2.78, 0);
@@ -777,23 +781,31 @@ export class SanctuaryStage {
   /** Sculpted REF 20 segmented voussoir stone arch with fluted jambs & glowing lantern pedestals! */
   private addCarvedStoneArch(
     z: number, spanRadius: number, legHeight: number, stoneMat: THREE.Material, trimMat: THREE.Material,
-    lanternHex: string, lunar = false,
+    lanternHex: string, lunar?: MoonStone,
   ): void {
     const g = new THREE.Group();
     g.position.set(0, 0, z);
     for (const side of [-1, 1]) {
-      const lowerPlinth = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.45, 2.05), trimMat);
-      lowerPlinth.position.set(side * spanRadius, 0.22, 0);
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.42, 1.68), trimMat);
-      plinth.position.set(side * spanRadius, 0.64, 0);
       const baseTorus = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.12, 12, 36), stoneMat);
       baseTorus.rotation.x = Math.PI / 2;
       baseTorus.position.set(side * spanRadius, 0.90, 0);
-      const col = new THREE.Mesh(makeFlutedColumnGeometry(0.58, 0.72, legHeight, 16), stoneMat);
+      const col = new THREE.Mesh((lunar ? moonShaft : makeFlutedColumnGeometry)(.58,.72,legHeight,16), stoneMat);
       col.position.set(side * spanRadius, 0.85 + legHeight * 0.5, 0);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.55, 1.72), trimMat);
-      cap.position.set(side * spanRadius, 0.85 + legHeight + 0.26, 0);
-      g.add(lowerPlinth, plinth, baseTorus, col, cap);
+      if (lunar) {
+        const x = side * spanRadius;
+        lunar.course(x,.445,z,2.05,.45,2.05,'foot');
+        lunar.course(x,.85,z,1.68,.42,1.68,'foot');
+        lunar.course(x,legHeight+1.385,z,1.72,.55,1.72,'capital');
+        g.add(baseTorus,col);
+      } else {
+        const lowerPlinth = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.45, 2.05), trimMat);
+        lowerPlinth.position.set(side * spanRadius, 0.22, 0);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.42, 1.68), trimMat);
+        plinth.position.set(side * spanRadius, 0.64, 0);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.55, 1.72), trimMat);
+        cap.position.set(side * spanRadius, 0.85 + legHeight + 0.26, 0);
+        g.add(lowerPlinth, plinth, baseTorus, col, cap);
+      }
 
       // Ornate wrought-bronze 4-strut filigree lantern cage cradling a glowing faceted rune crystal (ZERO plain white spheres on cones!)
       const lx = side * (spanRadius - 1.75);
@@ -831,11 +843,7 @@ export class SanctuaryStage {
   /* ================================================= REALM 1: DAWN CAVERN 「萤晶洞窟」 (99/100 Chiaroscuro Cathedral) */
 
   private *buildDawnCavern() {
-    const rockMat = createAaaMaterial({
-      kind: 'darkBasalt',
-      color: '#42505e',
-      mossStrength: 0.14,
-    });
+    const rockMat = cavePaint('basalt');
     const carvedStoneMat = createAaaMaterial({
       kind: 'carvedAshlar',
       color: '#88908e',
@@ -875,8 +883,7 @@ export class SanctuaryStage {
     const sockets:THREE.Vector3[]=[];
 
     const springStone = createCutStone('#7b8b92', 'arch');
-    const tunnelWallGeoA = this.makeCleavedRockGeo(3.0, 1.7);
-    const tunnelWallGeoB = this.makeCleavedRockGeo(3.1, 4.9);
+    const gallery = new CaveCourse(this.group,rockMat,'dawn-gallery');
     for (let i = 0; i < 6; i++) {
       yield;
       const rz = 50 - i * 5.2;
@@ -888,11 +895,11 @@ export class SanctuaryStage {
       stoneRib.position.set(0, 0.4, rz);
       this.group.add(arch, stoneRib);
       for (const side of [-1, 1]) {
-        const wall = new THREE.Mesh((i + (side > 0 ? 1 : 0)) % 2 === 0 ? tunnelWallGeoA : tunnelWallGeoB, rockMat);
+        const radius = 3.05+.05*Math.cos(i*2.51+side);
+        const wall = new THREE.Mesh(caveBlock(radius,i*2.78+side*.91,'gallery',this.softwareRendering),rockMat);
         wall.position.set(side * (archRad + 2.14), 2.9, rz);
         wall.scale.set(0.78, 2.05, 1.26);
         wall.rotation.y = i * 0.72 + side * 0.4;
-        this.group.add(wall);
         if (i === 0 || i === 2 || i === 4) {
           // Mount on the viewer-facing springer. A horizontal arm running
           // across the opening used to pass through the follow camera.
@@ -913,8 +920,10 @@ export class SanctuaryStage {
           sockets.push(flame);
           this.addVolumetricFlame(flame.x,flame.y,flame.z,0.24,0.60);
         }
+        gallery.add(wall);
       }
     }
+    gallery.flush();
     illuminatePassage(rockMat,sockets,true);
     illuminatePassage(springStone,sockets);
     yield;
@@ -977,12 +986,13 @@ export class SanctuaryStage {
       `,
     });
     this.shaderMaterials.push(fallMat);
-    const chuteRock=this.makeCleavedRockGeo(3.85,5.14);
     for (const side of [-1, 1]) {
       yield;
       const wf = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 22, this.lowSpec ? 6 : 18, this.lowSpec ? 10 : 25), fallMat);
       wf.position.set(side * 19.6, 6.8, 10);
-      const cliff = new THREE.Mesh(chuteRock,rockMat);
+      const cliff = new THREE.Mesh(caveBlock(3.85,5.14+side*1.01,'fault',this.softwareRendering),rockMat);
+      cliff.name='dawn-chute';
+      cliff.receiveShadow=true;
       cliff.position.set(side*24.76,5.8,10);
       cliff.scale.set(1.11,3.25,1.49);
       this.group.add(cliff);
@@ -1034,8 +1044,7 @@ export class SanctuaryStage {
     yield;
     addDawnShelves(this.group, rockMat, this.lowSpec);
     yield;
-    const chamberWallGeoA = this.makeCleavedRockGeo(5.6, 3.1);
-    const chamberWallGeoB = this.makeCleavedRockGeo(5.6, 7.4);
+    const galleryWalls = new CaveCourse(this.group,rockMat,'dawn-fault');
     for (let i = 0; i < 24; i++) {
       yield;
       const a = (i / 24) * Math.PI * 2;
@@ -1046,14 +1055,14 @@ export class SanctuaryStage {
       const wx = sz<0 ? 29*Math.sign(sx)*Math.abs(sx)**.24 : Math.sign(sx)*(27.4-8.6*sz**12);
       const wz = sz<0 ? -18-51*Math.abs(sz)**.24 : -18 + sz * 43;
 
-      const h = 24 + (i % 4) * 5.2;
-      const pillar = new THREE.Mesh(i % 2 === 0 ? chamberWallGeoA : chamberWallGeoB, rockMat);
+      const h = 31.8+5.8*Math.sin(i*2.32)+1.97*Math.cos(i*1.21);
+      const pillar = new THREE.Mesh(caveBlock(5.6,i*2.63+3.1,'fault',this.softwareRendering),rockMat);
       pillar.position.set(wx, h * 0.44, wz);
       pillar.scale.set(1.2, h / 6.8, 1.2);
       pillar.rotation.y = i * 0.67;
-      this.group.add(pillar);
-
+      galleryWalls.add(pillar);
     }
+    galleryWalls.flush();
 
     const oculus=caveOculus();
     this.shaderMaterials.push(oculus.material);
@@ -1159,12 +1168,7 @@ export class SanctuaryStage {
   }
 
   private *buildWaterfallGrotto() {
-    // Natural weathered dark coastal karst sea-cave limestone (sharp wet mineral facets, ZERO lumpy green Play-Doh vault!)
-    const rockMat = createAaaMaterial({
-      kind: 'karstLimestone',
-      color: '#50626a',
-      mossStrength: 0.14,
-    });
+    const rockMat = cavePaint('karst');
     yield;
     // Visibly wet glossy splash-zone flagstone deck reflecting the roaring 2A waterfall curtain
     const deckMat = createAaaMaterial({
@@ -1173,12 +1177,7 @@ export class SanctuaryStage {
       mossStrength: 0.08,
       vertexColors: true,
     });
-    // Dedicated damp velvety dark cave basalt for plunge-zone boulders directly beneath waterfall curtain
-    const wetPlungeRockMat = createAaaMaterial({
-      kind: 'darkBasalt',
-      color: '#425056',
-      mossStrength: 0.14,
-    });
+    const wetPlungeRockMat = cavePaint('plunge');
     // The wall meets the reflected basin at the wet algae line.
     const sideAshlarMat = createAaaMaterial({
       kind: 'carvedAshlar',
@@ -1230,35 +1229,48 @@ export class SanctuaryStage {
 
     yield;
     // Sculpted Karst Cave Brow Overhang + High-Subdivision Stratified Wet Plunge Boulders strictly behind exit gate (bz >= 51.6 & |bx| >= 4.2 — ZERO pillar clipping or hollow triangle holes!)
-    const browRock = new THREE.Mesh(new THREE.TorusGeometry(20.5, 3.2, 16, 44, Math.PI), rockMat);
+    const brow = new THREE.TorusGeometry(20.5,3.2,16,44,Math.PI);
+    const browPos = brow.attributes.position;
+    for(let i=0;i<browPos.count;i++){
+      const x=browPos.getX(i),y=browPos.getY(i),z=browPos.getZ(i);
+      const crest=THREE.MathUtils.smoothstep(y,1,14);
+      const fault=.71*Math.sin(.93*x+.38*y)+.43*Math.cos(.73*z-.65*x);
+      browPos.setXYZ(i,x+.46*crest*fault,y+crest*fault,z+.71*crest*fault);
+    }
+    finishCavernArch(brow);
+    const browRock = new THREE.Mesh(brow,rockMat);
     browRock.position.set(0, 13.5, 51.2);
     this.group.add(browRock);
     // Distinct non-overlapping plunge boulders cleanly cradling the roaring waterfall base (ZERO double-edge ghosting silhouettes!)
-    const plungeRockGeoA = this.makeCleavedRockGeo(1.75, 2.1);
-    const plungeRockGeoB = this.makeCleavedRockGeo(1.65, 5.7);
+    const apron = new CaveCourse(this.group,wetPlungeRockMat,'grotto-apron');
     for (let b = 0; b < 9; b++) {
       yield;
       const t = (b / 8) * 2 - 1; // -1..+1 across curtain base
       const bx = t * 16.0;
       const bz = 54.55 + .51 * Math.cos(t * Math.PI * 0.5);
-      const bRock = new THREE.Mesh(b % 2 === 0 ? plungeRockGeoA : plungeRockGeoB, wetPlungeRockMat);
+      const radius = 1.7+.05*Math.cos(b*2.4);
+      const bRock = new THREE.Mesh(caveBlock(radius,2.1+b*1.83,'slab',this.softwareRendering),wetPlungeRockMat);
       const sc = 0.88 + (b % 3) * 0.22;
-      bRock.position.set(bx, -0.34 + (Math.abs(t) > 0.68 ? 0.72 : 0.02), bz);
-      bRock.scale.set(1.28 * sc, (0.64 + (b % 2) * 0.22) * sc, 1.08 * sc);
+      const top = -.34+(Math.abs(t)>.68?.72:.02)+radius*(.64+(b%2)*.22)*sc;
+      const bottom = GROTTO_LEVEL-.81;
+      bRock.position.set(bx,(top+bottom)*.5,bz);
+      bRock.scale.set(1.28*sc,(top-bottom)/(radius*2),1.08*sc);
       bRock.rotation.set(0.10, b * 1.15, 0.06);
-      this.group.add(bRock);
+      apron.add(bRock);
     }
+    apron.flush();
     // Side vertical karst rock columns organically framing left & right edges of the waterfall curtain
-    const jambGeo = this.makeCleavedRockGeo(3.4, 8.3);
+    const portal = new CaveCourse(this.group,rockMat,'grotto-flowstone');
     for (const side of [-1, 1]) {
       yield;
       for (let h = 0; h < 4; h++) {
-        const jamb = new THREE.Mesh(jambGeo, rockMat);
+        const jamb = new THREE.Mesh(caveBlock(3.4,8.3+side*3.21+h*2.19,'flute',this.softwareRendering),rockMat);
         jamb.position.set(side * (21.65 + (h % 2) * 1.2), 2.0 + h * 5.2, 50.8 - (h % 2) * 0.8);
         jamb.scale.set(1.15, 1.65, 1.35);
         jamb.rotation.y = h * 0.9 + side;
-        this.group.add(jamb);
+        portal.add(jamb);
       }
+      portal.flush();
     }
     yield;
     // Delicate translucent shoreline water ripple meniscus wrapping Grotto islands at waterline y = -2.14 (subtle natural lap ripples — ZERO bright painted white smear ring!)
@@ -1328,21 +1340,9 @@ export class SanctuaryStage {
     );
 
     yield;
-    // Sculpted angular stratified karst limestone vault ribs with sharp rock fracture ledges & hanging ceiling stalactites (ZERO lumpy sphere-chain arches!)
-    const calcite = Array.from({ length: 3 }, (_, phase) => {
-      const segments = this.lowSpec ? 9 : 18;
-      const geo = new THREE.CylinderGeometry(0.035, 1, 1, segments, this.lowSpec ? 3 : 12);
-      const vertices = geo.attributes.position;
-      for (let i = 0; i < vertices.count; i++) {
-        const [x, y, z] = [vertices.getX(i), vertices.getY(i), vertices.getZ(i)];
-        const angle = Math.atan2(z, x);
-        const fracture = 0.11 * Math.cos(angle * 3 + phase) + 0.08 * Math.sin(angle * 5 + y * 6 + phase);
-        const flow = (y + 0.5) ** 2;
-        vertices.setXYZ(i, x * (1 + fracture) + 0.20 * flow, y, z * (1 + fracture) + phase * 0.07 * flow);
-      }
-      geo.computeVertexNormals();
-      return geo;
-    });
+    const calcite = cavePaint('calcite');
+    this.extraMaterials.push(calcite);
+    const pendants = new CaveCourse(this.group,calcite,'grotto-calcite');
     for (const [idx, az] of [30, 16, -16, -34].entries()) {
       yield;
       const archGeo = new THREE.TorusGeometry(21.5 + (idx % 2) * 3.0, 2.35, this.softwareRendering ? 12 : 24, this.softwareRendering ? 32 : 64, Math.PI);
@@ -1357,22 +1357,30 @@ export class SanctuaryStage {
         const spread=2.35*(1-THREE.MathUtils.smoothstep(vy,4,13));
         ap.setXYZ(vi, vx * crag+Math.sign(vx)*spread, vy * crag, vz * crag);
       }
-      archGeo.computeVertexNormals();
+      finishCavernArch(archGeo);
       const arch = new THREE.Mesh(archGeo, rockMat);
       arch.position.set(0, -1.5, az);
       this.group.add(arch);
-      // Tapered stalactites hanging cleanly beneath the natural karst arch crown
+      // Place each root into the actual deformed vault. A point on the
+      // original torus can bury a short tip or expose its entire base.
+      arch.updateMatrixWorld();
+      const up = new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,1,0),0,31);
       for (let s = -2; s <= 2; s++) {
         const ang = Math.PI * 0.5 + s * 0.24;
         const rArch = 21.5 + (idx % 2) * 3.0;
-        const stLen = 2.4 + Math.abs((s + idx) % 3) * 1.1;
-        const st = new THREE.Mesh(calcite[Math.abs(s + idx) % calcite.length], rockMat);
-        const thickness = 0.44 + (Math.abs(s) % 2) * 0.20;
+        const seed = 2.54*s+idx*6.51;
+        const x = Math.cos(ang)*(rArch-1.6);
+        up.ray.origin.set(x,0,az);
+        const seat = up.intersectObject(arch,false)[0]?.point.y ?? -1.5+Math.sin(ang)*(rArch-2.35);
+        const stLen = Math.min(3.43+1.04*Math.sin(seed*1.6),seat-11.52);
+        const st = new THREE.Mesh(caveBlock(1,seed,'tooth',this.softwareRendering),calcite);
+        const thickness = 0.54+.11*Math.cos(seed);
         st.scale.set(thickness, stLen, thickness);
         st.rotation.x = Math.PI;
-        st.position.set(Math.cos(ang) * (rArch - 1.6), -1.5 + Math.sin(ang) * (rArch - 1.6) - stLen * 0.42, az);
-        this.group.add(st);
+        st.position.set(x,seat+.48-stLen*.5,az);
+        pendants.add(st);
       }
+      pendants.flush();
     }
     yield;
     // Low water-level weathered mossy limestone stepping stones peeking gracefully above the turquoise lagoon (ZERO tall barrels blocking hero view!)
@@ -1391,34 +1399,35 @@ export class SanctuaryStage {
       const side = k % 2 === 0 ? -1 : 1;
       const kx = side * (21.25 + hash2(k, 2.1) * 3.8);
       const kz = -42 + hash2(k, 5.3) * 84;
-      const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1 + hash2(k, 3.7) * 1.4, 2), rockMat);
+      const rock = new THREE.Mesh(caveBlock(2.1+hash2(k,3.7)*1.4,k*2.41+.62,'slab',this.softwareRendering),rockMat);
+      rock.name='grotto-reef';
+      rock.receiveShadow=true;
       rock.position.set(kx, -1.8, kz);
       rock.scale.set(1.25, 0.95 + hash2(k, 7.1) * 0.55, 1.15);
       rock.rotation.y = hash2(k, 8.7) * Math.PI;
       this.group.add(rock);
     }
 
+    const walls = new CaveCourse(this.group,rockMat,'grotto-ribs');
     for (let i = 0; i < 22; i++) {
       yield;
       const a = (i / 22) * Math.PI * 2;
       const wx = Math.cos(a) * 26.5;
       const wz = -2 + Math.sin(a) * 56;
       if (wz > 46 && Math.abs(wx) < 16) continue;
-      const col = new THREE.Mesh(new THREE.IcosahedronGeometry(6.0, 2), rockMat);
+      const col = new THREE.Mesh(caveBlock(6,i*1.93+1.78,'flute',this.softwareRendering),rockMat);
       const behind = wz < -30 && Math.abs(wx)<13;
       col.position.set(behind ? wx : Math.sign(wx)*Math.max(25.74,Math.abs(wx)), 10.5, behind ? -67.4 : wz);
-      col.scale.set(1.15, 3.0 + (i % 3) * 0.6, 1.25);
+      col.scale.set(1.15,3.62+.56*Math.sin(i*2.69),1.25);
       col.rotation.y = i * 0.77;
-      this.group.add(col);
+      walls.add(col);
     }
+    walls.flush();
     yield;
     yield* addGrottoGarden(this.group);
     yield;
     gardenApse(this.group,sideAshlarMat,copingStoneMat,bronzeMat,pearlTeal);
-    const grottoDome = new THREE.Mesh(
-      new THREE.SphereGeometry(52, 24, 16, 0, Math.PI * 2, 0.24, Math.PI * 0.57),
-      new THREE.MeshLambertMaterial({ color: '#072a3c', side: THREE.BackSide }),
-    );
+    const grottoDome = grottoVault();
     grottoDome.position.set(0, 5, -2);
     grottoDome.scale.set(0.82, 0.85, 1.28);
     this.group.add(grottoDome);
@@ -1568,7 +1577,7 @@ export class SanctuaryStage {
     ] as const) {
       const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.2, 3.6, 16), darkObsidianMat);
       spireBase.position.set(tx, -0.8, tz);
-      const spireCol = new THREE.Mesh(makeFlutedColumnGeometry(0.95, 1.45, th, 16), moonStoneMat);
+      const spireCol = new THREE.Mesh(moonShaft(.95,1.45,th,16), moonStoneMat);
       spireCol.position.set(tx, th * 0.5 + 0.6, tz);
       const spireCap = new THREE.Mesh(new THREE.ConeGeometry(1.35, 4.8, 16), darkObsidianMat);
       spireCap.position.set(tx, th + 2.8, tz);
@@ -1581,9 +1590,10 @@ export class SanctuaryStage {
     // 5 Carved Weathered Moon-Stone Voussoir Portal Arches with Twin Glowing Cyan/Gold Lanterns (REF 20!)
     const archZs = this.lowSpec ? [30, -14] : [34, 18, 2, -12, -32];
     this.group.add(mirrorCauseway(this.lowSpec, archZs, bridgeMat, darkObsidianMat));
+    const obsidian = new MoonStone();
     for (const [idx, az] of archZs.entries()) {
       yield;
-      this.addCarvedStoneArch(az, 9.6, 5.4, moonStoneMat, darkObsidianMat, idx % 2 === 0 ? '#5ee8ff' : '#c4a8ff', true);
+      this.addCarvedStoneArch(az, 9.6, 5.4, moonStoneMat, darkObsidianMat, idx % 2 === 0 ? '#5ee8ff' : '#c4a8ff', obsidian);
     }
 
     // Sculpted Organic Floating Craggy Rock Monoliths crowned with Botanical Lunar Blossom Trees (replaces brick-cone pancake islands!)
@@ -1666,8 +1676,10 @@ export class SanctuaryStage {
       const archFrame = pointedArch(7.65,0.34,0.48,gateMat);
       const innerFiligree = pointedArch(7.22,0.12,0.18,gateMat);
       archFrame.position.y = innerFiligree.position.y = 0.2;
-      const baseCurb = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.28, 0.44), darkObsidianMat);
-      baseCurb.position.y = -0.105;
+      // Each threshold travels with its own veil when the guard clears it.
+      const sill = new MoonStone();
+      sill.course(0,.035,0,16,.28,.44);
+      const baseCurb = new THREE.Mesh(sill.geometry(), darkObsidianMat);
       thornGroup.add(veil, archFrame, innerFiligree, baseCurb);
       for (const side of [-1, 1]) {
         const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.85, 10), darkObsidianMat);
@@ -1697,17 +1709,15 @@ export class SanctuaryStage {
     for (const [mx, mz, col] of monolithCoords) {
       yield;
       // Carved 2-tier dark-obsidian square plinth + molded Attic torus base grounding every fluted column cleanly (ZERO naked columns plunging into the floor!)
-      const mPlinthLow = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.68, 2.35), darkObsidianMat);
-      mPlinthLow.position.set(mx, 0, mz);
-      const mPlinthHigh = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 1.92), moonStoneMat);
+      obsidian.course(mx,.34,mz,2.35,.68,2.35,'foot');
+      const mPlinthHigh = new THREE.Mesh(moonFoot(1.92,.24), moonStoneMat);
       mPlinthHigh.position.set(mx, 0.44, mz);
       const mBaseTorus = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.12, 12, 36), silverTrimMat);
       mBaseTorus.rotation.x = Math.PI / 2;
       mBaseTorus.position.set(mx, 0.62, mz);
-      const pillar = new THREE.Mesh(makeFlutedColumnGeometry(0.68, 0.90, 5.7, 16), moonStoneMat);
+      const pillar = new THREE.Mesh(moonShaft(.68,.90,5.7,16,true), moonStoneMat);
       pillar.position.set(mx, 3.45, mz);
-      const capital = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.42, 1.68), darkObsidianMat);
-      capital.position.set(mx, 6.26, mz);
+      obsidian.course(mx,6.47,mz,1.68,.42,1.68,'capital');
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.08, 12, 36), silverTrimMat);
       collar.rotation.x = Math.PI / 2;
       collar.position.set(mx, 6.50, mz);
@@ -1721,9 +1731,12 @@ export class SanctuaryStage {
       const crownRingB = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.04, 12, 48), silverTrimMat);
       crownRingB.position.set(mx, 7.08, mz);
       crownRingB.rotation.y = Math.PI * 0.5;
-      this.group.add(mPlinthLow, mPlinthHigh, mBaseTorus, pillar, capital, collar, pearlOrb, crownRingA, crownRingB);
+      this.group.add(mPlinthHigh, mBaseTorus, pillar, collar, pearlOrb, crownRingA, crownRingB);
       this.addLanternHalo(mx, 7.12, mz, col, 4.0, 0.44);
     }
+    const supports = new THREE.Mesh(obsidian.geometry(),darkObsidianMat);
+    supports.name = 'mirror-obsidian-supports';
+    this.group.add(supports);
     const addArcBeam = (ax: number, az: number, bx: number, bz: number, lift: number, col: string, groupIdx: number) => {
       const curve = new THREE.QuadraticBezierCurve3(
         new THREE.Vector3(ax, 6.7, az),

@@ -1,3 +1,4 @@
+import { portalProgress } from './portal-progress.mjs';
 // Compare the actual drawn boots to the triangles of each exterior threshold.
 // --baseline records existing intersections. Walk checks still run on that build.
 import { chromium } from 'playwright';
@@ -16,15 +17,14 @@ try {
     const page=await browser.newPage({viewport,screen:viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
     page.on('pageerror',e=>report.errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
-    await page.addInitScript(touch=>{
+    await page.addInitScript(({touch, path})=>{
       if(touch){
         Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>4});
         Object.defineProperty(navigator,'deviceMemory',{get:()=>2});
       }
       if(!localStorage.getItem('mtlab.game.v1'))localStorage.setItem('mtlab.game.v1',JSON.stringify({
         xp:500,cores:0,talkedNpcs:{'npc-turing':true},
-        knowledge:{data:true,training:true,evaluation:true,regularization:true,finetuning:true,alignment:true,architecture:true},
-        quizSolved:{'2.1':true,'2.2':true},defeatedEnemies:{'boss-entropy-overlord':true},
+        ...path, defeatedEnemies:{'boss-entropy-overlord':true},
         companions:{seedbell:1,shale:1,swift:1},activeCompanion:'swift',
       }));
       window.__THREE_DEVTOOLS__=new EventTarget();
@@ -41,25 +41,37 @@ try {
         const player=window.world.getObjectByName('player-adventurer');
         const pos=player.getWorldPosition(player.position.clone());
         const local=root.worldToLocal(pos.clone());
-        const vertices=obj=>{
-          const points=obj.geometry.attributes.position;
-          return Array.from({length:points.count},(_,i)=>pos.clone().fromBufferAttribute(points,i).applyMatrix4(obj.matrixWorld));
+        // Handheld meshes can share an index buffer. Only drawRange belongs
+        // to this mesh. Applying a slab's matrix to its page neighbours creates
+        // phantom steps, and iterating the entire page can stall the walk.
+        const drawn=obj=>{
+          const {attributes:{position},index,drawRange:{start,count}}=obj.geometry;
+          const end=Math.min(start+count,index?.count??position.count);
+          const vertex=(i,out)=>out.fromBufferAttribute(position,index?index.getX(i):i).applyMatrix4(obj.matrixWorld);
+          return {start,end,vertex};
         };
         const soles=['ankle_l','ankle_r'].map(joint=>{
           const boots=player.getObjectByName(joint).children.filter(o=>o.isMesh);
-          return Math.min(...boots.flatMap(o=>vertices(o).map(p=>p.y)));
+          const v=pos.clone();
+          let bottom=Infinity;
+          for(const boot of boots){
+            const {start,end,vertex}=drawn(boot);
+            for(let i=start;i<end;i++)bottom=Math.min(bottom,vertex(i,v).y);
+          }
+          if(!Number.isFinite(bottom))throw new Error(joint+' sole unavailable');
+          return bottom;
         });
         let top=-Infinity;
         root.traverseVisible(obj=>{
           if(!obj.isMesh)return;
-          const {type,parameters:p,index}=obj.geometry;
+          const {type,parameters:p}=obj.geometry;
           const slab=type==='BoxGeometry' && p.width>1 && p.height<0.3;
           const platform=type==='CylinderGeometry' && p.radiusTop>=4;
           if(!slab && !platform && !obj.name.startsWith('portal-floor-'))return;
-          const points=vertices(obj);
-          const vertex=i=>points[index?index.getX(i):i];
-          for(let i=0;i<(index?.count??points.length);i+=3){
-            const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
+          const {start,end,vertex}=drawn(obj);
+          const a=pos.clone(),b=pos.clone(),c=pos.clone();
+          for(let i=start;i+2<end;i+=3){
+            vertex(i,a);vertex(i+1,b);vertex(i+2,c);
             const area=(a,b,p)=>(b.x-a.x)*(p.z-a.z)-(b.z-a.z)*(p.x-a.x);
             const d=area(a,b,c);
             if(Math.abs(d)<1e-8)continue;
@@ -71,9 +83,10 @@ try {
           surface:Number.isFinite(top)?top-root.position.y:null,
           gap:Number.isFinite(top)?Math.min(...soles)-top:null};
       };
-    },touch);
+    },{touch,path:portalProgress('tide-echo-ruins')});
     await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.world && window.__worldShaderWarmupDone && window.__worldPerf?.active>0,null,{timeout:60000});
+    assert.ok(await page.evaluate(()=>window.__worldPerf.gate1 && window.__worldPerf.gate2), 'Both gates must be open before approaching the portal');
     for(const {id,entryX:x,entryZ:z,entryYaw:yaw} of portals){
       const tag=(touch?'touch-':'desktop-')+id;
       const run={tag,spots:[],walk:[]};
@@ -133,7 +146,7 @@ try {
     for(const {tag,spots,walk} of report.runs){
       assert.ok(walk.every(w=>w.reached),tag+' walking both ways');
       assert.ok(spots[2].surface!==null,tag+' sill missing');
-      assert.ok(spots[2].gap < .035,tag+' hovering');
+      assert.ok(Math.abs(spots[2].gap)<.001,tag+' sill must meet the boots within 1 mm');
       for(const spot of spots){
         if(spot.key!=='approach'){
           assert.ok(spot.button?.hits && !spot.button.overlap,tag+' blocked entrance '+spot.key);

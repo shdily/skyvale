@@ -1,4 +1,4 @@
-import { WATER_LEVEL } from '../waterSurface';
+import { WATER_LEVEL } from '../waterLevel';
 import type { MasonryBatch } from './masonry';
 
 // Coordinates in metres. One profile drives both the stonework and the
@@ -43,11 +43,16 @@ export function gateGallery(stone:MasonryBatch) {
   }
 }
 
-function profile(index:0|2|4) {
+function towerSize(index:0|2|4) {
   const [x,z,r,h]=HARBOR_TOWERS[index];
+  return `vec4(${[x,Math.abs(z-GATE_AXIS),r,h].map(v=>v.toFixed(3)).join(',')})`;
+}
+
+function profile(index:0|2|4) {
+  const [,,r,h]=HARBOR_TOWERS[index];
   const {rise,first,last}=drumCourses(r,h*.74);
   const paneCentre = .19*h+(first+last)*rise*.5;
-  return `vec4(${[x,Math.abs(z-GATE_AXIS),r,h].map(v=>v.toFixed(3)).join(',')})`
+  return towerSize(index)
     + ', vec2(' + paneCentre.toFixed(3)+','+((last-first)*rise*.5).toFixed(3)+')';
 }
 
@@ -56,6 +61,49 @@ function profile(index:0|2|4) {
 export const FORT_STONE = /* glsl */ `
 float beneathLedge(float drop, float reach) {
   return smoothstep(-.035,.07,drop) * (1.-smoothstep(.12,reach,drop));
+}
+// Match the battered sides of the sea wall and the five tower bases. The
+// radius tolerance includes the chord setback of the compact geometry.
+vec3 footingLight(vec3 world,vec3 p,vec3 n,vec3 pixel,vec3 fill) {
+  float height = world.y-(${WATER_LEVEL.toFixed(3)});
+  if (n.y>.38 && n.y<.46) {
+    float wall = 16.2+(1.8-height)*(2.4/5.2);
+    if (height>1.801 || abs(length(p.xz-vec2(-146.,0.))-wall)>.32) return fill;
+  } else if (n.y>.13 && n.y<.19) {
+    vec4 tower = p.z<8. ? ${towerSize(4)} : (p.x< -144. ? ${towerSize(2)} : ${towerSize(0)});
+    float rise = p.z<8. ? world.y-${KEEP_DRUM_FOOT.toFixed(3)} : p.y;
+    float t = rise/(.26*tower.w);
+    if (t<0. || t>1. || abs(length(p.xz-tower.xy)-tower.z*(1.32-.18*t))>.21) return fill;
+  } else return fill;
+
+  // Follow cutStone's stagger and seed exactly. Light catches the worn
+  // upper arris while the bed below and the shorter end joints sit in shade.
+  bool east = abs(n.x)>abs(n.z);
+  float px = max(.003,max(pixel.y,east ? pixel.z : pixel.x));
+  float detail = 1.-smoothstep(.08,.26,px);
+  vec2 size = vec2(1.25,.56);
+  vec2 cell = vec2(east ? world.z : world.x,world.y)/size;
+  float row = floor(cell.y);
+  cell.x += .5*mod(row,2.)+.37*aHash(vec2(row,3.));
+  float seed = aHash(floor(cell)+7.);
+  vec2 f = fract(cell);
+  vec2 edge = min(f,1.-f)*size;
+  float joint = min(edge.x,edge.y);
+  float bevel = .047+.034*seed;
+  float groove = 1.-smoothstep(.012,bevel+.48*px,joint);
+  float lip = 1.-smoothstep(.012,.055+.4*px,abs((1.-f.y)*size.y-bevel));
+  fill *= 1.+detail*(.13*lip-.18*groove+.055*(seed-.5));
+
+  // A weathered high-water mark, fixed to the masonry in both views.
+  if (height<.95) {
+    float wear = aNoise(world.xz*.83);
+    float tide = height-(.12+.30*wear+.065*(seed-.5));
+    float wet = 1.-smoothstep(-.07-pixel.y,.12+pixel.y,tide);
+    float salt = 1.-smoothstep(.012,.071+.5*px,abs(tide-.14));
+    fill *= mix(vec3(1.),vec3(.70,.80,.81),wet);
+    fill *= 1.+vec3(.21,.18,.12)*salt*detail*(.55+.65*wear);
+  }
+  return fill;
 }
 vec3 drumReturn(vec3 p,vec3 n,vec3 fill,vec4 tower,vec2 opening) {
   vec2 q = p.xz-tower.xy;
@@ -75,6 +123,7 @@ vec3 drumReturn(vec3 p,vec3 n,vec3 fill,vec4 tower,vec2 opening) {
   return mix(fill, fill*(1.-blocked)+lamp, drum);
 }
 vec3 fortLight(vec3 world,vec3 n,vec3 fill) {
+  vec3 pixel=fwidth(world);
   vec3 p=vec3(world.x,world.y-(${TOWER_FOOT.toFixed(3)}),abs(world.z-${GATE_AXIS.toFixed(1)}));
   if(p.x < -165. || p.x > -127. || p.z > 23. || p.y < -4. || p.y>36.) return fill;
   // The open side of the bay reflects the low western sky. The enclosed
@@ -96,6 +145,7 @@ vec3 fortLight(vec3 world,vec3 n,vec3 fill) {
   vec3 bay = mix(vec3(.083,.142,.265),vec3(.55,.237,.067),arc);
   returnLight = mix(returnLight,bay,uDusk);
   local += returnLight*seaView*(.34+.66*tide);
+  local=footingLight(world,p,n,pixel,local);
   // The keep's drum now rests on the roof, well above the nave.
   if(p.z < 8. && p.x < -141.) {
     p.y -= ${(KEEP_DRUM_FOOT-TOWER_FOOT).toFixed(3)};

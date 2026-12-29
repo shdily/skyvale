@@ -417,6 +417,8 @@ function checkSites({actor,world,camera,groves,obstacles},compact){
   assert.equal(lid.rotation.x,-1.86);
   world.sync(full);
   assert.equal(world.group.getObjectByName('treasure-glints').visible,false);
+  assert.equal(lid.material.emissiveIntensity,.16);
+  for(const item of world.displays) assert.equal(item.opening,undefined);
   world.sync(readTreasure());
   assert.equal(Math.abs(lid.rotation.x),0);
   assert.equal(world.group.getObjectByName('treasure-glints').visible,true);

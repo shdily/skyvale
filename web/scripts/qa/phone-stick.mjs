@@ -17,6 +17,7 @@ try {
   const page=await browser.newPage({viewport,screen:viewport,isMobile:true,hasTouch:true,deviceScaleFactor:3});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|Shader Error|context lost/i.test(m.text()))errors.push(m.text())});
   const cdp=await page.context().newCDPSession(page);
   const send=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
   const snap=name=>page.screenshot({path:join(out,name+'.png'),scale:'css'});

@@ -1,37 +1,63 @@
 import * as THREE from 'three';
 import { shadowed } from './painterly/paint';
 import { painterlyAir } from './painterly/air';
-import { broadleafCrown, spruceCrown } from './painterly/crowns';
+import { broadleafCrownSteps, spruceCrownSteps, finishFoliage } from './painterly/crowns';
 import { Branches, barkMaterial, spruceAxis } from './painterly/branches';
 import { buildFloweringBush, floweringBushMaterial } from './painterly/floweringBush';
 
 const V = (x:number,y:number,z:number) => new THREE.Vector3(x,y,z);
 
+function* treeGeometry(tree:Branches, cards:Generator<void,THREE.BufferGeometry>) {
+  yield;
+  const trunk = tree.build();
+  let complete = false;
+  try {
+    yield;
+    const foliage = yield* cards;
+    complete = true;
+    return { trunk, foliage };
+  } finally {
+    if (!complete) trunk.dispose();
+  }
+}
+
 export function buildAlpineSpruceGeometry(compact = false, distant = false) {
+  return finishFoliage(alpineSpruceSteps(compact,distant));
+}
+
+export function* alpineSpruceSteps(compact = false, distant = false) {
   const tree = new Branches(new THREE.Color('#995c3e'));
   tree.limb([-2.8, -.26, .58, 2.8, 5.6, 8.41, 11.76, 15.08].map(spruceAxis),
     .394, .028, compact ? 11 : 17, compact ? 9 : 12, .44);
+  yield;
   tree.roots(spruceAxis(.76), .78, 5, compact);
   // The lower armature is visible below the first three evergreen fans.
   for (let i=0; i<7; i++) {
+    yield;
     const y = 3 + 12*Math.floor(i/3)/13, root = spruceAxis(y);
     const a = i*2.39996;
     const fork = (r:number,h:number) => root.clone().add(V(r*Math.cos(a),h,r*Math.sin(a)));
     tree.limb([root, fork(.52,-.29), fork(1.34,-.84), fork(2.21,-.97)],
       .116, .033, compact ? 3 : 4, compact ? 5 : 6);
   }
-  return { trunk:tree.build(), foliage:spruceCrown(compact,distant) };
+  return yield* treeGeometry(tree,spruceCrownSteps(compact,distant));
 }
 
 export function buildBroadleafTreeGeometry(compact = false) {
+  return finishFoliage(broadleafTreeSteps(compact));
+}
+
+export function* broadleafTreeSteps(compact = false) {
   const tree = new Branches(new THREE.Color('#ac6b42'));
   const top = V(0,6.7,0);
   const main = tree.limb([V(.03,-.73,-.12),V(-.096,.38,.03),V(.12,1.44,.139),
     V(.354,2.63,-.11),V(.148,3.74,-.22),V(-.217,4.8,.24),V(.142,5.94,.17),top],
     .679, .113, compact ? 12 : 18, compact ? 10 : 15, .34);
+  yield;
   tree.roots(main.getPoint(.234),1.03,7,compact);
   const tips = [top];
   for (let i=0; i<5; i++) {
+    yield;
     const a = i/5*Math.PI*2+.35;
     const span = 3.5 + (i%2)*.9;
     const out = V(-Math.cos(a),0,Math.sin(a)), side = V(out.z,0,-out.x);
@@ -52,7 +78,7 @@ export function buildBroadleafTreeGeometry(compact = false) {
     }
     tips.push(tip);
   }
-  return { trunk: tree.build(), foliage:broadleafCrown(tips,compact) };
+  return yield* treeGeometry(tree,broadleafCrownSteps(tips,compact));
 }
 
 /** A folded blade and its stalk share vertices across each face. Per-vertex values

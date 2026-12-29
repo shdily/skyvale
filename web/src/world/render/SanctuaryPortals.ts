@@ -5,7 +5,8 @@ import { painterlyAir } from './painterly/air';
 import * as THREE from 'three';
 import { disposeSubtree, getGlowOrbTexture } from '@/scene3d/shared/studioKit';
 import { SANCTUARIES, type SanctuaryDef, type SanctuaryId } from '@/world/rpg/sanctuaries';
-import { createCutStone, cutStoneArch, makeFlutedColumnGeometry } from './painterly/cutStone';
+import { createCutStone } from './painterly/cutStone';
+import { joinPortalTreads, portalArch, portalStonePaint, portalTread } from './portalStone';
 import { relicPaint } from './painterly/relic';
 import { createJoinery } from './painterly/joinery';
 import { buildIvySprayGeometry, createBotanicalFoliageMaterial } from './BotanicalFoliage';
@@ -140,12 +141,11 @@ export class SanctuaryPortals {
 
     const carvedStoneMat = createCutStone('#c9c2b2', 'wall');
     const graniteMat = createCutStone('#828a86', 'flags');
-    const shaftMat = createCutStone('#bcae93', 'column');
-    const archMat = createCutStone('#c4b49b', 'arch');
+    const stonework = portalStonePaint();
     const bronzeStoneMat = relicPaint('bronze', '#cbb286');
     const ironMat = relicPaint('enamel', '#2c333c');
     const vineWoodMat = createJoinery('#58432e', 'timber');
-    this.ownMaterials.push(carvedStoneMat, graniteMat, shaftMat, archMat, bronzeStoneMat, ironMat, vineWoodMat);
+    this.ownMaterials.push(carvedStoneMat, graniteMat, stonework, bronzeStoneMat, ironMat, vineWoodMat);
 
     const boulderGeoA = makeSculptedBoulderGeometry(1.3);
     const boulderGeoB = makeSculptedBoulderGeometry(4.7);
@@ -157,6 +157,7 @@ export class SanctuaryPortals {
     /** Build an authentic REF 20 sculpted segmented voussoir stone arch with fluted jambs & wrought-iron lanterns! */
     const buildCarvedStoneArch = (
       root: THREE.Group,
+      form: SanctuaryDef['form'],
       spanRadius: number,
       legHeight: number,
       accent: string,
@@ -168,8 +169,8 @@ export class SanctuaryPortals {
       // Weathered mossy threshold flagstones anchoring the arch solidly into meadow soil
       if (!paved) for (let s = -2; s <= 2; s++) {
         const slab = new THREE.Mesh(
-          new THREE.BoxGeometry(1.226, 0.22, 1.48 + (s === 0 ? 0.28 : 0)),
-          carvedStoneMat,
+          portalTread(1.226, 0.22, 1.48 + (s === 0 ? 0.28 : 0),form,s),
+          stonework,
         );
         slab.position.set(s * 1.25, 0.04, 0.25 + (s % 2) * 0.085);
         slab.name = 'portal-floor-sill-' + s;
@@ -178,26 +179,8 @@ export class SanctuaryPortals {
         this.floor.registerSlab(root, slab);
       }
 
-      // Twin fluted stone columns with molded two-tier plinths & carved capitals
+      root.add(portalArch(spanRadius,legHeight,form,softwareRendering,stonework));
       for (const side of [-1, 1]) {
-        const lowerPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.56, 1.72), graniteMat);
-        lowerPlinth.position.set(side * spanRadius, 0.22, 0);
-        const upperPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 1.42), carvedStoneMat);
-        upperPlinth.position.set(side * spanRadius, 0.66, 0);
-        const torusBase = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.12, 10, 24), carvedStoneMat);
-        torusBase.rotation.x = Math.PI / 2;
-        torusBase.position.set(side * spanRadius, 0.90, 0);
-        const shaft = new THREE.Mesh(makeFlutedColumnGeometry(0.50, 0.58, legHeight, softwareRendering ? 10 : 14), shaftMat);
-        shaft.position.set(side * spanRadius, 0.90 + legHeight * 0.5, 0);
-        const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.09, 8, 24), bronzeStoneMat);
-        neckRing.rotation.x = Math.PI / 2;
-        neckRing.position.set(side * spanRadius, 0.90 + legHeight - 0.12, 0);
-        const abacus = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.42, 1.52), carvedStoneMat);
-        abacus.position.set(side * spanRadius, 0.90 + legHeight + 0.18, 0);
-        for (const part of [lowerPlinth, upperPlinth, torusBase, shaft, neckRing, abacus]) {
-          part.castShadow = part.receiveShadow = true;
-          root.add(part);
-        }
 
         // Twin REF 20 carved stone lantern pedestals with wrought-iron cages & radiant ethereal cyan/gold flames!
         const lx = side * (spanRadius - 1.18);
@@ -250,9 +233,6 @@ export class SanctuaryPortals {
 
       // Both springers bear on the top face of the abaci.
       const archBaseY = 0.90 + legHeight + 0.18 + 0.21;
-      const arch = cutStoneArch(spanRadius, 0.98, 1.12, archMat, 'round');
-      arch.position.y = archBaseY;
-      root.add(arch);
 
       const ivySprayMat = createBotanicalFoliageMaterial({
         kind: 'ivy',
@@ -343,7 +323,7 @@ export class SanctuaryPortals {
 
       if (def.form === 'cavern') {
         // Authentic REF 20 Carved Weathered Stone Arch + Twin Cyan Lanterns + Smooth Mossy Outcrops + Approach Flagstones!
-        buildCarvedStoneArch(root, 3.1, 2.75, '#4ee6ff', coreMat, glowSprites, bobParts);
+        buildCarvedStoneArch(root, def.form, 3.1, 2.75, '#4ee6ff', coreMat, glowSprites, bobParts);
 
         const portalVeil = new THREE.Mesh(new THREE.CircleGeometry(2.90, 28), veilMat);
         portalVeil.position.set(0, 3.45, -0.18);
@@ -372,16 +352,17 @@ export class SanctuaryPortals {
         for (let c = 0; c < 4; c++) {
           const cx = Math.sin(c * 1.1) * 0.85;
           const cz = 3.2 + c * 2.4;
-          const step = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.16, 1.15), carvedStoneMat);
+          const step = new THREE.Mesh(portalTread(1.55,0.16,1.15,def.form,c+3),stonework);
           step.position.set(cx, 0.02, cz);
           step.rotation.y = (c - 1.5) * 0.14;
+          step.name = 'portal-floor-trail-' + c;
           root.add(step);
           this.floor.registerSlab(root, step);
         }
       } else if (def.form === 'waterfall') {
         const deck = buildFallsLanding(root, graniteMat, bronzeStoneMat);
         this.floor.registerBank(root);
-        buildCarvedStoneArch(deck, 3.0, 2.65, '#38bdf8', coreMat, glowSprites, bobParts, true);
+        buildCarvedStoneArch(deck, def.form, 3.0, 2.65, '#38bdf8', coreMat, glowSprites, bobParts, true);
         const curtain = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.2), veilMat);
         curtain.position.set(0, 2.9, -0.2);
         deck.add(curtain);
@@ -399,7 +380,7 @@ export class SanctuaryPortals {
           this.group.add(hiddenGroup);
         }
       } else if (def.form === 'illusion') {
-        buildCarvedStoneArch(root, 3.2, 2.9, '#c084fc', coreMat, glowSprites, bobParts);
+        buildCarvedStoneArch(root, def.form, 3.2, 2.9, '#c084fc', coreMat, glowSprites, bobParts);
         const mirrorDisc = new THREE.Mesh(new THREE.CircleGeometry(3.05, 32), veilMat);
         mirrorDisc.position.set(0, 3.6, -0.15);
         root.add(mirrorDisc);
@@ -426,7 +407,7 @@ export class SanctuaryPortals {
         const landing = new THREE.Group();
         landing.position.y = DAIS_HEIGHT;
         root.add(landing);
-        buildCarvedStoneArch(landing, 3.5, 3.2, '#fbbf24', coreMat, glowSprites, bobParts, true);
+        buildCarvedStoneArch(landing, def.form, 3.5, 3.2, '#fbbf24', coreMat, glowSprites, bobParts, true);
 
         // Keep the rotating instrument above a traveller's head. The bronze
         // half-hoop terminates at the jambs instead of spanning the walkway.
@@ -455,6 +436,7 @@ export class SanctuaryPortals {
         landing.add(sealMesh);
       }
 
+      joinPortalTreads(root,stonework);
       this.group.add(root);
       // Freeze static architectural stones so mobile skips redundant per-frame matrix updates!
       const animatedObjs = new Set<THREE.Object3D>([

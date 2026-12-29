@@ -4,7 +4,7 @@ import { FieldRig, blush, cream, glass, gold, hide, ink, jewel, pair, silk } fro
  * while the shoulders follow the head after a beat. */
 export function fox(m:FieldRig) {
   const coat=m.grown?'#5789cb':'#7395d1', deep=m.grown?'#3b366a':'#433f82', pink='#ff9d83',sky=m.light;
-  const chest=m.joint(0,[0,.18,0],(bone,t,alert)=>{
+  const chest=m.part('chest',0,[0,.18,0],(bone,t,alert)=>{
     bone.scale.y=1+.021*Math.sin(t*2.8);
     bone.rotation.y=.14*Math.sin(t*1.7)*(1-alert);
   });
@@ -20,11 +20,11 @@ export function fox(m:FieldRig) {
     m.oval(0,coat,[s*.15,.23,.225],[.098,.189,.115],[-.16,0,-s*.13]);
     m.oval(0,cream,[s*.169,.085,.297],[.113,.089,.155]);
     for(let j=-1;j<=1;j++)m.oval(0,'#c6dcf3',[s*.17+.061*j,.056,.41-.02*Math.abs(j)],[.037,.046,.044]);
-    const tail=m.joint(0,[s*.15,.304,-.224],(bone,t)=>{
+    const tail=m.part('tail',0,[s*.15,.304,-.224],(bone,t)=>{
       bone.rotation.x=.21*Math.sin(2.65*t+s);
       bone.rotation.y=s*(.09+.18*Math.cos(1.64*t+s));
     });
-    const end=m.joint(tail,[s*.68,.382,-.4],(bone,t)=>{bone.rotation.z=.18*Math.sin(t*2.75+s*.65);});
+    const end=m.part('tailTip',tail,[s*.68,.382,-.4],(bone,t)=>{bone.rotation.z=.18*Math.sin(t*2.75+s*.65);});
     m.tube(tail,deep,[[s*.13,.29,-.16,0],[s*.29,.222,-.296,.13],
       [s*.479,.245,-.396,.202,.192,coat],[s*.705,.362,-.408,.218,.202,sky],
       [s*.866,.559,-.338,.17,.155,sky,end],[s*.897,.659,-.29,.122,.11,cream,end],
@@ -47,7 +47,7 @@ export function fox(m:FieldRig) {
     // Triangular collar tufts sweep away from the chin and overlap the arms.
     m.leaf(chest,'#cfddfa',[0,.41,.185],[s*.21,.403,.23],[s*.421,.491,.125],.155,.105,cream);
     m.leaf(chest,cream,[0,.27,.312],[s*.15,.398,.302],[s*.31,.533,.258],.12,.096);
-    const ear=m.joint(face,[s*.26,1.08,.036],(bone,t)=>{
+    const ear=m.part('ear',face,[s*.26,1.08,.036],(bone,t)=>{
       bone.rotation.z=s*(.055*Math.sin(2.23*t+s)+.158*Math.max(0,Math.cos(4.1*t+s))**19);
     });
     m.loft(ear,deep,[[s*.298,.975,.105,0],[s*.329,1.058,.083,.176,.147],
@@ -93,7 +93,7 @@ export function fox(m:FieldRig) {
 export function mouse(m:FieldRig) {
   m.shadow=.531;
   const coat=m.grown?'#eb9257':'#dd8a53',deep='#814351',aqua='#63f4e9',shell=m.light;
-  const chest=m.joint(0,[0,.16,0],(bone,t)=>{
+  const chest=m.part('chest',0,[0,.16,0],(bone,t)=>{
     bone.scale.y=1+.028*Math.sin(4.6*t);
     bone.rotation.z=.047*Math.sin(2.56*t);
   });
@@ -107,7 +107,7 @@ export function mouse(m:FieldRig) {
     m.oval(0,shell,[s*.185,.085,.094],[.108,.071,.168]);
     m.oval(chest,coat,[s*.202,.323,.231],[.088,.13,.093],[.2,s*.27,-s*.87]);
     m.oval(chest,cream,[s*.129,.349,.289],[.072,.078,.063]);
-    const ear=m.joint(face,[s*.28,.876,.023],(bone,t)=>{bone.rotation.x=.12*Math.sin(t*2.12+s);});
+    const ear=m.part('ear',face,[s*.28,.876,.023],(bone,t)=>{bone.rotation.x=.12*Math.sin(t*2.12+s);});
     m.oval(ear,shell,[s*.39,.975,-.016],[.261,.272,.114],[0,s*.17,0]);
     m.oval(ear,deep,[s*.39,.975,.032],[.201,.217,.1],[0,s*.17,0]);
     m.oval(ear,coat,[s*.396,.975,.043],[.175,.182,.102],[0,s*.17,0]);
@@ -139,7 +139,7 @@ export function mouse(m:FieldRig) {
   m.oval(face,deep,[0,.616,.486],[.063,.036,.043],undefined,glass);
   m.gem(face,coat,[0,.927,.313],[.107,.135,.065]);
   m.gem(face,aqua,[0,.938,.358],[.073,.111,.035]);
-  const tail=m.joint(0,[.238,.254,-.188],(bone,t)=>{bone.rotation.x=.20*Math.sin(t*2.55);});
+  const tail=m.part('tail',0,[.238,.254,-.188],(bone,t)=>{bone.rotation.x=.20*Math.sin(t*2.55);});
   m.tube(tail,deep,[[.106,.223,-.134,0],[.423,.171,-.263,.036],[.679,.256,-.236,.032],
     [.755,.461,-.235,.032],[.715,.618,-.212,0]]);
   if(m.grown){

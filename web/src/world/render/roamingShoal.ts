@@ -9,18 +9,18 @@ export function shoal(m: FieldRig) {
   const phase=shark ? 3.85 : 5.2;
   m.shadow=shark ? .58 : .44;
   m.range=shark ? .92 : .71;
-  const body=m.joint(0,[0,.52,0],(bone,t,alert)=>{
+  const body=m.part('chest',0,[0,.52,0],(bone,t,alert)=>{
     bone.position.y=.52 + .063*Math.sin(t*2.46);
     bone.rotation.set(.065*Math.sin(t*1.94)-alert*.08, .08*Math.sin(t*phase), .073*Math.sin(t*2.5));
   });
-  const spine=m.joint(body,[0,.52,-.15],(bone,t,alert)=>{
+  const spine=m.part('tailLink',body,[0,.52,-.15],(bone,t,alert)=>{
     bone.rotation.y=(.24-.05*alert)*Math.sin(phase*t-.75);
   });
-  const tail=m.joint(spine,[0,.50,-.56],(bone,t,alert)=>{
+  const tail=m.part('tail',spine,[0,.50,-.56],(bone,t,alert)=>{
     bone.rotation.y=(.38-.11*alert)*Math.sin(phase*t-1.52);
     bone.rotation.x=.082*Math.cos(t*2);
   });
-  const lobes=m.joint(tail,[0,.50,-.86],(bone,t)=>{
+  const lobes=m.part('tailTip',tail,[0,.50,-.86],(bone,t)=>{
     bone.rotation.y=.34*Math.sin(phase*t-2.32);
   });
   const snout=shark ? .84 : .66;
@@ -35,7 +35,7 @@ export function shoal(m: FieldRig) {
     [0,shark?1.201:1.035,-.216],shark?.137:.088,.051,fin);
   if(shark)m.leaf(spine,deep,[0,.63,-.39],[0,.73,-.55],[0,.78,-.65],.046,.032,fin);
   for(const side of pair) {
-    const flipper=m.joint(body,[side*.215,.465,.11],(bone,t,alert)=>{
+    const flipper=m.part('fin',body,[side*.215,.465,.11],(bone,t,alert)=>{
       bone.rotation.z=side*(.18*Math.sin(phase*t-.28)+.16*alert);
       bone.rotation.y=side*.123*Math.sin(phase*t);
     });

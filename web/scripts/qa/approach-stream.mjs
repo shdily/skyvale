@@ -1,3 +1,4 @@
+import { portalProgress } from './portal-progress.mjs';
 // Look for an idle request ahead of the old 36-unit boundary, followed by
 // actual shader submissions for the pending room. No direct entry calls.
 import { chromium } from 'playwright';
@@ -16,15 +17,14 @@ try {
       hasTouch:compact,isMobile:compact,deviceScaleFactor:compact?3:1});
     page.on('pageerror',e=>report.errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
-    await page.addInitScript(compact=>{
+    await page.addInitScript(({compact, path})=>{
       if(compact){
         Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>4});
         Object.defineProperty(navigator,'deviceMemory',{get:()=>2});
       }
       localStorage.setItem('mtlab.game.v1',JSON.stringify({
         xp:500,cores:0,talkedNpcs:{'npc-turing':true},
-        knowledge:{data:true,training:true,evaluation:true,regularization:true,finetuning:true,alignment:true,architecture:true},
-        quizSolved:{'2.1':true,'2.2':true},defeatedEnemies:{'boss-entropy-overlord':true},
+        ...path, defeatedEnemies:{'boss-entropy-overlord':true},
         companions:{seedbell:1,shale:1,swift:1},activeCompanion:'swift',
       }));
       window.trace=[];
@@ -44,9 +44,10 @@ try {
         const compile=r.compile;
         r.compile=function(...args){note('compile');return compile.apply(this,args);};
       });
-    },compact);
+    },{compact,path:portalProgress('tide-echo-ruins')});
     await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.__worldPerf?.active>0,null,{timeout:90000});
+    assert.ok(await page.evaluate(()=>window.__worldPerf.gate1 && window.__worldPerf.gate2), 'Both gates must be open before approaching the portal');
     await page.evaluate(()=>window.__worldPlacePlayer(-14,-96,Math.PI/2,.14,8));
     await page.waitForTimeout(650);
     await page.evaluate(()=>{window.tracking=true;window.walking=true});

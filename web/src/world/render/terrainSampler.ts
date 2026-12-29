@@ -1,26 +1,29 @@
 import type * as THREE from 'three';
 
-// The terrain axes are fixed after displacement. Starting at the first
-// interval in each bin makes repeated height tests cheap without changing
-// the knots. Close knots and coordinates exactly on a bin edge are valid.
+// The terrain axes are fixed after displacement. The production axes fit
+// in 16 bits, so twice as many lookup bins take the same number of bytes.
 export function axisLookup(last: number, axisAt: (i: number) => number) {
   const axis = Float64Array.from({length: last + 1}, (_, i) => axisAt(i));
   const first = axis[0], end = axis[last];
-  const bins = new Uint32Array(4 * last);
+  const bins = last <= 65536 ? new Uint16Array(8 * last) : new Uint32Array(4 * last);
   const scale = bins.length / (end - first);
+  const limit = bins.length - 1, final = last - 1;
   let k = 0;
-  for (let j = 0; j < bins.length; j++) {
-    const x = first + j / scale;
-    while (k < last - 1 && axis[k+1] <= x) k++;
+  // Project knots with the exact same arithmetic as the query. Skip only
+  // knots strictly before this bin. Even a rounded edge or several knots
+  // in one bin can then be resolved by walking forward alone.
+  for (let j = 0; j <= limit; j++) {
+    while (k < final && (axis[k+1] - first) * scale < j) k++;
     bins[j] = k;
   }
   const cell = (x: number) => {
-    let i = bins[Math.min(bins.length - 1, Math.floor((x - first) * scale))];
-    while (i > 0 && x < axis[i]) i--;
-    while (i < last - 1 && x >= axis[i+1]) i++;
+    let i = bins[Math.min(limit, Math.floor((x - first) * scale))];
+    while (i < final && x >= axis[i+1]) i++;
     return i;
   };
-  return {axis, first, end, cell};
+  // Horizon scans visit thousands of clipped edges per view. Share the
+  // existing lookup without allocating another grid or changing the knots.
+  return {axis, first, end, cell, scale, bins:bins as ArrayLike<number>} as const;
 }
 
 /** Interpolate the displaced PlaneGeometry at a world coordinate on its nonuniform grid. */

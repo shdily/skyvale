@@ -1,8 +1,9 @@
 import { VoyageIcon } from './VoyageIcon';
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
+import type { Feedback } from './CompanionAbilityControls';
 import { Button } from '@/ui/components';
 import { useTouchAction } from './useTouchAction';
-import { capturePointer, releasePointer, watchPlayInput } from './playInput';
+import { capturePointer, ownsPointer, releasePointer, watchPlayInput } from './playInput';
 
 export function CombatActionButton({ engaged, inReach, activate }: {
   engaged: boolean;
@@ -46,6 +47,7 @@ function anchorStick(stick: HTMLButtonElement, x: number, y: number) {
 }
 
 export function AdventureControls({
+  feedback,
   move,
   sprint,
   interact,
@@ -56,6 +58,7 @@ export function AdventureControls({
   showStrike = true,
   showInteract = true,
 }: {
+  feedback: Feedback;
   move: (x: number, z: number) => void;
   sprint: (active: boolean) => void;
   interact: () => void;
@@ -69,16 +72,25 @@ export function AdventureControls({
   const stickRef = useRef<HTMLButtonElement>(null);
   const pointer = useRef<{
     id: number;
+    element: HTMLButtonElement;
     baseX: number;
     baseY: number;
     radius: number;
   } | null>(null);
   const thumb = useRef<HTMLSpanElement>(null);
+  // Subscribe only to transitions. Stamina updates must not interrupt a held stick.
+  const flight = useSyncExternalStore(feedback.subscribe, feedback.getFlightMode);
   const [running, setRunning] = useState(false);
+  useEffect(() => {
+    // A manual or automatic landing ends the air boost. Keep steering intact.
+    if (flight === 'flying') return;
+    sprint(false);
+    setRunning(false);
+  }, [flight, sprint]);
   const runAction = useTouchAction(() => {
     sprint(!running);
     setRunning(!running);
-  });
+  }, flight === 'landing');
   const interactAction = useTouchAction(interact, !showInteract);
   const dodgeAction = useTouchAction(dodge);
   const jumpAction = useTouchAction(() => jump?.(), !jump);
@@ -86,7 +98,7 @@ export function AdventureControls({
 
   const releaseStick = useCallback((resetBase: boolean) => {
     const active = pointer.current;
-    const stick = stickRef.current;
+    const stick = active?.element ?? stickRef.current;
     if (resetBase && stick) stick.style.transform = '';
     if (!active) return;
     pointer.current = null;
@@ -119,7 +131,9 @@ export function AdventureControls({
     // Re-anchor after the HUD has actually resized, never on each drag sample.
     const observer = new ResizeObserver(onResize);
     if (world) observer.observe(world);
-    const stop = watchPlayInput(releaseControls);
+    const stop = watchPlayInput(releaseControls, id => {
+      if (pointer.current?.id === id) releaseStick(true);
+    });
     return () => {
       observer.disconnect();
       stop();
@@ -130,14 +144,19 @@ export function AdventureControls({
 
   function startStick(event: PointerEvent<HTMLDivElement>) {
     const stick = stickRef.current;
-    if (!stick || pointer.current || event.button !== 0) return;
+    if (!stick || event.button !== 0) return;
     const { pointerId: id, clientX: baseX, clientY: baseY } = event;
+    const active = pointer.current;
+    if (active) {
+      if (active.id !== id && ownsPointer(active.element, active.id)) return;
+      releaseStick(true);
+    }
     // Leave the other fingers free to pan the camera or press an action.
     if (event.pointerType === 'touch') event.preventDefault();
-    capturePointer(stick, id);
+    if (!capturePointer(stick, id)) return;
     stick.dataset.active = 'true';
     const radius = anchorStick(stick, baseX, baseY);
-    pointer.current = { id, baseX, baseY, radius };
+    pointer.current = { id, element: stick, baseX, baseY, radius };
     // A town transition can clear the controller while sprint stays latched.
     sprint(running);
     move(0, 0);
@@ -179,7 +198,9 @@ export function AdventureControls({
         </button>
       </div>
       <div className="adventure-controls__actions" data-combat={showStrike || undefined}>
-        <button type="button" className="adventure-controls__sprint" aria-pressed={running} {...runAction}><VoyageIcon name="sprint"/><span>奔跑</span></button>
+        <button type="button" className="adventure-controls__sprint" aria-pressed={running} disabled={flight === 'landing'} {...runAction}>
+          <VoyageIcon name="sprint"/><span>{flight === 'ground' ? '奔跑' : '加速'}</span>
+        </button>
         {showInteract && <button type="button" className="adventure-controls__interact" {...interactAction}><VoyageIcon name="touch"/><span>互动</span></button>}
         <button type="button" className="adventure-controls__dodge" {...dodgeAction}><VoyageIcon name="evade"/><span>闪避</span></button>
         {showStrike && <button type="button" className="adventure-controls__strike" disabled={strikeDisabled} {...strikeAction}><VoyageIcon name="call"/><span>出战</span></button>}

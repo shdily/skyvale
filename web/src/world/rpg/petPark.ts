@@ -1,6 +1,8 @@
 import { playtest } from '@/app/playtest';
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { companionById } from './modelCompanions';
+import { readVisitRank } from './habitatVisits';
+import { WILD_HABITATS } from './wildHabitats';
 // 共享亲密度的粗刻度上限（成就系统同源），改刻度时只需改 achievements 一处。
 import { BOND_MAX as SHARED_BOND_MAX } from '@/world/state/achievements';
 
@@ -12,7 +14,7 @@ import { BOND_MAX as SHARED_BOND_MAX } from '@/world/state/achievements';
  *
  * 设计要点：
  * - 公园是安全区：园内不会触发敌对遭遇（PARK_IS_SAFE_ZONE）。
- * - 解锁：持有「牧原钥匙」或完成至少 2 次栖地 Visit（探索奖励）。
+ * - 解锁：完成两处不同栖地的回访合练，兼容已持有牧原钥匙的存档。
  * - 每日限额防刷：喂养 5 次 / 玩耍 3 次 / 休息 2 次 / 接球小游戏 2 局。
  * - 亲密度（bond）影响战斗表现：bondCritChance 提供暴击率加成（最高 +8%），
  *   战斗系统只需 import 本模块的纯函数即可，无需改动 combat/。
@@ -23,7 +25,7 @@ export const FEED_DAILY_LIMIT = 5;
 export const PLAY_DAILY_LIMIT = 3;
 export const REST_DAILY_LIMIT = 2;
 export const CATCH_DAILY_LIMIT = 2;
-/** 解锁公园所需的栖地 Visit 完成数（钥匙之外的替代条件）。 */
+/** 解锁牧原所需的不同栖地数量。 */
 export const PARK_VISIT_REQUIRED = 2;
 /** 公园安全区标记：战斗/遭遇系统据此跳过公园范围内的遇敌。 */
 export const PARK_IS_SAFE_ZONE = true;
@@ -185,11 +187,11 @@ function petName(petId: string): string {
 export function feedPet(petId: string, foodId: string): ParkActionResult & { bond?: number } {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('公园还没有开放');
+  if (!state.unlocked) return fail('牧原还没有开放');
   const food = FOODS.find(def => def.id === foodId);
   if (!food) return fail('不知道这种东西');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
-  if ((state.food[food.id] ?? 0) <= 0) return fail(`没有${food.name}了，先去公园补给箱补充吧`);
+  if ((state.food[food.id] ?? 0) <= 0) return fail(`没有${food.name}了，先去牧原补给箱补充吧`);
   if (state.daily.feeds >= FEED_DAILY_LIMIT) return fail('今天已经喂得很饱了，明天再来吧');
   const pet = petOf(state, petId);
   state.food[food.id] = (state.food[food.id] ?? 0) - 1;
@@ -206,7 +208,7 @@ export function feedPet(petId: string, foodId: string): ParkActionResult & { bon
 export function buyFood(foodId: string): ParkActionResult {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('公园还没有开放');
+  if (!state.unlocked) return fail('牧原还没有开放');
   const food = FOODS.find(def => def.id === foodId);
   if (!food) return fail('补给箱里没有这种东西');
   const cores = typeof record.cores === 'number' && Number.isFinite(record.cores) ? record.cores : 0;
@@ -221,7 +223,7 @@ export function buyFood(foodId: string): ParkActionResult {
 export function playWithPet(petId: string, toyId: string): ParkActionResult & { mood?: number } {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('公园还没有开放');
+  if (!state.unlocked) return fail('牧原还没有开放');
   const toy = TOYS.find(def => def.id === toyId);
   if (!toy) return fail('没有这件玩具');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
@@ -241,7 +243,7 @@ export function playWithPet(petId: string, toyId: string): ParkActionResult & { 
 export function restPet(petId: string): ParkActionResult {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('公园还没有开放');
+  if (!state.unlocked) return fail('牧原还没有开放');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
   if (state.daily.rests >= REST_DAILY_LIMIT) return fail('今天休息得够多了');
   const pet = petOf(state, petId);
@@ -272,23 +274,29 @@ export function recordBattleWear(petId: string, fatigue: number): void {
 export function grantParkKey(): ParkActionResult {
   const state = getParkState();
   if (state.keyHeld) return fail('已经持有牧原钥匙了');
-  if (state.unlocked) return fail('公园已经开放了');
+  if (state.unlocked) return fail('牧原已经开放了');
   state.keyHeld = true;
   commit(state);
   return { ok: true, message: '获得了牧原钥匙！' };
 }
 
-/** 解锁公园：需要牧原钥匙，或完成至少 PARK_VISIT_REQUIRED 次栖地 Visit。 */
+/** 与游戏读档使用同一组栖地和默契等级。重复合练只计一处。 */
+function parkGate(record: GameRecord, state: ParkState): { ready: boolean; hint: string } {
+  if (state.unlocked) return { ready: false, hint: '牧原已经开放了' };
+  if (state.keyHeld) return { ready: true, hint: '持有牧原钥匙，可以开门了' };
+  const visits = record.habitatVisits as Record<string, unknown> | undefined;
+  const remaining = WILD_HABITATS.filter(site => !readVisitRank(visits?.[site.id]));
+  const completed = WILD_HABITATS.length - remaining.length;
+  if (completed >= PARK_VISIT_REQUIRED) return { ready: true, hint: `已完成 ${completed} 处栖地的回访合练，可以打开牧原大门了` };
+  const names = remaining.map(site => site.name).join('、');
+  return { ready: false, hint: `在 ${PARK_VISIT_REQUIRED} 处不同栖地各完成一次回访合练（${completed}/${PARK_VISIT_REQUIRED}）。可前往${names}。` };
+}
+
 export function unlockPark(): ParkActionResult {
   const record = readGameRecord();
-  const state = getParkState();
-  if (state.unlocked) return fail('公园已经开放了');
-  const visits = record.habitatVisits;
-  const completed = visits && typeof visits === 'object'
-    ? Object.values(visits as Record<string, unknown>).filter(value => Number(value) >= 1).length : 0;
-  if (!state.keyHeld && completed < PARK_VISIT_REQUIRED) {
-    return fail(`需要牧原钥匙，或完成 ${PARK_VISIT_REQUIRED} 次栖地Visit（当前 ${completed} 次）`);
-  }
+  const state = readParkState(record.petPark);
+  const gate = parkGate(record, state);
+  if (!gate.ready) return fail(gate.hint);
   state.unlocked = true;
   state.keyHeld = false;
   state.food['sweet-berry'] = (state.food['sweet-berry'] ?? 0) + 3;
@@ -297,13 +305,7 @@ export function unlockPark(): ParkActionResult {
 }
 
 export function parkUnlockHint(record: GameRecord = readGameRecord()): string {
-  const state = getParkState();
-  if (state.unlocked) return '公园已开放';
-  const visits = record.habitatVisits;
-  const completed = visits && typeof visits === 'object'
-    ? Object.values(visits as Record<string, unknown>).filter(value => Number(value) >= 1).length : 0;
-  if (state.keyHeld) return '持有牧原钥匙，可以开门了';
-  return `需要牧原钥匙，或完成 ${PARK_VISIT_REQUIRED} 次栖地Visit（当前 ${completed} 次）`;
+  return parkGate(record, readParkState(record.petPark)).hint;
 }
 /** 亲密度阶段：战斗外展示用。 */
 export function bondTier(bond: number): { label: string; next: number | null } {
@@ -355,7 +357,7 @@ export function catchRound(seed: number, count: number = CATCH_THROWS): CatchRou
 export function startCatchGame(petId: string): ParkActionResult & { round?: CatchRound } {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('公园还没有开放');
+  if (!state.unlocked) return fail('牧原还没有开放');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
   if (state.pendingCatch) return fail('上一局还没结束呢');
   if (state.daily.games >= CATCH_DAILY_LIMIT) return fail('今天的接球挑战结束啦');

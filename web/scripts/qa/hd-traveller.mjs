@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as THREE from 'three';
 import { createServer } from 'vite';
 
@@ -103,29 +104,45 @@ function makeLevel(model) {
   return { scene, animations };
 }
 
-// Optional extra arguments can be individual uncompressed, rigged humanoid
-// GLBs. Load their real skeletons and animation keys without any image decode,
-// network, renderer, asset manifest or changes to the source files.
-async function readLevel(path) {
+// Accept individual rigged GLBs or --pack <directory> for both LODs.
+// Strip materials in memory. No image decode, network or WebGL context.
+async function readLevel(path, height) {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
   const bytes = readFileSync(path);
   assert.equal(bytes.toString('ascii',0,4),'glTF');
   const end = 20+bytes.readUInt32LE(12);
   const doc = JSON.parse(bytes.toString('utf8',20,end));
-  assert(doc.buffers.length===1 && !doc.buffers[0].uri);
+  assert(doc.buffers.length && doc.buffers.every(buffer=>!buffer.uri),'expected embedded GLB data');
   assert(doc.nodes.some(n=>n.name==='socket_sole_l'));
-  delete doc.images;
-  delete doc.textures;
-  delete doc.samplers;
-  delete doc.materials;
-  for (const mesh of doc.meshes) for (const p of mesh.primitives) delete p.material;
-  const json = Buffer.from(JSON.stringify(doc));
-  assert(json.length<=end-20);
-  bytes.fill(32,20,end);
-  bytes.set(json,20);
-  const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
-  const heightM = doc.accessors[doc.meshes[0].primitives[0].attributes.POSITION].max[1];
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.register(parser=>({
+    name:'CPU_traveller',
+    beforeRoot() {
+      for (const mesh of parser.json.meshes) for (const p of mesh.primitives) delete p.material;
+    },
+  }));
+  const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+  const heightM = height ?? doc.accessors[doc.meshes[0].primitives[0].attributes.POSITION].max[1];
   return { scene:gltf.scene, animations:gltf.animations, heightM };
+}
+
+async function* suppliedLevels(args) {
+  if (args[0] !== '--pack') {
+    for (const path of args) {
+      const asset = await readLevel(path);
+      yield [asset, asset];
+    }
+    return;
+  }
+  assert.equal(args.length,2,'expected --pack <directory>');
+  const dir = args[1];
+  const models = JSON.parse(readFileSync(join(dir,'pack-manifest.json'),'utf8')).models;
+  const people = models.filter(m=>m.rig==='humanoid');
+  assert(people.length,'no humanoids in supplied pack');
+  for (const m of people) {
+    yield [await readLevel(join(dir,m.lod0.url),m.heightM),await readLevel(join(dir,m.lod1.url),m.heightM)];
+  }
 }
 
 const load = name => server.ssrLoadModule('/world/' + name + '.ts');
@@ -143,7 +160,7 @@ try {
     entries, reads:[], acquires:0, releases:0, borrowedFreed:0,
     acquire(model) {
       this.acquires++;
-      return {ready:Promise.resolve(), levels:model.level ? [model.level,model.level] : [makeLevel(model),makeLevel(model)]};
+      return {ready:Promise.resolve(), levels:model.levels ?? [makeLevel(model),makeLevel(model)]};
     },
   };
   const storage = new Map();
@@ -154,6 +171,8 @@ try {
   const { PlayerAdventurer } = await load('nodes/PlayerAdventurer');
   const { NpcNode } = await load('nodes/NpcNodes');
   const { PARTNER_ACTION_SECONDS } = await load('nodes/partnerActions');
+  const { setPartnerContact } = await load('nodes/partnerContact');
+  const { FlightDynamics } = await load('render/flightDynamics');
   const hd = await load('nodes/hdActors');
   globalThis.window = new EventTarget();
   globalThis.document = { createElement:()=>({getContext:() => ({
@@ -314,6 +333,16 @@ try {
     // Alternate both LODs during a banked descent. The wake must follow the
     // traveller's feet, then retire on the first grounded stride.
     const posture = {phase:'dive',air:1,dive:.9,boost:1,pitch:1.4,bank:.33,verticalSpeed:-9,height:18,flight:1};
+    for (const [phase,height,speed,verticalSpeed,expected] of [
+      ['skim',.4,18,-1,'dive'],['glide',.3,0,0,'glide'],
+      ['land',3,0,-8.8,'glide'],['land',.4,18,-4,'glide'],['land',.4,0,2,'glide'],
+      ['land',1.7,0,-8.8,'land'],
+    ]) {
+      const flightPose = {...posture,phase,height,verticalSpeed,bank:0};
+      sample({...still,flying:true,speed,flightPose},true);
+      assert.equal(lastClip,expected,'incorrect landing preparation');
+      if (expected === 'land') assert.equal(lastPhase,0,'landing recovery began in midair');
+    }
     for (let i=0;i<40;i++) {
       camera.position.z = i < 20 ? 36 : 5;
       origin.z += .29;
@@ -376,11 +405,13 @@ try {
   for(let i=0;i<90;i++) npc.update(1/60,listener,false);
   assert(Math.abs(guideHead.rotation.x)<.01,'guide gaze remained locked after closing dialogue');
   npc.dispose();
-  const actual = {rigs:0,frames:0,locked:0,slip:0,sole:0,contacts:0,palm:0,reachExcess:0,capeOverlap:0};
-  for (const path of process.argv.slice(2)) {
-    const level = await readLevel(path);
+  const actual = {rigs:0,frames:0,locked:0,slip:0,sole:0,contacts:0,palm:0,reachExcess:0,capeOverlap:0,
+    clipChanges:0,crossClipLocks:0,straightArms:0,stretch:0,ankleDeg:0,ankleWorldDeg:0,
+    ankleStepH:0,landingFrames:0,lowContacts:0,lodChanges:0};
+  for await (const levels of suppliedLevels(process.argv.slice(2))) {
+    const level = levels[0];
     const id = 'sample-'+(++actual.rigs);
-    const model = {...entries[0],entityId:id,heightM:level.heightM,level};
+    const model = {...entries[0],entityId:id,heightM:level.heightM,levels};
     entries.push(model);
     const visitor = new PlayerAdventurer(false,base,{...options[0],entityId:id,height:level.heightM});
     const friend = new THREE.Group();
@@ -388,36 +419,72 @@ try {
     visitor.group.add(friend);
     scene.add(visitor.group);
     const handle = visitor.hd;
-    handle.setGroundSampler(floor);
+    const surface = (x,z) => .085*x+.12*z;
+    handle.setGroundSampler(surface);
     await handle.ready;
     const spot = new THREE.Vector3();
     const last = new Map();
-    const testFrame = (speed,dt) => {
-      spot.z += dt*speed;
-      spot.y = floor(spot.x,spot.z);
-      camera.position.copy(spot).z+=6;
-      visitor.updateGround(dt,spot,0,{...still,speed,walked:spot.z,travelEpoch:1});
+    let yaw=0, far=false, live, priorClip, clip, landing=false;
+    const advance = handle.update;
+    handle.update = (dt,name,distance,speed,phase) => {
+      clip = name;
+      return advance(dt,name,distance,speed,phase);
+    };
+    const testFrame = (speed,dt,turn=0,flightPose) => {
+      yaw+=turn*dt;
+      spot.x+=dt*speed*Math.sin(yaw);
+      spot.z+=dt*speed*Math.cos(yaw);
+      spot.y = surface(spot.x,spot.z)+(flightPose?.height ?? 0);
+      camera.position.copy(spot).z+=far ? 68 : 6;
+      visitor.updateGround(dt,spot,yaw,{...still,speed,walked:spot.z,travelEpoch:1,yawRate:turn,
+        flying:!!flightPose,flightPose},!!flightPose);
       visitor.group.updateMatrixWorld(true);
       actual.frames++;
-      const hips = handle.root.getObjectByName('hips');
-      const tip = handle.root.getObjectByName('cape_tip');
+      const scene = handle.root.children.find(n=>n.visible && n.getObjectByProperty('isSkinnedMesh',true)?.castShadow);
+      assert(scene,'no active skeleton');
+      if (live && live!==scene) actual.lodChanges++;
+      live=scene;
+      const hips = scene.getObjectByName('hips');
+      const tip = scene.getObjectByName('cape_tip');
       if (tip) {
         const back = hips.worldToLocal(tip.getWorldPosition(v));
         actual.capeOverlap=Math.max(actual.capeOverlap,back.z+.07*level.heightM);
       }
+      if (clip!==priorClip) {
+        // Both arms extended sideways on a transition indicates a bind-pose flash.
+        const local = name=>hips.worldToLocal(scene.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
+        const arms = ['l','r'].map(s=>Math.abs(local('hand_'+s).sub(local('upper_arm_'+s)).normalize().x));
+        actual.straightArms=Math.max(actual.straightArms,Math.min(...arms));
+        actual.clipChanges++;
+        priorClip=clip;
+      }
+      if (landing) actual.landingFrames++;
       for(const side of ['l','r']) {
-        const foot = handle.root.getObjectByName('socket_sole_'+side);
+        const hem=scene.getObjectByName('hem_'+side);
+        if (hem) assert(hem.rotation.z*(side==='l'?1:-1)>0,'hem folded inward');
+        const foot = scene.getObjectByName('socket_sole_'+side);
         const state = foot.userData;
-        const v = foot.getWorldPosition(new THREE.Vector3());
+        const pos = foot.getWorldPosition(new THREE.Vector3());
+        const ankle=foot.parent, local=ankle.quaternion.clone(), world=ankle.getWorldQuaternion(new THREE.Quaternion());
+        const rel=visitor.group.worldToLocal(ankle.getWorldPosition(new THREE.Vector3()));
         const prev = last.get(side);
+        actual.stretch=Math.max(actual.stretch,state.hdStretch ?? 0);
+        if (landing && prev) {
+          actual.ankleDeg=Math.max(actual.ankleDeg,THREE.MathUtils.radToDeg(local.angleTo(prev.local)));
+          actual.ankleWorldDeg=Math.max(actual.ankleWorldDeg,THREE.MathUtils.radToDeg(world.angleTo(prev.world)));
+          actual.ankleStepH=Math.max(actual.ankleStepH,rel.distanceTo(prev.rel)/level.heightM);
+        }
         if(state.hdStance) {
-          actual.sole=Math.max(actual.sole,Math.abs(v.y-floor(v.x,v.z)));
-          if(speed && prev && prev.clip===state.hdClip && state.hdPhase>=prev.phase) {
+          actual.sole=Math.max(actual.sole,Math.abs(pos.y-surface(pos.x,pos.z)));
+          // Include braking, gait changes, stationary interactions and the
+          // first held movement input after touchdown.
+          if(prev?.stance) {
             actual.locked++;
-            actual.slip=Math.max(actual.slip,v.distanceTo(prev.pos));
+            if (prev.clip!==state.hdClip) actual.crossClipLocks++;
+            actual.slip=Math.max(actual.slip,pos.distanceTo(prev.pos));
           }
-          last.set(side,{clip:state.hdClip,phase:state.hdPhase,pos:v});
-        } else last.delete(side);
+        }
+        last.set(side,{clip:state.hdClip,stance:state.hdStance,pos,rel,local,world});
       }
     };
     for(const speed of [5.4,6.5,10.2]) {
@@ -444,6 +511,46 @@ try {
         actual.reachExcess=Math.max(actual.reachExcess,error-Math.max(0,shoulder.distanceTo(goal)-maxReach));
       }
     }
+    const normal = new THREE.Vector3(-.6,.75,-.25).normalize();
+    const marker = new THREE.Vector3();
+    friend.position.set(.32,.30,.25);
+    visitor.interactWithPartner('pet',friend,0);
+    setPartnerContact(friend,friend,marker,normal);
+    for (let i=1;i<=60;i++) {
+      testFrame(0,PARTNER_ACTION_SECONDS.pet/60);
+      if (i<60) setPartnerContact(friend,friend,marker,normal);
+      if (i>=16 && i<=42) {
+        assert([...last.values()].every(v=>v.stance),'lost balance on a low interaction');
+        actual.lowContacts++;
+      }
+    }
+    const dt=1/60, flight=new FlightDynamics();
+    for(let i=0;i<90;i++) testFrame(5.4,dt,1.2);
+    for(let i=0;i<96;i++) {
+      far=i>=22 && i<65;
+      testFrame(Math.min(10.2,5.4+i*.1),dt);
+    }
+    for(let i=0;i<45;i++) testFrame(10.2*Math.exp(-24*dt*i),dt);
+    for (const exit of ['rest','held','direct']) {
+      flight.launch(5.4);
+      for(let i=0;i<30;i++){
+        flight.update(dt,15,5,0,5,false,false);
+        testFrame(15,dt,0,flight.pose);
+      }
+      landing=true;
+      let height=5;
+      while(height>0){
+        const vertical=-THREE.MathUtils.clamp(height*1.8,8.8,52);
+        height=Math.max(0,height+vertical*dt);
+        if (!height) break;
+        flight.update(dt,0,vertical,0,height,true,false);
+        testFrame(0,dt,0,flight.pose);
+      }
+      flight.reset();
+      for(let i=0;i<30;i++) testFrame(exit==='rest'?0:exit==='held'?Math.min(5.4,i*.33):5.4,dt);
+      landing=false;
+      for(let i=0;i<24;i++) testFrame(0,dt);
+    }
     visitor.dispose();
     entries.pop();
   }
@@ -452,6 +559,11 @@ try {
     assert(actual.locked>50*actual.rigs && actual.slip<.001 && actual.sole<.001);
     assert(actual.contacts>60*actual.rigs && actual.capeOverlap<.001);
     assert(actual.reachExcess<.001,'arm solver did not reach the nearest attainable point');
+    assert(actual.crossClipLocks>=actual.rigs && actual.lodChanges>=2*actual.rigs);
+    assert(actual.lowContacts===27*actual.rigs && actual.landingFrames>150*actual.rigs);
+    assert(actual.straightArms<.96 && actual.stretch<.03);
+    assert(actual.ankleDeg<45 && actual.ankleWorldDeg<30 && actual.ankleStepH<.15,
+      'ankle discontinuity on landing or first stride');
   }
   selectAppearance(options[0]);
   assert.equal(storage.size,0);

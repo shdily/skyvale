@@ -1,6 +1,7 @@
 import { LandmarkNode, type LandmarkOptions, type Carving, type SanctuaryPalette } from './LandmarkNodes';
+import { amberCanopy, amberTip } from './amberTree';
 import {
-  RuinCraft, STONE, ASH, TILE, LIGHT, LEAF, SILK, METAL, WATER, TAU, pearl, teal, honey,
+  RuinCraft, STONE, ASH, TILE, LIGHT, SILK, METAL, WATER, TAU, pearl, teal, honey,
   gold, brass, dark, jade, point, type Point,
 } from './ruinCraft';
 
@@ -242,24 +243,9 @@ const tide: Carving=(c,p)=>{
 };
 
 const amberTree: Carving=(c,p)=>{
-  const root:Point=[0,1.69,-1],fork:Point=[.87,6.5,-1.22],top:Point=[-.37,10.23,-1.36];
-  c.rod(bark,root,fork,1.63,ASH,true);
-  c.rod(bark,fork,top,1.23,ASH,true);
+  amberCanopy(c);
   for(let i=0;i<11;i++) {
-    const a=i*TAU/11;
-    const base=point(a,5.8+.8*Math.sin(a*3),1.66);
-    const joint=point(a,2.16,2.24);
-    c.rod(bark,[.1,3.76,-1],joint,.65,ASH,true);
-    c.rod(bark,joint,base,.43,ASH,true);
-    const u=point(a,3.37,8.29+Math.cos(a*3));
-    const v=point(a,5.3+Math.sin(5*a),11.6+Math.cos(a*3)*1.23);
-    c.rod(bark,i%2?fork:top,u,.59,ASH,true);
-    c.rod('#a76d37',u,v,.38,ASH,true);
-    for(let k=0;k<3;k++) {
-      const b=a+k*2.4;
-      c.rock(k===0?'#da7a2c':k===1?'#ecaa3d':'#ffd364',
-        [v[0]+Math.cos(b),v[1]+k*.59,v[2]+Math.sin(b)], [1.66,1.19,1.76],LEAF,.26,b);
-    }
+    const v=amberTip(i);
     c.rod(brass,v,[v[0],v[1]-2,v[2]],.061);
     c.gem(honey,[v[0],v[1]-2,v[2]],.32,.71,.32);
   }

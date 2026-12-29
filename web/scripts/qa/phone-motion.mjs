@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 const [host,out,engine='webkit',rounds='1']=process.argv.slice(2);
 const url=new URL(host);
+assert(['chrome','webkit'].includes(engine));
+assert(Number.isInteger(+rounds)&&+rounds>0);
 assert(['localhost','127.0.0.1'].includes(url.hostname));
 url.searchParams.set('playtest','1');url.hash='/world';
-const b=await (engine==='webkit'?webkit.launch():chromium.launch({channel:'chrome'}));
+const b=await (engine==='webkit'?webkit.launch({executablePath:process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH}):chromium.launch({channel:'chrome'}));
 const viewport={width:932,height:430};
 const page=await b.newPage({viewport,screen:viewport,isMobile:true,hasTouch:true,deviceScaleFactor:3});
 const res={viewport,engine,starts:0,errors:[],runs:[]};
@@ -23,25 +25,34 @@ try{
     window.__THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
       if(!r.isWebGLRenderer)return;
       const render=r.render;
-      let start,yaw,calls,tri;
+      let start,yaw,calls,tri,target;
       r.render=function(scene,camera){
+        if(!r.domElement.matches('.world__canvas canvas'))return render.apply(this,arguments);
         const t=r.getRenderTarget();
-        const hdr=t?.depthTexture&&t.texture.type===1016&&camera.isPerspectiveCamera&&t.width===r.domElement.width;
+        const hdr=t?.depthTexture&&t.texture.type===1016&&camera.isPerspectiveCamera
+          &&t.width===r.domElement.width&&t.height===r.domElement.height;
         if(hdr){
+          target=t;
           start=performance.now();const e=camera.matrixWorld.elements;yaw=Math.atan2(e[8],e[10]);
         }
         const result=render.apply(this,arguments);
         if(hdr){calls=r.info.render.calls;tri=r.info.render.triangles}
-        if(!t&&p.name&&scene.children[0]?.material?.uniforms?.tDrawn){
-          const now=performance.now();
-          p.frames.push([p.name,now,now-start,yaw,calls,tri]);
+        const drawn=scene.children[0]?.material?.uniforms?.tDrawn;
+        if(!t&&drawn){
+          if(p.name){
+            if(!target||target.texture!==drawn.value)throw new Error('World frame missing its full-size HDR pass');
+            const now=performance.now();
+            p.frames.push([p.name,now,now-start,yaw,calls,tri]);
+          }
+          target=undefined;
         }
         return result;
       };
     });
   });
   await page.goto(url.href,{waitUntil:'commit'});
-  await page.waitForFunction(()=>window.__worldPerf?.active>0&&!document.querySelector('.world__loading'),null,{timeout:105000});
+  await page.waitForFunction(()=>window.__worldShaderWarmupDone&&window.__worldPerf?.active>0&&
+    document.querySelector('.world[data-playtest="true"][data-game-mode="adventure"]')&&!document.querySelector('.world__loading'),null,{timeout:105000});
   await page.waitForTimeout(900);
   const mark=name=>page.evaluate(name=>{window.measure.name=name},name);
   async function run(name,move){

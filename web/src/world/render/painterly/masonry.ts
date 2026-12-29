@@ -1,11 +1,15 @@
 // Small Magic v2.2.1, src/ruin.js (piece) and src/structures.js (bonded courses).
 // MIT, Copyright (c) 2026 Patch. One unit box is reused for the masonry and tiles in a sector.
 import * as THREE from 'three';
+import { passClip } from '../passClip';
+import { MirrorPass } from '../mirrorHorizon';
+import { horizonFor } from '../terrainHorizon';
 import { painterlyAir } from './air';
 import { continentSurface } from './ground';
 import { shadowed } from './paint';
 import { HALL_LIGHT } from './hallLight';
 import { FORT_STONE, drumCourses } from './harborFort';
+import { stairStone } from '../royalSurface';
 
 const varyings = `
   varying vec3 vWorld, vLocal;
@@ -25,7 +29,7 @@ const pieceLight = (masonry:boolean) => `
 export function createPieceMaterial() {
   const material = shadowed(painterlyAir(), {
     key: 'painted-building-piece',
-    vertexPars: varyings + 'attribute float aLook;',
+    vertexPars: varyings + 'attribute vec2 aLook;',
     vertex: `#include <begin_vertex>
       mat4 piece = modelMatrix * instanceMatrix;
       vec3 scale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -34,8 +38,9 @@ export function createPieceMaterial() {
       vNl = normal;
       vFace = normalize(mat3(piece) * (normal / scale));
       vWorld = (piece * vec4(position, 1.0)).xyz;
-      vLook = vec2(aLook, piece[1].y < 0.0 ? 1.0 : -1.0);
-      float pId = float(gl_InstanceID) + aLook * 31.0;
+      vLook = vec2(aLook.x, piece[1].y < 0.0 ? 1.0 : -1.0);
+      // Unsplit meshes bind one component. WebGL supplies zero for y.
+      float pId = (float(gl_InstanceID) + aLook.y) + aLook.x * 31.0;
       vSeed = fract(sin(vec3(pId * 12.9898, pId * 78.233, pId * 37.719)) * 43758.5453);`,
     fragmentPars: varyings + FORT_STONE + HALL_LIGHT + 'uniform sampler2D landData; uniform vec3 landMap;',
     fragment: `
@@ -79,9 +84,15 @@ export function createPieceMaterial() {
           float scrape = aNoise(vWorld.xz*vec2(3.7,22.));
           pAlb *= mix(.85-.18*damp,1.08+.09*scrape,worn);
         } else {
-          float pMoss = smoothstep(0.55, 0.9, pN.y) * smoothstep(0.42, 0.7, aNoise3(vWorld * 1.6 + vSeed.z * 5.0));
-          pAlb = mix(pAlb, mix(uG4, uG2, aNoise3(vWorld * 3.0)) * 0.8, pMoss * 0.7);
-          pAlb = mix(pAlb * (1.0 - 0.28 * damp), mix(uG4, uG2, 0.4) * 0.7, damp * smoothstep(0.35, 0.7, aNoise3(vWorld * 2.3 + 9.0)) * 0.6);
+          // Vertical faces cannot grow moss. Skip the three volumes when
+          // dry rather than evaluating 24 hashes for a zero blend.
+          if (pN.y > .55) {
+            float moss = smoothstep(.55,.9,pN.y)*smoothstep(.42,.7,aNoise3(vWorld*1.6+vSeed.z*5.));
+            if (moss > 0.) pAlb=mix(pAlb,mix(uG4,uG2,aNoise3(vWorld*3.))*.8,moss*.7);
+          }
+          if (damp > 0.) {
+            pAlb = mix(pAlb*(1.-.28*damp),mix(uG4,uG2,.4)*.7,damp*smoothstep(.35,.7,aNoise3(vWorld*2.3+9.))*.6);
+          }
         }
       } else if (vLook.x > 9.5) {
         // Leaded lights. The panes sit behind the stone reveals. Integrate
@@ -114,7 +125,7 @@ export function createPieceMaterial() {
           vec3 tile = vTint*(.70+.63*slate)*shade;
           tile += vec3(.118,.118,.152)*glint*min(1.,.105/px.y);
           pAlb = mix(.89*vTint,tile,cover);
-        } else pAlb *= 0.8;
+        }${stairStone} else pAlb *= 0.8;
         grey = 0.0;
       }
       ${pieceLight(true).replace('air(pC, vWorld)', 'air(pC + transmitted, vWorld)')}`,
@@ -205,6 +216,262 @@ export function createSailMaterial() {
   });
 }
 
+// Keep the authored mesh intact for assembly, picking, animation and the
+// shadow cache. Some landmark batches span several valleys. During a render
+// only, draw their consecutive runs separately with the original sort key.
+const pieces = new WeakMap<THREE.InstancedMesh,PieceRuns>();
+const identity = new THREE.Matrix4();
+const clip = new THREE.Matrix4(), view = new THREE.Frustum();
+
+const courseLimit=.75;
+interface Course {
+  page: number;
+  box: THREE.Box3;
+  first: number;
+  end: number;
+}
+
+// WEBGL_multi_draw has no firstInstance. A long view of the fort often has
+// dozens of short, disjoint courses above the intervening ridge. Keep one
+// ordered colour draw per view. Neither the authored buffers nor the shadow
+// pages participate in packing. Stable views never re-upload instance data.
+class VisibleCourses {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly runs: Uint32Array;
+  private readonly paint: THREE.InstancedBufferAttribute;
+  private length=0;
+
+  constructor(private readonly source: THREE.InstancedMesh, capacity: number) {
+    this.runs=new Uint32Array(capacity);
+    const geometry=new THREE.BoxGeometry();
+    const o=this.mesh=new THREE.InstancedMesh(geometry,source.material,0);
+    const limit=Math.floor(source.count*courseLimit);
+    o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false;
+    o.boundingSphere=source.boundingSphere;
+    o.instanceMatrix=new THREE.InstancedBufferAttribute(new Float32Array(limit*16),16);
+    o.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(limit*3),3);
+    this.paint=new THREE.InstancedBufferAttribute(new Float32Array(limit*2),2);
+    geometry.setAttribute('aLook',this.paint);
+    for(const a of [o.instanceMatrix,o.instanceColor,this.paint])a.setUsage(THREE.DynamicDrawUsage);
+  }
+
+  select(runs: Uint32Array, length:number, count:number) {
+    const o=this.mesh, source=this.source;
+    o.layers.mask=source.layers.mask;
+    o.renderOrder=source.renderOrder;
+    o.receiveShadow=source.receiveShadow;
+    o.count=count;
+    let same=0;
+    while(same<length && same<this.length && runs[same]===this.runs[same])same++;
+    if(same===length && length===this.length)return o;
+    this.length=length;
+    const src=source.geometry.attributes.aLook.array;
+    let at=0, unchanged=0;
+    for(let i=0;i<length;i+=2) {
+      const first=this.runs[i]=runs[i], end=this.runs[i+1]=runs[i+1];
+      if(i+1<same) { at+=end-first; unchanged=at; continue; }
+      o.instanceMatrix.array.set(source.instanceMatrix.array.subarray(first*16,end*16),at*16);
+      o.instanceColor!.array.set(source.instanceColor!.array.subarray(first*3,end*3),at*3);
+      // gl_InstanceID plus this exact integer is still the original seed.
+      const offset=first-at;
+      for(let j=first;j<end;j++,at++) {
+        this.paint.array[at*2]=src[j];
+        this.paint.array[at*2+1]=offset;
+      }
+    }
+    // A previously prepared list may have missed the full camera frustum
+    // or a render may have been interrupted before its first upload.
+    for(const a of [o.instanceMatrix,o.instanceColor!,this.paint]) {
+      const first=Math.min(unchanged*a.itemSize,a.updateRanges[0]?.start??Infinity);
+      if(first>=count*a.itemSize)continue;
+      a.clearUpdateRanges();
+      a.addUpdateRange(first,count*a.itemSize-first);
+      a.needsUpdate=true;
+    }
+    return o;
+  }
+
+  dispose() {
+    this.mesh.dispose();
+    this.mesh.geometry.dispose();
+  }
+}
+
+class PieceRuns {
+  readonly group = new THREE.Object3D();
+  private readonly pages: {page:THREE.InstancedMesh; box:THREE.Box3; draw:boolean}[] = [];
+  private readonly matrix;
+  private readonly color;
+  private readonly looks;
+  private readonly material;
+  private readonly geometry;
+  private readonly position;
+  private readonly index;
+  private owner?: THREE.Object3D;
+  private readonly courses: Course[]=[];
+  private intervals?:Uint32Array;
+  private colour?: VisibleCourses;
+  private reflected?: VisibleCourses;
+  private displayed: THREE.Object3D=this.group;
+
+  course(i:number, first:number, center:THREE.Vector3, extent:THREE.Vector3, corner:THREE.Vector3) {
+    if(this.source.count<10000)return;
+    let run=this.courses[this.courses.length-1];
+    if(!run || i===first || i-run.first===32) {
+      run={first:i,end:i,page:this.pages.length,box:new THREE.Box3()};
+      this.courses.push(run);
+    }
+    run.box.expandByPoint(corner.subVectors(center,extent));
+    run.box.expandByPoint(corner.addVectors(center,extent));
+    run.end++;
+  }
+
+  private pack(mirror:boolean, horizon:{hides(box:THREE.Box3):boolean}) {
+    const runs=this.intervals!;
+    let n=0, kept=0;
+    for(const {first,end,box,page} of this.courses) {
+      if(!this.pages[page].draw || !view.intersectsBox(box) || horizon.hides(box))continue;
+      kept+=end-first;
+      // The cost of compacting and uploading a nearly complete sector
+      // would outweigh the small reduction in submitted vertices.
+      if(kept>this.source.count*courseLimit)return;
+      if(n && runs[n-1]===first)runs[n-1]=end;
+      else { runs[n++]=first; runs[n++]=end; }
+    }
+    if(!n)return;
+    const pack=mirror ? (this.reflected??=new VisibleCourses(this.source,runs.length))
+                      : (this.colour??=new VisibleCourses(this.source,runs.length));
+    return pack.select(runs,n,kept);
+  }
+
+  constructor(private readonly source: THREE.InstancedMesh) {
+    this.geometry = source.geometry;
+    this.position = this.geometry.attributes.position;
+    this.index = this.geometry.index;
+    this.material = source.material;
+    this.matrix = source.instanceMatrix;
+    this.color = source.instanceColor!;
+    this.looks = this.geometry.attributes.aLook as THREE.BufferAttribute;
+    this.group.matrixAutoUpdate = this.group.matrixWorldAutoUpdate = false;
+    this.geometry.addEventListener('dispose',()=>{
+      pieces.delete(source);
+      this.colour?.dispose();
+      this.reflected?.dispose();
+      for (const {page} of this.pages) { page.dispose(); page.geometry.dispose(); }
+    });
+  }
+
+  finishCourses() {
+    if(this.courses.length)this.intervals=new Uint32Array(2*this.courses.length);
+    for(const {box} of this.courses)box.expandByScalar(.05);
+  }
+
+  add(first: number, end: number, box: THREE.Box3, paint: Float32Array) {
+    const geometry = new THREE.BoxGeometry(), count = end-first;
+    geometry.setAttribute('aLook',new THREE.InstancedBufferAttribute(paint.subarray(first*2,end*2),2));
+    const page = new THREE.InstancedMesh(geometry,this.material,0);
+    const range = {page,box,draw:true};
+    this.pages.push(range);
+    page.instanceMatrix = new THREE.InstancedBufferAttribute(this.matrix.array.subarray(first*16,end*16),16);
+    page.instanceColor = new THREE.InstancedBufferAttribute(this.color.array.subarray(first*3,end*3),3);
+    page.count = count;
+    // Keep the common sphere for the renderer's opaque sort and the same
+    // relative order of coplanar courses. The tighter test uses the box.
+    page.boundingSphere = this.source.boundingSphere;
+    page.matrixAutoUpdate = page.matrixWorldAutoUpdate = false;
+    box.expandByScalar(.05);
+    page.onBeforeRender = () => { page.count = range.draw ? count : 0; };
+    page.onBeforeShadow = (_r,_o,_c,light) => {
+      // A player or mirror crop can never reject a shadow caster.
+      view.setFromProjectionMatrix(passClip(clip,light));
+      page.count = view.intersectsBox(box) ? count : 0;
+    };
+    page.onAfterShadow = page.onAfterRender = () => { page.count = count; };
+    this.group.add(page);
+  }
+
+  show(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    const o = this.source, m = o.material;
+    if (!o.parent || o.children.length || !o.visible || !o.frustumCulled || !o.matrixWorld.equals(identity) ||
+        o.geometry !== this.geometry || o.instanceMatrix !== this.matrix || o.instanceColor !== this.color ||
+        this.geometry.attributes.aLook !== this.looks || this.matrix.version || this.color.version ||
+        this.geometry.index !== this.index || !this.index || this.index.version ||
+        this.geometry.attributes.position !== this.position || !(this.position instanceof THREE.BufferAttribute) ||
+        this.position.version || this.geometry.drawRange.start || this.geometry.drawRange.count !== Infinity ||
+        this.looks.version || o.count !== this.matrix.count || o.customDepthMaterial || o.customDistanceMaterial ||
+        m !== this.material || !(m instanceof THREE.MeshLambertMaterial) || m.transparent || m.wireframe ||
+        !m.visible || !m.depthTest || m.depthFunc !== THREE.LessEqualDepth || m.polygonOffset || m.displacementMap ||
+        o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || o.onAfterRender !== THREE.Object3D.prototype.onAfterRender ||
+        o.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow || o.onAfterShadow !== THREE.Object3D.prototype.onAfterShadow) return;
+    const index = o.parent.children.indexOf(o);
+    if (index<0 || this.owner) return;
+    const mirror = MirrorPass.current(renderer,scene,camera);
+    const primary = mirror ? undefined : horizonFor(camera,o);
+    const horizon = mirror ?? (primary?.mirror.completeSurface(scene,camera) ? primary : undefined);
+    let draws=0, kept=0;
+    for (const range of this.pages) {
+      range.draw = view.intersectsBox(range.box) && !horizon?.hides(range.box);
+      if (range.draw) { draws++; kept+=range.page.instanceMatrix.count; }
+    }
+    const shadow=renderer.shadowMap;
+    const pending = shadow.autoUpdate!==false || shadow.needsUpdate!==false;
+    // Pending shadow refreshes always see the original pages. The colour
+    // proxy is only eligible when there is no light pass to serve.
+    if(this.intervals && !pending && horizon && kept && camera.layers.test(o.layers) &&
+       m.customProgramCacheKey()==='painted-building-piece' && !m.clippingPlanes?.length &&
+       !m.stencilWrite && !m.alphaTest && !m.alphaHash && !m.alphaToCoverage) {
+      const packed=this.pack(!!mirror,horizon);
+      if(packed) {
+        this.displayed=packed;
+        packed.parent=this.owner=o.parent;
+        o.parent.children[index]=packed;
+        return;
+      }
+    }
+    // A whole fort in view should remain a single draw. Split only when
+    // culling saves at least 768 boxes (9,216 triangles) per extra draw.
+    if (kept===o.count || o.count-kept < (draws-1)*768) return;
+    this.displayed=this.group;
+    this.group.parent = this.owner = o.parent;
+    o.parent.children[index] = this.group;
+    for (const {page:p,draw} of this.pages) {
+      p.visible = draw || pending;
+      p.layers.mask = o.layers.mask;
+      p.renderOrder = o.renderOrder;
+      p.castShadow = o.castShadow;
+      p.receiveShadow = o.receiveShadow;
+      p.count = p.instanceMatrix.count;
+    }
+  }
+
+  restore() {
+    const owner = this.owner;
+    if (!owner) return;
+    const index = owner.children.indexOf(this.displayed);
+    if (index>=0) owner.children[index] = this.source;
+    this.displayed.parent = null;
+    this.owner = undefined;
+    for (const {page} of this.pages) page.count = page.instanceMatrix.count;
+  }
+}
+
+export class MasonryDraws {
+  private readonly visible: PieceRuns[] = [];
+  collect(mesh: THREE.InstancedMesh) {
+    const runs = pieces.get(mesh);
+    if (runs) this.visible.push(runs);
+  }
+  show(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    if (!this.visible.length || scene.overrideMaterial || renderer.clippingPlanes?.length || renderer.xr.isPresenting) return;
+    view.setFromProjectionMatrix(passClip(clip,camera));
+    for (const runs of this.visible) runs.show(renderer,scene,camera);
+  }
+  restore() {
+    for (const runs of this.visible) runs.restore();
+  }
+  clear() { this.visible.length = 0; }
+}
+
 export class MasonryBatch {
   constructor(private readonly stoneFinish: 'weathered' | 'cut' = 'weathered') {}
   private matrices: THREE.Matrix4[] = [];
@@ -239,18 +506,29 @@ export class MasonryBatch {
     this.looks[this.looks.length-1] = -2;
   }
 
+  stair(x:number,y:number,z:number,w:number,h:number,d:number,color:string,runner=false) {
+    this.box(x,y,z,w,h,d,0,color);
+    this.looks[this.looks.length-1]=runner?5:4;
+  }
+
   pane(x:number, y:number, z:number, w:number, h:number, d:number, yaw:number, color:string) {
     this.box(x,y,z,w,h,d,yaw,color);
     this.looks[this.looks.length-1] = 10;
   }
 
   /** Stone drums alternate half a block around the radius on every course. */
-  drum(x: number, bottom: number, z: number, r: number, height: number, color: string, windows = false) {
+  drum(...args:Parameters<MasonryBatch['drumSteps']>) {
+    const steps=this.drumSteps(...args);
+    while(!steps.next().done) { /* synchronous callers */ }
+  }
+
+  *drumSteps(x: number, bottom: number, z: number, r: number, height: number, color: string, windows = false) {
     const {rows,rise,first,last}=drumCourses(r,height);
     const count = windows ? Math.max(8,Math.min(24,Math.ceil(r)*4)) : Math.max(6,Math.min(20,Math.ceil(r*4)));
     const depth = r*0.36;
     const tan = Math.tan(Math.PI/count);
     for (let row=0; row<rows; row++) {
+      if(row%3===0)yield;
       const outer = r*(1.04-0.1*row/rows);
       const glazed = windows && row >= first && row < last;
       const stone = windows && (row === first-1 || row === last || row === Math.floor(rows*0.3)) ? '#756866' : color;
@@ -270,6 +548,7 @@ export class MasonryBatch {
     const reveal = Math.min(0.42, depth*0.52);
     const clear = half - Math.min(0.26,half*0.43);
     for (let j=0;j<4;j++) {
+      yield;
       const a = j * Math.PI / 2;
       const block = (u: number, v: number, offset: number, w: number, dy: number, d: number, tint: string) => {
         this.box(x + u*Math.cos(a) + (front+offset)*Math.sin(a), sill+v,
@@ -288,7 +567,12 @@ export class MasonryBatch {
     }
   }
 
-  roof(x: number, bottom: number, z: number, r: number, h: number, color: string) {
+  roof(...args:Parameters<MasonryBatch['roofSteps']>) {
+    const steps=this.roofSteps(...args);
+    while(!steps.next().done) { /* synchronous callers */ }
+  }
+
+  *roofSteps(x: number, bottom: number, z: number, r: number, h: number, color: string) {
     const sides = 8, halfAngle = Math.PI / sides;
     const apothem = r * Math.cos(halfAngle);
     const slope = Math.hypot(apothem, h);
@@ -297,6 +581,7 @@ export class MasonryBatch {
     const ridgePitch = -Math.atan2(r, h);
     const trim = '#' + new THREE.Color(color).lerp(new THREE.Color('#b4a39a'), 0.23).getHexString();
     for (let side = 0; side < sides; side++) {
+      yield;
       const yaw = side * 2 * halfAngle;
       const nx = Math.sin(yaw), nz = Math.cos(yaw);
       const baseWidth = 2 * r * Math.sin(halfAngle);
@@ -353,11 +638,17 @@ export class MasonryBatch {
     }
   }
 
-  wall(x: number, bottom: number, z: number, length: number, height: number,
+  wall(...args:Parameters<MasonryBatch['wallSteps']>) {
+    const steps=this.wallSteps(...args);
+    while(!steps.next().done) { /* synchronous callers */ }
+  }
+
+  *wallSteps(x: number, bottom: number, z: number, length: number, height: number,
     depth: number, yaw: number, color: string) {
     const course = 0.5;
     const block = 1.1;
     for (let row = 0; row * course < height; row++) {
+      if(row%2===0)yield;
       const rowHeight = Math.min(course, height - row * course);
       const joints = [0];
       for (let joint = (row % 2) * block / 2; joint < length - 0.25; joint += block) {
@@ -373,17 +664,73 @@ export class MasonryBatch {
   }
 
   build(parent: THREE.Group, material: THREE.Material, castShadow: boolean) {
+    const steps=this.buildSteps(parent,material,castShadow);
+    while(!steps.next().done) { /* synchronous callers */ }
+  }
+
+  *buildSteps(parent: THREE.Group, material: THREE.Material, castShadow: boolean) {
     if (!this.matrices.length) return;
     const geometry = new THREE.BoxGeometry();
     geometry.setAttribute('aLook', new THREE.InstancedBufferAttribute(new Float32Array(this.looks),1));
-    const mesh = new THREE.InstancedMesh(geometry,material,this.matrices.length);
-    this.matrices.forEach((matrix,i) => {
-      mesh.setMatrixAt(i,matrix);
-      mesh.setColorAt(i,this.colors[i]);
-    });
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    parent.add(mesh);
+    // Supplying a pre-sized attribute avoids the all-identity loop in
+    // InstancedMesh's constructor. Bounds use the same rounded transforms
+    // and ordered union as computeBoundingSphere().
+    const count=this.matrices.length;
+    const mesh = new THREE.InstancedMesh(geometry,material,0);
+    let attached=false;
+    try {
+      mesh.count=count;
+      mesh.instanceMatrix=new THREE.InstancedBufferAttribute(new Float32Array(count*16),16);
+      mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
+      mesh.castShadow=castShadow;
+      mesh.receiveShadow=true;
+      geometry.computeBoundingSphere();
+      const local=geometry.boundingSphere!, part=new THREE.Sphere(), matrix=new THREE.Matrix4();
+      const sphere=mesh.boundingSphere=new THREE.Sphere();
+      const runs = count>=3000 && parent.name.startsWith('landmarks-') &&
+        material.customProgramCacheKey()==='painted-building-piece' ? new PieceRuns(mesh) : undefined;
+      const paint = runs && new Float32Array(2*count);
+      const previous=new THREE.Vector3(), centre=new THREE.Vector3(), origin=new THREE.Vector3();
+      const extent=new THREE.Vector3(), corner=new THREE.Vector3();
+      let box=new THREE.Box3(), first=0;
+      for(let i=0;i<count;i++) {
+        if((i&127)===0)yield;
+        mesh.setMatrixAt(i,this.matrices[i]);
+        mesh.setColorAt(i,this.colors[i]);
+        mesh.getMatrixAt(i,matrix);
+        sphere.union(part.copy(local).applyMatrix4(matrix));
+        if (runs && paint) {
+          centre.setFromMatrixPosition(matrix);
+          // Separate the bridge from the distant towers, but keep nearby
+          // walls together. No reorder, spatial sort or per-frame copying.
+          if (i>first && (centre.distanceToSquared(previous)>72*72 ||
+              (i-first>=256 && centre.distanceToSquared(origin)>56*56))) {
+            runs.add(first,i,box,paint);
+            first=i;
+            box=new THREE.Box3();
+          }
+          if (first===i) origin.copy(centre);
+          previous.copy(centre);
+          const e=matrix.elements;
+          extent.set(Math.abs(e[0])+Math.abs(e[4])+Math.abs(e[8]),
+            Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]),
+            Math.abs(e[2])+Math.abs(e[6])+Math.abs(e[10])).multiplyScalar(.5);
+          box.expandByPoint(corner.subVectors(centre,extent));
+          box.expandByPoint(corner.addVectors(centre,extent));
+          runs.course(i,first,centre,extent,corner);
+          paint[i*2]=this.looks[i];
+          paint[i*2+1]=first;
+        }
+      }
+      if (runs && paint && first) {
+        runs.add(first,count,box,paint);
+        runs.finishCourses();
+        pieces.set(mesh,runs);
+      }
+      parent.add(mesh);
+      attached=true;
+    } finally {
+      if(!attached) { mesh.dispose();geometry.dispose(); }
+    }
   }
 }

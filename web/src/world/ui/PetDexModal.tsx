@@ -2,17 +2,22 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Button, Dialog } from '@/ui/components';
 import {
   dexDetail, dexEntries, dexProgress, milestoneStatuses,
-  type DexState, type DexDetail, type MilestoneStatus,
+  type DexState, type DexDetail, type DexEntryView, type MilestoneStatus,
 } from '@/world/rpg/petDex';
-import { ENCOUNTER_REGIONS, regionById } from '@/world/rpg/wildEncounter';
+import {
+  FIELD_REGIONS, TIME_SLOT_LABELS, WILD_WEATHER_LABELS,
+  fieldAffinity, regionById, requiresWater, speciesSlot,
+} from '@/world/rpg/wildEncounter';
 import { IV_TOTAL_MAX, RARITY_LABELS } from '@/world/rpg/petIV';
 import {
-  expandedSpeciesById, nextEvolution, STAT_KEYS, STAT_LABELS,
+  EVOLUTION_ITEMS, EXPANDED_SPECIES, expandedSpeciesById, nextEvolution, STAT_KEYS, STAT_LABELS,
   type Element, type Rarity,
 } from '@/world/rpg/petStats';
 import { itemById } from '@/world/state/items';
 import { cx } from '@/shared/utils';
 import { SpeciesPortrait } from './SpeciesPortrait';
+import type { PetInstance } from '../rpg/petBreeding';
+import { VisitControl, type VisitPet } from './CareResponse';
 import './pet-album.css';
 import './pet-dex-modal.css';
 
@@ -25,6 +30,8 @@ import './pet-dex-modal.css';
  */
 
 export interface PetDexModalProps {
+  pets?: readonly PetInstance[];
+  onVisitPet?: VisitPet;
   /** 图鉴持久化状态（useGameState().petDex）。 */
   dex: DexState;
   onClose: () => void;
@@ -33,6 +40,7 @@ export interface PetDexModalProps {
 }
 
 type StatusFilter = 'all' | 'caught' | 'seen' | 'missing';
+type SortKey = 'dex' | 'height' | 'weight';
 
 const STATUS_FILTERS: readonly { id: StatusFilter; label: string }[] = [
   { id: 'all', label: '全部' },
@@ -42,6 +50,11 @@ const STATUS_FILTERS: readonly { id: StatusFilter; label: string }[] = [
 ];
 
 const ELEMENT_FILTERS: readonly (Element | 'all')[] = ['all', '风', '潮', '岩'];
+const SORT_OPTIONS = [
+  { id: 'dex', label: '编号' },
+  { id: 'height', label: '身高↓' },
+  { id: 'weight', label: '体重↓' },
+] as const;
 
 function formatDate(ts: number): string {
   if (!ts) return '—';
@@ -50,7 +63,7 @@ function formatDate(ts: number): string {
 }
 
 function rewardText(status: MilestoneStatus): string {
-  const parts = [`碎片 ×${status.milestone.reward.cores}`];
+  const parts = [`回响碎片 ×${status.milestone.reward.cores}`];
   const item = status.milestone.reward.itemId ? itemById(status.milestone.reward.itemId) : undefined;
   if (item && status.milestone.reward.itemCount) {
     parts.push(`${item.name} ×${status.milestone.reward.itemCount}`);
@@ -58,27 +71,53 @@ function rewardText(status: MilestoneStatus): string {
   return parts.join(' · ');
 }
 
-/** 种族值条的最大刻度（覆盖全部物种的最高种族值 134）。 */
-const STAT_BAR_MAX = 140;
+interface DexFilters {
+  status: StatusFilter;
+  element: Element | 'all';
+  region: string;
+  rarity: Rarity | 'all';
+  sort: SortKey;
+}
 
-export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
+function selectEntries(entries: readonly DexEntryView[], filters: DexFilters) {
+  const { status, element, region, rarity, sort } = filters;
+  const visible = entries.filter(entry => {
+    if (status === 'caught' && !entry.caught) return false;
+    if (status === 'seen' && !(entry.seen && !entry.caught)) return false;
+    if (status === 'missing' && entry.seen) return false;
+    if (element !== 'all' && entry.species.element !== element) return false;
+    if (rarity !== 'all' && entry.species.rarity !== rarity) return false;
+    return region === 'all' || entry.regionId === region;
+  });
+  // Unknown measurements stay hidden, including their relative order.
+  if (sort !== 'dex') visible.sort((a, b) => {
+    if (a.seen && b.seen) return b.species[sort] - a.species[sort];
+    return Number(b.seen) - Number(a.seen);
+  });
+  return visible;
+}
+
+/** 全物种共用同一刻度，便于横向比较。 */
+const STAT_BAR_MAX = Math.ceil(Math.max(
+  ...EXPANDED_SPECIES.flatMap(s => STAT_KEYS.map(key => s.stats[key])),
+) / 10) * 10;
+
+export function PetDexModal({ dex, onClose, onClaim, pets = [], onVisitPet }: PetDexModalProps) {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [element, setElement] = useState<Element | 'all'>('all');
   const [region, setRegion] = useState<string>('all');
+  const [rarity, setRarity] = useState<Rarity | 'all'>('all');
+  const [sort, setSort] = useState<SortKey>('dex');
   const [chosen, setChosen] = useState<string | null>(null);
 
   const progress = useMemo(() => dexProgress(dex), [dex]);
   const entries = useMemo(() => dexEntries(dex), [dex]);
   const milestones = useMemo(() => milestoneStatuses(dex), [dex]);
 
-  const visible = useMemo(() => entries.filter(entry => {
-    if (status === 'caught' && !entry.caught) return false;
-    if (status === 'seen' && !(entry.seen && !entry.caught)) return false;
-    if (status === 'missing' && entry.seen) return false;
-    if (element !== 'all' && entry.species.element !== element) return false;
-    if (region !== 'all' && entry.regionId !== region) return false;
-    return true;
-  }), [entries, status, element, region]);
+  const visible = useMemo(
+    () => selectEntries(entries, { status, element, region, rarity, sort }),
+    [entries, status, element, region, rarity, sort],
+  );
 
   const chosenId = chosen && visible.some(entry => entry.species.id === chosen)
     ? chosen
@@ -119,14 +158,16 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
               图鉴 <b>{progress.caught}</b> / {progress.total}
             </span>
           </div>
-          <div className="pet-album__rarity-stats" aria-label="按稀有度收集进度">
-            {(Object.keys(RARITY_LABELS) as Rarity[]).map(rarity => {
-              const group = progress.byRarity[rarity];
+          <div className="pet-album__rarity-stats pet-album__chips" role="group" aria-label="按稀有度筛选">
+            <button type="button" aria-pressed={rarity === 'all'} onClick={() => setRarity('all')}>全部稀有度</button>
+            {(Object.keys(RARITY_LABELS) as Rarity[]).map(value => {
+              const group = progress.byRarity[value];
               return (
-                <span className="rs" key={rarity}>
-                  <i className={cx('pet-dex__rarity-dot', `pet-dex__rarity-dot--${rarity}`)} />
-                  {RARITY_LABELS[rarity]} <b>{group.caught}</b>/{group.total}
-                </span>
+                <button className="rs" type="button" key={value} aria-pressed={rarity === value}
+                  onClick={() => setRarity(value)}>
+                  <i className={cx('pet-dex__rarity-dot', `pet-dex__rarity-dot--${value}`)} />
+                  {RARITY_LABELS[value]} <b>{group.caught}</b>/{group.total}
+                </button>
               );
             })}
           </div>
@@ -148,14 +189,22 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
                 </button>
               ))}
             </div>
-            <div className="chip-group" role="group" aria-label="按地区筛选">
+            <div className="chip-group" role="group" aria-label="图鉴排序">
+              {SORT_OPTIONS.map(option => (
+                <button key={option.id} type="button" aria-pressed={sort === option.id}
+                  onClick={() => { setSort(option.id); setChosen(null); }}>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="chip-group" role="group" aria-label="按地区筛选" style={{ flexWrap: 'wrap' }}>
               <button type="button" aria-pressed={region === 'all'} onClick={() => setRegion('all')}>
                 全地区
               </button>
-              {ENCOUNTER_REGIONS.map(area => (
+              {FIELD_REGIONS.map(area => (
                 <button key={area.id} type="button" aria-pressed={region === area.id}
                   onClick={() => setRegion(area.id)}>
-                  {area.name}
+                  {area.name} {progress.byRegion[area.id].caught}/{progress.byRegion[area.id].total}
                 </button>
               ))}
             </div>
@@ -164,9 +213,10 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
 
         {/* 主体：网格 + 详情 */}
         <div className="pet-album__body">
-          <div className="pet-album__grid" role="listbox" aria-label="图鉴条目">
+          <div key={[status, element, region, rarity, sort].join('/')}
+            className="pet-album__grid" role="listbox" aria-label="图鉴条目">
             {visible.length === 0 && (
-              <p className="pet-album__empty">没有符合筛选条件的伙伴，换个条件试试。</p>
+              <p className="pet-album__empty" style={{ gridColumn: '1 / -1' }}>没有符合筛选条件的伙伴，换个条件试试。</p>
             )}
             {visible.map(entry => {
               const revealed = entry.seen || entry.caught;
@@ -195,15 +245,21 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
                   <span className="pet-album__cell-name">
                     {revealed ? entry.species.name : '？？？'}
                   </span>
+                  {revealed && sort !== 'dex' && (
+                    <span className="pet-album__cell-name" style={{ color: 'var(--pa-gold)' }}>
+                      {entry.species[sort]} {sort === 'height' ? 'm' : 'kg'}
+                    </span>
+                  )}
                   {entry.caught && <span className="pet-dex__caught-mark" aria-label="已捕获">✓</span>}
                 </button>
               );
             })}
           </div>
 
-          <div className="pet-album__detail" aria-live="polite">
-            {!detail && <p className="pet-album__empty">选择左侧的伙伴查看详情。</p>}
-            {detail && <DexDetailView detail={detail} dex={dex} />}
+          <div key={chosenId} className="pet-album__detail" aria-live="polite">
+            {!detail && <p className="pet-album__empty">选择伙伴查看详情。</p>}
+            {detail && <DexDetailView detail={detail} dex={dex}
+              pets={pets.filter(pet => pet.speciesId === chosenId)} onVisitPet={onVisitPet} />}
           </div>
         </div>
 
@@ -222,14 +278,18 @@ export function PetDexModal({ dex, onClose, onClaim }: PetDexModalProps) {
                   <div className="pet-dex__milestone-info">
                     <b>{milestone.label}</b>
                     <span className="pet-dex__milestone-desc">
-                      {milestone.desc}（{Math.min(status.current, milestone.count)}/{milestone.count}）· {rewardText(status)}
+                      {status.reached && status.current < milestone.count
+                        ? '图鉴扩充前已达成'
+                        : `${milestone.desc}（${Math.min(status.current, milestone.count)}/${milestone.count}）`}
+                      {' · '}{rewardText(status)}
                     </span>
                   </div>
                   {status.claimed
                     ? <span className="pet-dex__milestone-state">已领取</span>
                     : claimable && onClaim
                       ? (
-                        <Button size="sm" variant="primary" onClick={() => onClaim(milestone.id)}>
+                        <Button size="sm" variant="primary" aria-label={`领取${milestone.label}奖励`}
+                          onClick={() => onClaim(milestone.id)}>
                           领取
                         </Button>
                       )
@@ -248,11 +308,36 @@ const RARITY_DOT: Record<Rarity, string> = {
   common: '#9db4c6', rare: '#7fd8c8', epic: '#c8a5f7', legendary: '#f2cd88',
 };
 
+function EncounterHint({ detail }: { detail: DexDetail }) {
+  const region = regionById(detail.regionId);
+  const slot = speciesSlot(detail.species.id);
+  if (!region || !slot) return null;
+  const affinity = fieldAffinity(region.id);
+  const time = slot.slots?.map(id => TIME_SLOT_LABELS[id]).join('或')
+    ?? (affinity?.time && TIME_SLOT_LABELS[affinity.time]);
+  const weather = slot.favours ?? affinity?.weather;
+  const sky = slot.skies?.map(id => WILD_WEATHER_LABELS[id]).join('或')
+    ?? (weather && !slot.slots && WILD_WEATHER_LABELS[weather]);
+  const preference = [time, sky].filter(Boolean).join('、');
+  return (
+    <div className="pet-album__meta">
+      <span>主要分布 <b>{region.name}</b></span>
+      <span>原栖地等级 <b>Lv.{slot.minLevel}–{slot.maxLevel}</b></span>
+      {preference && <span>偏好 <b>{preference}</b></span>}
+      <span>
+        {requiresWater(detail.species.id) ? '仅在水岸出没。' : '在其他地区也有机会遇见它。'}
+        追踪能提高野外偶遇概率。
+      </span>
+    </div>
+  );
+}
+
 /** 详情面板：头像、种族值、招式、进化链、遭遇记录。 */
-function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
-  const { species, entry, regionId, chain, moves } = detail;
+function DexDetailView({ detail, dex, pets, onVisitPet }: {
+  detail: DexDetail; dex: DexState; pets: readonly PetInstance[]; onVisitPet?: VisitPet;
+}) {
+  const { species, entry, chains, moves } = detail;
   const revealed = entry !== null;
-  const region = regionById(regionId);
   const next = nextEvolution(species.id);
 
   return (
@@ -270,24 +355,28 @@ function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
           <span className="sub">
             <span className="pa-badge" data-element={species.element}>{species.element}系</span>
             <span className="pa-badge" data-rarity={species.rarity}>{RARITY_LABELS[species.rarity]}</span>
+            {revealed && species.native && <span>原生属性 · {species.native.element}</span>}
             {revealed && <span>{species.role}</span>}
           </span>
         </div>
       </div>
 
+      {onVisitPet && pets.length > 0 && <VisitControl pets={pets} onVisitPet={onVisitPet} />}
       <p className="pet-album__desc">
-        {revealed
-          ? species.desc
-          : `尚未遇到的伙伴。提示：它可能出现在「${region?.name ?? '未知区域'}」。`}
+        {revealed ? species.desc : '尚未遇到的伙伴。初次相遇后可查看体型与招式。'}
       </p>
 
       {revealed && (
-        <div className="pet-album__meta">
-          <span>栖息地 <b>{species.habitat}</b></span>
-          <span>身高 <b>{species.height}m</b></span>
-          <span>体重 <b>{species.weight}kg</b></span>
+        <div className="pet-album__meta" role="group" aria-label="体型与栖息地" style={{
+          background: 'var(--pa-panel-2)', padding: '8px 10px', borderRadius: 9, fontVariantNumeric: 'tabular-nums',
+        }}>
+          <span>身高 <b>{species.height} m</b></span>
+          <span>体重 <b>{species.weight} kg</b></span>
+          {species.native?.lengthM && <span>体长 <b>{species.native.lengthM} m</b></span>}
+          <span style={{ flexBasis: '100%' }}>栖息地 <b>{species.habitat}</b></span>
         </div>
       )}
+      <EncounterHint detail={detail} />
 
       {revealed && (
         <>
@@ -313,7 +402,7 @@ function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
             {moves.map(move => (
               <div className="pet-album__move" key={move.id}>
                 <b>{move.name}</b>
-                <span className="note">{move.note}</span>
+                <span className="note">{move.id === species.signature && '招牌招式 · '}{move.note}</span>
                 {move.power > 0 && <span className="pw">威力 {move.power}</span>}
               </div>
             ))}
@@ -322,30 +411,31 @@ function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
       )}
 
       <h4 className="pet-album__section-title">进化链</h4>
-      <div className="pet-album__evo">
-        {chain.map((id, index) => {
-          const nodeSpecies = chainSpecies(id);
-          const nodeRevealed = revealed || index === 0;
-          const isCurrent = id === species.id;
-          const condition = index < chain.length - 1 ? evolutionCondition(id) : null;
-          return (
-            <span key={id} style={{ display: 'contents' }}>
-              {index > 0 && <span className="pet-album__evo-arrow" aria-hidden="true">→</span>}
-              <span className="pet-album__evo-node" data-current={isCurrent || undefined}>
-                <span className="pet-dex__evo-image" aria-hidden="true">
-                  {dex.entries[id] ? <SpeciesPortrait speciesId={id} /> : '？'}
+      {chains.map(chain => (
+        <div key={chain[0]} className="pet-album__evo">
+          {chain.map((id, index) => {
+            const nodeSpecies = expandedSpeciesById(id);
+            const nodeRevealed = dex.entries[id]?.seen;
+            const condition = index < chain.length - 1 ? evolutionCondition(id) : null;
+            return (
+              <span key={id} style={{ display: 'contents' }}>
+                {index > 0 && <span className="pet-album__evo-arrow" aria-hidden="true">→</span>}
+                <span className="pet-album__evo-node" data-current={id === species.id || undefined}>
+                  <span className="pet-dex__evo-image" aria-hidden="true">
+                    {nodeRevealed ? <SpeciesPortrait speciesId={id} /> : '？'}
+                  </span>
+                  <b>{(revealed || nodeRevealed) && nodeSpecies ? nodeSpecies.name : '？？？'}</b>
+                  {condition && <span className="cond">{condition}</span>}
                 </span>
-                <b>{nodeRevealed && nodeSpecies ? nodeSpecies.name : '？？？'}</b>
-                {condition && <span className="cond">{condition}</span>}
               </span>
-            </span>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      ))}
       {revealed && next && (
         <p className="pet-album__desc">
           下一形态：{next.level != null ? `等级 ${next.level} 进化` : '需要特殊条件'}
-          {next.item ? '（携带进化道具）' : ''}
+          {next.item ? `（携带${EVOLUTION_ITEMS[next.item] ?? '进化道具'}）` : ''}
         </p>
       )}
 
@@ -366,14 +456,9 @@ function DexDetailView({ detail, dex }: { detail: DexDetail; dex: DexState }) {
   );
 }
 
-/* 详情用的小工具：链上物种名与进化条件。 */
-function chainSpecies(id: string) {
-  return expandedSpeciesById(id);
-}
-
 function evolutionCondition(id: string): string | null {
   const next = nextEvolution(id);
   if (!next) return null;
-  if (next.item) return '进化道具';
+  if (next.item) return EVOLUTION_ITEMS[next.item] ?? '进化道具';
   return next.level != null ? `Lv.${next.level}` : null;
 }

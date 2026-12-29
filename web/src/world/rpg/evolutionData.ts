@@ -32,7 +32,7 @@ export type EvolutionCondition =
   | { kind: 'level'; minLevel: number }
   | { kind: 'item'; itemId: string; count: number }
   | { kind: 'affection'; minAffection: number }
-  | { kind: 'time'; fromHour: number; toHour: number }
+  | { kind: 'time'; fromHour: number; toHour: number; slot?: 'night' }
   | { kind: 'location'; locationId: string }
   | { kind: 'trade'; itemId: string; count: number };
 
@@ -42,7 +42,7 @@ export const CONDITION_KIND_LABELS: Readonly<Record<EvolutionConditionKind, stri
   affection: '亲密度',
   time: '时间',
   location: '地点',
-  trade: '交易',
+  trade: '交换',
 };
 
 /** 进化奖励：进化后获得的经验加成 / 额外技能 / 说明文案。 */
@@ -93,11 +93,12 @@ export function describeCondition(condition: EvolutionCondition): string {
     case 'affection':
       return `亲密度达到 ${condition.minAffection}`;
     case 'time':
+      if (condition.slot === 'night') return '将旅途时段切换至「黑夜」';
       return `在 ${hourLabel(condition.fromHour)}–${hourLabel(condition.toHour)} 之间进化`;
     case 'location':
       return `在「${locationLabel(condition.locationId)}」进化`;
     case 'trade':
-      return `携带「${itemLabel(condition.itemId)}」×${condition.count} 并完成交换进化`;
+      return `向蓝靛交付「${itemLabel(condition.itemId)}」×${condition.count}`;
     default: {
       const exhaustive: never = condition;
       return exhaustive;
@@ -205,10 +206,10 @@ const EXTRA_EVOLUTION_RULES: readonly EvolutionRule[] = [
     id: 'evo-time-night-fox',
     from: 'mist-fox',
     to: 'cloud-fox',
-    conditions: [{ kind: 'time', fromHour: 20, toHour: 4 }],
+    conditions: [{ kind: 'time', fromHour: 20, toHour: 4, slot: 'night' }],
     reward: { note: '月光滋养的夜之进化' },
     priority: 60,
-    description: '夜晚（20:00–04:00）月华进化',
+    description: '在黑夜中沐浴月光进化',
     origin: 'extra',
   },
   {
@@ -218,7 +219,7 @@ const EXTRA_EVOLUTION_RULES: readonly EvolutionRule[] = [
     conditions: [{ kind: 'location', locationId: 'secret-forest' }],
     reward: { note: '秘境灵脉共鸣进化' },
     priority: 60,
-    description: '在「幽篁秘林」的灵脉上进化',
+    description: '前往银叶林海的白鹿跃台，在「幽篁秘林」落地进化',
     origin: 'extra',
   },
   {
@@ -228,7 +229,7 @@ const EXTRA_EVOLUTION_RULES: readonly EvolutionRule[] = [
     conditions: [{ kind: 'trade', itemId: 'sea-tear', count: 1 }],
     reward: { note: '以海神之泪为信物的交换进化' },
     priority: 50,
-    description: '携带「海神之泪」与伙伴交换进化',
+    description: '归帆集 · 溪桥染坊，向蓝靛交换进化信物',
     origin: 'extra',
   },
 ];

@@ -67,7 +67,7 @@ export function sectorTerrain(root: THREE.Group, plane: THREE.Mesh<THREE.PlaneGe
       const mesh = first === 0 ? plane : new THREE.Mesh(g, plane.material);
       mesh.receiveShadow = plane.receiveShadow;
       mesh.castShadow = plane.castShadow;
-      clipStaticRanges(mesh, blocks);
+      clipStaticRanges(mesh, blocks, true);
       root.add(mesh);
     }
   }

@@ -1,28 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { recordBattleLoss, useGameState } from '@/app/gameState';
 import { badgeDamageBonusByBattleElement } from '../rpg/badgeSystem';
 import {
-  beginGymChallenge, claimGymVictory, confirmGymBattle, forecastGymAction, gymProgressViews, ownedBadgeList,
-  recordGymAttempt, recordGymDefeat, retryGymChallenge, stepGymChallenge, townById,
-  type GymSession, type GymSettlement,
+  beginGymChallenge, claimGymVictory, confirmGymBattle, gymProgressViews, ownedBadgeList,
+  recordGymAttempt, recordGymDefeat, retryGymChallenge, townById,
+  type GymSession, type TimedGymSettlement,
 } from '../rpg/gymChallenge';
 import { ruleForGym } from '../rpg/gymRules';
-import { challengeMoveReady, challengeMoves, type ChallengeAction } from '../rpg/challengeMoves';
-import { skills } from '../combat/petBattle';
-import { ChallengePlan } from './ChallengePlan';
-import { ChallengeFusion, useBattlePartner, useChallengeFocus, type PartnerChange } from './ChallengeFusion';
+import { gymMatch, healthAfter } from '../combat/actionMatches';
+import type { ActionResult, ActionStart } from '../combat/actionTypes';
+import { createActionRequest } from '../rpg/battleRecord';
 import { reportQuestProgress } from '../rpg/petQuest';
 import { triggerBondEvent } from '../rpg/petInteraction';
 import './gym-badge.css';
 
-/**
- * 星曜试炼庭面板：试炼庭列表 → 开场白 → 回合战斗 → 胜利结算/失败重试。
- * 状态全部来自纯函数引擎（gymChallenge），组件只做渲染与事件转发。
- */
-
 interface GymChallengePanelProps {
-  onPartnerChange?: PartnerChange;
-  /** 关闭面板（回到世界场景）。 */
+  onAction: ActionStart;
   onClose?: () => void;
 }
 
@@ -46,20 +39,15 @@ function UnitPips({ total, alive, active }: { total: number; alive: readonly boo
   );
 }
 
-export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePanelProps) {
+export function GymChallengePanel({ onClose, onAction }: GymChallengePanelProps) {
   const game = useGameState();
   const [session, setSession] = useState<GymSession | null>(null);
-  const [settlement, setSettlement] = useState<GymSettlement | null>(null);
+  const [settlement, setSettlement] = useState<TimedGymSettlement | null>(null);
+  const [result, setResult] = useState<ActionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const settledRef = useRef(false);
-  const report = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const node = report.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [session]);
-  const commandFocus = useChallengeFocus<HTMLElement>();
-  const partner = useBattlePartner(session?.phase === 'battle'
-    ? session.battle.team[session.battle.playerActive].id : null, onPartnerChange, session?.phase === 'victory');
+  const [running, setRunning] = useState(false);
+  const [request] = useState(createActionRequest);
+  useEffect(() => request.cancel, [request]);
 
   const views = useMemo(() => gymProgressViews(game), [game]);
   const badgeCount = views.filter(view => view.owned).length;
@@ -73,38 +61,56 @@ export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePane
       setError(result.reason);
       return;
     }
-    recordGymAttempt(gymId);
-    settledRef.current = false;
+    setResult(null);
     setError(null);
     setSettlement(null);
     setSession(result.session);
   }
 
-  function act(skill: ChallengeAction): void {
-    if (!session || session.phase !== 'battle' || settledRef.current) return;
-    const outcome = stepGymChallenge(session, skill);
-    if (!outcome) return;
-    if (outcome.playerSkill) partner.play(outcome.playerSkill);
-    if (outcome.session.phase === 'victory' && !settledRef.current) {
-      settledRef.current = true;
-      const result = claimGymVictory(outcome.session);
-      if (result) setSettlement(result);
-      // ── 先结算（上面的 claimGymVictory）后上报：任务进度 + 亲密事件 ──
-      reportQuestProgress('battle', 1);
-      const winnerId = outcome.session.battle.team[outcome.session.battle.playerActive]?.id;
-      if (winnerId) triggerBondEvent(winnerId, 'victory-parade');
-
+  function enterArena(intro: GymSession, title: string) {
+    if (request.busy || intro.phase !== 'intro') return;
+    const start = confirmGymBattle(intro);
+    setRunning(true);
+    setError(null);
+    const accepted = request.start(onAction, gymMatch(start, title), outcome => {
+      setRunning(false);
+      if (outcome.outcome === 'fled') {
+        setSession(null);
+        return;
+      }
+      const won = outcome.outcome === 'won';
+      const finished: GymSession = {
+        ...start, phase: won ? 'victory' : 'defeat',
+        battle: {
+          ...start.battle, result: outcome.outcome, playerActive: outcome.active, active: outcome.enemy,
+          team: healthAfter(start.battle.team, outcome.team), foes: healthAfter(start.battle.foes, outcome.foes),
+        },
+      };
+      if (won) {
+        const reward = claimGymVictory(finished, outcome.seconds);
+        if (!reward) {
+          setSession(null);
+          setError('这场挑战已结束，请从列表重新开始。');
+          return;
+        }
+        setSettlement(reward);
+        reportQuestProgress('battle', 1);
+        const winner = finished.battle.team[outcome.active];
+        if (winner) triggerBondEvent(winner.id, 'victory-parade');
+      } else if (recordGymDefeat(finished)) {
+        recordBattleLoss();
+      }
+      setResult(outcome);
+      setSession(finished);
+    });
+    if (accepted) recordGymAttempt(intro);
+    else {
+      setRunning(false);
+      setError('暂时无法进入场地，请稍后再试。');
     }
-    if (outcome.session.phase === 'defeat') {
-      settledRef.current = true;
-      recordGymDefeat(outcome.session.gymId);
-      // recordGymDefeat 只写 gymProgress[gymId].defeats，完全不碰 winStreak ——
-      // 试炼庭败北必须显式清零野外连胜，否则 T04-8 挂。
-      recordBattleLoss();
-    }
-    setSession(outcome.session);
   }
 
+  if (running) return null;
   /* ------------------------------------------------------------- 列表视图 */
   if (!session) {
     return (
@@ -139,7 +145,9 @@ export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePane
                   </span>
                   {record && record.clears > 0 && (
                     <span className="gym-card__record">
-                      通关 {record.clears} 次{record.bestTurns !== undefined ? ` · 最佳 ${record.bestTurns} 回合` : ''}
+                      通关 {record.clears} 次
+                      {record.bestSeconds !== undefined && <> · 最快 {record.bestSeconds.toFixed(2)} 秒</>}
+                      {record.bestTurns !== undefined && <> · 旧版最佳 {record.bestTurns} 回合</>}
                     </span>
                   )}
                   <button type="button" disabled={!prerequisites.ok}
@@ -165,7 +173,6 @@ export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePane
   const battle = session.battle;
   const foe = battle.foes[battle.active];
   const pet = battle.team[battle.playerActive];
-  const status = battle.playerStatus[battle.playerActive];
 
   if (session.phase === 'intro') {
     return (
@@ -182,8 +189,8 @@ export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePane
           <p className="gym-intro__dialogue">「{gym.leader.dialogue.greet}」</p>
           <p className="gym-intro__rule">{ruleForGym(gym.id).desc}</p>
           <p>出战顺序 · {battle.team.map(member => member.name + '（' + member.element + '）').join(' → ')}</p>
-          <button type="button" className="gym-intro__start"
-            onClick={() => setSession(confirmGymBattle(session))}>
+          {error && <p className="gym-panel__error" role="alert">{error}</p>}
+          <button type="button" className="gym-intro__start" onClick={() => enterArena(session, gym.name)}>
             开始对战
           </button>
         </div>
@@ -191,20 +198,18 @@ export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePane
     );
   }
 
-  const finished = session.phase === 'victory' || session.phase === 'defeat';
+  if (!result) return null;
   return (
-    <section {...commandFocus} className="gym-panel gym-panel--battle" style={{ '--gym-accent': gym.building.accent } as CSSProperties}
-      aria-label={`${gym.name} 对战`}>
+    <section className="gym-panel gym-panel--battle" style={{ '--gym-accent': gym.building.accent } as CSSProperties}
+      aria-label={gym.name + ' 战报'}>
       <header className="gym-panel__head">
         <div>
-          <h2>{gym.name} <small>第 {battle.turn - Number(finished)} 回合</small></h2>
-          <p>{ruleForGym(gym.id).label} · 挑战尝试 第 {session.attempts} 次</p>
+          <h2>{gym.name} <small>用时 {result.seconds.toFixed(2)} 秒</small></h2>
+          <p>最高连击 {result.bestCombo} · 精准闪避 {result.perfect} 次 · 伤害 {result.damage}</p>
         </div>
-        <button type="button" onClick={() => setSession(null)}>
-          {finished ? '返回' : '退出挑战'}
-        </button>
+        <button type="button" onClick={() => setSession(null)}>返回</button>
       </header>
-
+      {error && <p className="gym-panel__error" role="alert">{error}</p>}
       <div className="gym-battle">
         <div className="gym-battle__side gym-battle__side--foe">
           <div className="gym-battle__name">
@@ -218,67 +223,48 @@ export function GymChallengePanel({ onClose, onPartnerChange }: GymChallengePane
         <div className="gym-battle__side gym-battle__side--ally">
           <div className="gym-battle__name">
             <strong>{pet.name} · {pet.hp}/{pet.max}</strong>
-            <span>{pet.element}系 · 阶位 {pet.rank} · 共鸣 {pet.charge}/3</span>
-            {status.skip && <span className="gym-battle__chip gym-battle__chip--warn">被控制</span>}
-            {status.slowTurns > 0 && <span className="gym-battle__chip">减速中</span>}
+            <span>{pet.element}系 · 阶位 {pet.rank}</span>
           </div>
           <HpBar hp={pet.hp} max={pet.max} tone="ally" />
           <UnitPips total={battle.team.length} alive={battle.team.map(member => member.hp > 0)} active={battle.playerActive} />
         </div>
-
-        <ol ref={report} className="gym-battle__log" aria-live="polite" aria-label="本场战报">
-          {session.log.slice(-8).map((line, index) => <li key={`${session.log.length}-${index}`}>{line}</li>)}
-        </ol>
-
-        {!finished && <ChallengePlan team={battle.team} active={battle.playerActive} foe={foe}
-          noSwitch={ruleForGym(gym.id).flags?.noSwitch}
-          forecast={action => forecastGymAction(session, action)} execute={act} />}
-        {!finished && <ChallengeFusion cue={partner.cue} pet={pet} onCast={() => act('fusion')} />}
-        {!finished && (
-          <div className="gym-battle__skills" role="group" aria-label="选择技能">
-            {skills.map(id => (
-              <button key={id} type="button" data-skill={id} onClick={() => act(id)} disabled={!challengeMoveReady(pet, id)}>
-                <strong>{id === 'signature' ? pet.signature : challengeMoves[id].name} · {id === 'pulse' ? '∞' : pet.uses[id]}</strong>
-                <small>{challengeMoves[id].note}</small>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {finished && (
-          <div className="gym-outcome" data-outcome={session.phase}>
-            {session.phase === 'victory' ? (
-              <>
-                <strong className="gym-outcome__title">挑战成功！</strong>
-                {settlement ? (
-                  <ul className="gym-outcome__rewards">
-                    <li>获得 {settlement.coresGained} 枚回响碎片</li>
-                    <li>{settlement.shardsGained ? '获得 ' + settlement.shardsGained + ' 枚技能碎片' : '技能碎片已达持有上限'}</li>
-                    {settlement.badgeGranted && <li>获得 {gym.badgeName}</li>}
-                    {settlement.title && <li>获得称号「{settlement.title}」</li>}
-                    <li>用时 {settlement.turns} 回合 · 最佳 {settlement.bestTurns} 回合</li>
-                    {settlement.firstClear && <li className="gym-outcome__first">首次通关！</li>}
-                  </ul>
-                ) : (
-                  <p>胜利结算中…</p>
-                )}
-                <div className="gym-outcome__actions">
-                  <button type="button" onClick={() => startChallenge(gym.id, session)}>再次挑战</button>
-                  <button type="button" onClick={() => setSession(null)}>返回试炼庭列表</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <strong className="gym-outcome__title">挑战失败…</strong>
-                <p className="gym-outcome__dialogue">「{gym.leader.dialogue.victory}」</p>
-                <div className="gym-outcome__actions">
-                  <button type="button" onClick={() => startChallenge(gym.id, session)}>重整旗鼓，再试一次</button>
-                  <button type="button" onClick={() => setSession(null)}>暂时撤退</button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+        {!!result.moments?.length && <ol className="gym-battle__log" aria-label="本场战报">
+          {result.moments.slice(-5).map((moment, index) => (
+            <li key={index}>{moment.seconds.toFixed(1)} 秒 · {moment.side === 'player' ? '我方' : '庭主'} · {moment.text}</li>
+          ))}
+        </ol>}
+        <div className="gym-outcome" data-outcome={session.phase}>
+          {session.phase === 'victory' ? (
+            <>
+              <strong className="gym-outcome__title">挑战成功！</strong>
+              {settlement ? (
+                <ul className="gym-outcome__rewards">
+                  <li>获得 {settlement.coresGained} 枚回响碎片</li>
+                  <li>{settlement.shardsGained ? '获得 ' + settlement.shardsGained + ' 枚技能碎片' : '技能碎片已达持有上限'}</li>
+                  {settlement.badgeGranted && <li>获得 {gym.badgeName}</li>}
+                  {settlement.title && <li>获得称号「{settlement.title}」</li>}
+                  <li>最快通关 {settlement.bestSeconds.toFixed(2)} 秒</li>
+                  {settlement.firstClear && <li className="gym-outcome__first">首次通关！</li>}
+                </ul>
+              ) : (
+                <p>胜利结算中…</p>
+              )}
+              <div className="gym-outcome__actions">
+                <button type="button" onClick={() => startChallenge(gym.id, session)}>再次挑战</button>
+                <button type="button" onClick={() => setSession(null)}>返回试炼庭列表</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <strong className="gym-outcome__title">挑战失败…</strong>
+              <p className="gym-outcome__dialogue">「{gym.leader.dialogue.victory}」</p>
+              <div className="gym-outcome__actions">
+                <button type="button" onClick={() => startChallenge(gym.id, session)}>重整旗鼓，再试一次</button>
+                <button type="button" onClick={() => setSession(null)}>暂时撤退</button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

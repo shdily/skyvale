@@ -6,14 +6,13 @@
  * gymRules 的规则钩子（灼烧/横风/塌陷/冻结/丝缠/防御强化等）。
  *
  * 流程状态机：intro → battle → victory/defeat；失败可重试（attempts 累计）。
- * 进度持久化：写入 'game' 存档的 gymProgress 字段（首通/最佳记录/胜败场次），
- * 徽章与碎片结算复用 gameState.recordTrainerVictory。
+ * 徽章、碎片和挑战记录在同一次存档中结算。
  */
 
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
-import { recordTrainerVictory, refreshGameState, type GameSnapshot } from '@/app/gameState';
+import { readGame, writeGame, refreshGameState, type GameSnapshot } from '@/app/gameState';
 import { species, type PetFighter } from '@/world/combat/petBattle';
-import { addItem, countItem, readInventory } from '@/world/state/items';
+import { addItem, countItem } from '@/world/state/items';
 import { companionById } from './modelCompanions';
 import { battleParty } from './battleParty';
 import { partnerEntry } from '../combat/fusionArts';
@@ -79,9 +78,19 @@ export function requiredLevelFor(gym: GymDef): number {
   return 1 + Math.floor(index / 2);
 }
 
-/** 已收集徽章列表（按官方顺序）。 */
-export function ownedBadgeList(game: Pick<GameSnapshot, 'gymBadges'>): string[] {
-  return BADGE_ORDER.filter(badge => game.gymBadges?.[badge] === true);
+/** 旧档可能只留下徽章、击败记录或通关次数。只认八庭自己的键，不补发其他庭的徽章。 */
+export type GymHistory = Partial<Pick<GameSnapshot, 'gymBadges' | 'defeatedEnemies' | 'gymProgress'>>;
+function clearedBefore(game: GymHistory, gym: GymDef): boolean {
+  const clears = game.gymProgress?.[gym.id]?.clears;
+  return game.gymBadges?.[gym.badge] === true || game.defeatedEnemies?.[gym.id] === true ||
+    (typeof clears === 'number' && Number.isSafeInteger(clears) && clears > 0);
+}
+
+export function ownedBadgeList(game: GymHistory): string[] {
+  return BADGE_ORDER.filter(badge => {
+    const gym = gymByBadge(badge);
+    return gym && clearedBefore(game, gym);
+  });
 }
 
 /* ------------------------------------------------------------ 前置条件 */
@@ -94,15 +103,16 @@ export interface GymPrerequisites {
   ownedBadges: number;
 }
 
-/** 校验星曜试炼庭前置条件（徽章数量 + 等级）。 */
+/** 逐项校验在它之前的徽章与训练师等级。 */
 export function checkGymPrerequisites(
   gymId: string,
-  game: Pick<GameSnapshot, 'gymBadges' | 'level'>,
+  game: GymHistory & Pick<GameSnapshot, 'level'>,
 ): GymPrerequisites {
   const gym = gymById(gymId);
   const requiredBadges = gym ? requiredBadgesFor(gym) : 0;
   const requiredLevel = gym ? requiredLevelFor(gym) : 1;
-  const owned = ownedBadgeList(game).length;
+  const badges = ownedBadgeList(game);
+  const owned = badges.length;
   if (!gym) {
     return { ok: false, reason: '试炼庭不存在。', requiredBadges, requiredLevel, ownedBadges: owned };
   }
@@ -113,10 +123,11 @@ export function checkGymPrerequisites(
       requiredBadges, requiredLevel, ownedBadges: owned,
     };
   }
-  if (owned < requiredBadges) {
+  const missing = BADGE_ORDER.slice(0, requiredBadges).find(badge => !badges.includes(badge));
+  if (missing) {
     return {
       ok: false,
-      reason: `需要先击败前 ${requiredBadges} 座试炼庭（当前徽章 ${owned}/${requiredBadges}）。`,
+      reason: `需要依次通过前 ${requiredBadges} 座试炼庭。请先挑战${gymByBadge(missing)!.name}。`,
       requiredBadges, requiredLevel, ownedBadges: owned,
     };
   }
@@ -153,6 +164,8 @@ export interface GymSession {
   battle: GymBattle;
   /** 本次挑战累计尝试次数（重试 +1）。 */
   attempts: number;
+  /** 挑战开始时的进度。用于识别已结算或被新挑战取代的会话。 */
+  previous: Pick<GymRecord, 'attempts' | 'clears' | 'defeats'> & { gymId: string };
   log: string[];
   seed: number;
 }
@@ -252,7 +265,9 @@ export function beginGymChallenge(gymId: string, game: GameSnapshot, options: Gy
     foes, active: 0, team, playerActive: 0, turn: 1, result: 'battle',
     playerStatus: team.map(() => ({ skip: false, slowTurns: 0 })),
   };
-  return { ok: true, session: { gymId, phase: 'intro', battle, attempts, log: [gym.leader.dialogue.greet], seed } };
+  const prior = gymRecord(game, gym);
+  const previous = { gymId, attempts: prior?.attempts ?? 0, clears: prior?.clears ?? 0, defeats: prior?.defeats ?? 0 };
+  return { ok: true, session: { gymId, phase: 'intro', battle, attempts, previous, log: [gym.leader.dialogue.greet], seed } };
 }
 
 /** 失败重试：以新会话重新开战，累计尝试次数。 */
@@ -486,146 +501,150 @@ export interface GymRecord {
   firstClearAt?: number;
   lastClearAt?: number;
   bestTurns?: number;
+  /** Timed records are never converted to or compared with legacy turns. */
+  bestSeconds?: number;
 }
 /** 进度簿：试炼庭 id → 记录。持久化于 'game' 存档的 gymProgress 字段。 */
 export type GymProgressBook = Record<string, GymRecord>;
 
-interface GymProgressCarrier { gymProgress?: GymProgressBook; }
-
-function readRawGame(): GymProgressCarrier | undefined {
-  const raw = readSaveRecord('game');
-  return raw && typeof raw === 'object' ? (raw as GymProgressCarrier) : undefined;
+function readRawGame(): GymHistory {
+  return (readSaveRecord('game') as GymHistory | undefined) ?? {};
 }
 
-function mergeRecord(prev: GymRecord | undefined, patch: Partial<GymRecord>): GymRecord {
-  const base: GymRecord = {
-    clears: prev?.clears ?? 0,
-    defeats: prev?.defeats ?? 0,
-    attempts: prev?.attempts ?? 0,
-    ...(prev?.firstClearAt !== undefined ? { firstClearAt: prev.firstClearAt } : {}),
-    ...(prev?.lastClearAt !== undefined ? { lastClearAt: prev.lastClearAt } : {}),
-    ...(prev?.bestTurns !== undefined ? { bestTurns: prev.bestTurns } : {}),
-  };
-  return { ...base, ...patch };
-}
-
-/** 读取试炼庭进度簿（存档缺失时返回空簿）。 */
-export function readGymProgress(): GymProgressBook {
-  const src = readRawGame()?.gymProgress;
-  if (!src || typeof src !== 'object') return {};
+function gymRecord(game: GymHistory, gym: GymDef): GymRecord | undefined {
+  const entry = game.gymProgress?.[gym.id];
+  const cleared = clearedBefore(game, gym);
+  if (!cleared && (!entry || typeof entry !== 'object')) return;
   const num = (value: unknown): number | undefined =>
-    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  const clears = Math.max(cleared ? 1 : 0, num(entry?.clears) ?? 0);
+  const defeats = num(entry?.defeats) ?? 0;
+  const attempts = Math.max(clears + defeats, num(entry?.attempts) ?? 0);
+  const record: GymRecord = { clears, defeats, attempts };
+  const first = num(entry?.firstClearAt), last = num(entry?.lastClearAt), best = num(entry?.bestTurns);
+  if (first !== undefined) record.firstClearAt = first;
+  if (last !== undefined) record.lastClearAt = last;
+  if (best) record.bestTurns = best;
+  const seconds = entry?.bestSeconds;
+  if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) record.bestSeconds = seconds;
+  return record;
+}
+
+/** 只读恢复旧档进度。未交手的试炼庭没有记录。 */
+export function readGymProgress(game: GymHistory = readRawGame()): GymProgressBook {
   const book: GymProgressBook = {};
   for (const gym of GYMS) {
-    const entry = (src as Record<string, unknown>)[gym.id];
-    if (!entry || typeof entry !== 'object') continue;
-    const rawEntry = entry as Partial<GymRecord>;
-    const record: GymRecord = {
-      clears: num(rawEntry.clears) ?? 0,
-      defeats: num(rawEntry.defeats) ?? 0,
-      attempts: num(rawEntry.attempts) ?? 0,
-    };
-    const firstClearAt = num(rawEntry.firstClearAt);
-    const lastClearAt = num(rawEntry.lastClearAt);
-    const bestTurns = num(rawEntry.bestTurns);
-    if (firstClearAt !== undefined) record.firstClearAt = firstClearAt;
-    if (lastClearAt !== undefined) record.lastClearAt = lastClearAt;
-    if (bestTurns !== undefined && bestTurns > 0) record.bestTurns = bestTurns;
-    book[gym.id] = record;
+    const record = gymRecord(game, gym);
+    if (record) book[gym.id] = record;
   }
   return book;
 }
 
-function writeGymProgress(book: GymProgressBook): void {
+// An intro may register its attempt before battle. A result can also arrive
+// directly from the turn engine. Neither path can settle an older attempt.
+function currentAttempt(session: GymSession, record: GymRecord): boolean {
+  const start = session.previous;
+  return start?.gymId === session.gymId && start.clears === record.clears && start.defeats === record.defeats &&
+    (record.attempts === start.attempts || record.attempts === start.attempts + 1);
+}
+
+function recordChallenge(input: GymSession | string, defeat: boolean): boolean {
+  const gym = gymById(typeof input === 'string' ? input : input.gymId);
+  if (!gym) return false;
   const raw = readRawGame();
-  writeSaveRecord('game', raw ? { ...raw, gymProgress: book } : { gymProgress: book });
+  const record = gymRecord(raw, gym) ?? { clears: 0, defeats: 0, attempts: 0 };
+  if (typeof input !== 'string') {
+    if (!currentAttempt(input, record)) return false;
+    if (defeat) {
+      if (input.phase !== 'defeat' || input.battle.result !== 'lost') return false;
+    } else if (input.phase !== 'intro' || record.attempts !== input.previous.attempts) return false;
+  }
+  if (defeat) {
+    record.defeats++;
+    const attempt = typeof input === 'string' ? record.attempts : input.previous.attempts + 1;
+    record.attempts = Math.max(attempt, record.clears + record.defeats);
+  } else {
+    record.attempts++;
+  }
+  writeSaveRecord('game', { ...raw, gymProgress: { ...raw.gymProgress, [gym.id]: record } });
   refreshGameState();
+  return true;
 }
 
-/** 记录一次挑战尝试（发起挑战时调用）。 */
-export function recordGymAttempt(gymId: string): void {
-  if (!gymById(gymId)) return;
-  const book = readGymProgress();
-  book[gymId] = mergeRecord(book[gymId], { attempts: (book[gymId]?.attempts ?? 0) + 1 });
-  writeGymProgress(book);
-}
+/** 新调用方传入会话以去重，保留原来的 id 参数。 */
+export const recordGymAttempt = (input: GymSession | string): boolean => recordChallenge(input, false);
+export const recordGymDefeat = (input: GymSession | string): boolean => recordChallenge(input, true);
 
-/** 记录一次挑战失败。 */
-export function recordGymDefeat(gymId: string): void {
-  if (!gymById(gymId)) return;
-  const book = readGymProgress();
-  book[gymId] = mergeRecord(book[gymId], { defeats: (book[gymId]?.defeats ?? 0) + 1 });
-  writeGymProgress(book);
-}
-
-export interface GymSettlement {
+interface GymRewards {
   firstClear: boolean;
   coresGained: number;
   badgeGranted: string | null;
   title: string | null;
   /** T23 技能碎片掉落（确定性公式：2 + 徽章序号，首通翻倍）；已落入背包。 */
   shardsGained: number;
-  turns: number;
-  bestTurns: number;
   clears: number;
 }
 
-/**
- * 技能碎片掉落落盘（T23 技能养成线）：读最新 'game' 记录 → addItem('skill-shard')
- * → 写回 + 刷新快照。skill-shard 无商店获取途径（items.ts price=0），试炼庭胜利是
- * 技能经济（技能树进阶/终极节点点亮 + 技能升级）的稳定材料来源。
- *
- * ⚠️ 必须在 writeGymProgress / recordTrainerVictory 之后调用（它们写同一条记录），
- * 且本函数自己重读最新记录，避免用过期快照覆盖彼此写入。
- */
-function grantSkillShards(count: number): number {
-  if (count <= 0) return 0;
-  const raw = readSaveRecord('game');
-  const record: Record<string, unknown> = raw && typeof raw === 'object'
-    ? { ...(raw as Record<string, unknown>) }
-    : {};
-  const before = readInventory(record.inventory);
-  const after = addItem(before, 'skill-shard', count);
-  record.inventory = after;
-  writeSaveRecord('game', record, true);
-  refreshGameState();
-  return countItem(after, 'skill-shard') - countItem(before, 'skill-shard');
+export interface GymSettlement extends GymRewards {
+  turns: number;
+  bestTurns: number;
 }
 
-/**
- * 胜利结算：碎片/徽章/称号复用 recordTrainerVictory（首胜全额、重复折算），
- * 进度簿记录首通时间、最佳回合数与通关次数。
- */
-export function claimGymVictory(session: GymSession): GymSettlement | null {
+export interface TimedGymSettlement extends GymRewards {
+  seconds: number;
+  bestSeconds: number;
+}
+
+/** 先核验挑战，再一次写入奖励和进度，避免读档时只看到一半结算。 */
+export function claimGymVictory(session: GymSession): GymSettlement | null;
+export function claimGymVictory(session: GymSession, seconds: number): TimedGymSettlement | null;
+export function claimGymVictory(session: GymSession, seconds?: number): GymSettlement | TimedGymSettlement | null {
+  if (seconds !== undefined && (!Number.isFinite(seconds) || seconds <= 0)) return null;
   const gym = gymById(session.gymId);
-  if (!gym || session.battle.result !== 'won') return null;
-  const turns = Math.max(1, session.battle.turn - 1);
-  const victory = recordTrainerVictory(gym.id, true, gym.reward.cores, gym.badge);
-  const book = readGymProgress();
-  const prev = book[gym.id];
-  const firstClear = (prev?.clears ?? 0) === 0;
-  const bestTurns = prev?.bestTurns !== undefined ? Math.min(prev.bestTurns, turns) : turns;
-  book[gym.id] = mergeRecord(prev, {
-    clears: (prev?.clears ?? 0) + 1,
-    attempts: Math.max(prev?.attempts ?? 0, session.attempts),
-    firstClearAt: prev?.firstClearAt ?? Date.now(),
-    lastClearAt: Date.now(),
-    bestTurns,
-  });
-  writeGymProgress(book);
-  // T23 技能碎片掉落（确定性公式，禁随机）：基础 = 2 + 徽章序号（首馆 2 … 末馆 9），
-  // 首通翻倍。可重复挑战 → skill-shard 不会永久锁死技能树进阶/终极节点与技能升级。
-  const base = 2 + Math.max(0, gymBadgeIndex(gym.badge));
-  const shardsGained = grantSkillShards(firstClear ? base * 2 : base);
+  if (!gym || session.phase !== 'victory' || session.battle.result !== 'won') return null;
+  const game = readGame();
+  const prev = gymRecord(game, gym) ?? { clears: 0, defeats: 0, attempts: 0 };
+  if (!currentAttempt(session, prev)) return null;
+
+  const firstClear = prev.clears === 0;
+  const now = Date.now();
+  const record: GymRecord = {
+    ...prev,
+    clears: prev.clears + 1,
+    attempts: session.previous.attempts + 1,
+    ...(firstClear ? { firstClearAt: now } : {}),
+    lastClearAt: now,
+  };
+  if (seconds === undefined) {
+    const turns = Math.max(1, session.battle.turn - 1);
+    record.bestTurns = Math.min(prev.bestTurns ?? turns, turns);
+  } else {
+    record.bestSeconds = Math.min(prev.bestSeconds ?? seconds, seconds);
+  }
+  game.gymProgress = { ...game.gymProgress, [gym.id]: record };
+  game.gymBadges = { ...game.gymBadges, [gym.badge]: true };
+  game.defeatedEnemies[gym.id] = true;
+
+  // Keep the same first-win and rematch values as recordTrainerVictory.
+  const coresGained = firstClear ? gym.reward.cores : Math.round(gym.reward.cores * 0.35);
+  game.cores += coresGained;
+  game.xp += firstClear ? 40 : 12;
+  const before = countItem(game.inventory, 'skill-shard');
+  const base = 2 + gymBadgeIndex(gym.badge);
+  game.inventory = addItem(game.inventory, 'skill-shard', firstClear ? base * 2 : base);
+  const shardsGained = countItem(game.inventory, 'skill-shard') - before;
+  writeGame(game);
+
   return {
     firstClear,
-    coresGained: victory.coresGained,
-    badgeGranted: victory.badgeGranted,
-    title: gym.reward.title,
+    coresGained,
+    badgeGranted: firstClear ? gym.badge : null,
+    title: firstClear ? gym.reward.title : null,
     shardsGained,
-    turns,
-    bestTurns,
-    clears: (prev?.clears ?? 0) + 1,
+    ...(seconds === undefined
+      ? { turns: Math.max(1, session.battle.turn - 1), bestTurns: record.bestTurns! }
+      : { seconds, bestSeconds: record.bestSeconds! }),
+    clears: record.clears,
   };
 }
 
@@ -642,12 +661,12 @@ export interface GymProgressView {
 }
 
 /** 试炼庭进度总览（试炼庭列表 UI 数据源）。 */
-export function gymProgressViews(game: Pick<GameSnapshot, 'gymBadges' | 'level'>): GymProgressView[] {
-  const book = readGymProgress();
+export function gymProgressViews(game: GymHistory & Pick<GameSnapshot, 'level'>): GymProgressView[] {
+  const book = readGymProgress(game);
   return GYMS.map(gym => ({
     gym,
     record: book[gym.id] ?? null,
-    owned: game.gymBadges?.[gym.badge] === true,
+    owned: clearedBefore(game, gym),
     cleared: (book[gym.id]?.clears ?? 0) > 0,
     prerequisites: checkGymPrerequisites(gym.id, game),
   }));

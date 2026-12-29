@@ -12,6 +12,13 @@ import { setWorldWind, worldUniforms } from './painterly/worldUniforms';
 import { WATER_LEVEL } from './waterLevel';
 import type { WeatherPreset, WorldLook } from './look';
 
+const MIST_LIGHT = new THREE.Color('#eef7ff');
+const MIST_AMBER = new THREE.Color('#f2b188');
+const MIST_RAIN = new THREE.Color('#96b2cc');
+const MIST_SNOW = new THREE.Color('#d2e2f2');
+const MIST_STORM = new THREE.Color('#8288ab');
+const MIST_MOON = new THREE.Color('#334d79');
+
 /**
  * Multi-Weather & Atmospheric Worldview System for Skyvale:
  * - Precipitation, local mist and directional storm illumination
@@ -64,7 +71,10 @@ export class WeatherSystem {
   // Drifting Low-Lying Valley Mist Ribbons (tinted by weather: warm gold, silver rain, blizzard frost, emerald storm)
   private readonly mistGroup = new THREE.Group();
   private readonly mistMat: THREE.ShaderMaterial;
-  private readonly mistItems: { mesh: THREE.Mesh; baseX: number; speed: number }[] = [];
+  private readonly clearMist = new THREE.Color();
+  private readonly mistTarget = new THREE.Color();
+  private mistOpacity = .12;
+  private westernSun = 1;
 
   // Smooth weather intensity blends [0..1]
   private moonlight=0;
@@ -552,15 +562,19 @@ export class WeatherSystem {
       // Opaque terrain and architecture still occlude the bank.
       side: THREE.BackSide,
       uniforms: {
-        uTime: { value: 0 },
+        uCloudDrift: this.field.uCloudDrift,
         uColor: { value: new THREE.Color('#c5ddf4') },
         uOpacity: { value: 0.14 },
       },
       vertexShader: /* glsl */ `
+        uniform vec2 uCloudDrift;
         varying vec3 vExit, vEye;
+        varying vec2 vMistDrift;
         void main() {
-          // The drifting banks translate and scale along world axes.
+          // Keep the envelope in its valley. Convert integrated world metres
+          // to this bank's local XZ before applying the noise frequencies.
           vec3 radius = vec3(modelMatrix[0].x,modelMatrix[1].y,modelMatrix[2].z);
+          vMistDrift = uCloudDrift / radius.xz * vec2(2.4,1.7);
           vEye = (cameraPosition - modelMatrix[3].xyz) / radius;
           vExit = position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -568,10 +582,10 @@ export class WeatherSystem {
       `,
       fragmentShader: /* glsl */ `
         precision highp float;
-        uniform float uTime;
         uniform vec3 uColor;
         uniform float uOpacity;
         varying vec3 vExit, vEye;
+        varying vec2 vMistDrift;
         float mh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float mn(vec2 p) {
           vec2 i = floor(p); vec2 f = fract(p); vec2 u = f*f*(3.0-2.0*f);
@@ -590,8 +604,8 @@ export class WeatherSystem {
           float path = max(len-start,0.);
           vec3 p = vEye + rd * (start+.5*path);
           vec2 uv = p.xz*vec2(2.4,1.7) + p.y*vec2(.28,-.18);
-          float wisp = mn(uv + vec2(.048*uTime,0.))*.65
-                     + mn(uv*2.1 - vec2(.062*uTime,.013*uTime))*.35;
+          float wisp = mn(uv - .75*vMistDrift)*.65
+                     + mn(uv*2.1 - 1.12*vMistDrift)*.35;
           float density = smoothstep(.19,.88,wisp);
           float a = uOpacity * density * (.5*path) * halfLength*halfLength;
           gl_FragColor = vec4(uColor,a);
@@ -620,7 +634,6 @@ export class WeatherSystem {
       mesh.scale.set(mw * .5, mh * .19, mw * .23);
       mesh.position.y += (i % 3) * (mh * 0.08);
       this.mistGroup.add(mesh);
-      this.mistItems.push({ mesh, baseX: mx, speed: 0.7 + rand() * 0.9 });
     }
     this.group.add(this.mistGroup);
 
@@ -630,7 +643,28 @@ export class WeatherSystem {
 
   setWeather(weather: WeatherPreset, immediate = false): void {
     this.layers.set(+(weather === 'sunset'), +(weather === 'rain'), +(weather === 'snow'), +(weather === 'storm'));
+    this.westernSun = 1;
     this.setLayerTargets(weather, immediate);
+  }
+
+  // Weight each illuminated bank by its share of the visible mist. Colours
+  // stay in linear space, including when a dense snow belt meets clear air.
+  private addMist(colour: THREE.Color, opacity: number): void {
+    if (opacity <= 0) return;
+    this.mistOpacity += opacity;
+    this.mistTarget.lerp(colour, opacity / this.mistOpacity);
+  }
+
+  private blendMist(rate: number): void {
+    const u = this.mistMat.uniforms;
+    if (rate === 1) {
+      u.uOpacity.value = this.mistOpacity;
+      u.uColor.value.copy(this.mistTarget);
+      return;
+    }
+    const opacity = THREE.MathUtils.lerp(u.uOpacity.value, this.mistOpacity, rate);
+    u.uColor.value.lerp(this.mistTarget, rate * this.mistOpacity / opacity);
+    u.uOpacity.value = opacity;
   }
 
   private setLayerTargets(weather: WeatherPreset, immediate: boolean): void {
@@ -641,7 +675,20 @@ export class WeatherSystem {
       this.lightningTimer = 0;
     }
     this.weather = weather;
+    const dusk = this.layers.x * this.westernSun;
+    const { y: rain, z: snow, w: storm } = this.layers;
+    const wet = rain + snow + storm;
+    this.mistOpacity = .12 * Math.max(0, 1 - dusk - wet);
+    this.mistTarget.copy(this.clearMist);
+    this.addMist(MIST_AMBER, .20 * dusk);
+    this.addMist(MIST_RAIN, .34 * rain);
+    this.addMist(MIST_SNOW, .46 * snow);
+    this.addMist(MIST_STORM, .36 * storm);
+    // Overcast nights take on the moonlit valley colour. Keep the banks'
+    // density and the clear-night horizon from the clock.
+    this.mistTarget.lerp(MIST_MOON, .53 * this.moonlight * wet);
     if (immediate) {
+      this.blendMist(1);
       // At a checkpoint on a district boundary, restore the actual cloud
       // weights before the next frame can schedule a full-strength strike.
       this.rainBlend = Math.min(1, this.layers.y + this.layers.w);
@@ -655,19 +702,11 @@ export class WeatherSystem {
   applyLook(look: WorldLook, immediate = false): void {
     this.moonlight = look.moonlight;
     this.layers.copy(look.cloudLayers);
+    this.clearMist.copy(look.fogColor).lerp(MIST_LIGHT, .42);
+    // Dawn also uses the low-sun layer. Its key rises in the east and
+    // keeps the original pearl mist instead of the western amber light.
+    this.westernSun = 1 - THREE.MathUtils.smoothstep(look.sunDir.x, 0, .75);
     this.setLayerTargets(look.weather, immediate);
-    const mistCol = this.mistMat.uniforms.uColor.value as THREE.Color;
-    if (look.weather === 'storm') {
-      mistCol.set('#8288ab');
-    } else if (look.weather === 'sunset') {
-      mistCol.set('#f2b188');
-    } else if (look.weather === 'snow') {
-      mistCol.set('#d2e2f2');
-    } else if (look.weather === 'rain') {
-      mistCol.set('#96b2cc');
-    } else {
-      mistCol.copy(look.fogColor).lerp(new THREE.Color('#eef7ff'), 0.42);
-    }
   }
 
   setReduceMotion(value: boolean): void {
@@ -811,18 +850,10 @@ export class WeatherSystem {
     }
 
     // 7. Drifting Low-Lying Valley Mist Ribbons
-    this.mistGroup.visible = !this.softwareRendering && !this.lowCapacity;
-    if (this.mistGroup.visible) {
-      this.mistMat.uniforms.uTime.value = this.clock;
-      const mistOp = this.weather === 'clear' ? 0.12
-        : this.weather === 'sunset' ? 0.20
-          : this.weather === 'rain' ? 0.34
-            : this.weather === 'snow' ? 0.46 : 0.36;
-      this.mistMat.uniforms.uOpacity.value = this.lowCapacity ? mistOp * 0.7 : mistOp;
-      for (const m of this.mistItems) {
-        m.mesh.position.x = m.baseX + Math.sin(this.clock * 0.06 * m.speed) * 14;
-      }
-    }
+    this.mistGroup.visible = !this.softwareRendering && !this.lowCapacity && this.field.uHighland.value > 0;
+    // The shared cloud displacement already freezes under reduced motion.
+    // Colour still follows the clock, including while the air is still.
+    if (this.mistGroup.visible) this.blendMist(rate);
 
     return this.currentFlash;
   }

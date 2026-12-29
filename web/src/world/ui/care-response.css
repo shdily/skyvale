@@ -1,3 +1,62 @@
+.pet-visit {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--pc-line, var(--line));
+  border-inline-start: 3px solid var(--pc-sea, var(--accent-strong));
+  border-radius: 10px;
+  color: var(--pc-ink, var(--text));
+  background: var(--voyage-card, var(--surface-1));
+}
+.pet-visit__target {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+  min-inline-size: min(180px, 100%);
+  overflow-wrap: anywhere;
+}
+.pet-visit__target strong { font-size: 14px; line-height: 1.4; }
+.pet-visit__target small { color: var(--pc-dim, var(--text-2)); font-size: 12px; line-height: 1.5; }
+.pet-visit select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: var(--surface-1);
+  padding-inline: 8px;
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.pet-visit select,
+.pet-visit button[data-visit-pet] {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.pet-visit :is(button,select):focus-visible {
+  outline: 2px solid var(--pc-sea, var(--accent-strong));
+  outline-offset: 2px;
+}
+.pet-visit__reason {
+  flex-basis: 100%;
+  color: var(--c-loss, var(--text));
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .pet-visit select { font-size: 16px; }
+}
+@media (max-width: 560px) {
+  .pet-visit button[data-visit-pet] { flex-grow: 1; }
+}
+
 /* Keep feedback in its own row. The portrait/prop pair never intercepts input. */
 .care-feedback {
   display: flex;

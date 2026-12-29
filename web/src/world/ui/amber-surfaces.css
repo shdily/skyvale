@@ -111,6 +111,32 @@
   border-color:#ffca855c;
   box-shadow:inset 0 1px #ffeda926,0 4px 12px #12080342;
 }
+/* The touch controls stay mounted on desktop. Select by layout instead of
+   DOM presence. Preserve the 12px blur profile (sigma 6px) of the desktop
+   capsule and leave compact layouts and portal buttons on their own edges. */
+@media (pointer:fine) and (min-width:761px) and (min-height:541px) {
+  :root .world.world--adventure:where(:not([data-field-ui])) .world__interact-prompt:where(:not([data-portal],[data-return])) {
+    box-shadow:
+      0 6px 0 -5px #12080304, 0 7px 0 -5px #12080305,
+      0 7px 0 -4px #12080306, 0 4px 0 0 #12080305,
+      0 7px 0 -2px #12080305, 0 4px 0 2px #12080305,
+      0 4px 0 3px #12080304, 0 7px 0 1px #12080304,
+      0 4px 0 5px #12080303, 0 4px 0 6px #12080303,
+      0 4px 0 8px #12080304, 0 4px 0 11px #12080303,
+      0 3px 0 14px #12080301;
+    /* Match the one-pixel inset glint using the same outer-shadow operation.
+       Shift a padding-box capsule down and cast it back onto the original.
+       Only the crescent inside the original top edge remains uncovered. */
+    &::before {
+      content:"";
+      position:absolute;
+      inset:1px 0 -1px;
+      border-radius:inherit;
+      pointer-events:none;
+      box-shadow:0 -1px #ffeda926;
+    }
+  }
+}
 @media (pointer:fine) {
   :root .world--adventure :is(.world__hud-actions,.world__model-choices,.duel__moves,.field-lesson__topics,
     .room-tools,.room-modes__panel) button {
@@ -127,8 +153,12 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   :root:not([data-motion=reduced]) .world--adventure :is(.knowledge-trial,
-    .room-modes__panel,.field-lesson,.world__island-card,.world__capture,.duel__commands) {
+    .room-modes__panel,.field-lesson,.world__island-card,.duel__commands) {
     animation: amber-arrive 210ms cubic-bezier(.2,.84,.28,1) backwards;
+  }
+  /* The resonance slider must keep its full target from its very first frame. */
+  :root:not([data-motion=reduced]) .world--adventure .world__capture {
+    animation: amber-resonance 155ms ease-out backwards;
   }
 }
 /* A portal already composites the whole viewport. Avoid scaling its contents
@@ -137,6 +167,7 @@
 :root .world--adventure .rpg-dialog {
   animation: none;
 }
+@keyframes amber-resonance { from { opacity:.25; } to { opacity:1; } }
 @keyframes amber-arrive {
   from { opacity:0; scale:.976; }
   to { opacity:1; scale:1; }

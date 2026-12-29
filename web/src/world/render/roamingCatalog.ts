@@ -55,7 +55,7 @@ function haunt(siteId:string, speciesId:string, across:number, along:number):Roa
 }
 
 // The first and last few metres on every trail remain free of solid scenery.
-// RoamingPets checks the same time windows as the encounter catalogue.
+// The species is a habitat clue, never a fixed reservation at this spot.
 export const ROAMING_SPOTS:readonly RoamingSpot[] = [
   haunt('silk-pagoda','mist-fox',2.41,1.42),
   haunt('snow-lanterns','fluff-sparrow',-2.67,1.66),

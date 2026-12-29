@@ -1,6 +1,6 @@
 import { handheldPixelBudget, handheldSurface, surfacePixelRatio, worldPixelRatio, type WorldResolution } from './MobileRenderScale';
 import * as THREE from 'three';
-import { streamFor, type FrameStream } from './FrameStream';
+import { streamFor, STREAM_BUDGET_MS, type FrameStream } from './FrameStream';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 type FrameHandler = (dt: number, movementDt: number) => void;
@@ -29,7 +29,8 @@ export interface SceneManagerOptions {
   adaptiveWorld?: boolean;
 }
 
-const LOW_CAPACITY_FRAME_BUDGET_MS = 13;
+const DEFAULT_PERIOD_MS = 1000 / 60;
+const RENDER_FRACTION = .78;
 const RENDER_PRESSURE_LIMIT = 6;
 // Upper bound on the parallel shader warmup so a driver that never reports
 // completion cannot suspend drawing indefinitely.
@@ -82,7 +83,13 @@ export class Scene3DManager {
   private readonly scheduling = (navigator as Navigator & {
     scheduling?: { isInputPending?: () => boolean };
   }).scheduling;
-  private steeringUntil = 0;
+  private deferPreparationUntil = 0;
+  private readonly monitorPreparation: boolean;
+  private readonly displayIntervals = new Float64Array(12);
+  private intervalCount = 0;
+  private previousPulse?: number;
+  private slowerWindows = 0;
+  private displayPeriod = DEFAULT_PERIOD_MS;
   private renderPressure = 0;
   private renderOverBudget = false;
   private readonly maxBufferPixels: number;
@@ -95,6 +102,7 @@ export class Scene3DManager {
     this.onDisplayInterrupted = onDisplayInterrupted;
     this.frameHandler = onFrame ?? null;
     this.idleRenderIntervalMs = idleRenderIntervalMs;
+    this.monitorPreparation = adaptiveWorld || idleRenderIntervalMs > 0;
     if (adaptiveWorld && this.handheld) this.resolution = 'auto';
 
     this.renderer = new THREE.WebGLRenderer({
@@ -299,13 +307,13 @@ export class Scene3DManager {
   /** Each real swipe delta gets the next display frame, including under pressure. */
   steerCamera(): void {
     if (!this.idleRenderIntervalMs) return;
-    this.steeringUntil = performance.now() + 160;
+    this.deferPreparationUntil = performance.now() + 160;
     this.prioritizeRendering(true);
   }
 
   /** Don't start a heavy detached room while the visible scene is missing frames. */
   get deferRoomPreparation(): boolean {
-    return this.displayLost || this.restoring || this.renderOverBudget || performance.now() < this.steeringUntil;
+    return this.displayLost || this.restoring || this.renderOverBudget || performance.now() < this.deferPreparationUntil;
   }
 
   private bufferEdge(): number {
@@ -552,12 +560,46 @@ export class Scene3DManager {
       this.last = performance.now();
       this.renderPressure = 0;
       this.renderOverBudget = false;
+      this.previousPulse = undefined;
+      this.intervalCount = this.slowerWindows = 0;
       this.raf = requestAnimationFrame(this.loop);
     }
   }
 
-  private recordRenderPressure(frameCost: number): void {
-    if (frameCost >= LOW_CAPACITY_FRAME_BUDGET_MS) {
+  // Measure display pulses, including idle ticks without a draw. Callback
+  // start times include main-thread delays and can be much further apart.
+  private recordDisplayPulse(stamp: number): void {
+    const prior = this.previousPulse;
+    this.previousPulse = stamp;
+    if (prior === undefined) return;
+    const interval = stamp - prior;
+    // A missed refresh can follow a short JS submission too. Reserve the
+    // recovery pulse for live work without mistaking idle draw gaps for it.
+    if (!this.idleRendering && !this.covered && interval > this.displayPeriod * 1.5) {
+      this.deferPreparationUntil = Math.max(this.deferPreparationUntil, stamp + this.displayPeriod);
+    }
+    if (interval < 3 || interval > 25) return;
+    this.displayIntervals[this.intervalCount++] = interval;
+    if (this.intervalCount < this.displayIntervals.length) return;
+    this.intervalCount = 0;
+    // Ignore short outliers and missed refreshes. A faster display needs
+    // headroom immediately. Confirm a slower one across three windows.
+    const times = this.displayIntervals.sort();
+    const period = Math.min(DEFAULT_PERIOD_MS, (times[3] + times[4]) / 2);
+    if (period > this.displayPeriod * 1.1 && ++this.slowerWindows < 3) return;
+    this.slowerWindows = 0;
+    this.displayPeriod = period;
+  }
+
+  private recordRenderPressure(start: number, stamp: number): void {
+    const end = performance.now();
+    // First arrival or takeoff can consume a whole refresh before sustained
+    // pressure builds. Give the shared queue priority over speculative rooms
+    // when a complete stream slice no longer fits in this refresh.
+    if (end + STREAM_BUDGET_MS >= stamp + this.displayPeriod) {
+      this.deferPreparationUntil = Math.max(this.deferPreparationUntil, end + STREAM_BUDGET_MS);
+    }
+    if (end - start >= this.displayPeriod * RENDER_FRACTION) {
       this.renderPressure = Math.min(RENDER_PRESSURE_LIMIT, this.renderPressure + 1);
       if (this.renderPressure === RENDER_PRESSURE_LIMIT) this.renderOverBudget = true;
     } else {
@@ -566,9 +608,10 @@ export class Scene3DManager {
     }
   }
 
-  private loop = (): void => {
+  private loop = (stamp?: number): void => {
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
+    if (this.monitorPreparation && stamp !== undefined) this.recordDisplayPulse(stamp);
     const rawDt = now - this.last;
     this.last = now;
     if (this.restoring && (this.paused || !this.covered || this.afterSubmit)) return this.restoreFrame();
@@ -613,8 +656,8 @@ export class Scene3DManager {
     const resting = this.idleRendering && now >= this.activeRenderingUntil;
     const overlay = this.overlayPending;
     this.overlayPending = false;
-    // Keep the 31 ms idle cadence out of an active gesture. A run of 13 ms
-    // draws can still meet 60 Hz. Pressure only defers optional prefetch.
+    // Keep the idle cadence out of an active gesture. Pressure only defers
+    // optional prefetch, never simulation or drawing.
     if (resting && !this.prioritizeNextFrame && now - this.lastRenderAt < this.idleRenderIntervalMs) return;
     // Input can already be queued behind simulation when an expensive draw
     // is about to start. At rest, let that event or a changed HUD paint first.
@@ -635,7 +678,7 @@ export class Scene3DManager {
     this.drawScene();
     if (this.afterSubmit && this.renderer.getContext().isContextLost()) return;
     this.notifySubmitted(resting);
-    if (this.idleRenderIntervalMs > 0) this.recordRenderPressure(performance.now() - now);
+    if (this.monitorPreparation) this.recordRenderPressure(now, stamp ?? now);
   };
 
   private notifySubmitted(resting: boolean): void {
@@ -655,10 +698,12 @@ export class Scene3DManager {
     this.warmedOnce = true;
     this.stream.begin();
     const parallel = this.renderer.extensions.has('KHR_parallel_shader_compile');
-    const pages = parallel ? this.post?.prepareProgramSteps?.() : undefined;
+    // KHR only provides non-blocking link polling. The compile pages and
+    // uniform lookups must also run on drivers with synchronous linking.
+    const pages = this.post?.prepareProgramSteps?.();
     const deadline = performance.now() + WARMUP_TIMEOUT_MS;
-    let submitted = !parallel;
-    let linked = false, ready = true, index = 0;
+    let submitted = false;
+    let linked = !parallel, ready = true, index = 0;
     this.warmup = new Promise<void>((resolve) => {
       const finish = (cancelled = false) => {
         this.stopWarmup = undefined;
@@ -682,7 +727,7 @@ export class Scene3DManager {
           submitted = true;
         }
         if (this.stream.preparing) return 'wait';
-        if (!parallel || performance.now() >= deadline) return finish();
+        if (performance.now() >= deadline) return finish();
         const programs = (this.renderer.info.programs ?? []) as unknown as Array<{
           isReady(): boolean; getUniforms(): unknown;
         }>;

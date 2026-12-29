@@ -83,9 +83,13 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave,onPartnerChang
     (target ?? root).focus({preventScroll:true});
   },[busy, picker, replace, leaving, won, lost]);
 
-  const choose=(action:BattleAction)=>{
-    if(locked.current) return;
-    const beats=playTurn(state,action);
+  const choose=(action:BattleAction|'retry')=>{
+    if(locked.current || (action==='retry' && !lost)) return;
+    // A rematch has to wait for the same entry beat as a forced replacement.
+    // A second cast before impact would discard the incoming partner.
+    const beats:BattleBeat[]=action==='retry'
+      ? [{state:initial,source:'swap',text:'重新出战',damage:0}]
+      : playTurn(state,action);
     if(!beats.length) return;
     showPicker(false);
     plan(false);
@@ -156,10 +160,7 @@ export function PetBattlePanel({ initial,onBeat,onVictory,onLeave,onPartnerChang
           locked.current = true;
           onVictory();
         }}>继续净化</button>:<>
-          {lost?<button className="duel__primary" onClick={()=>{
-            setState(initial);setMessage('重新出战');
-            onBeat({state:initial,source:'swap',text:'重新出战',damage:0});
-          }}>再战一次</button>:<><span>撤离后本次对战进度会重置。</span><button onClick={()=>setLeaving(false)}>继续战斗</button></>}
+          {lost?<button className="duel__primary" onClick={()=>choose('retry')}>再战一次</button>:<><span>撤离后本次对战进度会重置。</span><button onClick={()=>setLeaving(false)}>继续战斗</button></>}
           <button onClick={()=>{team.release();onLeave();}}>撤离战斗</button>
         </>}
       </div>:<>

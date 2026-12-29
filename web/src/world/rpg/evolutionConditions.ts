@@ -1,4 +1,5 @@
 import type { PetInstance } from './petBreeding';
+import type { TimeSlotId } from './wildEncounter';
 import {
   describeCondition,
   type EvolutionCondition,
@@ -26,11 +27,12 @@ export interface EvolutionContext {
   inventory?: Readonly<Record<string, number>>;
   /** 亲密度（0–100）；未提供时按 0 处理。 */
   affection?: number;
-  /** 注入时钟（测试用）；缺省取 new Date()。 */
+  /** 游戏时段优先。旧回放未记录时段时仍能传入原来的时钟。 */
+  timeSlot?: TimeSlotId;
   now?: Date;
   /** 当前所在地点 id（如 'secret-forest'）。 */
   locationId?: string;
-  /** 是否处于交换进化场景（由交易/联机系统置真）。 */
+  /** 本次进化已与染匠约好交换信物。 */
   trading?: boolean;
 }
 
@@ -63,7 +65,8 @@ export type ConditionChecker = (
 ) => { ok: boolean; detail: string };
 
 function inventoryCount(ctx: EvolutionContext, itemId: string): number {
-  return Math.max(0, Math.floor(ctx.inventory?.[itemId] ?? 0));
+  const count = ctx.inventory?.[itemId] ?? 0;
+  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
 }
 
 const checkers = new Map<EvolutionConditionKind, ConditionChecker>([
@@ -90,6 +93,11 @@ const checkers = new Map<EvolutionConditionKind, ConditionChecker>([
   }],
   ['time', (condition, ctx) => {
     if (condition.kind !== 'time') return { ok: false, detail: '条件配置错误' };
+    if (ctx.timeSlot && condition.slot === 'night') {
+      return ctx.timeSlot === condition.slot
+        ? { ok: true, detail: '黑夜已至，月光洒落' }
+        : { ok: false, detail: '从天气菜单选择黑夜' };
+    }
     const now = ctx.now ?? new Date();
     const hour = now.getHours();
     const { fromHour, toHour } = condition;
@@ -109,11 +117,14 @@ const checkers = new Map<EvolutionConditionKind, ConditionChecker>([
   }],
   ['trade', (condition, ctx) => {
     if (condition.kind !== 'trade') return { ok: false, detail: '条件配置错误' };
-    if (!ctx.trading) return { ok: false, detail: '需要发起交换进化' };
     const have = inventoryCount(ctx, condition.itemId);
-    return have >= condition.count
-      ? { ok: true, detail: '信物齐备，可以交换' }
-      : { ok: false, detail: `缺少信物（${have}/${condition.count}）` };
+    if (have < condition.count) {
+      const hint = condition.itemId === 'sea-tear' ? ' · 绯霞海岸「晚潮灯谱」' : '';
+      return { ok: false, detail: `缺少信物（${have}/${condition.count}）${hint}` };
+    }
+    return ctx.trading
+      ? { ok: true, detail: '已约好交换，进化时交付' }
+      : { ok: false, detail: '在溪桥染坊向蓝靛提出交换' };
   }],
 ]);
 

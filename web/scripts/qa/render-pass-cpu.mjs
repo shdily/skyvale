@@ -299,6 +299,7 @@ try {
       cascades.finish(renderer);
       assert.equal(sun.shadow.needsUpdate,expectWide);
       assert.equal(near.needsUpdate,expectNear);
+      if (sun.shadow.needsUpdate) sun.shadow.updateMatrices(sun);
       if (near.needsUpdate) near.updateMatrices(cascades.near);
       sun.shadow.needsUpdate=near.needsUpdate=renderer.shadowMap.needsUpdate=false;
     }
@@ -308,8 +309,10 @@ try {
     draw(false,false);
     assert.deepEqual(near.matrix.elements,fixed.elements);
     actor.position.set(1,0,-1);
-    draw(false,true);
+    draw(true,true);
     const map=near.map, rect=map.scissor;
+    const far=sun.shadow.map, patch=far.scissor;
+    assert(far.scissorTest && patch.z*patch.w < far.width*far.height*.01);
     assert(map.scissorTest && rect.z*rect.w < map.width*map.height*.01);
     const area=rect.z*rect.w/(map.width*map.height);
     assert(near.getFrustum().intersectsObject(actor));
@@ -317,25 +320,28 @@ try {
       const p=new T.Vector3(i,0,-i).applyMatrix4(near.matrix);
       assert(p.x*map.width>rect.x && p.x*map.width<rect.x+rect.z);
       assert(p.y*map.height>rect.y && p.y*map.height<rect.y+rect.w);
+      const q=new T.Vector3(i,0,-i).applyMatrix4(sun.shadow.matrix);
+      assert(q.x*far.width>patch.x && q.x*far.width<patch.x+patch.z);
+      assert(q.y*far.height>patch.y && q.y*far.height<patch.y+patch.w);
     }
     actor.material.visible=false;
-    draw(false,true);
+    draw(true,true);
     draw(false,false);
     actor.material.visible=true;
-    draw(false,true);
+    draw(true,true);
     actor.material.needsUpdate=true;
-    draw(false,true);
+    draw(true,true);
     actor.geometry.setDrawRange(0,12);
-    draw(false,true);
+    draw(true,true);
     actor.geometry.index.needsUpdate=true;
-    draw(false,true);
+    draw(true,true);
     draw(false,false);
     actor.visible=false;
-    draw(false,true);
+    draw(true,true);
     draw(false,false);
     renderer.extensions={};
     draw(true,true);
-    assert(!map.scissorTest);
+    assert(!map.scissorTest && !far.scissorTest);
     const point=new T.Vector3(111.437,29.151,-68.133);
     snapSunFocus(point,point,sun.position,sun.shadow.camera.up,.03125,.03125);
     const basis=new T.Matrix4().lookAt(sun.position,new T.Vector3(),sun.shadow.camera.up);

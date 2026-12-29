@@ -20,8 +20,11 @@ export type FestivalGood = typeof FESTIVAL_GOODS[number]['id'];
 export interface TownLife {
   seals: Partial<Record<Commission,true>>;
   best: Partial<Record<Commission,number>>;
-  // A receipt per job, so travelling back and forth can't reset the allowance.
+  // Keep the last receipt readable by old saves. Earlier paid dates use one
+  // bit per day, per job and calendar month. A future receipt never locks
+  // every intervening date when the device clock is corrected.
   paid: Partial<Record<Commission,string>>;
+  pastPaid?:Partial<Record<Commission,Record<string,number>>>;
   pears:number;
   tarts:number;
   ribbons:number;
@@ -31,13 +34,38 @@ export interface TownLife {
 
 const count=(raw:unknown,max=9999)=>typeof raw==='number' && Number.isSafeInteger(raw)
   ? Math.max(0,Math.min(max,raw)) : 0;
+
+// todayKey() already supplies the UTC+8 calendar date. Do not convert it to
+// local midnight, or daylight-saving and time-zone changes can move a receipt.
+function daysInMonth(month:string) {
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return 0;
+  const year=Number(month.slice(0,4)),m=Number(month.slice(5));
+  if(m===2)return year%4===0 && (year%100!==0 || year%400===0) ? 29 : 28;
+  return m===4 || m===6 || m===9 || m===11 ? 30 : 31;
+}
+function dayBit(day:string) {
+  if(!/^\d{4}-\d\d-\d\d$/.test(day))return 0;
+  const n=Number(day.slice(8));
+  return n>=1 && n<=daysInMonth(day.slice(0,7)) ? 1<<(n-1) : 0;
+}
+function remember(book:TownLife,job:Commission,month:string,mask:number) {
+  const history=book.pastPaid??={};
+  const months=history[job]??={};
+  months[month]=(months[month]??0)|mask;
+}
 export function readTownLife(raw?:Partial<TownLife>):TownLife {
   const book:TownLife={seals:{},paid:{},best:{},pears:count(raw?.pears),tarts:count(raw?.tarts),
     ribbons:count(raw?.ribbons), tickets:count(raw?.tickets),sightings:[]};
   for (const key of ALL_SEALS) {
     if (raw?.seals?.[key]===true) book.seals[key]=true;
     const day=raw?.paid?.[key];
-    if (book.seals[key] && typeof day==='string' && /^\d{4}-\d\d-\d\d$/.test(day)) book.paid[key]=day;
+    if (book.seals[key] && typeof day==='string' && dayBit(day)) book.paid[key]=day;
+    const history=raw?.pastPaid?.[key];
+    if(book.seals[key] && !PAID_ONCE.has(key) && history && typeof history==='object' && !Array.isArray(history)) {
+      for(const [month,mask] of Object.entries(history)) {
+        if(Number.isSafeInteger(mask) && mask>0 && mask<2**daysInMonth(month))remember(book,key,month,mask);
+      }
+    }
     const record=count(raw?.best?.[key],999999);
     if (record) book.best[key]=record;
   }
@@ -57,8 +85,14 @@ export function visitRecord(game:{
 }
 
 export const LEVEL_TARGET:Partial<Record<StreetGame,number>>={orchard:6,oven:3,loom:1,academy:3};
+// cityGuide imports ALL_SEALS, so the lower-level settlement cannot import
+// it back. town-daily.mjs compares these ceilings against both live courses.
+const RUN_LIMIT_MS:Record<RunId,number>={courier:65_000,falcon:100_000};
 export const PAID_ONCE=new Set<Commission>(['guild','outpost','arena','garden','nursery','sanctum']);
-export const dayPaid=(book:TownLife,id:Commission,day:string)=>book.paid[id]===day || (!!book.seals[id] && PAID_ONCE.has(id));
+export function dayPaid(book:TownLife,id:Commission,day:string) {
+  if(book.paid[id]===day || (book.seals[id] && PAID_ONCE.has(id)))return true;
+  return !!((book.pastPaid?.[id]?.[day.slice(0,7)]??0)&dayBit(day));
+}
 export function taskNeed(id:Commission,b:TownLife,record:VisitRecord):string | undefined {
   switch (id) {
     case 'oven': if(b.pears<2)return '需要 2 颗蜜梨，先到蜜梨果园采摘。'; break;
@@ -98,6 +132,7 @@ export function completeCommission(book:TownLife, proof:Proof, day:string, recor
     return {ok:true,message:'已换取'+itemById(good.id)!.name+'，可以在背包中查看。',reward:{item:good.id,xp:0,cores:0}};
   }
   if(!ALL_SEALS.includes(job))return fail('未找到委托。');
+  if(!dayBit(day))return fail('日期无效，请检查设备时间后再来交付。');
   const once=PAID_ONCE.has(job);
   const paid=dayPaid(book,job,day);
   const first=!book.seals[job];
@@ -106,6 +141,8 @@ export function completeCommission(book:TownLife, proof:Proof, day:string, recor
   const score=count(proof.score,999999);
   const limit=racing ? 1 : LEVEL_TARGET[job as StreetGame] ?? 0;
   if (score<limit)return fail('还未达到目标，再试一次吧。');
+  // TownRun checks expiry before rounding the successful time to milliseconds.
+  if(racing && score>RUN_LIMIT_MS[job])return fail('时间到了，回到起点可以重新出发。');
   if(!paid) {
     const need=taskNeed(job,book,record);
     if(need)return fail(need);
@@ -115,6 +152,8 @@ export function completeCommission(book:TownLife, proof:Proof, day:string, recor
   if(improved)book.best[job]=score;
   if(paid)return {ok:true,message:(improved?'刷新了最好成绩！':'练习完成。')+'今天的报酬已领取，明天再来吧。'};
   book.seals[job]=true;
+  const previous=book.paid[job];
+  if(previous && !once)remember(book,job,previous.slice(0,7),dayBit(previous));
   book.paid[job]=day;
   const goods:string[]=[];
   if(job==='orchard'){book.pears+=5;goods.push('蜜梨 ×5');}

@@ -7,8 +7,32 @@
   visibility: hidden;
 }
 
-:root .world.world--adventure[data-field-ui] .world__companion-actions[data-hand]:has(.world__dive) {
+:root .world.world--adventure[data-field-ui] {
   --altitude-key: clamp(56px, 9vw, 70px);
+  --land-key: clamp(92px, 14vw, 112px);
+
+  /* Anchor boost to the same safe-area edge as the altitude keys and leave
+   * the whole left stick mounted across takeoff and landing. */
+  &:has(.world__stamina[data-airborne]) {
+    & .world__companion-actions[data-hand] .world__companion-ability {
+      box-sizing: border-box;
+      width: var(--land-key);
+      min-width: 0;
+      height: 48px;
+      padding: 4px;
+      & .world__ability-status { display: none; }
+    }
+    & .adventure-controls .adventure-controls__actions {
+      position: absolute;
+      right: calc(var(--land-key) + 2 * var(--altitude-key) + 30px);
+      bottom: 5px;
+      display: flex;
+      & .adventure-controls__sprint { grid-area: auto; }
+    }
+  }
+}
+
+:root .world.world--adventure[data-field-ui] .world__companion-actions[data-hand]:has(.world__dive) {
   & :is(.world__dive, .world__climb) {
     position: absolute;
     bottom: 4px;
@@ -48,6 +72,30 @@
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+@media (pointer: coarse) and (forced-colors: none) {
+  /* A touch release can also set :hover while the button changes shape.
+   * Keep the bright rim on the same translucent paint path as the idle rim. */
+  :root .world.world--adventure[data-field-ui][data-panels] .world__companion-actions[data-hand]
+  .world__companion-ability[data-field-ability="flight"]:hover:enabled {
+    border-color: #fffffffa;
+  }
+
+  /* Retain the native value and thresholds, the HUD's three fill colours
+   * and the surrounding panel shadows. Draw the bevel inside the fill. */
+  @supports selector(meter::-webkit-meter-bar) {
+    :root .world.world--adventure .world__companion-actions[data-hand] .world__stamina meter {
+      --flight-meter-edge: inset 0 1px #ffffff59, inset 0 -1px #0c35402e;
+      appearance: none;
+      border: 0;
+      background-color: transparent;
+      &::-webkit-meter-bar { border-radius: 5px; }
+      &::-webkit-meter-optimum-value { box-shadow: var(--flight-meter-edge); border-radius: 5px; }
+      &::-webkit-meter-suboptimum-value { box-shadow: var(--flight-meter-edge); border-radius: 5px; }
+      &::-webkit-meter-even-less-good-value { box-shadow: var(--flight-meter-edge); border-radius: 5px; }
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

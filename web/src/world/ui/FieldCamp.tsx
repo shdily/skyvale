@@ -6,8 +6,8 @@ import { FIRST_EGGS, trailLength } from '../rpg/fieldTrail';
 import { checkBreeding, petLabel, petStatsOf, type PetInstance } from '../rpg/petBreeding';
 import { EGG_STEPS, MIN_BREED_LEVEL, expandedSpeciesById, natureById, speciesChain } from '../rpg/petStats';
 import { RARITY_LABELS } from '../rpg/petIV';
-import { ENCOUNTER_REGIONS, TIME_SLOT_LABELS, speciesRegion, timeSlotAt, type TimeSlotId,
-  availableIn, habitatHint, WILD_WEATHER_LABELS, wildSky } from '../rpg/wildEncounter';
+import { FIELD_REGIONS, TIME_SLOT_LABELS, speciesRegion, timeSlotAt, type TimeSlotId,
+  availableIn, fieldAffinity, habitatHint, requiresWater, WILD_WEATHER_LABELS, wildSky } from '../rpg/wildEncounter';
 import type { WeatherPreset } from '../render/look';
 import {
   ROSTER_BOX_CAP, ROSTER_PARTY_MAX, arrangeRosterParty, chooseFirstEgg, fieldParty,
@@ -86,56 +86,98 @@ function TrailArt({ egg = false }: { egg?: boolean }) {
   </svg>;
 }
 
+// The expedition picker has its own six-region table. Tracking follows the
+// full field catalogue, including the native creatures of the three frontiers.
+const trailRegions = [...FIELD_REGIONS].sort((a,b) => a.requiredLevel - b.requiredLevel);
+// Bearings are relative to the same landmark, not the current camera. Each
+// leads to an actual clearing in that region, never to a reserved individual.
+const trailBearings: Record<string, string> = {
+  'qinglan-meadow': '西南 · 落日浅洲',
+  'secret-forest': '北 · 雾林深处',
+  'crescent-shoal': '西 · 月贝湾东',
+  'ruins-desert': '东南 · 砾金沙坡',
+  frostfield: '北 · 霜原雪谷',
+  'moss-ravine': '东北 · 苔谷林缘',
+  'ember-cavern': '东 · 流火山口',
+  'wind-spires': '东 · 王城风廊',
+  'deep-tide': '东南 · 镜湖下滩',
+};
+
 function Tracks({ game, roster, onMeet, onClose, time, weather }: Props) {
   const { trail } = roster;
-  const [area, setArea] = useState(() => (trail && speciesRegion(trail.speciesId)) || ENCOUNTER_REGIONS[0].id);
+  const [area, setArea] = useState(() => (trail && speciesRegion(trail.speciesId)) || trailRegions[0].id);
   const [abandon, setAbandon] = useState(false);
-  const region = ENCOUNTER_REGIONS.find(r => r.id === area)!;
+  const region = trailRegions.find(r => r.id === area) ?? trailRegions[0];
+  const affinity = fieldAffinity(region.id);
+  const preference = [affinity?.time && TIME_SLOT_LABELS[affinity.time],
+    affinity?.weather && WILD_WEATHER_LABELS[affinity.weather]].filter(Boolean).join('或');
   const now = time ?? timeSlotAt(new Date());
+  const sky = weather && wildSky(now,weather);
   const length = trail ? trailLength(trail.speciesId) : 0;
   const full = roster.instances.length >= ROSTER_BOX_CAP;
+  const novice = !trail && game.level <= 3;
+  const choices = region.slots.map(slot => {
+    const pet = expandedSpeciesById(slot.speciesId)!;
+    const available = game.level >= region.requiredLevel && availableIn(slot,now,weather);
+    const found = !!game.petDex?.entries[pet.id]?.caught;
+    const steps = trailLength(pet.id);
+    const favoured = !!sky && sky === slot.favours;
+    return {slot,pet,available,found,steps,favoured};
+  });
+  // Put one short, available walk within a new traveller's first screen.
+  // Keep the remaining catalogue order stable as the weather changes.
+  const first = novice ? choices.filter(c => c.available).sort((a,b) =>
+    Number(a.found) - Number(b.found) || a.steps - b.steps ||
+    Number(b.favoured) - Number(a.favoured) || b.pet.catchRate - a.pet.catchRate)[0] :
+    choices.find(c => c.pet.id === trail?.speciesId);
+  const rows = first ? [first,...choices.filter(c => c !== first)] : choices;
   return <div className="field-camp__grid">
     <section className="field-camp__sheet">
       <TrailArt/>
-      <h3>{trail ? nameOf(trail.speciesId) + '的足迹' : '顺着足迹找伙伴'}</h3>
+      <h3>{trail ? nameOf(trail.speciesId) + '的足迹' : first ? '先找' + first.pet.name : '顺着足迹找伙伴'}</h3>
       {trail ? <>
         <progress max={length} value={trail.steps} aria-label="寻迹进度"/>
         <b>{trail.steps} / {length} 步 · {TIME_SLOT_LABELS[trail.timeSlot]}
           {trail.weather && ' · ' + WILD_WEATHER_LABELS[wildSky(trail.timeSlot, trail.weather)]}的线索</b>
-        <p>{trail.steps < length ? '在野外步行或奔跑，找到踪迹后回到这里接近它。' :
-          full ? '请先到出战编队腾出仓库位置。' : '发现目标！接近后可直接捕捉，也可以和伙伴并肩应战，再尝试捕捉。'}</p>
+        <p>{trail.steps < length ? '野外步行或奔跑可推进寻迹。途中偶遇的机会会提高，走满步数后回营地接近目标。' :
+          full ? '请先到出战编队腾出仓库位置。' : '已找到踪迹。可以直接尝试捕捉，也可以先和伙伴并肩应战。'}</p>
+        {trail.steps < length && requiresWater(trail.speciesId) && <small>想在途中偶遇它，沿有水的岸边找找。</small>}
         <button className="camp-gold" type="button" disabled={full && trail.steps >= length}
           onClick={trail.steps >= length ? onMeet : onClose}>{trail.steps >= length ? '接近目标' : '继续赶路'}</button>
         {abandon ? <div className="field-camp__actions">
           <button type="button" onClick={() => { setFieldTrail(null); setAbandon(false); }}>确认清除进度</button>
           <button type="button" onClick={() => setAbandon(false)}>保留</button>
         </div> : <button type="button" onClick={() => setAbandon(true)}>放弃本次寻迹</button>}
-      </> : <p>选择目标，在群岛任意野外步行或奔跑。走满步数即可遇见它。骑乘、飞行和传送不计步。</p>}
+      </> : <p>点选伙伴会提高途中偶遇的机会，出现地点仍是随机的。在野外步行或奔跑，走满步数后回营地接近目标。骑乘、飞行和传送不计步。</p>}
     </section>
     <section className="field-camp__choices">
-      <label>线索来源
-        <select aria-label="寻迹区域" value={area} onChange={e => setArea(e.target.value)}>
-          {ENCOUNTER_REGIONS.map(r => <option key={r.id} value={r.id} disabled={game.level < r.requiredLevel}>
+      <label style={{ flexWrap: 'wrap' }}>线索来源
+        <select aria-label="寻迹区域" style={{ minWidth: '7em' }} value={region.id} onChange={e => setArea(e.target.value)}>
+          {trailRegions.map(r => <option key={r.id} value={r.id} disabled={game.level < r.requiredLevel}>
             {r.name}{game.level < r.requiredLevel ? ' · Lv.' + r.requiredLevel + ' 开启' : ''}
           </option>)}
         </select>
-        {TIME_SLOT_LABELS[now]}{weather && ' · ' + WILD_WEATHER_LABELS[wildSky(now, weather)]}
+        <span>{TIME_SLOT_LABELS[now]}{sky && ' · ' + WILD_WEATHER_LABELS[sky]}</span>
       </label>
-      <div className="field-camp__list">
-        {region.slots.map(slot => {
-          const pet = expandedSpeciesById(slot.speciesId)!;
-          const available = availableIn(slot, now, weather);
-          const found = game.petDex?.entries[pet.id]?.caught;
+      <p aria-live="polite" style={{ lineHeight: 1.35 }}>
+        <b>{trailBearings[region.id] ? '朝岚花坡往' + trailBearings[region.id] : region.name}</b>
+        {' · '}{preference ? preference + '更活跃' : '昼夜都有伙伴出没'}
+      </p>
+      <div key={region.id} className="field-camp__list" role="group" aria-label={region.name+'寻迹目标'}>
+        {rows.map(({slot,pet,available,found,steps}) => {
+          const active = pet.id === trail?.speciesId;
+          const condition = slot.skies || slot.slots ? habitatHint(slot)+'可寻迹' :
+            slot.favours ? '喜'+WILD_WEATHER_LABELS[slot.favours] : requiresWater(pet.id) ? '水边' : '';
           return <button type="button" key={pet.id} disabled={!available || !!trail}
-            data-active={pet.id === trail?.speciesId}
+            data-active={active}
             onClick={() => {
               if (!setFieldTrail(pet.id, now, weather)) return toast('环境已变化，请重新选择线索。', 'warning');
               toast('开始寻迹 · ' + pet.name + '，在野外步行或奔跑。', 'success');
               onClose();
             }}>
-            {mark(pet.id)}<span><strong>{pet.name}{found && ' ✓'}</strong>
-              <small>{RARITY_LABELS[pet.rarity]} · {pet.element}系</small></span>
-            <em>{available ? trailLength(pet.id) + ' 步' : habitatHint(slot) + '限定'}</em>
+            {mark(pet.id)}<span style={{ minWidth: 0, lineHeight: 1.3 }}><strong>{pet.name}{found && ' ✓'}</strong>
+              <small>{RARITY_LABELS[pet.rarity]} · {pet.element}系{condition && ' · ' + condition}</small></span>
+            <em style={{ flexShrink: 0 }}>{active ? '寻迹中' : available ? steps + ' 步' : '待时机'}</em>
           </button>;
         })}
       </div>

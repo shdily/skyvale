@@ -177,8 +177,17 @@ export function shapeRiverGorges(x: number, z: number, existing: number): number
         channel = drop.width * (0.48 + fall * 0.03);
         break;
       }
-      bed = drop.floorY;
       channel = Math.abs(gorgePoolShoreX(gorge, tier, z, side < 0 ? -1 : 1) - seam);
+      // Scour beneath the descending jet and leave the upstream sill,
+      // downstream lip, lateral rock shelves and water elevations untouched.
+      bed = drop.floorY;
+      const t = (z - drop.pool) / (gorgePoolEnd(gorge, tier) - drop.pool);
+      if (t < 0.93 && lateral < channel) {
+        const core = 0.14 * Math.sin(gorge.phase + 1.43 * tier + 2.5 * t);
+        const spread = Math.abs(side / channel - core);
+        const plunge = smooth(0, 0.34, t) * (1 - smooth(0.41, 0.93, t)) * (1 - smooth(0.03, 0.81, spread));
+        bed -= plunge * (1.08 + 0.04 * (drop.crestY - drop.floorY) + 0.018 * drop.width);
+      }
     }
 
     const direction = side < 0 ? -1 : 1;

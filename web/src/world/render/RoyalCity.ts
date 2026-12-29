@@ -19,9 +19,13 @@ interface WardDetail {
 // Keep the massing visible on the far side of the city. Smaller inlays,
 // book spines and flowers are culled by street as the camera travels.
 export class RoyalCity {
-  private readonly material=marketPaint();
+  private readonly material:THREE.MeshLambertMaterial;
   private planets!:THREE.Mesh;
   private readonly details:WardDetail[]=[];
+  constructor(compact=false) {
+    // royalCraft.dome lays a gilded strip on every second meridian.
+    this.material=marketPaint(compact?6:10);
+  }
   *assemble(parent:THREE.Group,compact:boolean) {
     const plots=new Map<number,Craft>();
     const add=(c:Craft,name:string,shadow:boolean)=>{

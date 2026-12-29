@@ -4,11 +4,13 @@ import { basename, resolve } from 'node:path';
 import ts from 'typescript';
 import { manifest } from './manifest.mjs';
 import { publishedSource } from './published-source.mjs';
+import { historyEvidence } from './history-evidence.mjs';
+import { productionPack } from './production-pack.mjs';
 
 export function auditManifest() {
   const expected = [
     ...readdirSync('scripts/qa').filter(s => s !== 'run-regressions.mjs' && /\.(?:[cm]?js|py)$/.test(s)).map(s => 'scripts/qa/' + s),
-    ...readdirSync('scripts').filter(s => /^(?:(?:verify|qa)-.*|.*Qa)\.(?:[cm]?js|py)$/.test(s)).map(s => 'scripts/' + s),
+    ...readdirSync('scripts').filter(s => /^(?:(?:verify|qa)-.*|final-review(?:-.*)?|.*Qa)\.(?:[cm]?js|py)$/.test(s)).map(s => 'scripts/' + s),
     ...['../docs/contracts/verify-contracts.mjs','scripts/world-frame-matrix.mjs'].filter(f => existsSync(f)),
   ];
   const registered = new Set(manifest.filter(j => !j.internal).map(j => j.file));
@@ -41,7 +43,8 @@ export function inputKeys(options) {
     url: base, 'play-url': play && play + '?playtest=1', 'dev-port': dev && new URL(dev).port,
     'previous-url': previous, 'instrumented-url': instrumented,
     stations: options.stations ? resolve(options.stations) : undefined,
-    pack: resolve(options.pack || process.env.SKYVALE_ASSET_PACK_DIR || 'private-assets/hd-pack'),
+    pack: productionPack(process.cwd(), options.pack),
+    historyRoot: options['history-root'] && resolve(options['history-root']),
   };
 }
 
@@ -59,11 +62,15 @@ export async function auditInput(job, vars, problems, mode, check) {
   if (!existsSync(job.file)) return;
   const evidence = {};
   const contents = readFileSync(job.file, 'utf8');
+  const trace = historyEvidence(job,vars,contents,problems);
+  if (trace) evidence.source = trace;
+  const replay = job.id === 'painterly-port';
+  if (replay && !dependency('playwright')) problems.push('Missing dependency playwright');
   if (job.published) {
     try { publishedSource(job.published); }
     catch (error) { problems.push('Published Git reference unavailable: ' + error.message.split('\n')[0]); }
   }
-  if (job.id === 'hd-saddle' && (!vars.pack || !existsSync(resolve(vars.pack,'pack-manifest.json')))) {
+  if (job.args.includes('$pack') && (!vars.pack || !existsSync(resolve(vars.pack,'pack-manifest.json')))) {
     problems.push('Missing production pack-manifest.json in --pack');
   }
   if (job.file.endsWith('/world-frame-budget.mjs')) {
@@ -79,7 +86,7 @@ export async function auditInput(job, vars, problems, mode, check) {
     }
   }
   if (job.group !== 'cpu' && process.platform === 'win32' && !job.args.includes('webkit')
-      && /channel\s*:\s*['"]chrome['"]|channel\s*=\s*['"]chrome['"]/.test(contents)) {
+      && (replay || /channel\s*:\s*['"]chrome['"]|channel\s*=\s*['"]chrome['"]/.test(contents))) {
     const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA];
     if (!roots.some(r => r && existsSync(resolve(r, 'Google/Chrome/Application/chrome.exe')))) {
       problems.push('Google Chrome channel unavailable');
@@ -110,11 +117,6 @@ export async function auditInput(job, vars, problems, mode, check) {
     && !existsSync(resolve(vars['hd-dist'], 'hd-pack/pack-manifest.json'))) {
     problems.push('Missing hd-pack/pack-manifest.json inside --hd-dist');
   }
-  if (job.id === 'painterly-output' && vars.reference) {
-    for (const name of ['page.js', 'air.js', 'sigil.js']) {
-      if (!existsSync(resolve(vars.reference, name))) problems.push('Missing reference file ' + name);
-    }
-  }
   if (job.file.endsWith('.py')) {
     if (/\.screenshot\s*\(|\b(toDataURL|record_video_dir|startScreencast|captureScreenshot)\b/.test(contents)) problems.push('Unclassified Python media operation');
     return;
@@ -140,8 +142,14 @@ export async function auditInput(job, vars, problems, mode, check) {
       || job.id === 'world-assembly.anchors' && job.args.length === 1 && job.args[0] === '--check'
       && contents.includes("if(target==='--build'||target==='--check')")
       && /else\s*\{\s*const\s*\{chromium\}=await import\('playwright'\)/.test(contents)
-      || ['twin-city-campaign.self-test','adventure-campaign.self-test'].includes(job.id) && job.args[0] === '--self-test'
-      && contents.includes('--self-test') && !/\bfrom\s*['"]playwright/.test(contents);
+      || ['twin-city-campaign.self-test','adventure-campaign.self-test','partner-actions-live.self-test','partner-care-live.self-test','guest-live.self-test','secret-live.self-test','region-palette.self-test','wayside-live.self-test'].includes(job.id)
+      && job.args[0] === '--self-test' && contents.includes('--self-test') && !/\bfrom\s*['"]playwright/.test(contents)
+      || job.id === 'checkpoint-recovery.cpu' && job.args.length === 1 && job.args[0] === '--self-test'
+      && contents.includes("if (process.argv.length === 3 && process.argv[2] === '--self-test') await selfTest();")
+      && contents.includes('else await run(process.argv.slice(2));') && !/\bfrom\s*['"]playwright/.test(contents)
+      || job.id === 'painterly-current.cpu' && job.args.includes('--cpu-only')
+      && contents.includes('--cpu-only') && /if\s*\(!cpuOnly\)\s*await webGL\(\)/.test(contents)
+      && !/\bfrom\s*['"]playwright/.test(contents);
     if (!conditional && /(?:\bfrom\s*|\b(?:require|import)\s*\(\s*)['"](?:playwright(?:-core)?|puppeteer)(?:\/[^'"]*)?['"]/.test(contents)) {
       problems.push('Browser import in CPU suite');
     }
@@ -164,6 +172,16 @@ export async function auditInput(job, vars, problems, mode, check) {
       }
     }
     checkHelpers(job.file,contents);
+    // The historical port imports the original harness by URL computed at runtime.
+    if (replay) {
+      const harness = resolve('scripts/qa/painterly-output.mjs');
+      if (existsSync(harness)) {
+        inspected.add(harness);
+        const source = readFileSync(harness,'utf8');
+        helperSites += prepareSource(harness,source,false).captureSites;
+        checkHelpers(harness,source);
+      }
+    }
     return { ...evidence, captureSites: result.captureSites, studyPages: result.studyPages,
       helpers:inspected.size-1, helperSites };
   }

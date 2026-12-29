@@ -7,9 +7,10 @@ import { basename, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
+import { actionPanel, playAction } from './action-campaign.mjs';
 
-const dist = resolve(process.argv[2] || 'dist');
-const tier = process.argv[3] || 'oss';
+const [folder='dist',tier='oss']=process.argv.slice(2).filter(v=>v!=='--legacy-turns');
+const dist = resolve(folder);
 const index = JSON.parse(await readFile(resolve(dist, '../.cache/adventure', basename(dist) + '.json'), 'utf8'));
 const modules = Object.entries(index.chunks);
 assert(modules.some(([,c]) => c.tf > 0) && modules.some(([,c]) => c.study > 0), 'Missing positive controls');
@@ -20,7 +21,7 @@ for (const [name, c] of modules) {
 let browser, server, page;
 const errors = [], scripts = new Set(), requests = [];
 let phase = 'root';
-const report = {tier, errors, requests};
+const report = {tier, errors, requests,combat:process.argv.includes('--legacy-turns')?'turns':'action'};
 const clinical = /TensorFlow|tfjs|训练集|测试集|学习率|调参|欠拟合|过拟合|知识卡|知识试炼|答题|听课|课程|梯度下降|神经网络|损失函数|模型训练|AI 实验室/i;
 function audit(label) {
   return page.evaluate(() => document.body.innerText).then(text => assert.doesNotMatch(text, clinical, label));
@@ -113,14 +114,32 @@ try {
   assert.match(await ruins.first().innerText(), /已点亮/);
   phase = 'battle';
   await page.locator('.world__log-item').filter({hasText:'前往挑战'}).first().click();
-  const moves = page.locator('.duel__moves [data-skill]:enabled');
-  await moves.first().waitFor();
-  await audit('battle choices');
-  report.firstSkill = await moves.first().getAttribute('data-skill');
-  await moves.first().click();
-  await page.waitForFunction(() => Number(document.querySelector('.duel__turn b')?.textContent) > 1 ||
-    document.querySelector('.duel__outcome'));
-  await audit('battle resolution');
+  if(process.argv.includes('--legacy-turns')) {
+    const moves = page.locator('.duel__moves [data-skill]:enabled');
+    await moves.first().waitFor();
+    await audit('battle choices');
+    report.firstSkill = await moves.first().getAttribute('data-skill');
+    await moves.first().click();
+    await page.waitForFunction(() => Number(document.querySelector('.duel__turn b')?.textContent) > 1 ||
+      document.querySelector('.duel__outcome'));
+    await audit('battle resolution');
+  } else {
+    report.battle=await playAction(page,{
+      async onLive(s) {
+        const skills=s.player.team[s.player.active].skills;
+        const panel=page.locator(actionPanel);
+        assert.equal(await panel.locator('[data-action=skill]').count(),skills.length-1);
+        assert.equal(await panel.locator('[data-action=attack]').count(),1);
+        await audit('battle choices');
+        await network();
+      },
+      async beforeFinish(row) {
+        report.firstSkill=row.moves[0];
+        assert(report.firstSkill && row.damage>0);
+        await audit('battle resolution');
+      },
+    });
+  }
   await network();
   // Full reload also checks that adventure is persistent across sessions.
   phase = 'reload';
@@ -129,11 +148,11 @@ try {
   await ledger();
   assert.match(await ruins.first().innerText(), /已点亮/);
   await page.locator('.world__preferences > summary').click();
-  const mode = page.getByLabel('游玩模式', {exact:true});
-  assert.equal(await mode.inputValue(), 'adventure');
+  await page.getByRole('link', { name:'返回启程页' }).click();
+  await page.locator('.journey-mode[data-mode=adventure]').waitFor();
   await network();
   phase = 'study';
-  await mode.selectOption('study');
+  await page.locator('.journey-mode[data-mode=study]').click();
   await page.locator('.home2').waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mtlab.settings')).state.gameMode), 'study');
   assert([...scripts].some(name => index.chunks[name]?.study), 'Study positive control did not load');

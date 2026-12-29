@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { WATER_LEVEL } from './waterSurface';
+import { WATER_LEVEL } from './waterLevel';
 
 export const BRIDGE_X = 166;
 export const BRIDGE_Z = 78;

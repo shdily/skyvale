@@ -97,14 +97,27 @@ for(const file of ['WebGLBufferRenderer','WebGLIndexedBufferRenderer']) {
   };
   const programs=WebGLPrograms(simulation,maps,maps,extensions,
     {precision:'highp',vertexTextures:true,logarithmicDepthBuffer:false},{},{numPlanes:0,numIntersection:0});
-  const warmed=new Set();
+  const warmed=new Set(), flightKeys=new Set();
+  const retained=[];
+  const earlyKeys=new Set();
   function key(state,room,mesh,paint) {
     const params=programs.getParameters(paint,state.lights.state,state.shadowsArray,room,mesh);
     return programs.getProgramCacheKey(params);
   }
   const scope={renderStates:states,renderStateStack:[],currentRenderState:null,
     prepareMaterial(paint,room,mesh){
-      if(paint.isMeshDepthMaterial) warmed.add(key(scope.currentRenderState.state,room,mesh,paint));
+      const cacheKey=key(scope.currentRenderState.state,room,mesh,paint);
+      if(paint.isMeshDepthMaterial){
+        warmed.add(cacheKey);
+        if (paint.depthPacking===THREE.BasicDepthPacking) {
+          assert.equal(paint.blending,THREE.NoBlending);
+          assert.equal(paint.colorWrite,false);
+          assert.equal(paint.polygonOffset,true);
+          earlyKeys.add(cacheKey);
+        }
+      }
+      if (paint.isMeshBasicMaterial && paint.vertexColors) flightKeys.add(cacheKey);
+      if (mesh.geometry.morphAttributes.position) retained.push([paint,cacheKey]);
     }};
   runInNewContext(compile,scope);
   simulation.compile=scope.compile;
@@ -121,8 +134,11 @@ for(const file of ['WebGLBufferRenderer','WebGLIndexedBufferRenderer']) {
   const tinted=new THREE.InstancedMesh(ge,plain,1);
   tinted.setColorAt(0,new THREE.Color());
   const hd=new THREE.MeshStandardMaterial({map:new THREE.Texture(),side:THREE.DoubleSide});
+  const bells=new THREE.InstancedMesh(ge,needles,3);
+  bells.setColorAt(0,new THREE.Color());
+  const resident=new THREE.SkinnedMesh(ge,needles);
   const casters=[new THREE.Mesh(ge,plain),tintedLeaves,leaves,new THREE.BatchedMesh(1,3,3,plain),
-    tinted,new THREE.SkinnedMesh(ge,hd)];
+    tinted,bells,resident,new THREE.SkinnedMesh(ge,hd)];
   // PCF runs before setupLights() on the first render of the actual scene.
   function pass(scene,view) {
     const state=states.get(scene);
@@ -154,9 +170,85 @@ for(const file of ['WebGLBufferRenderer','WebGLIndexedBufferRenderer']) {
   const output=createPainterlyOutput(simulation,scene,camera,new THREE.Vector3(0,1,0));
   output.prepareShadows(lights,foliage);
   const cold=pass(scene,mirror);
-  assert.equal(cold.filter(k=>!warmed.has(k)).length,6);
+  assert.equal(cold.filter(k=>!warmed.has(k)).length,casters.length);
   const actual=pass(scene,camera);
   assert(actual.every(k=>warmed.has(k)));
+  assert.notEqual(actual[4],actual[5],'camp bells must use the two-sided PCF instance key');
+  assert.notEqual(actual[6],actual[7],'unmapped townsfolk and mapped HD actors differ');
+  // A native elder crown uses the grove mask, but no instance matrix.
+  // Match r170's first PCF key and keep the owner available to the 2x2 pass.
+  {
+    const {buildMeadowElder}=await import('../../src/world/render/painterly/heroLandmarks.ts');
+    const elder=buildMeadowElder(-55,0,7,1.12,()=>0,{add(){}});
+    const canopy=elder.getObjectByName('native-canopy');
+    const sibling=new THREE.Mesh(canopy.geometry,canopy.material);
+    sibling.customDepthMaterial=createCrownDepthMaterial();
+    sibling.castShadow=true;
+    const owner=canopy.customDepthMaterial;
+    const expected=key(states.get(scene).state,blank,canopy,
+      getDepthMaterial(canopy,canopy.material,sun,THREE.PCFShadowMap));
+    assert(!warmed.has(expected),'the instanced grove cannot cover the ordinary canopy');
+    const original=scope.prepareMaterial, has=extensions.has;
+    let released=0;
+    owner.addEventListener('dispose',()=>released++);
+    const compiled=[];
+    scope.prepareMaterial=(paint,room,mesh)=>{
+      if(paint===owner||paint===sibling.customDepthMaterial){
+        assert.equal(room.fog,null);
+        assert.equal(room.environment,null);
+        assert.equal(mesh.geometry,canopy.geometry);
+        compiled.push(paint);
+      }
+      original(paint,room,mesh);
+    };
+    scene.add(elder,sibling);
+    try {
+      for(const parallel of [true,false]){
+        extensions.has=ext=>ext!=='KHR_parallel_shader_compile'||parallel;
+        compiled.length=0;
+        warmed.delete(expected);
+        for(const _ of compilePages(simulation,camera,scene,hdr))assert.equal(simulation.target,hdr);
+        assert(warmed.has(expected),'missing native PCF canopy');
+        assert.equal(compiled.length,1,'duplicate crown owners must share a preflight');
+        assert.equal(compiled[0],owner);
+        assert.equal(canopy.parent,elder);
+        assert.equal(released,0);
+      }
+      // A later pass must not retain an owner which left the scene.
+      scene.remove(elder);
+      compiled.length=0;
+      for(const _ of compilePages(simulation,camera,scene,hdr)){}
+      assert.equal(compiled.length,1);
+      assert.equal(compiled[0],sibling.customDepthMaterial);
+      console.log('Native PCF crown',{vertices:canopy.geometry.attributes.position.count,variants:compiled.length});
+    } finally {
+      scope.prepareMaterial=original;
+      extensions.has=has;
+      scene.remove(elder,sibling);
+      sibling.customDepthMaterial.dispose();
+      elder.traverse(mesh=>{
+        if(!mesh.isMesh)return;
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      });
+    }
+    assert.equal(released,1);
+  }
+  // EarlyDepth uses NoBlending. Its actual key excludes the OPAQUE define.
+  const earlySource=text('src/world/render/earlyDepth.ts');
+  const earlyFactory=earlySource.slice(earlySource.indexOf('function depthMaterial('),earlySource.indexOf('/** A leading opaque'));
+  const depthMaterial=runInNewContext('('+stripTypeScriptTypes(earlyFactory,{mode:'transform'}).trim()+')',{THREE});
+  for(const side of [THREE.FrontSide,THREE.DoubleSide]){
+    const depth=depthMaterial(side);
+    const real=key(states.get(scene).state,scene,new THREE.Mesh(ge,depth),depth);
+    assert(earlyKeys.has(real),'missed early depth winding');
+    depth.blending=THREE.NormalBlending;
+    assert(!earlyKeys.has(key(states.get(scene).state,scene,new THREE.Mesh(ge,depth),depth)));
+  }
+  const {FlightWake}=await import('../../src/world/nodes/flightWake.ts');
+  const trail=new FlightWake();
+  assert(flightKeys.has(key(states.get(scene).state,scene,trail.mesh,trail.mesh.material)),'cold flight wake');
+  trail.dispose();
   const other=new THREE.Scene();
   other.fog=scene.fog;
   other.environment=scene.environment;
@@ -180,8 +272,27 @@ for(const file of ['WebGLBufferRenderer','WebGLIndexedBufferRenderer']) {
   const single=pass(other,camera).at(-1);
   assert.notEqual(single,actual.at(-1));
   assert(warmed.has(single));
+  const birdGeometry=new THREE.PlaneGeometry();
+  birdGeometry.morphAttributes.position=[birdGeometry.attributes.position.clone()];
+  const feather=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
+  feather.customProgramCacheKey=()=> 'market-pigments';
+  const flock=new THREE.Group();
+  flock.add(new THREE.Mesh(birdGeometry,feather),new THREE.Mesh(birdGeometry,feather));
+  // A driver without the KHR extension still needs detached district pages.
+  extensions.has=key=>key!=='KHR_parallel_shader_compile';
+  for(const _ of output.prepareDistrict(flock))assert.equal(simulation.target,hdr);
+  extensions.has=()=>true;
+  assert.equal(retained.length,3);
+  assert.equal(retained.filter(([paint])=>paint===feather).length,2);
+  assert.equal(new Set(retained.map(([,key])=>key)).size,1,'morph program owner key mismatch');
+  let released=0;
+  retained.find(([m])=>m!==feather)[0].addEventListener('dispose',()=>released++);
+  feather.dispose();
+  assert.equal(released,0);
   output.dispose();
-  console.log('PCF keys',{coldMisses:6,mirrorMisses:0,nightRainMisses:0,mappedSkinSides:2});
+  assert.equal(released,1);
+  console.log('PCF keys',{coldMisses:casters.length,mirrorMisses:0,nightRainMisses:0,mappedSkinSides:2,
+    earlyKeys:earlyKeys.size,flight:flightKeys.size,morphOwner:released});
 }
 const geometry=new THREE.PlaneGeometry(230,194,137,97);
 const reference=geometry.clone();
@@ -344,6 +455,99 @@ assert.deepEqual(world.children,snapshots);
     geo===g && m===mesh.instanceMatrix && c===mesh.instanceColor));
   console.log('instance byte budget, counts, colour and aliases OK');
 }
+// The speculative small allowance is a subset of the same 48/128 MiB.
+// Force visible siblings behind a hidden root, reject translucent and
+// callback-driven geometry, and exercise true aliasing of instance buffers.
+{
+  const before=uploads.length, scan=outdoorUploads(staging,false,camera);
+  const root=new THREE.Scene(), hidden=new THREE.Group();
+  const sample=()=> {
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(2,2,8,8),new THREE.MeshBasicMaterial());
+    m.position.z=-12;
+    return m;
+  };
+  hidden.visible=false;
+  hidden.add(sample());
+  const visible=sample(), alias=visible.clone();
+  root.add(hidden,visible,alias);
+  const rejected=[];
+  const skip=node=>{root.add(node);rejected.push(node);return node;};
+  skip(sample()).visible=false;
+  skip(sample()).position.z=200;
+  skip(sample()).layers.set(5);
+  skip(sample()).onBeforeRender=()=>assert.fail('mutating before callback');
+  skip(sample()).onAfterRender=()=>assert.fail('mutating after callback');
+  skip(sample()).onBeforeShadow=()=>assert.fail('shadow callback');
+  skip(sample()).material.transparent=true;
+  skip(sample()).material.opacity=.8;
+  skip(sample()).material.alphaTest=.3;
+  skip(sample()).material.alphaToCoverage=true;
+  skip(sample()).material.alphaHash=true;
+  skip(sample()).material.blending=THREE.AdditiveBlending;
+  skip(sample()).geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  skip(sample()).geometry.morphAttributes.position=[visible.geometry.attributes.position];
+  const batch=new THREE.BatchedMesh(2,500,600,material);
+  batch.addInstance(batch.addGeometry(visible.geometry));
+  skip(batch);
+  skip(new THREE.SkinnedMesh(visible.geometry,material));
+  const custom=new THREE.InstancedBufferGeometry();
+  custom.setAttribute('position',visible.geometry.attributes.position.clone());
+  skip(new THREE.Mesh(custom,material));
+  const instanceGeometry=sample().geometry;
+  function instance(g) {
+    const mesh=new THREE.InstancedMesh(g,material,32);
+    mesh.position.z=-8;
+    root.add(mesh);
+    return mesh;
+  }
+  const pair=[instance(instanceGeometry),instance(instanceGeometry)];
+  const same=instance(sample().geometry), other=instance(same.geometry);
+  other.instanceMatrix=same.instanceMatrix;
+  for(const _ of compilePages(renderer,camera,root,null,root,scan)){}
+  assert(!scan.bindings.has(visible),'buffer transfer pending');
+  drain();
+  const issued=uploads.slice(before);
+  assert.equal(issued.length,4,'one ordinary, two distinct matrix streams, one alias pair');
+  assert.equal(issued.filter(([g])=>g===visible.geometry).length,1);
+  assert(issued.every(([g])=>g!==hidden.children[0].geometry));
+  assert(rejected.every(item=>!scan.bindings.has(item)));
+  assert(scan.bindings.has(visible)&&scan.bindings.has(alias));
+  assert(!scan.bindings.has(pair[0])&&!scan.bindings.has(pair[1]));
+  assert(scan.bindings.has(same));
+  same.instanceMatrix.needsUpdate=true;
+  assert(!scan.bindings.has(same));
+  visible.geometry.dispose();
+  assert(!scan.bindings.has(visible));
+  scan.bindings.clear();
+  console.log('visible small geometry',{uploads:issued.length,excluded:rejected.length,ambiguousInstances:pair.length});
+}
+{
+  for(const [compact,cap] of [[true,12],[false,28]]) {
+    const scan=outdoorUploads(staging,compact,camera);
+    const before=uploads.length;
+    const parts=[];
+    for(let i=0;i<40;i++){
+      const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1,8,8),material);
+      mesh.position.z=-8;
+      parts.push(mesh);
+      scan(mesh,true);
+    }
+    const giant=new THREE.BufferGeometry();
+    if(compact) {
+      giant.setAttribute('position',new THREE.BufferAttribute(new Float32Array(48*1024*1024/4),3));
+      giant.boundingSphere=new THREE.Sphere();
+      scan(new THREE.Mesh(giant,material),true);
+    }
+    drain();
+    const staged=uploads.slice(before);
+    assert.equal(staged.length,cap);
+    assert(!staged.some(([g])=>g===giant),'small requests were charged to the existing cap');
+    assert(scan.bindings.has(parts[0]));
+    scan.bindings.clear();
+    assert(!scan.bindings.has(parts[0]));
+  }
+}
+
 // The context may be restored between two polls, with no new stage()
 // call to otherwise invalidate the stale program. Keep waiting callers
 // attached to their existing job, and only upload to the restored context.

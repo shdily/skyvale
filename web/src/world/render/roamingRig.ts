@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { ExpandedSpecies } from '../rpg/petStats';
-import { figurePaint } from './painterly/figure';
+import { roamingCoat } from './roamingCoat';
+import { FieldMotion, type FieldGesture, type FieldRole } from './fieldGesture';
+export type { FieldGesture } from './fieldGesture';
 
 // Keep the draw count independent of the number of articulated parts. All
 // control points are specified in the same Y-up rest pose, looking towards +Z.
@@ -11,12 +13,17 @@ export const pair=[-1,1] as const;
 export const tau=Math.PI*2;
 export const ink='#19243b', cream='#fff5da', gold='#ffc451', blush='#ff8d84';
 export const silk=2, jewel=3, glass=4, hide=6;
+const irisFinish=7;
 
 export interface RoamingModel {
   readonly mesh:THREE.SkinnedMesh;
   readonly range:number;
   readonly shadow:number;
-  pose(time:number,alert:number):void;
+  readonly heightM:number;
+  readonly centerY:number;
+  readonly crest:number;
+  pose(time:number, alert:number, dt?:number, distance?:number, speed?:number, startled?:boolean,
+    gesture?:FieldGesture):void;
   dispose():void;
 }
 
@@ -25,10 +32,12 @@ interface CachedRigGeometry {
   normal:Float32Array;
   rgb:Uint8Array;
   uv:Float32Array;
+  flow:Int8Array;
   joints:Uint16Array;
   weights:Uint8Array;
   index:Uint16Array|Uint32Array;
   sphere:THREE.Sphere;
+  bounds:THREE.Box3;
 }
 const rigGeometryCache=new Map<string,CachedRigGeometry>();
 
@@ -42,19 +51,21 @@ export class FieldRig {
   private readonly pos:number[]=[];
   private readonly rgb:number[]=[];
   private readonly uv:number[]=[];
+  private readonly flow:number[]=[];
   private readonly joints:number[]=[];
   private readonly index:number[]=[];
   private readonly bones:THREE.Bone[]=[];
+  private readonly parents:number[]=[];
   private readonly pivots:THREE.Vector3[]=[];
   private readonly timers:(()=>void)[]=[];
   private readonly cached?:CachedRigGeometry;
   private t=0;
   private attention=0;
+  private glance=0;
   readonly light:string;
   readonly id:string;
   readonly elder:boolean;
   readonly grown:boolean;
-  readonly size:number;
   range=0;
   shadow=.68;
   constructor(readonly species:ExpandedSpecies, readonly compact:boolean) {
@@ -63,9 +74,6 @@ export class FieldRig {
     this.light=species.accent;
     this.elder=species.rarity==='legendary';
     this.grown=species.rarity!=='common';
-    // Keep small silhouettes legible above the long grass. Large species
-    // retain a distinct height advantage without blocking the approach.
-    this.size=.86+.33*Math.min(1.35,species.height);
     this.joint(-1,[0,0,0]);
   }
 
@@ -78,13 +86,34 @@ export class FieldRig {
       bone.position.sub(this.pivots[parent]);
     }
     this.pivots.push(bind);
+    this.parents.push(parent);
     if (animate) this.timers.push(()=>animate(bone,this.t,this.attention));
     return this.bones.push(bone)-1;
   }
 
-  private vertex(joint:number,x:number,y:number,z:number,finish:number,thread:number) {
+  /** Semantic pivots come from the sculpt, independent of accessory count and quality. */
+  part(role:FieldRole, parent:number, pivot:Point, animate?:Tick) {
+    const index=this.joint(parent,pivot,animate);
+    const meta=this.bones[index].userData;
+    meta.fieldRole=role;
+    meta.fieldSide=Math.sign(pivot[0]);
+    return index;
+  }
+
+  /** Limit forward pitch where the face is already close to the ground. */
+  lowProfile(...indices:number[]) {
+    for(const index of indices)this.bones[index].userData.fieldLow=true;
+  }
+
+  /** Some swimming appendages are also the animal's support on the bank. */
+  brace(index:number) {
+    this.bones[index].userData.fieldSupport=true;
+  }
+
+  private vertex(joint:number,x:number,y:number,z:number,finish:number,thread:number,u=0,v=0) {
     this.pos.push(x,y,z);
     this.uv.push(-finish,thread);
+    this.flow.push(Math.round(127*u),Math.round(127*v));
     this.rgb.push(Math.round(paint.r*255),Math.round(paint.g*255),Math.round(paint.b*255));
     this.joints.push(joint,0,0,0);
   }
@@ -128,7 +157,7 @@ export class FieldRig {
       for(let j=0;j<m;j++) {
         const a=tau*j/m,u=rx*Math.sin(a),w=rz*Math.cos(a);
         this.vertex(joint,x+u*axis.x+w*normal.x,y+u*axis.y+w*normal.y,z+u*axis.z+w*normal.z,
-          finish,i/(rings.length-1));
+          finish,i/(rings.length-1),m===1?0:Math.sin(a),m===1?0:Math.cos(a));
       }
       if(i)this.stitch(last,offset,count,m);
       last=offset;
@@ -163,7 +192,8 @@ export class FieldRig {
         const a=tau*j/m;
         axis.set(Math.sin(a)*r[0]*width,h,Math.cos(a)*r[2]*width);
         if(rotation)axis.applyQuaternion(orientation);
-        this.vertex(b,p[0]+axis.x,p[1]+axis.y,p[2]+axis.z,finish,i/steps);
+        this.vertex(b,p[0]+axis.x,p[1]+axis.y,p[2]+axis.z,finish,i/steps,
+          Math.sin(a)*width,Math.cos(a)*width);
       }
       if(i)this.stitch(last,offset,count,m);
       last=offset;
@@ -190,29 +220,55 @@ export class FieldRig {
     }
   }
 
-  /** Local eye positions sit at the skin with an outward cant. Iris, pupil,
-   * reflected light and sockets fold about the same eyelid. */
+  /** The socket and catchlights blink together. A child pivot slides the
+   * iris across the curved eye without moving the hand-contact head pivot. */
+  private eyeJoints(parent:number,center:Point,r:number,yaw:number) {
+    const s=Math.sign(center[0]),cos=Math.cos(yaw),sin=Math.sin(yaw);
+    const eye=this.part('eye',parent,center,(bone,t)=>{
+      const p=(t+32)%4.31;
+      bone.scale.y=1-.95*Math.exp(-((p-2.3)**2)*270);
+    });
+    const gaze=this.joint(eye,center,(bone,t,a)=>{
+      // Pauses between glances, then a small inward convergence and an
+      // upward look as the visitor gets close. Counter some head motion.
+      const head=this.bones[parent].rotation;
+      const scan=.118*Math.tanh(3.2*Math.sin(t*1.54+.27))*(1-a);
+      const u=THREE.MathUtils.clamp(scan-.10*head.y-s*(.022+.084*a),-.158,.158);
+      const h=THREE.MathUtils.clamp(.035*Math.sin(t*2.19)*(1-a)+.064*a+.064*head.x+this.glance,-.12,.12);
+      const inset=-.37*(u*u+h*h);
+      bone.position.set(r*(cos*u+sin*inset),r*h,r*(cos*inset-sin*u));
+    });
+    this.bones[gaze].userData.fieldGaze=r;
+    return {eye,gaze};
+  }
+
+  /** The masked spirits keep their narrow luminous openings. */
+  slitEye(parent:number,light:string,start:Point,center:Point,end:Point,d:number) {
+    const {gaze}=this.eyeJoints(parent,center,.028,Math.sign(center[0])*.22);
+    this.leaf(gaze,light,start,center,end,.026,d,cream,irisFinish);
+  }
+
   eyes(parent:number,gap:number,y:number,z:number,r:number,iris:string,cant=.34) {
+    const meta=this.bones[parent].userData;
+    meta.fieldTrunk=meta.fieldRole==='chest';
+    meta.fieldRole='head';
     for (const s of pair) {
-      const cx=gap*s,yaw=s*cant;
-      const eye=this.joint(parent,[cx,y,z],(bone,t)=>{
-        const p=(t+32)%4.31;
-        bone.scale.y=1-.95*Math.exp(-((p-2.3)**2)*270);
-      });
-      const dot=(shade:string,u:number,h:number,d:number,a:number,c:number,w:number) => {
-        this.oval(eye,shade,[cx+r*(u*Math.cos(yaw)+d*Math.sin(yaw)),y+h*r,
-          z+r*(d*Math.cos(yaw)-u*Math.sin(yaw))],[r*a,r*c,r*w],[0,yaw,0],glass);
+      const cx=gap*s,yaw=s*cant,cos=Math.cos(yaw),sin=Math.sin(yaw);
+      const {eye,gaze}=this.eyeJoints(parent,[cx,y,z],r,yaw);
+      const dot=(joint:number,shade:string,u:number,h:number,d:number,a:number,c:number,w:number,finish=glass) => {
+        this.oval(joint,shade,[cx+r*(u*cos+d*sin),y+h*r,z+r*(d*cos-u*sin)],[r*a,r*c,r*w],[0,yaw,0],finish);
       };
-      dot(cream,0,-.05,.02,1.10,1.27,.48);
-      dot(ink,0,0,.19,1.04,1.2,.44);
-      dot(iris,0,-.18,.40,.83,.89,.285);
-      dot('#10203b',-.035,.095,.49,.72,.83,.265);
-      dot('#ffffff',-.27,.46,.72,.305,.32,.092);
-      dot('#fff5cb',.38,-.27,.73,.12,.13,.049);
+      dot(eye,cream,0,-.05,.02,1.10,1.27,.48);
+      dot(eye,ink,0,0,.19,1.04,1.2,.44);
+      dot(gaze,iris,0,-.10,.416,.848,.931,.289,irisFinish);
+      dot(gaze,'#0e1932',0,.083,.506,.642,.734,.266,irisFinish);
+      dot(gaze,'#ffffff',-.26,.432,.744,.262,.279,.092);
+      dot(gaze,'#fff5cb',.345,-.238,.742,.104,.113,.051);
     }
   }
 
   smile(b:number,y:number,z:number,r=.09) {
+    this.bones[b].userData.fieldMouth=new THREE.Vector3(0,y-.022,z).sub(this.pivots[b]);
     this.tube(b,ink,[[-r,y+.018,z-.015,0],[-.76*r,y,z-.005,.014],
       [0,y-.022,z,.015],[.76*r,y,z-.005,.014],[r,y+.018,z-.015,0]]);
   }
@@ -225,26 +281,31 @@ export class FieldRig {
       const posAttr=new THREE.Float32BufferAttribute(this.pos,3);
       const rgbAttr=new THREE.Uint8BufferAttribute(this.rgb,3,true);
       const uvAttr=new THREE.Float32BufferAttribute(this.uv,2);
+      const flowAttr=new THREE.Int8BufferAttribute(this.flow,2,true);
       const jointsAttr=new THREE.Uint16BufferAttribute(this.joints,4);
       const weights=new Uint8Array(this.joints.length);
       for(let i=0;i<weights.length;i+=4)weights[i]=255;
       shape.setAttribute('position',posAttr);
       shape.setAttribute('color',rgbAttr);
       shape.setAttribute('uv',uvAttr);
+      shape.setAttribute('coatFlow',flowAttr);
       shape.setAttribute('skinIndex',jointsAttr);
       shape.setAttribute('skinWeight',new THREE.Uint8BufferAttribute(weights,4,true));
       shape.setIndex(this.index);
       shape.computeVertexNormals();
       shape.computeBoundingSphere();
+      shape.computeBoundingBox();
       tpl={
         pos:posAttr.array as Float32Array,
         normal:shape.attributes.normal.array as Float32Array,
         rgb:rgbAttr.array as Uint8Array,
         uv:uvAttr.array as Float32Array,
+        flow:flowAttr.array as Int8Array,
         joints:jointsAttr.array as Uint16Array,
         weights,
         index:shape.index!.array as Uint16Array|Uint32Array,
         sphere:shape.boundingSphere!.clone(),
+        bounds:shape.boundingBox!.clone(),
       };
       rigGeometryCache.set(key,tpl);
     } else {
@@ -252,12 +313,14 @@ export class FieldRig {
       shape.setAttribute('normal',new THREE.BufferAttribute(tpl.normal,3));
       shape.setAttribute('color',new THREE.BufferAttribute(tpl.rgb,3,true));
       shape.setAttribute('uv',new THREE.BufferAttribute(tpl.uv,2));
+      shape.setAttribute('coatFlow',new THREE.BufferAttribute(tpl.flow,2,true));
       shape.setAttribute('skinIndex',new THREE.BufferAttribute(tpl.joints,4));
       shape.setAttribute('skinWeight',new THREE.BufferAttribute(tpl.weights,4,true));
       shape.setIndex(new THREE.BufferAttribute(tpl.index,1));
       shape.boundingSphere=tpl.sphere.clone();
+      shape.boundingBox=tpl.bounds.clone();
     }
-    const paint=figurePaint('#fff','story',{vertexColors:true});
+    const paint=roamingCoat(this.species);
     const mesh=new THREE.SkinnedMesh(shape,paint);
     mesh.add(this.bones[0]);
     const skeleton=new THREE.Skeleton(this.bones);
@@ -265,15 +328,75 @@ export class FieldRig {
     mesh.name=this.species.name;
     mesh.userData.dynamicMatrix=true;
     mesh.castShadow=!this.compact;
-    mesh.scale.setScalar(this.size);
+    // Height is the full rest silhouette in metres. Keep the authoring units
+    // of joints, wings and whiskers intact, including on cached compact rigs.
+    const {height:heightM,shape:kind}=this.species;
+    const floor=tpl.bounds.min.y;
+    const scale=heightM/(tpl.bounds.max.y-floor);
+    if(!(scale>0 && Number.isFinite(scale)))throw new Error('Invalid field height '+this.id);
+    mesh.scale.setScalar(scale);
+    const root=this.bones[0], body=this.bones[1];
+    let motion:FieldMotion | undefined;
+    const hovers=kind==='bird'||kind==='bug'||kind==='sprout'||kind==='wisp'||kind==='jelly';
+    const swims=kind==='fish'||kind==='shark';
+    const base=body.position.y;
+    let low=hovers?base:0, high=low+heightM;
+    root.position.y=low/scale-floor;
+    const transforms=this.bones.map(()=>new THREE.Matrix4());
+    const {pos,joints}=tpl;
+    // Each field vertex belongs to exactly one joint. Project only its
+    // vertical component, in root space, without updating the scene graph
+    // or allocating per frame. This follows raised pincers and folded wings.
+    const measure=()=>{
+      for(let i=0;i<this.bones.length;i++) {
+        const bone=this.bones[i], m=transforms[i];
+        m.compose(bone.position,bone.quaternion,bone.scale);
+        if(i)m.premultiply(transforms[this.parents[i]]);
+      }
+      let min=Infinity, max=-Infinity;
+      for(let i=0,k=0;i<pos.length;i+=3,k+=4) {
+        const j=joints[k], p=this.pivots[j], m=transforms[j].elements;
+        const y=m[1]*(pos[i]-p.x)+m[5]*(pos[i+1]-p.y)+m[9]*(pos[i+2]-p.z)+m[13];
+        if(y<min)min=y;
+        if(y>max)max=y;
+      }
+      if(!hovers && !swims) {
+        root.position.y-=min;
+        max-=min;
+        min=0;
+      }
+      low=min*scale;
+      high=max*scale;
+    };
     mesh.boundingSphere=shape.boundingSphere!.clone();
-    mesh.boundingSphere.radius+=1.2;
-    this.pos.length=this.index.length=this.uv.length=this.rgb.length=this.joints.length=0;
+    mesh.boundingSphere.radius+=Math.abs(floor)+.45+(hovers?1.1/scale:0);
+    this.pos.length=this.index.length=this.uv.length=this.flow.length=this.rgb.length=this.joints.length=0;
     return {
-      mesh,range:this.range,shadow:this.shadow,
-      pose:(time,alert)=>{
+      mesh,range:this.range,shadow:this.shadow,heightM,
+      get centerY(){return (low+high)*.5;},
+      get crest(){return high;},
+      pose:(time,alert,_dt,_distance,_speed,_startled,gesture)=>{
+        motion?.restore();
         this.t=time;this.attention=alert;
+        this.glance=0;
+        if(gesture && gesture.phase>0 && gesture.phase<1) {
+          const {action,phase,reduced}=gesture;
+          const look=action==='feed'?-.137:action==='pet'?.066:action==='highFive'?.039:0;
+          this.glance=look*(reduced?.5:1)*THREE.MathUtils.smoothstep(phase,0,.23)*
+            (1-THREE.MathUtils.smoothstep(phase,.68,.95));
+        }
         for(const tick of this.timers)tick();
+        if(gesture) {
+          motion ??=new FieldMotion(this.bones);
+          motion.apply(gesture);
+        }
+        // Flight altitude is a world distance, independent of body size.
+        // Preserve the authored bob of swimmers relative to the waterline.
+        if(hovers) {
+          const lift=body.position.y;
+          root.position.y=lift/scale-(lift-base)-floor;
+        }
+        measure();
       },
       dispose:()=>{
         shape.dispose();skeleton.dispose();paint.dispose();

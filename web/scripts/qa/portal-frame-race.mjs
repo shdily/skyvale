@@ -20,9 +20,11 @@ try {
     // two frames for 52 ms each, so the second spans the 80 ms HUD timer.
     window.watchHud=()=>{
       const perf=window.__worldPerf;
-      let value=perf.x;
-      Object.defineProperty(perf,'x',{configurable:true,get:()=>value,set:x=>{
-        value=x;
+      // The position is a live getter. Keep it intact and intercept the
+      // count that is still assigned during each outdoor HUD update.
+      let value=perf.active;
+      Object.defineProperty(perf,'active',{configurable:true,enumerable:true,get:()=>value,set:next=>{
+        value=next;
         if(window.transferAtFrameStart && !remaining){
           gameFrame=activeFrame;
           remaining=2;
@@ -35,6 +37,7 @@ try {
       if(id && remaining && callback===gameFrame){
         const until=performance.now()+52;
         while(performance.now()<until) { /* simulate a slow frame */ }
+        window.stalledFrames++;
         if(--remaining===0){
           window.transferAtFrameStart=null;
           window.__worldEnterSanctuary(id,true);
@@ -53,18 +56,20 @@ try {
     await page.waitForFunction(()=>Math.hypot(window.__worldPerf.x+87,window.__worldPerf.z-10)<1);
     const result=await page.evaluate(async id=>{
       const start=performance.now();
+      window.stalledFrames=0;
       window.transferAtFrameStart=id;
       let frames=0;
       do{
         await new Promise(requestAnimationFrame);
         frames++;
       }while(window.__worldPerf.sanctuaryId!==id && performance.now()-start<6000);
-      return {id,frames,entered:window.__worldPerf.sanctuaryId,elapsed:performance.now()-start,
+      return {id,frames,stalled:window.stalledFrames,entered:window.__worldPerf.sanctuaryId,elapsed:performance.now()-start,
         pending:!!document.querySelector('.world__crossing')};
     },id);
     report.attempts.push(result);
     console.log(result);
     if(id!==result.entered)await page.screenshot({path:join(out,'stalled.png')});
+    assert.equal(result.stalled,2,'transfer must straddle two simulated slow frames');
     assert.equal(result.entered,id);
     await page.evaluate(()=>window.__worldExitSanctuary());
     await page.waitForFunction(()=>window.__worldPerf.sanctuaryId===null,null,{timeout:8000});

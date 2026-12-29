@@ -11,7 +11,6 @@ import '@/features/atlas/anim/anim.css';
 import '@/features/atlas/start.css';
 
 const HomePage = lazy(() => import('@/features/home/HomePage').then(m => ({ default: m.HomePage })));
-const NotFoundPage = lazy(() => import('@/features/home/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 const ChapterPage = lazy(() => import('@/features/chapter/ChapterPage').then(m => ({ default: m.ChapterPage })));
 const AtlasPage = lazy(() => import('@/features/atlas/AtlasPage').then(m => ({ default: m.AtlasPage })));
 const StartPage = lazy(() => import('@/features/atlas/StartPage').then(m => ({ default: m.StartPage })));
@@ -60,8 +59,6 @@ export default function StudyRoutes({ route }: { route: Route }) {
         <AtlasPage />
       ) : route.name === 'code' ? (
         <CodePage />
-      ) : route.name === 'not-found' ? (
-        <NotFoundPage path={route.path} />
       ) : (
         <HomePage />
       )}

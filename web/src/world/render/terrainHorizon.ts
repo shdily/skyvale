@@ -115,20 +115,24 @@ export class TerrainHorizon {
     const highSlope = right / (right > 0 ? front : back);
     const slope = (max.y - eye.y) / (max.y > eye.y ? front : back);
     const step = alongX ? xs.axis.length * 3 : 3;
+    const {axis, bins, scale} = across;
+    const lastBin = bins.length - 1, lastCell = axis.length - 2;
     for (let k = 0; k < scan.count; k++) {
       const dist = scan.distances[k];
       if (scan.probes[k] >= front || dist >= front - margin) break;
+      const high = eye.y + slope * dist + margin;
       const lo = offset + lowSlope * dist - margin, hi = offset + highSlope * dist + margin;
       if (lo < across.first || hi > across.end) continue;
-      const high = eye.y + slope * dist + margin;
-      const base = scan.bases[k];
-      const first = across.cell(lo);
-      let i = first;
+      // Inline axisLookup.cell in the hot loop. After clipping, the scaled
+      // value is nonnegative, so truncation is exactly floor.
+      let first = bins[Math.min(lastBin, (lo - across.first) * scale) >>> 0];
+      while (first < lastCell && lo >= axis[first + 1]) first++;
+      const base = scan.bases[k] + first * step;
       // Both endpoints of each intersected edge are needed. Stop as soon
       // as a single gap could expose part of the box.
-      while (this.xyz[base + i * step] > high) {
-        if (i > first && across.axis[i] >= hi) return true;
-        i++;
+      if (!(this.xyz[base] > high)) continue;
+      for (let i = first + 1, j = base + step; this.xyz[j] > high; i++, j += step) {
+        if (axis[i] >= hi) return true;
       }
     }
     return false;

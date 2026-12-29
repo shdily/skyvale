@@ -49,7 +49,10 @@ export interface SkyCurrent {
   speed: number;
   floor: number;
   lane: SkyPassage | null;
+  /** Forward pass reported to the controller during this boost. An inbound
+   * approach can start the boost before the first scoreable crossing. */
   lastRing: SkyRing | null;
+  boostRing: SkyRing | null;
   boost: number;
   x: number;
   y: number;
@@ -64,7 +67,7 @@ interface FootPosition { x:number; y:number; z:number }
 export function sampleSkyCurrent(glide: {current?: SkyCurrent}, feet: FootPosition, dt: number): SkyCurrent {
   const {x,y,z}=feet;
   const state=glide.current ??= {
-    speed:1, floor:-Infinity, lane:null, lastRing:null, boost:0, x,y,z,
+    speed:1, floor:-Infinity, lane:null, lastRing:null, boostRing:null, boost:0, x,y,z,
   };
   state.boost=Math.max(0,state.boost-dt);
   state.floor=-Infinity;
@@ -72,6 +75,7 @@ export function sampleSkyCurrent(glide: {current?: SkyCurrent}, feet: FootPositi
   if((x-state.x)**2+(z-state.z)**2>40**2) {
     state.lane=null;
     state.lastRing=null;
+    state.boostRing=null;
     state.boost=0;
     state.x=x; state.y=y; state.z=z;
   }
@@ -90,13 +94,19 @@ export function sampleSkyCurrent(glide: {current?: SkyCurrent}, feet: FootPositi
       // Intersect the swept rider segment with the plane. A long frame can
       // pass from one side to the other without ever lying inside a thin tube.
       if(previous===ring.distance || (previous-ring.distance)*(along-ring.distance)>0) continue;
-      if(ring===state.lastRing && state.boost>0) continue;
       const t=(ring.distance-previous)/(along-previous);
       const across=(state.x+(x-state.x)*t-ring.x)*path.dz-(state.z+(z-state.z)*t-ring.z)*path.dx;
       const vertical=state.y+(y-state.y)*t+RIDER_HEIGHT-ring.y;
       if(across*across+vertical*vertical>(RING_RADIUS-.42)**2)continue;
-      state.lastRing=ring;
-      state.boost=2.15;
+      // Both directions grant speed, once per ring cooldown. Turning back
+      // through the aperture can still earn the first forward pass without
+      // extending the boost or counting repeated oscillations.
+      if (state.boostRing !== ring || state.boost === 0) {
+        state.boostRing=ring;
+        state.lastRing=null;
+        state.boost=2.15;
+      }
+      if (along > previous) state.lastRing=ring;
     }
   }
   const fade=Math.min(1,state.boost/1.42);

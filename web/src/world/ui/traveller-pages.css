@@ -1,0 +1,172 @@
+/* The individual pages keep their own illustrations, element colours,
+   scroll-snap grids and pointer areas. The cover is common to all books. */
+:root[data-surface=game] body:has(.world.world--adventure) >
+.overlay:not(:has(.ec-shop-head)) > .dialog[role=dialog] {
+  &.dialog--wide:has(.town-book) {
+    --pc-scene:url('/art/panels/bellwind-harbor.webp');
+    --rule:var(--folio-rule);
+    & .dialog__head .dialog__eyebrow b {color:var(--folio-gilt);}
+  }
+  /* The character's name is a caption over the lagoon. Do not place an
+     opaque title bar in front of the canvas or the pose controls. */
+  &.dialog--wide:has(.traveller-picker) {
+    background:linear-gradient(100deg,#f8efd9eb,#fff3d8d9),url('/art/panels/starfall-lake.webp') 65% 48% / cover;
+    & > .dialog__head {
+      background:none;
+      & .icon-btn {
+        --folio-focus:var(--folio-action);
+        color:var(--folio-ink);
+        &:hover,&:focus-visible {color:var(--folio-title);}
+      }
+    }
+    & .traveller-picker__options {color:var(--folio-ink);}
+    & .traveller-picker__poses {--folio-focus:var(--folio-title);}
+    @media (prefers-reduced-transparency:reduce) {background:var(--folio-paper);}
+  }
+
+  /* Some roster summaries sit in the title bar although their DOM is in
+     the scrolling body. Match the component breakpoints exactly. */
+  &.dialog--wide:has(.companion-roster) {
+    background:var(--folio-wash),var(--pc-scene) 52% 44% / cover,var(--folio-board);
+    @media (prefers-reduced-transparency:reduce) {background:var(--folio-paper);}
+  }
+  & [data-album] .companion-roster__summary {
+    color:var(--folio-title);
+    & b {color:var(--folio-gilt);}
+  }
+  @media (min-width:740px) {
+    & .companion-roster:has(.companion-roster__grid) .companion-roster__summary {
+      color:var(--folio-title);
+      & b {color:var(--folio-gilt);}
+    }
+  }
+  @media (min-width:500px) {
+    & .companion-roster[data-editing=true] .party__rule {color:var(--folio-gilt);}
+  }
+  & .pc__banner {
+    --pc-light:transparent 34%,#f3e1bc4d 55%,#f9e7bfed 73%,#f4dda9;
+    box-shadow:inset 0 0 0 1px var(--folio-copper);
+    @media (max-width:540px) {--pc-light:90deg,transparent 12%,#f4e2bff0 32%,#f4dda9;}
+  }
+  & .pc__section h3 {color:var(--folio-brown);}
+  & .pc__tab {
+    color:var(--folio-ink);
+    background-color:var(--folio-card);
+    box-shadow:inset 0 0 0 1px var(--folio-rule);
+    &[data-claim] {background-color:var(--folio-sel);}
+    &[data-claim]::after {background:var(--folio-danger);border-color:var(--folio-title);}
+    &:enabled:is(:hover,:focus-visible) {background-color:var(--folio-jade);}
+    &:enabled:active {background-color:var(--folio-well);}
+  }
+  & .pc__totals b {color:var(--folio-gilt);}
+  & :is(.album-figure,.pc__portrait) {--folio-focus:var(--folio-gilt);}
+  & .album-notes .album-title h3 {color:var(--folio-sea);}
+  & :is(.party__slot,.party__choice,.companion-roster__card,.album-roll button,
+    .pet-album__cell,.pet-album__detail,.pc__chip,.badge-slot,.city-tale,.evo-card) {
+    border-color:var(--folio-rule);
+    &:is([aria-pressed=true],[data-active=true],[aria-selected=true]) {
+      color:var(--folio-ink);
+      border-color:var(--folio-copper);
+      background:var(--folio-sel);
+      box-shadow:inset 0 -2px var(--folio-copper);
+    }
+  }
+  & .pet-album.pet-dex {
+    --pa-text:var(--folio-ink);
+    --pa-dim:var(--folio-quiet);
+    --pa-gold:var(--folio-brown);
+    --pa-panel:var(--folio-card);
+    --pa-panel-2:var(--folio-sel);
+    --pa-line:var(--folio-rule);
+    & .pet-album__cell[data-missing=true] {background:var(--folio-well);}
+    & .pet-dex__milestone.is-claimable {background:var(--folio-sel);border-color:var(--folio-copper);}
+  }
+  & .dialog__body :is(.album-collection__filters,.album-tabs,.ec-tabs,.pet-album__chips,.field-camp nav,.town-book nav) button {
+    color:var(--folio-quiet);
+    &:enabled:is(:hover,:focus-visible) {background:var(--folio-jade);color:var(--folio-ink);}
+    &[aria-pressed=true] {
+      background:var(--folio-sel);
+      color:var(--folio-ink);
+      box-shadow:inset 0 -2px var(--folio-sea);
+    }
+  }
+  & .dialog__body .ec-row[data-status=claimable] .ec-status,
+  & :is(.city-receipt,.city-pay,.gym-outcome__rewards,.evo-result strong) {
+    color:var(--folio-brown);
+  }
+  & :is(.guide-visit aside,.ec-diary,.city-tale blockquote) {
+    color:var(--folio-sea);
+    border-color:var(--folio-copper);
+  }
+  & :is(.guide-visit,.spirit-practice) p {color:var(--folio-ink);}
+  & .spirit-practice {
+    & .spirit-practice__echo {--folio-focus:var(--folio-gilt);box-shadow:inset 0 0 0 2px var(--folio-copper);}
+    & .spirit-practice__stars {color:var(--folio-quiet);}
+    & b[data-lit=true] {color:var(--folio-brown);text-shadow:none;}
+  }
+  & .wild-encounter {
+    --we-panel:var(--folio-card);
+    --we-line:var(--folio-rule);
+    --we-text:var(--folio-ink);
+    --we-dim:var(--folio-quiet);
+    --we-gold:var(--folio-brown);
+  }
+
+  /* The traveller's wax seals retain the colour of each district. Use
+     deep ink on the label itself, including on pale yellow gems. */
+  & .treasure-book {
+    --treasure-rule:var(--folio-rule);
+    --treasure-sub:var(--folio-quiet);
+    color:var(--folio-ink);
+    color-scheme:light;
+    & p,& .treasure-heading strong {color:var(--folio-ink);}
+    & > header :is(span,b),& > footer strong,& .treasure-heading span,
+    & .treasure-content nav button span {color:var(--folio-brown);}
+    & > header select,& button:not(.treasure-grid button) {
+      color:var(--folio-ink);
+      background:var(--folio-card);
+      border-color:var(--folio-rule);
+    }
+    & button:not(.treasure-grid button):enabled:hover {background:var(--folio-jade);}
+    & .treasure-content nav button[aria-pressed=true] {
+      background:var(--folio-sel);
+      border-color:var(--folio-copper);
+      box-shadow:inset 4px 0 var(--treasure-gem);
+    }
+    & .treasure-scraps span:not([data-found=true]) {background:var(--folio-well);color:var(--folio-quiet);}
+    & .treasure-result {color:var(--folio-danger);}
+    & .treasure-result[data-ok=true] {color:var(--folio-sea);}
+    & .treasure-grid {
+      --folio-focus:var(--folio-gilt);
+      background:var(--folio-night);
+      & button {background:var(--folio-lagoon);color:var(--folio-gilt);}
+      & button[aria-pressed=true] {
+        --folio-focus:var(--folio-sea);
+        background:var(--folio-jade);
+        color:var(--folio-night);
+        box-shadow:none;
+      }
+    }
+  }
+
+  /* Controls with an inset button face already have a separate art layer;
+     keep that layer and its larger invisible touch target together. */
+  & :is(.companion-roster .btn,.pc__camp,.city-action,.field-camp .camp-gold)::before {
+    box-shadow:var(--folio-bevel);
+  }
+  & .dialog__foot .btn,
+  & .dialog__body :is(.ec-btn,.prk-btn,.btn:not(.companion-roster .btn,.pc__camp),.treasure-claim) {
+    color:var(--folio-ink);
+    background:var(--folio-card) padding-box;
+    border-color:var(--folio-rule);
+    box-shadow:var(--folio-bevel);
+    &:enabled:is(.btn--primary,.ec-btn,.prk-btn:not(.prk-chip,.prk-btn--sm),.treasure-claim,[aria-pressed=true]) {
+      background:var(--folio-action) padding-box;
+      color:var(--folio-title);
+      &:hover {background-color:var(--folio-hover);}
+      &:active {background-color:var(--folio-pressed);}
+      &:focus-visible {outline-color:var(--folio-gilt);}
+    }
+    &:disabled {background:var(--folio-well) padding-box;color:var(--folio-quiet);box-shadow:none;}
+  }
+}

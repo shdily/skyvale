@@ -3,6 +3,8 @@ import { MenuIcon } from './VoyageIcon';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { stationNumber, WORLD_ISLANDS, WORLD_ROUTES, WORLD_SECTORS } from '../graph/worldContent';
 import { EXPEDITION_PLACES } from '../graph/expeditionLayout';
+import { SKY_BRIDGES } from '../graph/skyCapital';
+import { CITY_WARP } from '../graph/windReach';
 import { RIDGE_APPROACHES as FRONTIER_TRAILS } from '../render/explorationTrails';
 import { compassRoute, expeditionTrailX } from '../graph/compassRoutes';
 import { RIDGE_HIKE } from '../rpg/ridgeHike';
@@ -16,7 +18,7 @@ const filters = {routes:'远行', hike:'远足', ruins:'遗迹', wild:'栖地', 
 type Filter = keyof typeof filters;
 // Lay out labels on the chart, independently of the scroll window. Batch
 // all reads before writes so dragging the chart never forces layout work.
-function letterChart(paper:HTMLElement){
+function letterChart(paper:HTMLElement,showSky:boolean){
   const rect=paper.getBoundingClientRect();
   if(!rect.width || !rect.height)return;
   type Box={x:number;y:number;w:number;h:number};
@@ -35,6 +37,11 @@ function letterChart(paper:HTMLElement){
     occupied.push(place);
     return {place,label,w:(label?.offsetWidth??0)/2,h:(label?.offsetHeight??0)/2};
   });
+  // Treat ink as a secondary obstacle. Even under large type, prefer
+  // crossing a line to covering another tap target.
+  const ink = showSky ? skyLinks.flatMap(link=>link.samples.map(p=>({
+    x:p.x*rect.width/chartWidth,y:p.y*rect.height/chartDepth,
+  }))) : [];
   for(const {place,label,w,h} of points){
     if(!label)continue;
     // Place names are touch targets too. Check the whole label, including
@@ -56,6 +63,9 @@ function letterChart(paper:HTMLElement){
           const width=w+r.w+3-Math.abs(r.x-x);
           if(width>0) cost+=width*Math.max(0,h+r.h+2-Math.abs(r.y-y));
           if(cost>=score)break;
+        }
+        if(cost<score) for(const p of ink){
+          if(Math.abs(x-p.x)<w+9 && Math.abs(y-p.y)<h+9) cost+=.01;
         }
         if(cost<score){score=cost;spot={x,y,w,h};}
         if(!cost)break;
@@ -100,6 +110,24 @@ const chapterLinks = WORLD_ROUTES.flatMap(({from,to}) => {
 });
 
 const trailPoint = (x:number,z:number) => [chartX(x)*chartWidth/100,chartY(z)*chartDepth/100].join(',');
+// Ground and aerial travel share x/z coordinates. Draw a cartographic
+// overpass where a bridge projects over the old wind station. Both bridge
+// endpoints and every interactive pin remain at the exact world position.
+const skyLinks = SKY_BRIDGES.map(({from,to,a,length,ux,uz})=>{
+  const dx=CITY_WARP.x-a.x, dz=CITY_WARP.z-a.z;
+  const along=dx*ux+dz*uz, side=dx*uz-dz*ux;
+  const crosses=along>26 && along<length-26 && Math.abs(side)<17;
+  const count=Math.ceil(length/3);
+  const samples=Array.from({length:count+1},(_,i)=>{
+    const d=length*i/count, t=Math.abs(d-along)/26;
+    const arc=crosses && t<1 ? (side<0 ? 17+side : side-17)*(1+Math.cos(Math.PI*t))/2 : 0;
+    return { x:chartX(a.x+d*ux+arc*uz)*chartWidth/100,
+      y:chartY(a.z+d*uz-arc*ux)*chartDepth/100 };
+  });
+  return {from:'sky-high-'+from,to:'sky-high-'+to,samples,
+    points:(crosses ? samples : [samples[0],samples[count]]).map(p=>p.x+','+p.y).join(' '),
+    jewel:samples[Math.floor(count*(crosses ? .28 : .5))]};
+});
 const outerTracks = FRONTIER_TRAILS.map(line => line.map(([x,z])=>trailPoint(x,z)).join(' '));
 const tracks=EXPEDITION_PLACES.map(place=>{
   const line=Array.from({length:50},(_,i)=>{
@@ -288,7 +316,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
           centerAt(focus.x,focus.z);
         }
       }
-      letterChart(paper);
+      letterChart(paper,layer==='routes');
     });
     watch.observe(paper);
     return ()=>watch.disconnect();
@@ -359,6 +387,15 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
           })}
           {layer==='routes' && tracks.map(t=><polyline key={t.id} points={t.points} stroke={t.id===selected?.id?'#fffb9b':'#ffedbcba'}
             strokeWidth={t.id===selected?.id?4:1.4} strokeDasharray="3 5" strokeLinecap="round" fill="none"/>)}
+          {layer==='routes' && skyLinks.map(({from,to,points,jewel})=>
+            <g key={from+'-'+to} className="travel-chart__sky-link" data-sky-bridge={from+' '+to}
+              data-near={selected?.id===from||selected?.id===to}>
+              <polyline points={points} className="bridge-edge"/>
+              <polyline points={points} className="bridge-gold"/>
+              <polyline points={points} className="bridge-walk"/>
+              <path data-jewel="" transform={'translate('+jewel.x+' '+jewel.y+')'}
+                d="M0 -3.3 2.6 0 0 3.3 -2.6 0Z"/>
+            </g>)}
         </svg>
         {WORLD_SECTORS.map(s=><b key={s.id} className="travel-chart__region"
           style={point(s.center[0],-150)}>{s.name}</b>)}

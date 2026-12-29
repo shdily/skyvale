@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { ROAMING_SPOTS, type RoamingSpot } from './roamingCatalog';
+import { clearingSpot, WILD_CLEARINGS } from './wildClearings';
 import { createRoamingModel, type RoamingModel } from './roamingModel';
 import type { HeightAt } from './renderedGround';
-import { availableIn, regionById, rollEncounter, speciesSlot, timeSlotAt,
-  type EncounterSlot, type TimeSlotId, type WildEncounter } from '../rpg/wildEncounter';
+import { regionById, rollFieldEncounter, timeSlotAt,
+  type TimeSlotId, type WildEncounter } from '../rpg/wildEncounter';
 import { seedFromString } from '../rpg/petIV';
 import type { WeatherPreset } from './look';
 import { WATER_LEVEL } from './waterLevel';
@@ -12,13 +13,23 @@ import { gorgePoolSurface } from '../graph/riverGorges';
 export { ROAMING_SPOTS, type RoamingSpot } from './roamingCatalog';
 
 const REACH=3.55;
+// A familiar still in sight never changes species on a weather boundary.
+// Leaving the area long enough permits a different visitor on the next trip.
+const RETURN_AFTER=52;
 const OBSERVE=14;
 const YIELD=1.52;
+const QUERY_STEP=8;
 const {smoothstep,clamp}=THREE.MathUtils;
 
+type Bank = { x:number; z:number; span:number };
+const waterAt=(x:number,z:number)=>gorgePoolSurface(x,z)??WATER_LEVEL;
+
 interface Sighting {
+  active?:boolean;
+  bank?:Bank;
   spot:RoamingSpot;
-  slot:EncounterSlot;
+  away:number;
+  pool?: {x:number;z:number;surface:number} | null;
   requiredLevel:number;
   seed:number;
   individual:WildEncounter|null;
@@ -85,6 +96,10 @@ export class RoamingPets {
   private readonly shade=contactShade();
   private readonly matrix=new THREE.Matrix4();
   private readonly sightings:Sighting[];
+  private readonly fieldSeed:number;
+  private readonly clearings:(Sighting|undefined)[]=[];
+  private queryX=Infinity;
+  private queryZ=Infinity;
   private readonly clock=new Date();
   private readonly feet=new THREE.Vector3();
   private readonly focus=new THREE.Vector3();
@@ -93,16 +108,93 @@ export class RoamingPets {
   private lock:Sighting|null=null;
   private quiet=false;
   private age=0;
-  constructor(private readonly ground:HeightAt, private readonly compact:boolean, fieldSeed=0) {
+  /** A reproducible seed may be supplied for replays. A new journey rolls
+   * a new field even when there has been no capture since the last visit. */
+  constructor(private readonly ground:HeightAt, private readonly compact:boolean, fieldSeed=Math.random()*4294967296,
+    private readonly wildFoot?:THREE.Vector4) {
     this.group.name='野外伙伴';
     this.group.userData.dynamicMatrix=true;
     this.group.add(this.shade);
-    this.sightings=ROAMING_SPOTS.map((spot,i)=>({
-      slot:speciesSlot(spot.speciesId)!,requiredLevel:regionById(spot.regionId)!.requiredLevel,
-      individual:null,seed:seedFromString((fieldSeed>>>0)+'|'+spot.id),
-      spot,model:null,cooldown:0,phase:i*2.39996,floor:this.ground(spot.x,spot.z),
+    this.fieldSeed=fieldSeed>>>0;
+    this.sightings=ROAMING_SPOTS.map((spot,i)=>this.sighting(spot,i));
+  }
+
+  private sighting(spot:RoamingSpot,index:number):Sighting {
+    return {
+      away:0,requiredLevel:regionById(spot.regionId)!.requiredLevel,
+      individual:null,seed:seedFromString(this.fieldSeed+'|'+spot.id),
+      spot,model:null,cooldown:0,phase:index*2.39996,floor:this.ground(spot.x,spot.z),
       sidestep:null,hop:0,startle:0,posed:-1,
-    }));
+    };
+  }
+
+  /** Look ahead by one query step. Distant addresses cost no terrain samples,
+   * encounter rolls or models. Keep visited seeds when an address goes idle. */
+  private queryClearings(x:number,z:number,range:number) {
+    if((x-this.queryX)**2+(z-this.queryZ)**2<QUERY_STEP**2)return;
+    this.queryX=x;
+    this.queryZ=z;
+    const radius=range+QUERY_STEP;
+    let low=0,high=WILD_CLEARINGS.length;
+    while(low<high){
+      const mid=(low+high)>>>1;
+      if(WILD_CLEARINGS[mid][0]<x-radius)low=mid+1;
+      else high=mid;
+    }
+    for(let i=low;i<WILD_CLEARINGS.length;i++){
+      const point=WILD_CLEARINGS[i];
+      if(point[0]>x+radius)break;
+      if((point[0]-x)**2+(point[1]-z)**2>radius*radius)continue;
+      const r=this.clearings[i]??=this.sighting(clearingSpot(i),ROAMING_SPOTS.length+i);
+      if(!r.active){
+        r.active=true;
+        this.sightings.push(r);
+      }
+    }
+  }
+
+  /** Find a navigable patch of real water within reach of the dry bank.
+   * Probe once per stop, never per frame. A blue biome on the chart need
+   * not be wet underfoot. Validate the whole small swimming arc. */
+  private poolAt(spot:RoamingSpot, floor:number) {
+    const wet=(x:number,z:number,y:number)=>
+      Math.abs(waterAt(x,z)-y)<.06 && this.ground(x,z)<y-.115;
+    for(let step=0;step<12;step++) {
+      const yaw=spot.facing+Math.PI*(step%2?-1:1)*Math.ceil(step/2)/6;
+      for(const distance of [1.75,2.52,3.09]) {
+        const x=spot.x-distance*Math.sin(yaw), z=spot.z-distance*Math.cos(yaw);
+        const y=waterAt(x,z);
+        if(Math.abs(y-floor)>2.2 || !wet(x,z,y))continue;
+        if(wet(x-.48,z,y)&&wet(x+.48,z,y)&&wet(x,z-.48,y)&&wet(x,z+.48,y))return {x,z,surface:y};
+      }
+    }
+    return null;
+  }
+
+  // Measure the largest continuous fan of dry paths from this stop. A cliff
+  // pool can be tangent to a trail even when its water is above the trail.
+  // Cache this per address, independently of the species visiting it.
+  private bankAt(spot:RoamingSpot):Bank {
+    const count=32, step=2*Math.PI/count;
+    let run=0, longest=0, end=0;
+    let mask=0;
+    for(let i=0;i<count;i++) {
+      const angle=spot.facing+step*i;
+      const dx=Math.sin(angle), dz=Math.cos(angle);
+      for(let k=1;k<=12;k++) {
+        const x=spot.x+dx*k*.23,z=spot.z+dz*k*.23;
+        if(this.ground(x,z)<waterAt(x,z)+.015)break;
+        if(k===12)mask|=1<<i;
+      }
+    }
+    // Wrap once to join the two ends of a path crossing the angle origin.
+    for(let i=0;i<count*2 && longest<count;i++) {
+      run=(mask & (1<<(i%count))) ? run+1 : 0;
+      if(run>longest){longest=run;end=i;}
+    }
+    const middle=spot.facing+step*(end-(longest-1)*.5);
+    const halfWidth=clamp((longest-1)*step*.5,0,Math.PI*.5);
+    return {x:Math.sin(middle),z:Math.cos(middle),span:Math.sin(halfWidth)};
   }
 
   get sneaking(){return this.quiet;}
@@ -117,15 +209,34 @@ export class RoamingPets {
     return true;
   }
 
-  update(dt:number,feet:THREE.Vector3,reducedMotion=false,at?:TimeSlotId,weather?:WeatherPreset,playerLevel=1):void {
+  update(dt:number,feet:THREE.Vector3,reducedMotion=false,at?:TimeSlotId,weather?:WeatherPreset,
+    playerLevel=1,trackedSpecies?:string):void {
     if(!reducedMotion)this.age+=dt;
     this.feet.copy(feet);
     if(!at)this.clock.setTime(Date.now());
     const hour=at ?? timeSlotAt(this.clock);
     const range=this.compact?42:58;
+    this.queryClearings(feet.x,feet.z,range);
+    // On landing or warping, give the nearest new animal priority. Authored
+    // guide stops keep their synchronous spawn and consume this frame's slot.
+    let first:Sighting|undefined,nearest=Infinity;
+    for(let i=this.sightings.length-1;i>=ROAMING_SPOTS.length;i--){
+      const r=this.sightings[i];
+      if(r.model || r.cooldown>dt)continue;
+      const flat=(r.spot.x-feet.x)**2+(r.spot.z-feet.z)**2;
+      if(!r.individual && !r.cooldown && flat>(range+15)**2){
+        r.active=false;
+        this.sightings.splice(i,1);
+        continue;
+      }
+      const distance=flat+(feet.y-r.floor)**2;
+      if(r.cooldown && distance<25)continue;
+      if(distance<nearest){first=r;nearest=distance;}
+    }
     let visible=0;
+    let brush:RoamingModel|undefined, brushDistance=8*8;
     for (const r of this.sightings) {
-      const {spot}=r;
+      let {spot}=r;
       const dx=feet.x-spot.x,dz=feet.z-spot.z;
       const d2=dx*dx+dz*dz+(feet.y-r.floor)**2;
       if (r.cooldown>0) {
@@ -134,29 +245,42 @@ export class RoamingPets {
         if(r.cooldown>0)continue;
         if(d2<25) { r.cooldown=.01; continue; }
       }
-      if (d2>(range+15)**2 || !availableIn(r.slot,hour,weather)) {
+      if (d2>(range+15)**2) {
+        if(r.individual && (r.away+=dt)>=RETURN_AFTER) {
+          r.seed=seedFromString(spot.id+'|'+r.seed);
+          r.individual=null;
+          r.observation=undefined;
+          r.away=0;
+        }
         if(r.model)this.release(r);
         continue;
       }
+      r.away=0;
       if(r===this.lock && d2>(OBSERVE+2)**2)this.lock=null;
       if (d2>range*range) {
         if(r.model)r.model.mesh.visible=false;
         continue;
       }
-      // A sighting survives leaving draw range, changes in the sky and
-      // closing the capture panel. Only a caught or fleeing animal retires.
-      if(!r.individual || r.individual.timeSlot!==hour || r.individual.weather!==weather) {
-        r.individual=rollEncounter(spot.regionId,r.seed,{
-          playerLevel:Math.max(r.requiredLevel,playerLevel),timeSlot:hour,weather,trackedSpecies:spot.speciesId,
+      if(!r.model && r.active && first!==r)continue;
+      // A spot is a persistent address on the chart, not a guaranteed
+      // resident. Publish a distinct immutable target per individual so an
+      // old prompt cannot capture a newly arrived visitor of the same species.
+      if(!r.individual) {
+        if(r.pool===undefined) r.pool=this.poolAt(spot,r.floor);
+        r.individual=rollFieldEncounter(spot.regionId,r.seed,{
+          playerLevel,timeSlot:hour,weather,biome:spot.biome,shore:!!r.pool,trackedSpecies,
         });
         if(!r.individual){this.release(r);continue;}
+        r.spot=spot={...spot,speciesId:r.individual.speciesId};
         r.observation={spot,individual:r.individual,requiredLevel:r.requiredLevel,head:this.head,body:this.body};
       }
       const fresh=!r.model;
-      const model=r.model ??=createRoamingModel(spot.speciesId,this.compact,this.ground,r.individual.shiny);
+      const model=r.model ??=createRoamingModel(r.individual.speciesId,this.compact,this.ground,r.individual.shiny);
       const root=model.mesh;
       if (fresh) {
+        first=undefined;
         root.name=spot.id;
+        root.userData.speciesId=r.individual.speciesId;
         this.group.add(root);
       }
       root.visible=true;
@@ -166,36 +290,74 @@ export class RoamingPets {
       const drift=reducedMotion ? 0 : (1-alert)*model.range;
       let x=spot.x+drift*Math.sin(.82*t);
       let z=spot.z+drift*.65*Math.sin(.56*t);
-      if(model.aquatic) {
-        const w=(.54+drift*.47)*smoothstep(d,.35,1.52);
-        x-=w*Math.sin(spot.facing);
-        z-=w*Math.cos(spot.facing);
+      if(model.aquatic && r.pool) {
+        const tail=Math.min(.39,drift);
+        x=r.pool.x+tail*Math.sin(.82*t);
+        z=r.pool.z+tail*.65*Math.sin(.56*t);
       }
 
       // Commit to one side as a rider approaches. An offset on the opposite
       // ray would teleport the animal across the player on crossing the centre.
-      const approach=this.quiet?1.68:2.85;
-      if(d<approach && Math.abs(feet.y-r.floor)<2.72) {
+      const bank=!model.aquatic && r.pool ? (r.bank ??= this.bankAt(spot)) : undefined;
+      const clearance=Math.max(YIELD,Math.min(2.75,.85+.62*model.heightM));
+      const approach=(this.quiet?.16:1.33)+clearance;
+      if(!model.aquatic && d<approach && Math.abs(feet.y-r.floor)<2.72) {
         const direction=Math.atan2(dx,dz);
+        // A tall visitor only needs its full offset at close quarters. Keep
+        // the same clearance while it steps out of the path progressively.
+        const v=clearance*(1-smoothstep(d,YIELD,approach));
         if(r.sidestep===null) {
-          r.sidestep=direction+Math.PI*.5;
-          r.hop=this.quiet||model.aquatic?0:.35;
+          r.hop=this.quiet?0:.35;
           // Root clearance only needs .35 s. The full HD startle lasts .64 s.
           r.startle=this.quiet||reducedMotion?0:.68;
         }
-        const v=YIELD*(1-smoothstep(d,YIELD,approach));
-        if(d-v<YIELD && d>.001) {
-          const min=Math.acos(clamp((d*d+v*v-YIELD*YIELD)/(2*d*v),-1,1));
-          const a=r.sidestep-direction;
-          if(Math.cos(a)>Math.cos(min))r.sidestep=direction+Math.sign(Math.sin(a)||1)*min;
+        if(r.sidestep===null || v<.025) {
+          r.sidestep=direction+Math.PI*.5;
+          if(bank && bank.x*Math.cos(direction)-bank.z*Math.sin(direction)<0)r.sidestep-=Math.PI;
         }
-        x+=v*Math.sin(r.sidestep);
-        z+=v*Math.cos(r.sidestep);
+        if(d-v<clearance && d>.001) {
+          const min=Math.acos(clamp((d*d+v*v-clearance*clearance)/(2*d*v),-1,1));
+          const a=r.sidestep-direction;
+          if(Math.cos(a)>Math.cos(min)) {
+            const target=direction+Math.sign(Math.sin(a)||1)*min;
+            const gap=target-r.sidestep;
+            const limit=dt*4;
+            r.sidestep+=clamp(Math.atan2(Math.sin(gap),Math.cos(gap)),-limit,limit);
+          }
+        }
+        const idle=1-v/clearance;
+        x=spot.x+(x-spot.x)*idle+v*Math.sin(r.sidestep);
+        z=spot.z+(z-spot.z)*idle+v*Math.cos(r.sidestep);
       } else r.sidestep=null;
       r.hop=Math.max(0,r.hop-dt);
-      const bed=this.ground(x,z);
-      const y=model.aquatic?Math.max(bed,gorgePoolSurface(x,z)??WATER_LEVEL,r.floor-.42):bed;
+      if(bank) {
+        // Fold idle drift and sidesteps toward the bank, preserving distance
+        // from the anchor. The tangent stays continuous as motion reverses.
+        const u=x-spot.x, v=z-spot.z;
+        const radius=Math.hypot(u,v);
+        const side=clamp(u*bank.z-v*bank.x,-radius*bank.span,radius*bank.span);
+        const inland=Math.sqrt(Math.max(0,radius*radius-side*side));
+        x=spot.x+side*bank.z+inland*bank.x;
+        z=spot.z-side*bank.x+inland*bank.z;
+      }
+      let bed=this.ground(x,z);
+      if(!model.aquatic && bed<waterAt(x,z)) {
+        // A thin inlet can fall between two sampled rays. Stop just inside
+        // the dry edge instead of snapping all the way back to the anchor.
+        let low=0,high=1;
+        bed=r.floor;
+        for(let k=0;k<7;k++) {
+          const mid=(low+high)*.5, u=spot.x+(x-spot.x)*mid, v=spot.z+(z-spot.z)*mid;
+          const h=this.ground(u,v);
+          if(h>=waterAt(u,v)+.01) {low=mid;bed=h;} else high=mid;
+        }
+        x=spot.x+(x-spot.x)*low;
+        z=spot.z+(z-spot.z)*low;
+      }
+      const y=model.aquatic && r.pool ? r.pool.surface : bed;
       const pace = !fresh && dt>0 ? Math.hypot(x-root.position.x,z-root.position.z)/dt : 0;
+      const travelYaw=bank && pace>.01 ? Math.atan2(x-root.position.x,z-root.position.z)
+        : Math.atan2(Math.cos(.82*t),.44*Math.cos(.56*t));
       root.position.set(x,y+(reducedMotion?0:.16*Math.sin(Math.PI*r.hop/.35)),z);
 
       // Greet a traveller from the verge in three-quarter view. Up close
@@ -204,7 +366,7 @@ export class RoamingPets {
       const offset=spot.facing-turn;
       const glance=.51*smoothstep(d,2.05,2.98)*smoothstep(Math.cos(offset),-.58,.18);
       const gaze=turn+glance*Math.atan2(Math.sin(offset),Math.cos(offset));
-      const yaw=alert>.1 ? gaze : drift ? Math.atan2(Math.cos(.82*t),.44*Math.cos(.56*t)) : spot.facing;
+      const yaw=alert>.1 ? gaze : drift ? travelYaw : spot.facing;
       const angle=yaw-root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(fresh || reducedMotion?1:1-Math.exp(-dt*8));
       // HD instances still need distance, the support sample and LOD updates
@@ -215,14 +377,34 @@ export class RoamingPets {
       }
 
       if (model.shown && !model.shown()) continue;
+      if(this.wildFoot && this.group.visible && !model.aquatic && model.crest<.64) {
+        const rangeSq=feet.distanceToSquared(root.position);
+        if(rangeSq<brushDistance) {brush=model;brushDistance=rangeSq;}
+      }
       r.startle=reducedMotion?0:Math.max(0,r.startle-Math.min(dt,.1));
-      const size=root.scale.x*model.shadow;
+      const size=Math.max(.065,root.scale.x*model.shadow);
       this.matrix.makeScale(size,1,size).setPosition(x,y+.024,z);
       this.shade.setMatrixAt(visible++,this.matrix);
     }
+    if(this.wildFoot)this.updateBrush(this.wildFoot,brush,brushDistance,dt,reducedMotion);
     this.shade.visible=visible>0;
     this.shade.count=visible;
     if(visible)this.shade.instanceMatrix.needsUpdate=true;
+  }
+
+  // Use the moving mesh rather than its spawn. Release the previous patch
+  // in place before a new animal takes over, without sweeping across a warp.
+  private updateBrush(foot:THREE.Vector4,model:RoamingModel|undefined,rangeSq:number,dt:number,reduced:boolean) {
+    const p=model?.mesh.position;
+    if(!p || !model || (!reduced && foot.w>0 &&
+      (p.x-foot.x)**2+(p.z-foot.z)**2>1)) {
+      foot.w*=reduced?0:Math.exp(-dt*12);
+      if(foot.w<.003)foot.w=0;
+      return;
+    }
+    const pressure=(1-smoothstep(model.crest,.18,.64))*(1-smoothstep(rangeSq,4*4,8*8));
+    const k=reduced?1:1-Math.exp(-dt*(pressure>foot.w?18:12));
+    foot.set(p.x,p.y,p.z,foot.w+(pressure-foot.w)*k);
   }
 
   nearby(feet:THREE.Vector3):RoamingSpot|undefined {
@@ -230,8 +412,13 @@ export class RoamingPets {
     for(const r of this.sightings) {
       if((this.lock && this.lock!==r)||!visible(r))continue;
       const mesh=r.model.mesh;
-      if(Math.abs(feet.y-mesh.position.y)>2.6)continue;
-      const d=(feet.x-mesh.position.x)**2+(feet.z-mesh.position.z)**2;
+      // At a steep bank use the dry lip of the pool as a second point
+      // of approach. Swimming to a moving fin must not be mandatory.
+      const shore=r.model.aquatic && r.pool && Math.abs(feet.y-r.floor)<=2.6;
+      const level=Math.abs(feet.y-mesh.position.y)<=2.6;
+      if (!level && !shore) continue;
+      const d=Math.min(level ? (feet.x-mesh.position.x)**2+(feet.z-mesh.position.z)**2 : Infinity,
+        shore ? (feet.x-r.spot.x)**2+(feet.z-r.spot.z)**2 : Infinity);
       if (d<closest) { best=r.spot; closest=d; }
     }
     return best;
@@ -256,7 +443,7 @@ export class RoamingPets {
       const d2=feet.distanceToSquared(p);
       if(d2>(this.lock?OBSERVE+2:OBSERVE)**2)continue;
       this.focus.copy(p);
-      this.focus.y+=r.model.crest;
+      this.focus.y+=r.model.centerY;
       this.focus.project(camera);
       if(Math.abs(this.focus.x)>.97||Math.abs(this.focus.y)>.97||Math.abs(this.focus.z)>1)continue;
       const cost=d2+12*(this.focus.x**2+this.focus.y**2);
@@ -265,17 +452,19 @@ export class RoamingPets {
       let hidden=false;
       for(let k=1;k<5;k++){
         const u=k*.2, v=1-u;
-        if(this.ground(eye.x*v+p.x*u,eye.z*v+p.z*u)>eye.y*v+(p.y+r.model.crest*.64)*u+.12){
+        if(this.ground(eye.x*v+p.x*u,eye.z*v+p.z*u)>eye.y*v+(p.y+r.model.centerY)*u+.12){
           hidden=true;break;
         }
       }
       if(hidden)continue;
-      best=r;score=cost;this.head.copy(this.focus);
+      best=r;score=cost;this.body.copy(this.focus);
     }
     if(!best||!visible(best))return;
-    this.body.copy(best.model.mesh.position);
-    this.body.y+=best.model.crest*.55;
-    this.body.project(camera);
+    // A tiny species keeps the full-size nameplate hit area. Keep the label
+    // above its crown even while the reticle tracks the actual airborne body.
+    this.head.copy(best.model.mesh.position);
+    this.head.y+=best.model.crest;
+    this.head.project(camera);
     return best.observation;
   }
 
@@ -299,6 +488,7 @@ export class RoamingPets {
   }
 
   dispose():void {
+    this.wildFoot?.set(0,0,0,0);
     this.quiet=false;
     for(const r of this.sightings)this.release(r);
     this.shade.geometry.dispose();
@@ -306,5 +496,6 @@ export class RoamingPets {
     this.shade.dispose();
     this.group.clear();
     this.sightings.length=0;
+    this.clearings.length=0;
   }
 }

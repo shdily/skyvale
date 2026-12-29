@@ -16,8 +16,8 @@ export function initAssetRegistry(): Promise<void> {
   return pending ??= loadManifest();
 }
 
-async function readVerified(url: string, digest: string, size?: number): Promise<ArrayBuffer> {
-  const response = await fetch(url, { credentials: 'same-origin', redirect: 'error' });
+async function readVerified(url: string, digest: string, size?: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const response = await fetch(url, { credentials: 'same-origin', redirect: 'error', signal });
   if (!response.ok) throw new Error('HD asset HTTP ' + response.status + ' at ' + url);
   const data = await response.arrayBuffer();
   if (size !== undefined && data.byteLength !== size) throw new Error('HD asset size mismatch at ' + url);
@@ -59,13 +59,14 @@ export function getHdModel(entityId: string): HdModel | undefined {
 }
 
 /** GLBs are self-contained. Untrusted external resources cannot escape digest verification. */
-export async function fetchHdModel(model: HdModel, lod: 'lod0' | 'lod1'): Promise<ArrayBuffer> {
+export async function fetchHdModel(model: HdModel, lod: 'lod0' | 'lod1', signal?: AbortSignal): Promise<ArrayBuffer> {
   if (getHdModel(model.entityId) !== model) throw new Error('Unregistered HD model ' + model.entityId);
   const [{ resolveHdAssetUrl }, { assertHdGlb }] = await Promise.all([
     import('./hdContract'), import('./hdValidation'),
   ]);
   const file = model[lod];
-  const buffer = await readVerified(resolveHdAssetUrl(file.url, manifestUrl), file.sha256, file.bytes);
+  const buffer = await readVerified(resolveHdAssetUrl(file.url, manifestUrl), file.sha256, file.bytes, signal);
+  signal?.throwIfAborted();
   await assertHdGlb(new Uint8Array(buffer), model);
   return buffer;
 }

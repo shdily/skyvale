@@ -1,5 +1,6 @@
-import { cream, ink, lamp, oak, trim, FABRIC, LAMP, STONE, TILE, WOOD, type Craft, type Point } from './marketCraft';
-import { beacon, brass, Facade, jade, navy, pi, sides, type StreetArt } from './townDetail';
+import { cream, ink, lamp, oak, trim, LAMP, STONE, TILE, WOOD, type Craft, type Point } from './marketCraft';
+import { brass, Facade, jade, navy, pi, sides, type StreetArt } from './townDetail';
+import { bellChamber, bracket, casement, houseRoof, houseTrade, porchLight } from './townhouseCraft';
 import type { TownHouse } from './townPlan';
 
 type Profile=readonly (readonly [number,number])[];
@@ -89,6 +90,84 @@ function bakery(c:Craft,n:Craft,f:Facade,b:TownHouse) {
   }
 }
 
+// Keep the outer corner arrises and both short returns. The pavement and
+// projecting cornice enclose the ends of these posts.
+function cornerPosts(c:Craft,b:TownHouse) {
+  for(const s of sides)for(const end of sides){
+    const x=b.x+s*b.w*.495,z=b.z+end*b.d*.495;
+    const upright=(a:number,d:number,u:number,v:number)=>{
+      const at=(px:number,pz:number,y:number):Point=>[x+s*px,y,z+end*pz];
+      c.panel(oak,WOOD,at(a,d,0),at(u,v,0),at(u,v,b.h),at(a,d,b.h));
+    };
+    upright(-.21,.21,.21,.21);
+    upright(.21,.21,.21,-.21);
+    upright(.21,-.21,b.w*.005,-.21);
+    upright(-.21,.21,-.21,b.d*.005);
+  }
+}
+
+// Deep paired shutters over the back workbench. The sloping leaves have
+// different highlights as one walks past them. A fanlight sits above.
+function workWindow(f:Facade,b:TownHouse,run:number) {
+  const {base:c,near:n}=f.art;
+  const half=Math.min(1.49,run*.082);
+  const glass=b.roof==='mill'||b.roof==='cross'?'#83bcb9':'#f8c383';
+  f.paint(c,ink,0,2.344,2*half+.226,2.262,.091);
+  f.paint(c,glass,0,3.163,2*half,.397,.115,LAMP);
+  const rim=half+.113;
+  n.panel(oak,WOOD,f.point(-rim,3.475,0),f.point(rim,3.475,0),
+    f.point(rim,3.475,.091),f.point(-rim,3.475,.091));
+  n.panel(ink,WOOD,f.point(-half,2.849,.213),f.point(half,2.849,.213),
+    f.point(half,2.943,.091),f.point(-half,2.943,.091));
+  for(const s of sides) {
+    const p=(t:number,y:number)=>f.point(s*(.027+t*(half-.027)),y,.213-t*.102);
+    c.panel(b.accent,WOOD,p(0,1.331),p(1,1.331),p(1,2.849),p(0,2.849));
+    const inset=(t:number,y:number)=>f.point(s*(.027+t*(half-.027)),y,.22-t*.102);
+    n.panel(oak,WOOD,inset(.092,1.495),inset(.89,1.495),inset(.89,2.683),inset(.092,2.683));
+    const brace=(t:number,y:number)=>f.point(s*(.027+t*(half-.027)),y,.226-t*.102);
+    n.panel(ink,WOOD,brace(.092,1.494),brace(.092,1.681),brace(.89,2.691),brace(.89,2.502));
+    f.ribbon(n,ink,0,2.924,s*half*.706,3.419,.079,.131);
+    f.diamond(n,trim,s*.134,2.087,.142,.246,.234);
+    n.panel(oak,WOOD,f.point(s*(half+.113),1.213,0),f.point(s*(half+.113),1.213,.091),
+      f.point(s*(half+.113),3.475,.091),f.point(s*(half+.113),3.475,0));
+  }
+  const lip=(s:number,d:number,y:number)=>f.point(s*(half+.17),y,d);
+  n.panel(brass,0,lip(-1,.025,1.323),lip(1,.025,1.323),lip(1,.28,1.305),lip(-1,.28,1.305));
+  f.paint(n,oak,0,1.252,2*half+.34,.106,.28);
+}
+
+function lowerFrame(f:Facade,b:TownHouse,run:number,front:boolean,back:boolean) {
+  const {base:c,near:n}=f.art;
+  if(front&&b.roof==='oven')return;
+  // Place studs between the casements and the door, never over a shutter.
+  const axis=run*(front ? .167 : .12);
+  if(back) {
+    workWindow(f,b,run);
+    // An outer pair supports the overhang beyond the back casements.
+    for(const side of sides) {
+      const u=side*(run*.36+.32);
+      f.paint(c,oak,u,2.42,.212,3.204,.112);
+      f.ribbon(n,oak,u+side*.054,2.942,side*(run*.5-.161),3.91,.153,.102);
+      f.ribbon(n,b.accent,u+side*.054,1.051,side*(run*.5-.161),1.902,.159,.107);
+    }
+  }
+  for(const s of sides){
+    const u=axis*s;
+    const p=(side:number,y:number,d:number)=>f.point(u+side*.142,y,d);
+    f.paint(c,oak,u,2.394,.284,3.224,.163);
+    for(const side of sides) {
+      c.panel(ink,WOOD,p(side,.79,0),p(side,.79,.163),p(side,4,.163),p(side,4,0));
+      f.ribbon(n,oak,u+side*.112,3.484,u+side*Math.min(.94,run*.058),4.021,.136,.108);
+    }
+    f.paint(n,b.accent,u,1.152,.304,.193,.179);
+    f.paint(n,brass,u,1.086,.316,.051,.191,0);
+  }
+  if(front){
+    const width=(run-3.37)/2;
+    for(const s of sides)f.paint(c,ink,s*(width*.5+1.53),.901,width,.144,.068);
+  }else f.paint(c,ink,0,.924,run-.35,.216,.068);
+}
+
 // Oriel, kiln, lintel and truss details depend on the craft of each house.
 // The longer elevations have real windows at the back and on both flanks.
 export function townhouse(art:StreetArt,b:TownHouse) {
@@ -102,7 +181,7 @@ export function townhouse(art:StreetArt,b:TownHouse) {
     c.box(accent,x,y+.19,z,w+.64,.122,d+.62,WOOD);
   }
   if(h>=10.45)c.box(oak,x,7.42,z,w+.39,.19,d+.48,WOOD);
-  for(const s of sides)for(const end of sides)c.box(oak,x+s*w*.495,h/2,z+end*d*.495,.42,h,.42,WOOD);
+  cornerPosts(c,b);
   const tall=h>=10.45;
   const levels=tall?[4.8,7.89]:[4.72];
   const paneH=tall?1.95:Math.min(2.74,h-5.21);
@@ -112,6 +191,7 @@ export function townhouse(art:StreetArt,b:TownHouse) {
     const run=i%2?d:w,deep=i%2?w:d;
     const f=new Facade(art,x+Math.sin(angle)*deep/2,z+Math.cos(angle)*deep/2,angle);
     const mode=kind==='belfry'||kind==='fan'?'curve':kind==='lean'||kind==='oven'?'slat':'square';
+    if(front||back)lowerFrame(f,b,run,front,back);
     if(front){
       const shop=kind==='oven';
       if(shop) {
@@ -119,7 +199,10 @@ export function townhouse(art:StreetArt,b:TownHouse) {
         for(let u=-2;u<=2;u++)f.paint(c,'#ffae55',u*1.68,2.39,1.5,2.73,.127,LAMP);
         bakery(c,n,f,b);
       } else f.door(0,accent,kind==='fan');
-      for(const s of sides)f.window(s*run*.33,1.12,2.0,2.47,accent,mode);
+      for(const s of sides){
+        f.window(s*run*.33,1.12,2,2.47,accent,mode);
+        casement(f,s*run*.33,1.12,2,2.47,mode==='curve');
+      }
       const width=shop?10.1:Math.min(7.1,w*.45);
       if(kind==='fan'||kind==='lean'||shop) f.awning(width,4.56,accent);
       else {
@@ -127,21 +210,33 @@ export function townhouse(art:StreetArt,b:TownHouse) {
         f.plank(c,tile,0,4.43,width+.21,.24,2.08,.8,TILE);
         for(const s of sides) {
           const u=s*(width*.5-.42);
-          n.beam(oak,f.point(u,3.37,.13),f.point(u,4,1.51),.137);
-          if(kind==='belfry'||kind==='mill')beacon(n,f.point(u,3.64,1.49),.32);
+          bracket(f,u);
+          if(kind==='belfry')porchLight(f,u,1.49);
+          // Tuck both lamps between the corbels at the waterwheel.
+          if(kind==='mill')porchLight(f,u-s*.54,.925);
         }
       }
-    } else for(const s of sides)f.window(s*run*.22,1.45,1.67,1.99,accent,back?'square':mode);
+    } else for(const s of sides){
+      f.window(s*run*.22,1.45,1.67,1.99,accent,back?'square':mode);
+      casement(f,s*run*.22,1.45,1.67,1.99,!back&&mode==='curve');
+    }
     const count=run>16.65?4:3;
     for(let j=0;j<count;j++) {
       const u=run*((j+.5)/count-.5);
       if(j!==count-1) {
         const axis=u+run*.5/count;
-        f.paint(c,oak,axis,(h+4.27)/2,.22,h-4,.04);
-        for(const s of sides)f.ribbon(n,oak,axis,h-1.63,axis+s*1.175,h-.17,.156,.065);
+        const arm=Math.min(1.17,run*.5/count-1.04);
+        f.paint(c,oak,axis,(h+4.27)/2,.22,h-4,.137);
+        for(const s of sides){
+          const a=axis+s*.11;
+          c.panel(ink,WOOD,f.point(a,4.135,0),f.point(a,4.135,.137),f.point(a,h+.135,.137),f.point(a,h+.135,0));
+          f.ribbon(n,oak,axis,h-1.63,axis+s*arm,h-.17,.156,.072);
+        }
       }
-      for(const [index,y] of levels.entries())f.window(u,y,1.78,paneH,accent,mode,
-        front&&index===0&&(j===0||j===count-1));
+      for(const [index,y] of levels.entries()){
+        f.window(u,y,1.78,paneH,accent,mode,front&&index===0&&(j===0||j===count-1));
+        if(front)casement(f,u,y,1.78,paneH,mode==='curve');
+      }
     }
     if((kind==='cross'||kind==='belfry')&&front) {
       f.plank(c,oak,0,4.58,w*.79,.28,1.92,.79);
@@ -149,15 +244,15 @@ export function townhouse(art:StreetArt,b:TownHouse) {
       for(let j=-5;j<=5;j++)f.plank(n,ink,w*.077*j,5.16,.116,.91,.114,1.71);
     }
   }
-  const shape=kind==='oven'||kind==='mill'?'gambrel':kind==='belfry'?'hip':kind;
-  roof(art,x,z,h,w+1.66,d+1.68,rise,tile,shape,kind==='mill'||kind==='oven');
   const upper=new Facade(art,x,z+face*(d/2+.62),face===1?0:pi);
   if(kind==='belfry'){
     const r=Math.min(w,d)*.137;
-    c.column(accent,x,h+rise*.74,z,r,rise*.82,STONE);
-    tileTurret(art,x,z,h+rise*.71,r*1.5,rise*.41,tile);
-    for(const s of sides)c.box(ink,x,h+rise*.58,z+s*r*.92,1.2,1.88,.18,WOOD);
-  } else if(kind==='cross'||kind==='fan'||kind==='gambrel') {
+    roof(art,x,z,h,w+.98,d+.98,rise*.67,tile,'hip');
+    c.column(accent,x,h+rise*.646,z,r,rise*.433,STONE);
+    bellChamber(art,b,r);
+    tileTurret(art,x,z,h+rise*.85,r*1.5,rise*.30,tile);
+  } else houseRoof(art,b);
+  if(kind==='cross'||kind==='fan'||kind==='gambrel') {
     upper.disc(c,ink,0,h+rise*.34,1.18,1.18,0);
     upper.disc(c,lamp,0,h+rise*.34,.91,.91,.035,LAMP);
     for(const s of sides)upper.ribbon(n,accent,-.71,h+rise*.34+s*.71,.71,h+rise*.34-s*.71,.138,.078);
@@ -176,9 +271,5 @@ export function townhouse(art:StreetArt,b:TownHouse) {
       g.window(0,h+.746,2.13,2.51,navy,'curve');
     }
   }
-  if(kind==='mill')upper.banner(w*.328,h-1,2.19,5.9,'#317984',.56);
-  if(kind==='lean') {
-    const f=new Facade(art,x,z+face*(d/2+.9),face===1?0:pi);
-    for(let j=-1;j<2;j++)f.diamond(n,j?brass:cream,j*.73,h+.97,.41,.74,.03,FABRIC);
-  }
+  houseTrade(art,b,upper);
 }

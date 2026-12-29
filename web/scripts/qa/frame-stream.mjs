@@ -96,6 +96,33 @@ for (const requested of [false,true]) {
   assert.equal(await ready,null);
   assert.deepEqual([released,unwound,frames.size],[1,1,0]);
 }
+for (const end of ['complete','unregistered','teardown']) {
+  let released=0, linked=false, polls=0, uploads=0;
+  const program={isReady:()=>{polls++;return linked;},getUniforms:()=>uploads++};
+  const renderer={extensions:{has:()=>true},info:{programs:[
+    {isReady:()=>assert.fail('polled a link from a previous room')},
+  ]}};
+  const stream=streamFor(renderer);
+  const prep=new PortalPreparation({def:{id:'crossing'},*assemble(){},dispose(){released++;}},
+    renderer,function*(){ renderer.info.programs.push(program); yield .5; });
+  const ready=prep.enter();
+  tick();
+  prep.cancel();
+  prep.cancel();
+  assert.equal(await ready,null);
+  assert.equal(released,0);
+  tick();
+  assert.ok(polls>0 && released===0 && uploads===0);
+  const before=polls;
+  if(end==='complete') linked=true;
+  if(end==='unregistered') renderer.info.programs.pop();
+  if(end==='teardown') stream.dispose();
+  tick();
+  assert.deepEqual([released,uploads,frames.size],[1,0,0]);
+  if(end!=='complete')assert.equal(polls,before);
+  stream.dispose();
+  assert.equal(released,1);
+}
 {
   const world=new THREE.Scene(),root=new THREE.Group(),hidden=new THREE.Group(),camera=new THREE.Camera();
   const geometry=new THREE.BoxGeometry(), paint=new THREE.MeshBasicMaterial();

@@ -48,6 +48,29 @@ node scripts/world-frame-matrix.mjs ../.cache/release/w3frames --out=../.cache/r
 
 矩阵汇总只读取真实串行报告。重跑时选择新目录和新文件。预检、诊断、缺少报告或未覆盖四个组合的结果不能作为正式结论。
 
+## 地形和港口波浪
+
+运行地形对照前，请确保本地有提交 `e859df9` 的 Git 对象。CPU 检查使用该提交的生成算法，另外核算现行道路和木栈道对草地的影响。浏览器按普通桌面、触控横屏和评审画质重复进入世界，分别检查读取高度包和缺包后现场生成的结果。两条浏览器路径的全部属性必须逐字节一致。跨引擎校验位置和法线时，允许三维向量误差小于 0.0001，地面水平坐标须相同。
+
+```powershell
+node $qa --group cpu --only 'terrain-geometry,terrain-atlas-current,harbor-wave-current,harbor-wave-current.hd' --dist $oss --hd-dist $hd --atlas $atlas
+node $qa --group render --only 'terrain-atlas.current' --atlas $atlas --url $url
+```
+
+当前水面根据地形和程序化波带生成。另有一项旧版 4K 波浪贴图上传测试，需要用项目中的原始生成器创建独立的开源构建副本，安装 NumPy 和 Pillow 后运行以下命令。生成器要求目标目录尚未建立，原始开源构建保持不变。
+
+```powershell
+$waves = '../.cache/wave-test'
+python -B scripts/materials/prepare_wave_fixture.py $oss $waves
+node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4543 --strictPort --outDir $waves
+```
+
+在第二个终端进入 `web` 目录，使用同一构建副本和预览端口。报告只说明旧版两张 4K 贴图的上传与绘制情况。不要部署该副本。
+
+```powershell
+node scripts/qa/run-regressions.mjs --group render --only harbor-wave-texture-load --dist ../.cache/wave-test --url http://127.0.0.1:4543/
+```
+
 ## 当前几何、伙伴与诊断
 
 `harbor-planks.current` 和 `tide-construction.current` 固定使用本仓发布提交 `55cd960a8eb7c18354f7b62ec6afb03e7326ffe4`。报告列出实际加载的源码对象。缺少发布引用会阻断当前检查，旧版对照仍需各自的原始 Git 对象。
@@ -58,7 +81,7 @@ node scripts/world-frame-matrix.mjs ../.cache/release/w3frames --out=../.cache/r
 
 ```powershell
 node $qa --group cpu --only 'harbor-planks.current,tide-construction.current'
-node --single-threaded scripts/qa/tide-construction.mjs --head-analysis .cache/tide-head.json
+node --single-threaded scripts/qa/tide-construction-current.mjs --head-analysis .cache/tide-head.json
 node $qa --group cpu --only 'adventure-campaign.self-test,twin-city-campaign.self-test,duel-partners,world-pass-profile.test'
 node $qa --group hd --only hd-saddle --pack private-assets/hd-pack
 ```
@@ -76,11 +99,11 @@ node $qa --only 'sky-passages,flight-dynamics,companion-progression,street-crowd
 node $qa --group cpu --dist $oss --atlas $atlas
 ```
 
-CPU 组中 `gorge-rim-check` 需要 7 个真实射线命中，`quest-snapshot` 需要原学习战役第 14 步胜利前的 IndexedDB 状态。可分别提供 `--probes` 和 `--checkpoint`。缺件保留 Blocked。在独占浏览器时段可以串行运行生产者和消费者。只有本轮生产者通过，消费者才可自动使用其结果。
+CPU 组中 `gorge-rim-check` 需要 7 个真实射线命中，`quest-snapshot` 需要第 14 步最终战胜利前的 IndexedDB 状态。可分别提供 `--probes` 和 `--checkpoint`。缺件保留 Blocked。选择完整冒险流程时，测试在全新浏览器环境导出决战前与结局后两份原始存档，仅在该流程通过后供同次回归使用。显式提供的存档优先。未选择冒险流程时，仍可用原学习战役单独做旧档验证。
 
 ```powershell
 node $qa --group all --only 'gorge-probes,gorge-rim-check' --url $url
-node $qa --group all --only 'campaign-opening,quest-snapshot' --url $url
+node $qa --group all --only 'adventure-campaign,quest-snapshot,travel-chart' --url $url
 ```
 
 ## 第 2 轮预检的八个阻断项

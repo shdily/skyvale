@@ -155,46 +155,65 @@ class Locals {
   readonly group=new THREE.Group();
   private readonly people:StreetFigure[]=[];
   private readonly familiars:(THREE.Mesh|undefined)[]=[];
-  private birdGeometry?:THREE.BufferGeometry;
-  private birdPaint?:THREE.MeshLambertMaterial;
-  private readonly crowd:StreetCrowd;
-  readonly assembly: Generator<void,void>;
+  private readonly assembly: Generator<void,void>;
+  ready=false;
   constructor(
-    private readonly residents:Citizen[],
+    private readonly crowd:StreetCrowd,
     private readonly compact:boolean,
-    shapes:readonly THREE.BufferGeometry[],
-    paint:THREE.MeshLambertMaterial,
-    staged=false,
+    figure:(index:number)=>StreetFigure,
+    courier:()=>THREE.Mesh,
+    private readonly upload:(rig:THREE.Skeleton,restore?:boolean)=>void,
+    opening:boolean,
   ) {
-    this.crowd=new StreetCrowd(residents);
-    this.assembly = this.populate(shapes,paint);
-    if (!staged) while(!this.assembly.next().done) { /* direct CPU-only construction */ }
+    this.assembly = this.populate(figure,courier,opening);
   }
-  private *populate(shapes:readonly THREE.BufferGeometry[],paint:THREE.MeshLambertMaterial) {
-    for (let i=0;i<this.residents.length;i++) {
-      const p=this.residents[i];
-      const model=new StreetFigure(shapes[wardrobeSlot[p.trade]],paint);
+  step():boolean {
+    return this.ready ||= this.assembly.next().done===true;
+  }
+  private *populate(figure:(index:number)=>StreetFigure,courier:()=>THREE.Mesh,opening:boolean) {
+    for (let i=0;i<this.crowd.people.length;i++) {
+      const actor=this.crowd.people[i];
+      const p=actor.person;
+      // Resolve at most one offstage stride per stream step. Re-entering
+      // residents always resume their own saved pose and route instead.
+      const pose=opening&&p.errand ? this.crowd.openingPose(p) : actor;
+      if(pose!==actor)yield;
+      const model=figure(i);
       model.name=p.name;
       model.userData.citizenId=p.id;
       model.userData.trade=p.trade;
-      model.position.set(p.x,p.y,p.z);
-      model.rotation.y=p.yaw;
-      model.scale.setScalar(.93+.023*(i*3%7));
+      model.position.set(actor.x,actor.y,actor.z);
+      model.rotation.y=actor.yaw;
+      model.fitEyeHeight(actor.eyeHeight);
       model.castShadow=!this.compact;
       this.group.add(model);
       this.people.push(model);
+      // Pose without publishing a walker or advancing the simulation. Each
+      // skeleton owns one 8 x 8 float texture, retained until eviction.
+      model.perform(pose,this.crowd.time,false);
+      model.updateMatrixWorld(true);
+      model.skeleton.computeBoneTexture();
+      model.skeleton.update();
+      this.upload(model.skeleton);
       if(p.errand?.familiar) {
         yield;
-        this.birdGeometry??=familiarShape();
-        this.birdPaint??=marketPaint();
-        const bird=new THREE.Mesh(this.birdGeometry,this.birdPaint);
+        const bird=courier();
         bird.name='衔信灵雀 · '+p.name.split(' · ')[0];
         bird.userData.ownerId=p.id;
+        if(pose.familiar)bird.position.copy(pose.familiar);
         this.familiars[i]=bird;
         this.group.add(bird);
       }
-      if ((i & 1) === 1) yield;
+      yield;
     }
+  }
+  restoreTextures() {
+    for (const model of this.people) this.upload(model.skeleton,true);
+  }
+  detach() {
+    this.group.removeFromParent();
+    // Unpublish dynamic obstacles without resetting routes or errands.
+    this.crowd.dispose();
   }
   update(feet:THREE.Vector3,dt:number,reduced:boolean,speaker:Citizen|null) {
     this.crowd.update(feet,dt,reduced,speaker);
@@ -217,12 +236,13 @@ class Locals {
       model.perform(p,time,reduced);
     }
   }
-  dispose() {
+  dispose(pending:Set<THREE.Skeleton>) {
+    this.detach();
     this.assembly.return();
-    this.crowd.dispose();
-    for(const model of this.people)model.skeleton.dispose();
-    this.birdGeometry?.dispose();
-    this.birdPaint?.dispose();
+    for(const model of this.people) {
+      pending.delete(model.skeleton);
+      model.skeleton.dispose();
+    }
     this.group.clear();
   }
 }
@@ -285,6 +305,13 @@ function prepareDistrict(district:District, required:boolean) {
 export class Settlements {
   readonly group=new THREE.Group();
   private readonly localPaint=figurePaint('#ffffff','story',{vertexColors:true,side:THREE.DoubleSide});
+  private bird?:THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
+  private readonly courier=()=>{
+    // All couriers share the same 7.6 KiB morph geometry and shader. Each
+    // Mesh retains independent morph weights and its own owner ID.
+    this.bird??=new THREE.Mesh(familiarShape(),marketPaint());
+    return this.bird.clone(false);
+  };
   private readonly localShapes:(THREE.BufferGeometry|null)[]=Array(costumes.length).fill(null);
   private warmedCount=0;
   private cacheReleased=false;
@@ -294,18 +321,32 @@ export class Settlements {
   private readonly regions=SETTLEMENTS.map(site=>({
     site, building:null as District|null, scenery:null as District|null, people:null as Locals|null,
     firstArrival:false, standby:null as Locals|null, data:new DistrictCache(site.id),
+    crowd:null as StreetCrowd|null, rigs:[] as StreetFigure[],
+    approaching:false, stopApproach:undefined as VoidFunction|undefined,
   }));
   private readonly offline:boolean;
   private stopInitial?: VoidFunction;
+  private readonly pendingRigs=new Set<THREE.Skeleton>();
+  private stopTextures?: VoidFunction;
+  private uploadFrame=-1;
+  private uploadCount=0;
   private readonly spring:SpringTrail;
   private readonly fireworks=new CrownFireworks();
   private speaker:Citizen|null=null;
   setSpeaker(person:Citizen|null) {this.speaker=person;}
+  citizenEye(person:Citizen,out:THREE.Vector3):boolean {
+    const region=this.regions.find(r=>r.site.id===person.street);
+    const model=region?.rigs[person.slot];
+    if(!region?.people || !model?.visible || model.userData.citizenId!==person.id)return false;
+    model.eyePosition(out);
+    return true;
+  }
   constructor(private readonly compact:boolean,
               private readonly stageVertices?: (geometry:THREE.BufferGeometry) => void,
-              stream?: FrameStream,
+              private readonly stream?: FrameStream,
               private readonly preparePrograms?: (group:THREE.Group) => Generator<void,void>,
-              private readonly packed=supportsDistrictPages) {
+              private readonly packed=supportsDistrictPages,
+              private readonly stageTexture?: (texture:THREE.DataTexture)=>void) {
     this.offline=!stream;
     this.spring=new SpringTrail(compact);
     const probe=new THREE.BufferGeometry();
@@ -375,9 +416,8 @@ export class Settlements {
         }
       }
       if (!linking) {
-        region.standby ??= new Locals(region.site.id==='bell-market' ? merchants : courtiers,
-          this.compact,this.ensureLocalShapes(),this.localPaint,true);
-        if (!region.standby.assembly.next().done) return 'more';
+        region.standby ??= this.locals(region,true);
+        if (!region.standby.step()) return 'more';
       }
       if (!stream.started) return 'wait';
       if (this.preparePrograms) {
@@ -443,6 +483,98 @@ export class Settlements {
     while(this.prewarmCostume()) { /* finish any remaining unbuilt poses */ }
     return this.localShapes as THREE.BufferGeometry[];
   }
+  // Texture allocation and rig construction are separate stream steps.
+  // A disposed skeleton has no texture, even if it was already queued.
+  private readonly queueRig=(rig:THREE.Skeleton,restore=false)=>{
+    const upload=this.stageTexture, stream=this.stream;
+    if(!upload || !stream || stream.closed)return;
+    this.pendingRigs.add(rig);
+    if(this.stopTextures)return;
+    this.stopTextures=stream.enqueue(frame=>{
+      if(this.uploadFrame!==frame) {this.uploadFrame=frame;this.uploadCount=0;}
+      if(this.uploadCount>=2)return 'wait';
+      const next=this.pendingRigs.values().next().value;
+      if(next) {
+        this.pendingRigs.delete(next);
+        if(next.boneTexture) {
+          this.uploadCount++;
+          upload(next.boneTexture);
+        }
+      }
+      if(this.pendingRigs.size)return this.uploadCount>=2 ? 'wait' : 'more';
+      this.stopTextures=undefined;
+      return 'done';
+    },restore||!!this.stopInitial,()=>{
+      this.stopTextures=undefined;
+      this.pendingRigs.clear();
+    });
+  };
+  restoreResidentTextures() {
+    this.stopTextures?.();
+    for(const region of this.regions)(region.people??region.standby)?.restoreTextures();
+  }
+  private locals(region:typeof this.regions[number],opening=false) {
+    // One CPU skeleton per authored resident. Small devices release bone
+    // textures on departure without allocating 930 new bones per round trip.
+    const crowd=region.crowd??=new StreetCrowd(region.site.id==='bell-market'?merchants:courtiers);
+    const shapes=this.ensureLocalShapes();
+    const figure=(i:number)=>region.rigs[i]??=new StreetFigure(
+      shapes[wardrobeSlot[crowd.people[i].person.trade]],this.localPaint);
+    return new Locals(crowd,this.compact,figure,this.courier,this.queueRig,opening);
+  }
+  private updatePeople(region:typeof this.regions[number],distance:number) {
+    if(distance>116) {
+      if(region.people) {
+        if(this.retainScenery) {
+          region.people.detach();
+          region.standby=region.people;
+        } else region.people.dispose(this.pendingRigs);
+        region.people=null;
+      }
+      // A cancelled return must not discard a town awaiting its first visit.
+      if(region.approaching) {
+        region.stopApproach?.();
+        region.stopApproach=undefined;
+        region.standby?.dispose(this.pendingRigs);
+        region.standby=null;
+        region.approaching=false;
+      }
+      return;
+    }
+    if(region.people)return;
+    if(distance<66) {
+      region.stopApproach?.();
+      region.stopApproach=undefined;
+      const locals=region.standby??this.locals(region);
+      // A direct warp can bypass the entire approach. Never reveal part
+      // of a crowd or restart a generator that was already making progress.
+      while(!locals.step()) { /* finish a jump with no lead time */ }
+      region.people=locals;
+      region.standby=null;
+      region.approaching=false;
+      this.group.add(locals.group);
+      return;
+    }
+    if(region.standby?.ready || region.stopApproach || this.warmedCount<costumes.length)return;
+    region.approaching=true;
+    const locals=region.standby??=this.locals(region);
+    if(!this.stream) {
+      if(!locals.step())locals.step();
+      return;
+    }
+    // A 50 m lead at 24.8 m/s leaves 40 ticks even at the 50 ms motion
+    // clamp. Two steps per frame cover both cities without a second budget.
+    let last=-1;
+    region.stopApproach=this.stream.enqueue(frame=>{
+      if(locals.step()) {
+        region.stopApproach=undefined;
+        return 'done';
+      }
+      if(last===frame)return 'wait';
+      last=frame;
+      return 'more';
+    });
+  }
   private build(region:typeof this.regions[number], required:boolean) {
     if (!required && !region.building && region.data.waiting) return;
     const district=region.building ??= packDistrict(region.site.id==='bell-market'
@@ -465,7 +597,7 @@ export class Settlements {
     return false;
   }
 
-  update(feet:THREE.Vector3,dt:number,reduced:boolean,night=false) {
+  update(feet:THREE.Vector3,dt:number,reduced:boolean,night=false,peopleDt=dt) {
     this.spring.update(feet);
     this.fireworks.update(feet,dt,reduced,night);
     const trail=this.spring.group,sky=this.fireworks.points;
@@ -489,16 +621,7 @@ export class Settlements {
         region.firstArrival = false;
         this.group.add(region.scenery.group);
       }
-      if(distance<66 && !region.people) {
-        region.people=region.standby ?? new Locals(town ? merchants : courtiers,this.compact,this.ensureLocalShapes(),this.localPaint);
-        region.standby=null;
-        this.group.add(region.people.group);
-      }
-      if(distance>116 && region.people) {
-        this.group.remove(region.people.group);
-        region.people.dispose();
-        region.people=null;
-      }
+      this.updatePeople(region,distance);
       // Detached districts skip rendering, matrix traversal and animation.
       // Re-enter at the original approach distance, not the eviction margin.
       if(distance>range+70) {
@@ -518,20 +641,27 @@ export class Settlements {
       } else if(region.scenery?.group.parent===this.group) {
         region.scenery.update?.(reduced ? 0 : dt, feet);
       }
-      region.people?.update(feet,dt,reduced,this.speaker);
+      region.people?.update(feet,peopleDt,reduced,this.speaker);
     }
   }
   dispose() {
     this.stopInitial?.();
     this.stopInitial = undefined;
+    this.stopTextures?.();
+    this.stopTextures=undefined;
+    this.pendingRigs.clear();
     this.spring.dispose();
     this.fireworks.dispose();
     for(const region of this.regions) {
+      region.stopApproach?.();
+      region.stopApproach=undefined;
       region.data.dispose();
-      region.standby?.dispose();
+      region.standby?.dispose(this.pendingRigs);
       region.standby=null;
-      region.people?.dispose();
+      region.people?.dispose(this.pendingRigs);
       region.people=null;
+      region.crowd=null;
+      region.rigs.length=0;
       region.building?.dispose();
       region.building=null;
       region.scenery?.dispose();
@@ -542,6 +672,9 @@ export class Settlements {
       this.localShapes[i]=null;
     }
     this.localPaint.dispose();
+    this.bird?.geometry.dispose();
+    this.bird?.material.dispose();
+    this.bird=undefined;
     this.group.clear();
   }
 }

@@ -6,7 +6,7 @@ import {
 } from '@/world/rpg/rankingSystem';
 import { ladderPool } from '@/world/rpg/pvpMatchmaking';
 import {
-  BATTLE_ACHIEVEMENTS, checkBattleAchievements, computeStats, readStore,
+  BATTLE_ACHIEVEMENTS, checkBattleAchievements, computeStats, readStore, replaySteps,
   type BattleRecord,
 } from '@/world/rpg/battleRecord';
 import './pvp-ranking.css';
@@ -29,7 +29,7 @@ function formatDate(ms: number): string {
 function RecordReplay({ record }: { record: BattleRecord }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
-  const steps = useMemo(() => [...record.steps].sort((a, b) => a.turn - b.turn), [record]);
+  const steps = useMemo(() => replaySteps(record), [record]);
   const shown = open ? steps.slice(0, cursor) : [];
   return (
     <div className="prk-replay">
@@ -40,6 +40,8 @@ function RecordReplay({ record }: { record: BattleRecord }) {
       >
         {record.won ? '胜' : '负'} · {record.mode === 'pvp' ? 'PVP' : '训练师'} ·
         对手 {record.opponent} · {formatDate(record.endedAt)}
+        {typeof record.seconds === 'number' ? ' · ' + record.seconds.toFixed(1) + ' 秒'
+          : typeof record.turns === 'number' ? ' · ' + record.turns + ' 回合' : ''}
         {record.ratingDelta !== undefined ? ` · MMR ${record.ratingDelta >= 0 ? '+' : ''}${record.ratingDelta}` : ''}
         {open ? ' ▾' : ' ▸'}
       </button>
@@ -47,7 +49,8 @@ function RecordReplay({ record }: { record: BattleRecord }) {
         <div className="prk-replay__steps">
           {shown.map((step, i) => (
             <div key={i} className={step.side === 'player' ? 'prk-log__ally' : 'prk-log__foe'}>
-              T{step.turn} {step.text}
+              {typeof step.seconds === 'number' ? step.seconds.toFixed(1) + ' 秒' : '第 ' + step.turn + ' 回合'}
+              {' · '}{step.side === 'player' ? '我方' : '对方'} · {step.text}
             </div>
           ))}
           {cursor < steps.length ? (

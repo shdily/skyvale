@@ -27,7 +27,38 @@ try {
       await page.waitForTimeout(320);
       const result = await page.evaluate(()=>{
         const faults=[], zones={};
-        const controls = '.room-guide button,.world__target-bar button,.world__hud-actions button,.world__companion-ability,.world__interact-prompt';
+        const portrait=matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width:700px)').matches;
+        const curtain=document.querySelector('dialog.turn-phone:modal');
+        // A rotated phone intentionally pauses the world and moves all input
+        // to a modal until landscape returns. Check the active surface and
+        // prove that it really blocks the controls behind it.
+        if(portrait) {
+          if(!curtain || !curtain.querySelector('h1')?.innerText.includes('横屏'))
+            return {zones,faults:['missing landscape instructions']};
+          const boxes=[...curtain.querySelectorAll('button,h1,small,p')];
+          let active=0;
+          for(const el of boxes) {
+            const r=el.getBoundingClientRect();
+            if(!r.width || !r.height)continue;
+            if(r.left<-.1 || r.right>innerWidth+.1 || r.top<-.1 || r.bottom>innerHeight+.1)
+              faults.push('offscreen '+el.innerText);
+            if(el.matches('button')) {
+              active++;
+              if(r.width<43.95 || r.height<43.95)faults.push('size '+el.innerText);
+              if(!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))faults.push('covered '+el.innerText);
+            }
+          }
+          for(const el of document.querySelectorAll('.room-guide button,.adventure-controls button,.world__companion-ability')) {
+            const r=el.getBoundingClientRect();
+            if(r.width && r.height && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+              faults.push('input escaped portrait guard');
+          }
+          if(document.fullscreenEnabled && !document.fullscreenElement && !active)faults.push('no fullscreen action');
+          zones.portrait=[innerWidth,innerHeight,active];
+          return {zones,faults};
+        }
+        if(curtain)faults.push('orientation guard still open');
+        const controls = '.room-guide button,.world__target-bar button,.world__hud-actions button,.world__companion-ability,.world__interact-prompt,.adventure-controls__actions button';
         for(const el of document.querySelectorAll(controls)){
           const r=el.getBoundingClientRect();
           if (!r.width || !r.height) continue;
@@ -43,6 +74,8 @@ try {
           zones[selector]=[r.x,r.y,r.width,r.height].map(Math.round);
           if(el.scrollWidth>el.clientWidth+1)faults.push('overflow '+selector);
         }
+        if(document.querySelector('.world__interact-prompt[data-return]') && matchMedia('(pointer:coarse)').matches &&
+           !document.querySelector('.adventure-controls__dodge')?.getClientRects().length)faults.push('dodge hidden at exit');
         const partner=zones['.world__companion-actions'];
         // In the 844x390 touch traversal the right pad reaches x=690 in the
         // grotto. Leave its rim and a finger's width of stone in view.
@@ -67,6 +100,7 @@ try {
       const id=room.id;
       await page.evaluate(id=>window.__worldEnterSanctuary(id,true),id);
       await guide.waitFor();
+      const canvas=await page.locator('.world__canvas canvas').first().elementHandle();
       const sizes=mobile?[[844,390],[667,375],[390,844],[320,640]]:[[1920,1080]];
       for(const [width,height] of sizes){
         await page.setViewportSize({width,height});
@@ -74,6 +108,12 @@ try {
       }
       const w=mobile?844:1920;
       await page.setViewportSize({width:w,height:mobile?390:1080});
+      if(mobile) {
+        await shot(id+'-'+w+'-resumed');
+        assert.ok(await canvas.evaluate(el=>el.isConnected && el===document.querySelector('.world__canvas canvas')));
+        assert.equal(await page.evaluate(()=>window.__worldPerf.sanctuaryId),id);
+      }
+      await canvas.dispose();
       await use(choice);
       await guide.locator('.room-modes__panel').waitFor();
       await page.screenshot({path:join(out,id+'-'+w+'-choose.png')});

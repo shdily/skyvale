@@ -35,7 +35,7 @@ for(const name of list.split(',')){
   try{
     const page=await browser.newPage({viewport,screen:viewport,isMobile:true,hasTouch:true,deviceScaleFactor:+scale});
     page.on('pageerror',e=>row.errors.push(e.message));
-    page.on('console',m=>{if(m.type()==='error')row.errors.push(m.text().slice(0,290))});
+    page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|Shader Error|context lost/i.test(m.text()))row.errors.push(m.text().slice(0,290))});
     await page.addInitScript(()=>{
       Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>4});
       Object.defineProperty(navigator,'deviceMemory',{get:()=>4});
@@ -52,6 +52,7 @@ for(const name of list.split(',')){
           const result=render.apply(this,arguments);
           if(!r.domElement.matches('.world__canvas canvas'))return result;
           if(target?.depthTexture&&camera.isPerspectiveCamera&&target.texture.type===1016&&target.width===r.domElement.width){
+            if(target.height!==r.domElement.height)throw Error('World HDR height mismatch');
             drawAt=start;
             hdr=target.texture;
             const a=camera.matrixWorld.elements;

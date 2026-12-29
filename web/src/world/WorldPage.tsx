@@ -1,13 +1,17 @@
 import { playtest, switchPlayMode } from '@/app/playtest';
-import { prepareTravelChart } from './ui/travelRelief';
+import { cancelTravelChart, prepareTravelChart } from './ui/travelRelief';
 import { FlatAtlas } from './ui/FlatAtlas';
 import { TravelChart, TravelSheetSwitch, type ChartSite } from './ui/TravelChart';
 import { AdventureAudio } from './adventureAudio';
-import { beginBattle, prepareFighter, type PetBattle } from './combat/petBattle';
-import { DuelView } from './combat/DuelView';
-import { PetBattlePanel } from './ui/PetBattlePanel';
+import { beginBattle, prepareFighter } from './combat/petBattle';
+import { createPortal } from 'react-dom';
+import { ActionArena } from './combat/ActionArena';
+import { fieldMatch, wildMatch } from './combat/actionMatches';
+import type { ActionStart } from './combat/actionTypes';
+import { ActionHud } from './ui/ActionHud';
+import './ui/arena-active.css';
 import { WorldPreferences } from './ui/WorldPreferences';
-import { formatWorldKey, useWorldPreferences } from './ui/worldPreferenceStore';
+import { formatWorldKey, useWorldPreferences, updateWorldPreferences } from './ui/worldPreferenceStore';
 import { appSave, readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { BRAND } from '@/app/brand';
 import { ASSET_TIER } from './nodes/assetRegistry';
@@ -39,7 +43,8 @@ import {
 import { CLOCKS, RegionalSky, readClock, windowLight, type TimeOfDay } from './render/regionalSky';
 import { WeatherSystem } from '@/world/render/WeatherSystem';
 import { GrandWorldLandmarks } from '@/world/render/GrandWorldLandmarks';
-import { createSunlitEscarpment, type SunlitEscarpmentHandle } from '@/world/render/sunlitEscarpment';
+import { assembleSunlitEscarpment, primeEscarpment, cancelEscarpment,
+  type SunlitEscarpmentHandle } from '@/world/render/sunlitEscarpment';
 import {
   CosmicDustMotes,
   SciFiLightingRig,
@@ -51,23 +56,30 @@ import {
   RidgeWaterfalls,
   GoldenKnowledgeRoads,
   MacroContinentTerrain,
+  primeTerrainGeometry,
+  cancelTerrainGeometry,
   sampleContinentHeight,
   MacroHeroLandmarks,
   PineAndCrystalGroves,
   SectorWarpGates,
 } from '@/world/render/macroTerrain';
 import { bindTerrainHorizon } from './render/terrainHorizon';
+import { StartupResources, startWorld } from './render/worldStartup';
 import { FrustumScheduler } from '@/world/render/FrustumScheduler';
-import { GroundTravelController, glideSeconds } from '@/world/render/GroundTravelController';
+import { GroundTravelController, glideSeconds, waterSurfaceAt } from '@/world/render/GroundTravelController';
 import { HERO_PAVING, SUMMIT } from '@/world/render/heroSites';
 import { AdventureCommons } from '@/world/render/AdventureCommons';
+import { LakeLanding } from './render/lakeLanding';
 import { ADVENTURE_CAMPS, ADVENTURE_GATES, HARBOR_MEADOW } from '@/world/render/adventureLocations';
+import { arrivalView } from './graph/arrivalViews';
 import { DataStarfield, BackpropAurora, NanStorm } from '@/world/render/cosmos';
 import type { LandmarkNode } from '@/world/nodes/LandmarkNodes';
 import { createLandmark } from '@/world/nodes/FrontierMonuments';
 import { VisitingPartner } from './nodes/VisitingPartner';
 import { PARTNER_ACTION_SECONDS, type PartnerAction } from './nodes/partnerActions';
-import { PartnerGestures } from './ui/PartnerGestures';
+import { PartnerGestures, type PartnerSceneAction } from './ui/PartnerGestures';
+import { PartnerScene } from './render/partnerScene';
+import { GestureCamera } from './render/gestureCamera';
 import { inferRole } from './rpg/rosterFighter';
 import { PlayerAdventurer } from '@/world/nodes/PlayerAdventurer';
 import { NpcNode } from '@/world/nodes/NpcNodes';
@@ -83,21 +95,39 @@ import {
   type WorldIslandDef,
   type WorldSectorDef,
 } from '@/world/graph/worldContent';
-import { CITY_WARP, PLATFORMS, windActionLabel, windBearing, windDeck, windInstrument, windObjective, type WindAction } from './graph/windReach';
+import { CITY_WARP, INSTRUMENTS, windActionLabel, windBearing, windDeck, windInstrument, windObjective, type WindAction } from './graph/windReach';
+import { SkyCapital } from './render/SkyCapital';
+import { skyArrival } from './render/skyArrival';
+import { SKY_STOPS, SKY_PORTS, skyBearing, skyDistrict, skyHint, skyPort, windExitBearing, type SkyPort, type SkyStop } from './graph/skyTrail';
 import { WindCity } from './render/WindCity';
 import { CrownHorizon } from './render/CrownHorizon';
-import { sampleWind } from '@/app/gameState';
+import { sampleWind, discoverSkyIsland } from '@/app/gameState';
 import { HallSignals } from './render/HallSignals';
 import { HallTrial } from './ui/HallTrial';
 import { MECHANISMS } from './rpg/hallStudies';
-import { crowdsLodge, deskAt, type LodgeSite } from './render/lodgeSites';
+import { crowdsLodge, deskAt, nearLodge, type LodgeSite } from './render/lodgeSites';
 import { HALL_STOPS, HALL_REACH, hallAt, type HallStop } from './graph/hallStops';
 import { FrontierLandmarks } from './render/FrontierLandmarks';
 import { FarRanges } from './render/FarRanges';
 import { Settlements } from './render/Settlements';
 import { RoamingPets, type RoamingSpot } from './render/RoamingPets';
+import { WanderingFriends, type WanderingFriend } from './nodes/WanderingFriends';
+import { nearbyTrailVisit, type TrailVisit } from './render/trailVisits';
+import { FORAGE_SITES, FORAGE_REACH, type ForageSite } from './graph/forageSites';
+import { ForageWorld } from './render/ForageWorld';
+import { SECRET_SITES, SECRET_POND_WATER, type SecretSite } from './graph/secretSites';
+import { SecretWorld } from './render/SecretWorld';
+import { SecretCelebration } from './render/SecretCelebration';
+import { SecretEncounter } from './ui/SecretEncounter';
+import { SecretJournal } from './ui/SecretJournal';
+import { finishDiscovery, type DiscoveryReceipt } from '@/app/gameState';
+import { MerchantStalls, type MerchantStall } from './render/MerchantStalls';
+import { StreetMargins } from './render/StreetMargins';
+import { readTradeLedger } from './state/tradeLedger';
+import { gatherHerb } from './state/workshop';
+import { ITEMS, type ItemId } from './state/items';
 import { ROAMING_SPOTS } from './render/roamingCatalog';
-import { citizenAt, citizenObstacles, type Citizen } from './render/citizens';
+import { citizenAt, citizenFeet, citizenObstacles, type Citizen } from './render/citizens';
 import { FAR_SITES, FRONTIER_SITES, SETTLEMENTS, settlementAt } from '@/world/graph/outerRanges';
 import { hikeArrival, HIKE_REACH, HIKE_REWARD, resumeHike, RIDGE_HIKE, type HikeStop } from './rpg/ridgeHike';
 import { EXPEDITION_PLACES, expeditionStageAt, PREVIOUS_SOUTH_EDGE } from '@/world/graph/expeditionLayout';
@@ -182,6 +212,9 @@ import { HabitatTrails } from './render/HabitatTrails';
 import { RiverCascades } from './render/RiverCascades';
 import { GorgeWater } from './render/GorgeWater';
 import { GorgeRockRims } from './render/GorgeRockRims';
+import { LakeFalls } from './render/lakeFalls';
+import { LakeHabitat } from './render/lakeHabitat';
+import { CliffFlocks } from './render/CliffFlocks';
 import { RiparianDetails } from './render/RiparianDetails';
 import { renderedGround } from './render/renderedGround';
 import { WildCapture, type WildCaptureControls } from './ui/WildCapture';
@@ -197,7 +230,7 @@ import { CITY_STOPS, CITY_VISITS, COURSES, SERVICE_NAME, hostsByPerson, serviceF
 import { TownTrail } from './render/TownTrail';
 import { finishCommission } from '@/app/gameState';
 import { TREASURE_SITES, readTreasure, type TreasureAction, type TreasureSite, type TreasureResult } from './rpg/treasure';
-import { TreasureWorld } from './render/TreasureWorld';
+import { TreasureWorld, TREASURE_REACH } from './render/TreasureWorld';
 import { TreasureJournal } from './ui/TreasureJournal';
 import { springObstacles } from './render/springTrail';
 import { watchPlayInput } from './ui/playInput';
@@ -206,18 +239,16 @@ import type { RunId } from './rpg/townLife';
 import { encounterSeed, rollEncounter, regionById, type WildEncounter } from './rpg/sectorRegions';
 import { expandedSpeciesById } from './rpg/petStats';
 // T08 · 世界战斗（野外精灵 vs 野外异象）：引擎纯函数 + 队伍适配器 + 战斗面板。
-import { beginWorldBattle, spawnWildFoe, type WorldBattleState, type WorldRewardResult } from './combat/worldBattle';
+import { applyWorldRewards, beginWorldBattle, spawnWildFoe } from './combat/worldBattle';
 import { prepareRosterFighter } from './rpg/rosterFighter';
-import type { PetInstance } from './rpg/petBreeding';
-import { WorldBattlePanel } from './ui/WorldBattlePanel';
-// 任务16 · 旅人切磋入口：列表 + 回合战斗 + 奖励落盘（独立 HUD 按钮挂载，避开伙伴中心区间）。
+// 任务16 · 旅人切磋入口：列表 + 即时战斗 + 奖励落盘（独立 HUD 按钮挂载，避开伙伴中心区间）。
 import { TrainerPanel } from './ui/TrainerPanel';
 import { todayKey } from './state/dailyQuests';
 import { RegionPicker } from './ui/RegionPicker';
 import { WildMeetPanel } from './ui/WildMeetPanel';
 import { WildMeetHud } from './ui/WildMeetHud';
 import {
-  COMPANION_ABILITY_LABELS, COMPANION_MAX_RANK, FOUNDATION_ID, MODEL_COMPANIONS, companionById, companionPower, companionTrainCost,
+  COMPANION_ABILITY_LABELS, COMPANION_MAX_RANK, FOUNDATION_ID, MODEL_COMPANIONS, companionById, fieldCompanionPower, companionTrainCost,
 } from './rpg/modelCompanions';
 import { evolutionAbility } from './rpg/evolution';
 import { SanctuaryHUD } from './ui/SanctuaryHUD';
@@ -233,11 +264,14 @@ import './ui/amber-surfaces.css';
 import { FieldBearing, FieldParty, useFieldLayout } from './ui/FieldParty';
 import { MenuIcon } from './ui/VoyageIcon';
 import './ui/field-hud.css';
+import './ui/field-prompt-shadow.css';
 import './ui/field-atlas.css';
 import './ui/field-panels.css';
 import './ui/island-colours.css';
 import './ui/storybook.css';
 import './ui/sky-clock.css';
+import './ui/traveller-dialogs.css';
+import './ui/trail-receipt.css';
 import { ScenePassage, useScenePassage } from './ui/ScenePassage';
 
 const FIELD_PLACES = [...WILD_HABITATS, ...FIELD_TRIALS];
@@ -281,7 +315,18 @@ type TreasureStop = Pick<TreasureSite, 'id' | 'name' | 'x' | 'z' | 'hint' | 'sec
 function treasureStop({ id, name, x, z, hint, sectorId }: TreasureSite): TreasureStop {
   return { id, name, x, z, hint, sectorId, treasure: true };
 }
-type TrackedPlace = TreasureStop | (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop | CityStop | typeof HARBOR_MEADOW;
+function forageStop(site: ForageSite) {
+  const name = ITEMS[site.itemId].name;
+  return { ...site, name, forage: true as const, hint: site.place + ' · 在发光的植株旁采集 ' + name + ' ×' + site.count };
+}
+const FORAGE_STOPS = FORAGE_SITES.map(forageStop);
+const SECRET_ACTIONS = {prism:'折光寻虹',beacon:'回应灯号',trail:'循迹寻宝',garden:'唤蝶开花',chime:'拨响风铃',pond:'引鱼跃水'};
+const SECRET_STOPS = SECRET_SITES.map(site => ({
+  id:site.id, name:site.name, x:site.x, z:site.z, hint:site.hint, secret:true as const,
+  deck:site.y == null ? undefined : skyDistrict({x:site.x,y:site.y,z:site.z}),
+}));
+const UNDISCOVERED: readonly string[] = [];
+type TrackedPlace = SkyStop | (typeof SECRET_STOPS)[number] | TreasureStop | ReturnType<typeof forageStop> | (typeof SETTLEMENTS)[number] | (typeof FRONTIER_SITES)[number] | FieldPlace | GatePlace | VistaPlace | SanctuaryPlace | HallStop | typeof CITY_WARP | HikeStop | CityStop | typeof HARBOR_MEADOW;
 const FIELD_REACH = 5;
 
 function nearestFieldPlace(x: number, z: number): FieldPlace | null {
@@ -322,8 +367,12 @@ function radarTrail(place: VistaPlace): string {
 interface PartnerVisit {
   id: string;
   ability: BaseCompanion['ability'];
-  action: PartnerAction;
+  action?: PartnerAction;
+  /** A player-invited individual stays until the tray is closed. */
+  guestLabel?: string;
   shiny?: boolean;
+  uid?: string;
+  dismiss?: () => void;
 }
 
 function activeFieldAssist(world:WorldRefs) {
@@ -344,11 +393,52 @@ function fieldPartner(world: WorldRefs) {
   return world.foundationEquipped ? world.foundation : world.modelCompanion;
 }
 
+// Cancel both sides before reusing a companion's scene node or pausing
+// the field for a duel. A newly selected visitor queues its own cue below.
+function cancelFieldGesture(world: WorldRefs, dismissVisitor = true) {
+  world.partnerScene?.cancel();
+  world.gestureCamera?.reset();
+  world.incomingGuest = undefined;
+  world.pendingGesture = undefined;
+  if (dismissVisitor) world.returnGesture = undefined;
+  world.adventurer.cancelPartnerAction();
+  world.modelCompanion.cancelInteraction();
+  world.foundation.cancelInteraction();
+  world.visitRemaining = undefined;
+  if (dismissVisitor && world.scenePartner?.dismiss) {
+    // A guest may still be waiting for its asset when the rider leaves.
+    // Releasing both the actor and its request also clears the contact mark.
+    world.visitor.select();
+    world.scenePartner.dismiss();
+  }
+}
+
+function contactRequiresLanding(cruise: GroundTravelController, action?: PartnerAction | null) {
+  return (action === 'pet' || action === 'feed' || action === 'highFive') &&
+    (!canMeetOnFoot(cruise) || cruise.immersion >= .54);
+}
+
 function advancePartner(world: WorldRefs, dt: number, reduced: boolean) {
   const visitor = world.visitor;
+  const active = world.pendingGesture ?? (visitor.present ? visitor.partnerAction : fieldPartner(world).partnerAction);
+  if (contactRequiresLanding(world.cruise, active)) {
+    cancelFieldGesture(world);
+    return;
+  }
   if (visitor.present) visitor.update(dt, reduced);
   const action = world.pendingGesture;
-  if (!action) return;
+  if (!action) {
+    // Count only active animation time. Cold loading, paused menus and a hidden
+    // tab must not use up a visitor's greeting before it has even begun.
+    if (world.scenePartner?.dismiss && !world.scenePartner.guestLabel && world.visitRemaining !== undefined) {
+      world.visitRemaining -= dt;
+      if (world.visitRemaining <= 0) {
+        world.visitRemaining = undefined;
+        world.scenePartner.dismiss();
+      }
+    }
+    return;
+  }
   if (visitor.present) {
     if (!visitor.ready) return;
     visitor.play(action);
@@ -356,16 +446,17 @@ function advancePartner(world: WorldRefs, dt: number, reduced: boolean) {
   } else {
     const pet = fieldPartner(world);
     if (!pet.group.visible || (pet.hd && !pet.hd.root.visible)) return;
-    if (pet.interactWithPlayer(action, world.adventurer.group)) {
-      world.adventurer.interactWithPartner(action, pet.group, pet.interactionLift(action));
-    }
+    if (!pet.interactWithPlayer(action, world.adventurer.group)) return;
+    world.adventurer.interactWithPartner(action, pet.group, pet.interactionLift(action));
   }
+  if (world.scenePartner?.dismiss && !world.scenePartner.guestLabel) world.visitRemaining = PARTNER_ACTION_SECONDS[action] + .28;
   world.pendingGesture = undefined;
 }
 
 interface WorldRefs {
   manager: Scene3DManager;
   cruise: GroundTravelController;
+  trailFloor: (x: number, z: number) => number;
   adventurer: PlayerAdventurer;
   modelCompanion: ModelCompanion;
   foundation: FoundationCompanion;
@@ -373,7 +464,10 @@ interface WorldRefs {
   fieldAssist?: BaseCompanion;
   shownCompanion?: BaseCompanion;
   pendingGesture?: PartnerAction;
+  returnGesture?: { id:string; action:PartnerAction };
   scenePartner?: PartnerVisit;
+  incomingGuest?: number;
+  visitRemaining?: number;
   assistUntil?: number;
   foundationEquipped: boolean;
   fieldSites: CompanionFieldSites;
@@ -403,10 +497,18 @@ interface WorldRefs {
   escarpment: SunlitEscarpmentHandle;
   sky: SciFiSkyDome;
   commons: AdventureCommons;
+  lakeLanding: LakeLanding;
   settlements: Settlements;
   frontier: FrontierLandmarks;
   farRanges: FarRanges;
   roamingPets: RoamingPets;
+  wanderingFriends: WanderingFriends;
+  forage: ForageWorld;
+  secrets: SecretWorld;
+  festival: SecretCelebration;
+  shops: MerchantStalls;
+  partnerScene: PartnerScene;
+  gestureCamera: GestureCamera;
   wildHud: WildMeetHud;
   treasure: TreasureWorld;
   townTrail: TownTrail;
@@ -472,7 +574,7 @@ function endHabitatView(world: WorldRefs): void {
 }
 
 function placeAtCamp(cruise: GroundTravelController, camp: (typeof ADVENTURE_CAMPS)[string]): void {
-  cruise.placeAt(camp.x + 1.65, camp.z + camp.arrivalOffsetZ, 0);
+  cruise.placeAt(camp.x + 1.65, camp.z + camp.arrivalOffsetZ, camp.arrivalOffsetZ < 0 ? Math.PI : 0);
 }
 
 // Chart actions, log shortcuts and deep links must obey the same travel
@@ -508,11 +610,17 @@ function nearbyGateIndex(x: number, z: number): number {
 
 type NearbyInteraction =
   | { kind: 'treasure'; target: TreasureSite }
+  | { kind: 'forage'; target: ForageSite }
+  | { kind: 'secret'; target: SecretSite }
+  | { kind: 'wayside'; target: TrailVisit }
   | { kind: 'citizen'; target: Citizen }
+  | { kind:'merchant'; target: MerchantStall }
   | { kind: 'wildling'; target: RoamingSpot }
+  | { kind: 'wanderer'; target: WanderingFriend }
   | { kind: 'lodge'; target: LodgeSite }
   | { kind: 'hall'; target: HallStop }
   | { kind: 'wind'; target: WindAction }
+  | { kind:'lift'; target:SkyPort }
   | { kind: 'field'; target: FieldPlace }
   | { kind: 'gate'; target: number }
   | { kind: 'sanctuary'; target: SanctuaryDef }
@@ -530,7 +638,9 @@ function pauseRoomWork(world: WorldRefs) {
 }
 
 function prepareSanctuary(world: WorldRefs, def: SanctuaryDef, reduceMotion: boolean, drip: () => void) {
-  const stage = new SanctuaryStage(def.id, reduceMotion, handheldSurface(), false, drip);
+  // Touch and smaller memory budgets only change preparation cadence.
+  // Every sanctuary keeps the complete geometry, lighting and bloom.
+  const stage = new SanctuaryStage(def.id, reduceMotion, false, false, drip);
   // A walk starts preheating well outside the prompt. A direct landing
   // lets the passage handle linking if the player chooses to go inside.
   const position = world.cruise.getPlayerPosition(new THREE.Vector3());
@@ -660,10 +770,10 @@ function canUseChart(phase: WorldPhase) {
 
 // The lens may be behind a different ruin. Probe on the selected ruin's
 // walkable rim, using the camera only to choose the preferred side.
-function stationLanding(world: WorldRefs, station: WorldIslandDef) {
+function stationLanding(world: WorldRefs, station: WorldIslandDef, approachTurn = 0) {
   const [x,,z] = station.position;
   const eye = world.stationViews.get(station.id)!.position;
-  const yaw = Math.atan2(eye.x - x, eye.z - z);
+  const yaw = Math.atan2(eye.x - x, eye.z - z) + approachTurn;
   const reach = stationExclusionRadius(station) + 6;
   const matches = (px: number, pz: number) => nearestStation(px, pz) === station;
   return world.cruise.outdoorApproach(x, z, reach, yaw, (px,pz) =>
@@ -674,6 +784,10 @@ function stationLanding(world: WorldRefs, station: WorldIslandDef) {
     ?? world.cruise.outdoorApproach(x, z, reach, yaw, matches);
 }
 
+function canMeetOnFoot(cruise: GroundTravelController) {
+  return !cruise.flying && !cruise.companionFlying && !cruise.gliding && !cruise.jumping && !cruise.climbing;
+}
+
 function resolveNearbyInteraction(
   world: WorldRefs,
   feet: THREE.Vector3,
@@ -682,6 +796,7 @@ function resolveNearbyInteraction(
   selectedId: string | null,
   station: WorldIslandDef | null,
   previous: NearbyInteraction | null,
+  speaker?: Citizen | null,
 ): NearbyInteraction | null {
   if (world.lockedEnemyId || world.trial.id || world.cruise.companionFlying || world.inspectingRegion) return null;
   if (world.sanctuary) {
@@ -694,13 +809,33 @@ function resolveNearbyInteraction(
   }
   const { x, z } = feet;
   const distance = (point: { x: number; z: number }) => Math.hypot(x - point.x, z - point.z);
-  if (!world.cruise.gliding && !world.cruise.flying && !world.townTrail.run && !world.cruise.jumping) {
+  if (!world.townTrail.run && canMeetOnFoot(world.cruise)) {
+    const port=skyPort(feet,world.cruise.inSkyCapital);
+    if (port) return {kind:'lift',target:port};
+    if (!world.lockedEnemyId && !world.trial.id && !world.cruise.skyTransit && !speaker) {
+      const secret = world.secrets?.nearby(feet);
+      if (secret) return {kind:'secret', target:secret};
+    }
+  }
+  // Never offer a chest or merchant several hundred metres below the player.
+  if (world.cruise.inSkyCapital || world.cruise.skyTransit) return null;
+  if (canMeetOnFoot(world.cruise) && !world.townTrail.run) {
     const treasure = world.treasure.nearby(feet);
     if (treasure) return { kind: 'treasure', target: treasure };
+    const herb = world.forage?.nearby(feet);
+    if (herb) return { kind: 'forage', target: herb };
   }
   const animal = !world.cruise.gliding && world.roamingPets.nearby(feet);
   if (animal) return { kind:'wildling', target:animal };
-  const citizen = citizenAt(x,z);
+  if (canMeetOnFoot(world.cruise) && !world.cruise.riding && !world.lockedEnemyId && !world.trial.id && !world.townTrail.run) {
+    const friend = world.wanderingFriends?.nearby(feet);
+    if (friend) return { kind: 'wanderer', target: friend };
+  }
+  const citizen = canMeetOnFoot(world.cruise) && citizenAt(x, z, speaker);
+  if (canMeetOnFoot(world.cruise) && !world.townTrail.run && !speaker) {
+    const stall=world.shops?.nearby(feet);
+    if (stall) return {kind:'merchant',target:stall};
+  }
   if (citizen && !world.cruise.companionFlying && !world.trial.id && !world.lockedEnemyId)
     return { kind:'citizen', target:citizen };
   const desk = deskAt(x,z);
@@ -758,7 +893,13 @@ function resolveNearbyInteraction(
   const trail = WILD_HABITATS.find((site) => !owned[site.petId] && distance(site) <= HABITAT_TRAIL_REACH);
   if (trail) return { kind: 'trail', target: trail };
   if (npc) return { kind: 'npc', target: npc };
-  return station && station.id !== selectedId ? { kind: 'station', target: station } : null;
+  if (station && station.id !== selectedId) return { kind: 'station', target: station };
+  if (!speaker && !world.townTrail.run && canMeetOnFoot(world.cruise) && world.cruise.immersion < .005) {
+    const focus = world.roamingPets.observe(feet, world.manager.camera);
+    const visit = nearbyTrailVisit(feet, world.trailFloor, focus, world.roamingPets.group.children);
+    if (visit) return { kind: 'wayside', target: visit };
+  }
+  return null;
 }
 
 function sameInteraction(a: NearbyInteraction | null, b: NearbyInteraction | null): boolean {
@@ -801,27 +942,6 @@ function MissionSwitch({ step, memory }: {step: number; memory: {current: number
   );
 }
 
-// A checkpoint supplies the teardown for a partially assembled world. Give
-// the compositor one paint while the terrain links, even on cached re-entry.
-// Cancelling during that paint must not build the rest of the scene.
-function startWorld(build: () => Generator<VoidFunction, void | VoidFunction>) {
-  const steps = build();
-  let frame = 0;
-  let release: void | VoidFunction;
-  function advance() {
-    const step = steps.next();
-    release = step.value;
-    if (!step.done) frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(advance);
-    });
-  }
-  // Let the progress screen reach the compositor before creating WebGL.
-  frame = requestAnimationFrame(() => { frame = requestAnimationFrame(advance); });
-  return () => {
-    cancelAnimationFrame(frame);
-    release?.();
-  };
-}
 
 type WorldPageProps = {
   onProgress: (percent: number) => void;
@@ -829,8 +949,41 @@ type WorldPageProps = {
   onAssetFailure: (error: Error, id: string) => void;
 };
 
-export async function prepareWorld() {
-  await prepareAppearance(activeAppearance(getGameSnapshot().travellerId));
+export async function prepareWorld(signal?: AbortSignal) {
+  if (signal?.aborted) return;
+  signal?.addEventListener('abort', cancelTerrainGeometry, { once: true });
+  signal?.addEventListener('abort', cancelEscarpment, { once: true });
+  primeEscarpment();
+  await Promise.all([
+    primeTerrainGeometry(handheldSurface()),
+    prepareAppearance(activeAppearance(getGameSnapshot().travellerId)),
+  ]);
+}
+
+function applyMotionPreference(world: WorldRefs, reduceMotion: boolean) {
+  world.terrain.setReduceMotion(reduceMotion);
+  world.treasure.setReduceMotion(reduceMotion);
+  world.cascades.setReduceMotion(reduceMotion);
+  world.gorgeWater.setReduceMotion(reduceMotion);
+  world.ridgeWaterfalls.setReduceMotion(reduceMotion);
+  world.dragon.setReduceMotion(reduceMotion);
+  world.roads.setReduceMotion(reduceMotion);
+  world.gates.setReduceMotion(reduceMotion);
+  world.arenas.setReduceMotion(reduceMotion);
+  world.groves.setReduceMotion(reduceMotion);
+  world.grandLandmarks.setReduceMotion(reduceMotion);
+  world.sky.setReduceMotion(reduceMotion);
+  setPainterlyReducedMotion(reduceMotion);
+  world.cruise.setReduceMotion(reduceMotion);
+  world.adventurer.setReduceMotion(reduceMotion);
+  world.motes.setReduceMotion(reduceMotion);
+  world.starfield.setReduceMotion(reduceMotion);
+  world.weatherSystem.setReduceMotion(reduceMotion);
+  world.sanctuaryPortals.setReduceMotion(reduceMotion);
+  world.sanctuary?.setReduceMotion(reduceMotion);
+  for (const node of world.islands.values()) node.setReduceMotion(reduceMotion);
+  for (const npc of world.npcs.values()) npc.setReduceMotion(reduceMotion);
+  for (const e of world.enemies.values()) e.setReduceMotion(reduceMotion);
 }
 
 export function WorldPage(props: WorldPageProps) {
@@ -875,7 +1028,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const [machine, dispatch] = useReducer(worldReducer, INITIAL_WORLD_STATE);
   const [ready, setReady] = useState(false);
   const [display, setDisplay] = useState<'lost' | 'restoring' | 'ready'>('ready');
-  const [showTiming,setShowTiming]=useState(()=>new URLSearchParams(location.search).get('fps')==='1');
+  const [timingQuery,setTimingQuery]=useState(()=>new URLSearchParams(location.search).get('fps')==='1');
+  const showTiming = prefs.showFps || timingQuery;
+  const setShowTiming = (enabled:boolean) => {
+    setTimingQuery(false);
+    updateWorldPreferences({showFps:enabled});
+  };
   const { arrival, arrive } = useScenePassage();
   const [portalProgress, setPortalProgress] = useState(12);
   const [webgl, setWebgl] = useState(true);
@@ -896,6 +1054,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const [weather, setWeather] = useState<WeatherPreset>(climate.weather);
   const [district,setDistrict]=useState(climate.current.name);
   const [onWindDeck, setOnWindDeck] = useState(false);
+  const [cloudDistrict, setCloudDistrict] = useState('');
+  const [skyHigh, setSkyHigh] = useState(false);
+  const skyAltimeter = useRef<HTMLSpanElement>(null);
   const [townName, setTownName] = useState<string>();
   useEffect(() => { audio.setScene(sectorId, weather); }, [audio, sectorId, weather]);
   useEffect(() => { audio.setVolumes(prefs.volumes); }, [audio, prefs.volumes]);
@@ -918,9 +1079,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     };
   }, [audio]);
   useEffect(() => {
-    worldRef.current?.cruise.setLookSensitivity(prefs.sensitivity);
+    worldRef.current?.cruise.setLookSensitivity(prefs.sensitivity,prefs.touchSensitivity,prefs.invertY);
     worldRef.current?.cruise.setBindings(prefs.keys);
-  }, [prefs.sensitivity, prefs.keys, ready]);
+  }, [prefs.sensitivity, prefs.touchSensitivity, prefs.invertY, prefs.keys, ready]);
+  useEffect(() => {
+    worldRef.current?.postProcessor?.setVibrance(prefs.vibrance);
+  }, [prefs.vibrance, ready]);
 
   const [logOpen, setLogOpen] = useState(false);
   // Mount the long journal on first use, keep its scroll position while
@@ -946,16 +1110,19 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const talkingGuide = useRef<string | undefined>();
   talkingGuide.current = activeNpc?.id;
   const [riding, setRiding] = useState(false);
-  const [duel, setDuel] = useState<PetBattle | null>(null);
-  const duelView = useRef<DuelView | null>(null);
+  const [duel,setDuel]=useState<ActionArena|null>(null);
+  const [battlePaused,setBattlePaused]=useState(false);
+  const worldBattle=duel?.state.match.mode==='wild';
+  const duelView = useRef<ActionArena|null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [photoStatus, setPhotoStatus] = useState('');
   const photoBusy = useRef(false);
   const [trainingId, setTrainingId] = useState<string | null>(null);
   const [gestures, setGestures] = useState(false);
+  const gesturesRef = useRef(false);
+  gesturesRef.current = gestures;
+  const [resting, setResting] = useState(false);
   const [visit, setVisit] = useState<PartnerVisit>();
-  const visitTimer = useRef<number>();
-  useEffect(() => () => window.clearTimeout(visitTimer.current), []);
   const [forgeOpen, setForgeOpen] = useState(false);
   const rosterRef = useRef<CompanionRosterControls>(null);
   const rosterOpen = useRef(false);
@@ -964,8 +1131,48 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const [campOpen, setCampOpen] = useState(false);
   // undefined closes the journal. null opens the overview without a physical site.
   const [activeTreasure, setActiveTreasure] = useState<TreasureSite | null>();
+  const [discovery,setDiscovery] = useState<SecretSite>();
+  type FieldReceipt = Pick<DiscoveryReceipt, 'text' | 'first' | 'regionComplete'> & { flight?: boolean };
+  const [discoveryReward, setDiscoveryReward] = useState<FieldReceipt>();
+  const [trailNote, setTrailNote] = useState<{ site: TrailVisit; text: string; key: number }>();
+  useEffect(() => {
+    if (!trailNote) return;
+    const timer = window.setTimeout(() => setTrailNote(undefined), 6200);
+    return () => window.clearTimeout(timer);
+  }, [trailNote]);
+  useEffect(() => {
+    if (!discoveryReward) return;
+    const id = window.setTimeout(() => setDiscoveryReward(undefined), 4700);
+    return () => window.clearTimeout(id);
+  }, [discoveryReward]);
+  const [journalOrigin,setJournalOrigin] = useState<THREE.Vector3>();
+  const ritualRef = useRef<{site:SecretSite; progress:number} | null>(null);
+  const endRitual = useCallback((won:boolean) => {
+    const site = ritualRef.current?.site;
+    ritualRef.current = null;
+    setDiscovery(undefined);
+    const world = worldRef.current;
+    if (!world || !site) return;
+    if (won && world.secrets.nearby(world.cruise.getPlayerPosition())?.id === site.id) {
+      const receipt = finishDiscovery(site.id);
+      if (trackedFieldRef.current?.id === site.id) {
+        trackedFieldRef.current = null;
+        setTrackedField(null);
+      }
+      const floor = site.y ?? world.cruise.sampleVisualGround(site.x,site.z);
+      world.festival.play(site,floor,motionRef.current);
+      world.adventurer.interact();
+      if (!motionRef.current && !world.cruise.riding && !world.scenePartner
+          && fieldPartner(world).group.visible) world.pendingGesture = 'cheer';
+      world.saveCheckpoint();
+      setDiscoveryReward(receipt);
+      toast(receipt.text, receipt.first ? 'success' : undefined);
+    }
+    containerRef.current?.focus({preventScroll:true});
+  }, []);
   const [campPage, setCampPage] = useState<CampPage>();
   const [partnerTab, setPartnerTab] = useState<TabId>();
+  const [initialShopId, setInitialShopId] = useState<string>();
   const [cityPage, setCityPage] = useState<TownPage>();
   const [courier, setCourier] = useState<RunStatus>();
   const [choosingTraveller, setChoosingTraveller] = useState(false);
@@ -976,6 +1183,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const rosterPetCount = fieldRoster.instances.length;
   const { trail, daycare: { egg } } = fieldRoster;
   const trailLeft = trail ? trailLength(trail.speciesId) - trail.steps : Infinity;
+  const trailGoal = useRef(trail?.speciesId);
+  trailGoal.current = trail?.speciesId;
   const eggLeft = egg ? egg.requiredSteps - egg.progress : Infinity;
   const [pedometer] = useState(() => new FieldPedometer());
   const untilMilestone = useRef(Infinity);
@@ -991,26 +1200,13 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   // T02 · 野外遭遇闭环。命名刻意避开旧栖地系统已占用的状态名（R13 强制约束，详见文件头注释）。
   const roamingSource = useRef<RoamingSpot | null>(null);
   const [wildMeet, setWildMeet] = useState<WildEncounter | null>(null);
-  // T08 · 世界战斗（遭遇 → 战斗 → 捕捉闭环）：战斗状态 + 出战队伍实例 +
-  // 胜利削弱标记（残血 1 点喂给 WildEncounterPanel 的 currentHp → 捕捉加成，不改 petCapture）。
-  const [worldBattle, setWorldBattle] = useState<WorldBattleState | null>(null);
-  const [battlePets, setBattlePets] = useState<readonly PetInstance[]>([]);
+  // The weakened encounter remains catchable until the traveller leaves.
   const [battleWeaken, setBattleWeaken] = useState<{ hp: number; maxHp: number } | null>(null);
-  const worldBattleRef = useRef<WorldBattleState | null>(null);
-  worldBattleRef.current = worldBattle;
-  const worldBeatTimer = useRef<number | null>(null);
-  // 新遭遇（含关闭）时清空上一场的削弱标记与战斗残留。
+
   useEffect(() => { setBattleWeaken(null); }, [wildMeet]);
-  useEffect(() => () => {
-    if (worldBeatTimer.current) window.clearTimeout(worldBeatTimer.current);
-  }, []);
-  // 任务16 · 旅人切磋：独立 HUD 按钮挂载 TrainerPanel（列表 → 回合战斗 → 奖励落盘）。
-  // beat 定时器与 worldBeatTimer 分离，关闭/卸载时各自清理。
+
   const [trainerPanel, setTrainerPanel] = useState(false);
-  const trainerBeatTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (trainerBeatTimer.current) window.clearTimeout(trainerBeatTimer.current);
-  }, []);
+
   const [regionPick, setRegionPick] = useState(false);
   const [practicing,setPracticing] = useState(false);
   const respondToVisit = useCallback((progress:number,angle:number,note:number,lane:number,rain:number,feedback:number)=>{
@@ -1021,12 +1217,33 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const [activeHall,setActiveHall]=useState<HallStop|null>(null);
   const [nearbyInteraction, setNearbyInteraction] = useState<NearbyInteraction | null>(null);
   const [speaking, setSpeaking] = useState<Citizen | null>(null);
-  useEffect(() => { worldRef.current?.settlements.setSpeaker(speaking); }, [speaking, ready]);
+  const localHost = cityPage?.nearby ? CITY_STOPS[cityPage.nearby].npc : null;
+  const speaker = activeNpc ? null : localHost ?? speaking;
+  const speakerRef = useRef<Citizen | null>(null);
+  speakerRef.current = speaker;
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world) return;
+    world.settlements.setSpeaker(speaker);
+    if (!speaker) return;
+    const eye = new THREE.Vector3();
+    if (!world.settlements.citizenEye(speaker, eye)) {
+      const here = citizenFeet(speaker);
+      eye.set(here.x, here.y + 1.61, here.z);
+    }
+    world.cruise.setConversationTarget(eye.x, eye.z, eye.y);
+    world.adventurer.greet();
+    return () => {
+      world.cruise.setConversationTarget();
+      world.settlements.setSpeaker(null);
+      world.adventurer.lookAt();
+    };
+  }, [speaker, ready]);
   useEffect(() => { worldRef.current?.treasure.sync(game.treasure); }, [game.treasure, ready]);
   const submitTreasure = useCallback((action: TreasureAction): TreasureResult => {
     const world = worldRef.current;
     if (action.kind === 'site' && (!world || world.sanctuary || world.lockedEnemyId || world.trial.id ||
-        world.cruise.flying || world.cruise.companionFlying || world.cruise.gliding || world.cruise.jumping ||
+        !canMeetOnFoot(world.cruise) ||
         world.treasure.nearby(world.cruise.getPlayerPosition())?.id !== action.id)) {
       return { ok: false, progress: readTreasure(getGameSnapshot().treasure), reward: { cores: 0, xp: 0 },
         message: '走近这里再试试吧。' };
@@ -1126,7 +1343,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   phaseRef.current = machine.phase;
   selectedIdRef.current = machine.islandId;
-  const fieldPanelOpen = Boolean(gestures || activeTreasure !== undefined || activeNpc || trainingId || cityPage || choosingTraveller || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
+  const fieldPanelOpen = Boolean(discovery || journalOrigin || gestures || activeTreasure !== undefined || activeNpc || trainingId || cityPage || choosingTraveller || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
   otherOverlayOpen.current = Boolean(crossing || duel || activeNpc || trainingId || forgeOpen || logOpen || wildEncounter || fieldPanelOpen);
 
   const selectedIsland = machine.islandId ? islandById(machine.islandId) : null;
@@ -1154,7 +1371,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const rank = game.companions[pet.id];
     if (!rank) return [];
     const stage = game.evolutionStages?.[pet.id] ?? 0;
-    const power = companionPower(pet, rank, undefined, 0, stage);
+    const power = fieldCompanionPower(pet, rank, stage, game.litRuins);
     const ability = COMPANION_ABILITY_LABELS[pet.ability];
     const effect = pet.ability === 'assist' ? `${power.damage} 护势伤害`
       : pet.ability === 'flight' ? `满体力约 ${Math.round(glideSeconds(power.flightDistance))} 秒` : `持续 ${power.guardMs / 1000} 秒`;
@@ -1166,7 +1383,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   }), [game.companions, game.bond, game.maxShield, game.cannonDamage, game.level,
     // prepareFighter 现在会读 petPark（亲密度）/ petStatus（生活状态）→ 依赖必须跟上，
     // 否则摸一次伙伴后 roster 里的 fighter.power 会显示陈旧值。仅低频用户操作触发重算。
-    game.petPark, game.petStatus, game.evolutionStages]);
+    game.petPark, game.petStatus, game.evolutionStages, game.litRuins]);
   const adventureFlow = useMemo(
     () => computeAdventureFlow(game.completed, {
       sanctuaries: game.sanctuaries,
@@ -1231,7 +1448,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   // Keep the backdrop live for greetings, pet care and physical treasure sites.
   // All panels own input. Pure menu transitions can retain the last world frame.
-  const liveInteraction = !!(gestures || visit || activeNpc || activeTreasure || (trainingId && trainingId === game.activeCompanion));
+  const liveInteraction = !!(discovery || duel || localHost || gestures || visit || activeNpc || activeTreasure || (trainingId && trainingId === game.activeCompanion));
   useLayoutEffect(() => {
     if (!ready) return;
     if (fieldPanelOpen) {
@@ -1239,13 +1456,33 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       pedometer.interrupt();
       saveFieldSteps();
     }
-    pausePanel('dialog', (fieldPanelOpen && !liveInteraction) || forgeOpen);
-  }, [ready, fieldPanelOpen, liveInteraction, forgeOpen, pausePanel, pedometer, saveFieldSteps]);
+    const hold = (fieldPanelOpen && !liveInteraction) || forgeOpen;
+    const world = worldRef.current;
+    if (hold && !visit && world?.scenePartner && scenePrepared.current) {
+      // Clearing the visitor and restoring the travelling companion happen
+      // in different phases. Retain the first frame with the companion back,
+      // even if the reward or care dialog still owns the controls.
+      let current = true;
+      const retain = () => {
+        if (!current || worldRef.current !== world || world.scenePartner) return;
+        const pet = fieldPartner(world);
+        if (world.shownCompanion && pet.hd && !pet.hd.root.visible) {
+          world.manager.onNextFrameSubmitted(retain);
+          return;
+        }
+        pausePanel('dialog', true);
+      };
+      world.manager.onNextFrameSubmitted(retain);
+      pausePanel('dialog', false);
+      return () => { current = false; };
+    }
+    pausePanel('dialog', hold);
+  }, [ready, fieldPanelOpen, liveInteraction, forgeOpen, pausePanel, pedometer, saveFieldSteps, visit]);
   // React portals sit outside the world. Remove its duplicate keyboard and
   // touch targets from the focus order while a dialog is on top.
   useLayoutEffect(() => {
     const world = containerRef.current?.parentElement;
-    if (!world || !fieldPanelOpen || worldBattle) return;
+    if (!world || !fieldPanelOpen || duel) return;
     const trigger = document.activeElement;
     // A roaming target can disappear on the very next simulation tick.
     // Its prompt cannot safely receive focus after a catch or a retreat.
@@ -1265,7 +1502,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         if (document.activeElement === document.body) containerRef.current?.focus({ preventScroll: true });
       });
     };
-  }, [fieldPanelOpen, worldBattle, !!wildMeet]);
+  }, [fieldPanelOpen, duel, !!wildMeet]);
   const openCamp = useCallback(() => {
     setCampPage(undefined);
     setPartnerCenter(false);
@@ -1283,12 +1520,18 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const world = worldRef.current;
     const npc = activeNpc && world?.npcs.get(activeNpc.id);
     if (!world || !npc) return;
-    world.adventurer.lookAt(npc.eyePosition(new THREE.Vector3()));
+    const eye = npc.eyePosition(new THREE.Vector3());
+    world.cruise.setConversationTarget(eye.x, eye.z, eye.y);
+    world.adventurer.lookAt(eye);
     world.adventurer.greet();
-    return () => world.adventurer.lookAt();
+    return () => {
+      world.cruise.setConversationTarget();
+      world.adventurer.lookAt();
+    };
   }, [activeNpc, ready]);
   const openPartnerCenter = useCallback(() => {
     setPartnerTab(undefined);
+    setInitialShopId(undefined);
     setPartnerCenter(true);
   }, []);
   const closePartnerCenter = useCallback(() => {
@@ -1303,7 +1546,6 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     setTrainerPanel(true);
   }, []);
   const closeTrainerPanel = useCallback(() => {
-    if (trainerBeatTimer.current) { window.clearTimeout(trainerBeatTimer.current); trainerBeatTimer.current = null; }
     setTrainerPanel(false);
     refreshGameState();
     containerRef.current?.focus({ preventScroll: true });
@@ -1329,6 +1571,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   }, []);
 
   const resetEncounter = useCallback((world: WorldRefs) => {
+    cancelFieldGesture(world);
+    world.cruise.cancelInteractionReturn();
+    setTrailNote(undefined);
     if (world.townTrail.run) {
       world.townTrail.cancel();
       setCourier(undefined);
@@ -1354,6 +1599,10 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     setRegionalObservation(world, false);
     setActiveNpc(null);
     setActiveTreasure(undefined);
+    ritualRef.current = null;
+    setDiscovery(undefined);
+    setDiscoveryReward(undefined);
+    setJournalOrigin(undefined);
     setForgeOpen(false);
     setRosterOpen(false);
     setCaptureId(null);
@@ -1367,6 +1616,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         toast('落地后再换伙伴。', 'warning');
         return;
       }
+      cancelFieldGesture(world);
       world.fieldAssist = undefined;
       world.companionGuardUntil = 0;
       if (world.trial.id) leaveField();
@@ -1394,6 +1644,27 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     setLogOpen(false);
     containerRef.current?.focus({ preventScroll: true });
   }, []);
+
+  const findMaterial = useCallback((itemId: ItemId) => {
+    const world = worldRef.current;
+    if (!world) return;
+    if (world.sanctuary || world.trial.id || world.lockedEnemyId) {
+      toast('先回到野外，再追踪材料。','warning');
+      return;
+    }
+    const feet = world.cruise.getPlayerPosition();
+    const harvested = readTradeLedger(getGameSnapshot().trade).gathered;
+    const remaining = FORAGE_STOPS.filter(site => site.itemId === itemId && !harvested.includes(site.id));
+    const distance = (site: ForageSite) => (feet.x-site.x)**2 + (feet.z-site.z)**2;
+    const target = remaining.sort((a,b) => distance(a)-distance(b))[0];
+    if (!target) {
+      toast(FORAGE_STOPS.some(site => site.itemId === itemId) ? '今天已经采完这些材料，明天再来。' : '野外找不到这种材料。');
+      return;
+    }
+    closePartnerCenter();
+    trackField(target);
+    toast(target.place + ' · 跟随罗盘寻找' + target.name);
+  }, [closePartnerCenter, trackField]);
 
   const purifySanctuaryElite = useCallback((world: WorldRefs) => {
     const stage = world.sanctuary;
@@ -1703,7 +1974,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     }
     roamingSource.current = animal ?? null;
     bumpEncounterSeq(); // roster.encounterSeq += 1，落盘
-    recordWildSighting(encounter.speciesId,!!animal); // 图鉴「已遇到」点亮
+    recordWildSighting(encounter.speciesId, !!animal, encounter.level);
     setRegionPick(false);
     setWildMeet(encounter);
   }, [fieldRoster.encounterSeq, climate]);
@@ -1732,37 +2003,124 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   // T23 技能养成线：upgrades 让槽位技能在战斗中取升级后版本）。
   // Battle and care panels borrow a partner without changing the travel save.
   // Only a visible interaction keeps the scenery moving behind a menu.
-  const showPartner = useCallback((id: string | null, action: PartnerAction = 'cheer', shiny = false, transient = false) => {
+  const showPartner = useCallback((id: string | null, action: PartnerAction = 'cheer',
+    shiny = false, transient = false, uid?: string) => {
     const world = worldRef.current;
     if (!world) return;
-    const travel = fieldCompanion(id, getGameSnapshot().evolutionStages);
+    // A win sends the last active fighter off with a high five. Keep the
+    // individual, including its colour variant, until the return step ends.
+    if (!id && action === 'highFive' && world.scenePartner && !world.scenePartner.dismiss) {
+      const partner = world.scenePartner;
+      id = partner.id;
+      uid = partner.uid;
+      shiny = !!partner.shiny;
+      transient = true;
+    }
+    const travel = uid ? undefined : fieldCompanion(id, getGameSnapshot().evolutionStages);
     const animal = !travel && id ? expandedSpeciesById(id) : undefined;
     const ability = travel?.ability ?? (animal && inferRole(animal.stats));
-    window.clearTimeout(visitTimer.current);
-    if (!id || !ability || world.cruise.companionFlying) {
+    if (!id || !ability || world.cruise.companionFlying || contactRequiresLanding(world.cruise, action)) {
       setVisit(undefined);
+      return;
+    }
+    if (animal && !world.visitor.visitSpaceCheck(id)) {
+      cancelFieldGesture(world);
+      setVisit(undefined);
+      toast('这里转不开身，带伙伴去开阔的地方再试吧。', 'warning');
       return;
     }
     if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
     world.fieldAssist = undefined;
     world.companionGuardUntil = 0;
-    setVisit({id, ability, shiny, action});
-    if (transient) {
-      visitTimer.current = window.setTimeout(() => setVisit(undefined), PARTNER_ACTION_SECONDS[action] * 1000 + 280);
+    const request: PartnerVisit = {id, ability, shiny, action, uid};
+    if (transient) request.dismiss = () => setVisit(current => current === request ? undefined : current);
+    setVisit(request);
+  }, []);
+
+  const checkCare = useCallback((id: string, action: PartnerAction, uid?: string): string | undefined => {
+    const world = worldRef.current;
+    if (!world || world.lockedEnemyId || world.trial.id || !canMeetOnFoot(world.cruise) ||
+        world.cruise.immersion >= .54 || contactRequiresLanding(world.cruise,action))
+      return '先在草地或岸边站稳，再和伙伴互动。';
+    if (uid) {
+      const pet = readRoster(getGameSnapshot().roster).instances.find(p => p.uid===uid);
+      if (!pet || pet.speciesId!==id) return '这位伙伴已离开队伍和仓库。';
+      if (!world.visitor.visitSpaceCheck(id)) return '这里转不开身，带伙伴去开阔处吧。';
     }
   }, []);
-  const changeBattlePartner = useCallback((pet: PetInstance | null, action?: PartnerAction) => {
-    showPartner(pet?.speciesId ?? null, action, pet?.shiny);
-  }, [showPartner]);
-  const changeLeaguePartner = useCallback((id: string | null, action?: PartnerAction) => {
-    showPartner(id, action);
-  }, [showPartner]);
-  const careForPartner = useCallback((id: string, action: PartnerAction) => {
-    showPartner(id, action, false, true);
+
+  const inviteGuest = useCallback((uid: string): string | undefined => {
+    const world = worldRef.current;
+    const individual = readRoster(getGameSnapshot().roster).instances.find(p => p.uid===uid);
+    const animal = individual && expandedSpeciesById(individual.speciesId);
+    if (!world || !individual || !animal) return '没有找到这位伙伴。';
+    if (world.sanctuary) return '回到户外再邀请伙伴吧。';
+    const reason = checkCare(individual.speciesId,'pet',uid);
+    if (reason) return reason;
+    world.cruise.cancelInteractionReturn();
+    cancelFieldGesture(world);
+    if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
+    world.cruise.resumeFollow();
+    const request: PartnerVisit = {
+      uid, id: individual.speciesId, ability: inferRole(animal.stats), shiny: !!individual.shiny,
+      guestLabel: (individual.shiny ? '异色 · ' : '') + (individual.nickname || animal.name),
+      dismiss: () => setVisit(current => current===request ? undefined : current),
+    };
+    setVisit(request);
+    setPartnerCenter(false);
+    setGestures(true);
+  }, [checkCare]);
+
+  const careForPartner = useCallback((id: string, action: PartnerAction, uid?: string) => {
+    const individual = uid ? readRoster(getGameSnapshot().roster).instances.find(pet => pet.uid === uid) : undefined;
+    if (uid && individual?.speciesId !== id) return;
+    showPartner(id, action, individual?.shiny, true, uid);
   }, [showPartner]);
 
+  const startAction = useCallback<ActionStart>((match, finish) => {
+    const world=worldRef.current;
+    if(!world || duelView.current || transfer.current || !scenePrepared.current || !match.team.length || !match.foes.length) return false;
+    cancelFieldGesture(world);
+    const {manager,cruise}=world;
+    cruise.cancelInteractionReturn();
+    const view=new ActionArena(manager.camera,manager.scene,cruise.getPlayerPosition(),
+      match,getGameSnapshot(),handheldSurface(),name=>audio.cue(name),finish);
+    duelView.current=view;
+    world.wildHud.update(cruise.getPlayerPosition(),false);
+    cruise.lockInput({pauseFlight:true});
+    manager.setPaused(false);
+    manager.setIdleRendering(false);
+    manager.prioritizeRendering(true);
+    setBattlePaused(false);
+    setDuel(view);
+    audio.cue('ability');
+    return true;
+  },[audio]);
+  const pauseAction=useCallback((paused:boolean)=>{
+    if (!duelView.current) return;
+    duelView.current.pause(paused);
+    setBattlePaused(paused);
+    worldRef.current?.manager.prioritizeRendering(true);
+  },[]);
+  const finishAction=useCallback(()=>{
+    const view=duelView.current;
+    if(!view) return;
+    const settle=view.takeResult();
+    if(!settle)return;
+    duelView.current=null;
+    view.dispose();
+    setDuel(null);
+    setBattlePaused(false);
+    settle();
+    worldRef.current?.manager.prioritizeRendering(true);
+  },[]);
+  useLayoutEffect(()=>{
+    if(!duel)return;
+    document.body.dataset.skyAction='active';
+    return ()=>{delete document.body.dataset.skyAction;};
+  },[duel]);
   const startWorldBattle = useCallback(() => {
-    if (!wildMeet) return;
+    if (!wildMeet || battleWeaken || duelView.current) return;
     const pets = fieldParty(fieldRoster);
     if (!pets.length) {
       toast('还没有野外伙伴，先去收服或孵化一只吧。', 'warning');
@@ -1772,27 +2130,24 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       const slot = getPetSkills(pet.uid, fieldRoster);
       return prepareRosterFighter(pet, slot.loadout, slot.book, slot.upgrades);
     });
-    setBattlePets(pets);
-    setWorldBattle(beginWorldBattle(team, spawnWildFoe(wildMeet)));
-    setBattleWeaken(null);
-    audio.cue('ability');
-  }, [wildMeet, audio, fieldRoster]);
-
-  // 战斗收尾：胜利时落盘结算实例（经验/等级/努力值）并打残野外异象（捕捉加成）；
-  // 撤离/败北只关面板，遭遇保留。reward 由 WorldBattlePanel 的 applyWorldRewards 产出。
-  const finishWorldBattle = useCallback((reward?: WorldRewardResult) => {
-    if (worldBeatTimer.current) { window.clearTimeout(worldBeatTimer.current); worldBeatTimer.current = null; }
-    const foeMax = worldBattleRef.current?.foe.max;
-    setWorldBattle(null);
-    setBattlePets([]);
-    if (!reward) return;
-    const saved = updateRosterPet(reward.pet);
-    if (!saved.ok) { toast(saved.reason ?? '伙伴的战斗记录未能保存。', 'warning'); return; }
-    reportQuestProgress('battle', 1);
-    const name = expandedSpeciesById(reward.pet.speciesId)?.name ?? '伙伴';
-    toast(`${name} 获得 ${reward.expGained} 经验${reward.levelsGained > 0 ? `，升级到 Lv.${reward.pet.level}` : ''} · 野生精灵已虚弱，收服机会提高`, 'success');
-    if (foeMax) setBattleWeaken({ hp: 1, maxHp: foeMax });
-  }, []);
+    const initial=beginWorldBattle(team,spawnWildFoe(wildMeet));
+    startAction(wildMatch(initial),result=>{
+      if(result.outcome!=='won'){
+        if(result.outcome==='lost')recordBattleLoss();
+        return;
+      }
+      const uid=result.team[result.active].id;
+      const winner=readRoster(getGameSnapshot().roster).instances.find(p=>p.uid===uid);
+      if(!winner) {toast('出战伙伴已离开队伍，无法写入战绩。','warning');return;}
+      const reward=applyWorldRewards(winner,initial.foe);
+      const saved = updateRosterPet(reward.pet);
+      if (!saved.ok) { toast(saved.reason ?? '伙伴的战斗记录未能保存。', 'warning'); return; }
+      reportQuestProgress('battle', 1);
+      const name = expandedSpeciesById(reward.pet.speciesId)?.name ?? '伙伴';
+      toast(`${name} 获得 ${reward.expGained} 经验${reward.levelsGained > 0 ? `，升级到 Lv.${reward.pet.level}` : ''} · 野生精灵已虚弱，收服机会提高`, 'success');
+      setBattleWeaken({hp:1,maxHp:initial.foe.max});
+    });
+  }, [wildMeet, battleWeaken, fieldRoster, startAction]);
 
   const approachIsland = useCallback(
     (def: WorldIslandDef, preserveFeet = false) => {
@@ -1880,43 +2235,30 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       setRiding(false);
     }
     const snap = getGameSnapshot();
+    cancelFieldGesture(world);
     world.fieldAssist = undefined;
     world.companionGuardUntil = 0;
     syncAssist(world);
     companionFeedback.updateAssist();
     const initial = beginBattle(snap, unit.def, Boolean(world.sanctuary?.mechanismReady), approach);
+    const started=startAction(fieldMatch(initial,unit.def),result=>{
+      setLockedTarget(null);
+      if(result.outcome==='won') {
+        unit.showDuelHealth(0);
+        if(world.sanctuary?.eliteUnit===unit)purifySanctuaryElite(world);
+        else handleCombatVictory(unit.def);
+      } else {
+        unit.resetAttack();
+        unit.hp=unit.maxHp;
+        world.lockedEnemyId=null;
+        if(result.outcome==='lost')recordBattleLoss();
+        containerRef.current?.focus({preventScroll:true});
+      }
+    });
+    if(!started)return;
     unit.startChallenge();
-    world.lockedEnemyId = unit.def.id;
-    world.cruise.lockInput();
-    duelView.current = new DuelView(world.manager.camera, world.manager.scene, world.adventurer.group,
-      unit, snap, world.combat, initial,
-      (from,to,radius)=>world.cruise.clearBattleView(from,to,radius) &&
-        (!!world.sanctuary || !world.groves.canopyInView(from,to,radius)));
-    setDuel(initial);
-    audio.cue('ability');
-  }, [audio, companionFeedback, purifySanctuaryElite, handleCombatVictory]);
-
-  const finishDuel = useCallback((won:boolean) => {
-    const world=worldRef.current;
-    const view=duelView.current;
-    if (!world || !view) return;
-    const unit=view.enemy;
-    view.dispose();
-    duelView.current=null;
-    setDuel(null);
-    setLockedTarget(null);
-    if(won) {
-      unit.showDuelHealth(0);
-      if (world.sanctuary?.eliteUnit===unit) purifySanctuaryElite(world);
-      else handleCombatVictory(unit.def);
-    } else {
-      unit.resetAttack();
-      unit.hp=unit.maxHp;
-      world.lockedEnemyId=null;
-      recordBattleLoss();
-      containerRef.current?.focus({preventScroll:true});
-    }
-  },[purifySanctuaryElite, handleCombatVictory]);
+    world.lockedEnemyId=unit.def.id;
+  }, [startAction, companionFeedback, purifySanctuaryElite, handleCombatVictory]);
 
   const engageEnemy = useCallback(
     (def: WorldEnemyDef) => {
@@ -2129,6 +2471,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         container, canvas,
         onDisplayInterrupted: state => {
           worldRef.current?.cruise.releaseControls();
+          if (state==='lost') pauseAction(true);
+          if (state === 'restoring') worldRef.current?.settlements.restoreResidentTextures();
           setDisplay(state);
         },
         // The canvas receives only the full-screen display transform.
@@ -2164,35 +2508,52 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const worldElement = container.parentElement;
     // The world is graded once, after the full scene has been blended in linear light.
     manager.renderer.toneMapping = THREE.NoToneMapping;
-    const missionControl = (event: Event) => event.target instanceof Element && event.target.closest('.world__mission-switch,.route-fold,#world-travel-actions,.field-bearing,.field-party,#travel-log,.rpg-dialog');
-    let activeTouches = 0;
+    const missionControl = (event: Event) => event.target instanceof Element && event.target.closest(
+      '.world__mission-switch,.world__mission-bearing,.route-fold,.world__travel-toggle,#world-travel-actions,.field-bearing,.field-party,#travel-log,.rpg-dialog'
+    );
+    // One thumb can fold a HUD card while the other is steering. Track where
+    // each press began, even if implicit capture retargets the release.
+    const hudPresses = new Set<number>();
+    const activeTouches = new Set<number>();
     let lastActiveWorldAt = performance.now();
     const lastCameraMatrix = new THREE.Matrix4();
-    const wakeRendering = (event: Event) => {
-      lastActiveWorldAt = performance.now();
-      if (missionControl(event)) manager.prioritizeOverlay();
-      else manager.prioritizeRendering();
-    };
     const onPointerPress = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse') activeTouches++;
-      wakeRendering(event);
+      if (missionControl(event)) {
+        hudPresses.add(event.pointerId);
+        manager.prioritizeOverlay();
+        return;
+      }
+      if (event.pointerType !== 'mouse') activeTouches.add(event.pointerId);
+      lastActiveWorldAt = performance.now();
+      manager.prioritizeRendering();
     };
     const wakeForAction = (event: Event) => {
-      if (event instanceof PointerEvent && event.pointerType !== 'mouse') {
-        activeTouches = Math.max(0, activeTouches - 1);
+      if (event instanceof PointerEvent) {
+        activeTouches.delete(event.pointerId);
+        if (hudPresses.delete(event.pointerId)) {
+          manager.prioritizeOverlay();
+          return;
+        }
+      } else if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' ') && missionControl(event)) {
+        manager.prioritizeOverlay();
+        return;
       }
       lastActiveWorldAt = performance.now();
-      if (missionControl(event)) manager.prioritizeOverlay();
-      else manager.prioritizeRendering(true);
+      manager.prioritizeRendering(true);
+    };
+    const cancelTouch = (event: PointerEvent) => {
+      hudPresses.delete(event.pointerId);
+      activeTouches.delete(event.pointerId);
     };
     const clearTouchHold = () => {
-      activeTouches = 0;
+      hudPresses.clear();
+      activeTouches.clear();
     };
     const wakeWhileDragging = (event: PointerEvent) => {
-      if (event.pointerType === 'mouse' && !event.buttons) return;
+      if ((event.pointerType === 'mouse' && !event.buttons) || hudPresses.has(event.pointerId)) return;
       lastActiveWorldAt = performance.now();
       if (event.pointerType === 'touch' && event.target === manager.renderer.domElement) manager.steerCamera();
-      else wakeRendering(event);
+      else manager.prioritizeRendering();
     };
     manager.renderer.shadowMap.autoUpdate = false;
     manager.renderer.shadowMap.needsUpdate = true;
@@ -2232,9 +2593,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const lights = new SciFiLightingRig(initialLook, Math.min(manager.renderer.capabilities.maxTextureSize, compact ? 2048 : 4096));
     if (compact) prepareHandheldShadow(lights.sun);
     const bridgeLight = GrandWorldLandmarks.bridgeLamp(compact);
-    const weatherSystem = new WeatherSystem(initialLook, reduceMotion, compact, false);
+    // The device profile controls streaming and residency. Snow layers,
+    // storm lighting, mist and lantern reach are part of the weather itself.
+    const weatherSystem = new WeatherSystem(initialLook, reduceMotion, false, false);
     weatherSystem.applyLook(initialLook, true);
     const postProcessor = createPainterlyOutput(manager.renderer, manager.scene, manager.camera, initialLook.sunDir, sky.mesh);
+    postProcessor.setVibrance(prefs.vibrance);
     postProcessor.setSun(initialLook.sunDir, initialLook.cloudLayers,initialLook.moonlight);
     manager.setPostProcessor(postProcessor);
     // Link independent batches as their materials become available. The
@@ -2252,9 +2616,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     terrain.reflection.installSun(lights.sun, lights.group);
     bindTerrainHorizon(manager.camera, terrain.group);
     postProcessor.setOutdoorPass((renderer, scene, camera) =>
-      terrain.reflection.renderWorld(renderer, scene, camera, manager.canReuseWaterFrame));
+      terrain.reflection.renderWorld(renderer, scene, camera, manager.canReuseWaterFrame), terrain.reflection);
     const visualHeightAt = renderedGround(terrain.group);
-    const meadow = preparePainterlyGrass(painterlyAir(), terrain.group, visualHeightAt);
+    const meadow = preparePainterlyGrass(painterlyAir(), terrain.group, visualHeightAt, manager);
     // Start the longest terrain program while constructing the harbour.
     // Include the actual bridge light now so the HDR program key still
     // matches when the lamp is parented to the finished landmarks.
@@ -2267,9 +2631,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     // No partial scene can draw or satisfy onNextFrameSubmitted.
     manager.setPaused(true);
     onProgress(58);
-    const releaseTerrain = () => {
+    const assembling = new StartupResources();
+    const releaseTerrain = assembling.cancellationHandler(() => {
       disposed = true;
+      assembling.dispose();
       meadow.cancel();
+      cancelTravelChart();
       framing.disconnect();
       bridgeLight?.dispose();
       terrain.dispose();
@@ -2278,9 +2645,19 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       resetPainterlyScene();
       closeAssets();
       manager.dispose();
-    };
+    });
     yield releaseTerrain;
-    const grandLandmarks = new GrandWorldLandmarks(reduceMotion, compact, bridgeLight);
+    // Ask the system for its native device while only the opening materials
+    // are linking. A late request can sit behind the whole world warmup.
+    if (overlapCompilation) audio.prepareOutput();
+    // The terrain buffer is now final. Paint the independent chart while the
+    // town and foliage are being assembled, before movement owns the frame.
+    // A first visit can still prepare it on demand without worker support.
+    if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+      void prepareTravelChart();
+    }
+    const grandLandmarks = yield* GrandWorldLandmarks.assemble(reduceMotion, compact, bridgeLight);
+    yield assembling.keep(grandLandmarks);
     const hallSignals = new HallSignals(grandLandmarks.group,
       sampleContinentHeight(SUMMIT.x,SUMMIT.z)+1.49*SUMMIT.scale-SUMMIT.drop);
     hallSignals.sync(snap.hallSeals);
@@ -2292,90 +2669,129 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     }
     // Let the field worker deliver its buffer and the loading page paint.
     // Keep the partially assembled landscape out of the render loop.
+    onProgress(67);
     if (meadow.pending()) {
       onProgress(69);
-      yield () => {
-        grandLandmarks.dispose();
-        releaseTerrain();
-      };
+      yield releaseTerrain;
     }
-    if (paceIdle) {
-      worldElement?.addEventListener('pointerdown', onPointerPress, true);
-      worldElement?.addEventListener('pointerup', wakeForAction, true);
-      worldElement?.addEventListener('pointercancel', clearTouchHold, true);
-      worldElement?.addEventListener('pointermove', wakeWhileDragging, true);
-      window.addEventListener('blur', clearTouchHold);
-      window.addEventListener('keydown', wakeForAction, true);
-    }
-    const escarpment = createSunlitEscarpment();
+    const escarpment = yield* assembleSunlitEscarpment();
+    yield assembling.keep(escarpment);
     const city = new WindCity();
+    yield assembling.keep(city);
+    const skyCapital = yield* SkyCapital.assemble(compact);
+    yield assembling.keep(skyCapital);
+    let skyStatus='', highLayer=false, lastStamp=0;
     const horizon = new CrownHorizon(compact);
+    yield assembling.keep(horizon);
     let onSkyWalk = false;
     let lastTown: string | undefined;
     city.setSignals(snap.windSignals);
     const expedition = new ExpeditionVistas(EXPEDITION_PLACES, visualHeightAt);
-    const gorgeRock = new GorgeRockRims(visualHeightAt, compact);
-    const outdoorObstacles = [...expedition.obstacles, ...gorgeRock.obstacles];
+    yield assembling.keep(expedition);
+    const gorgeRock = yield* GorgeRockRims.assemble(visualHeightAt, compact);
+    yield assembling.keep(gorgeRock);
+    const lakeFalls = yield* LakeFalls.assemble(visualHeightAt);
+    yield assembling.keep(lakeFalls);
+    const lakeHabitat = new LakeHabitat(visualHeightAt, compact);
+    yield assembling.keep(lakeHabitat);
+    lakeFalls.group.add(lakeHabitat.group);
+    onProgress(72);
+    const outdoorObstacles = [...expedition.obstacles, ...gorgeRock.obstacles, ...lakeFalls.obstacles];
     // 画家口径的草：围着相机重复铺设的实例草，替换原来的稀疏卡片草
     const riparian = new RiparianDetails(terrain.group);
+    yield assembling.keep(riparian);
     const cascades = new RiverCascades(reduceMotion, terrain.group);
     cascades.applyLook(initialLook);
+    yield assembling.keep(cascades);
     const gorgeWater = new GorgeWater(visualHeightAt, reduceMotion, compact, terrain.riverbed);
     gorgeWater.applyLook(initialLook);
+    yield assembling.keep(gorgeWater);
     const ridgeWaterfalls = new RidgeWaterfalls(reduceMotion);
+    yield assembling.keep(ridgeWaterfalls);
     const dragon = new CelestialNeuralDragon(reduceMotion);
+    yield assembling.keep(dragon);
     const roads = new GoldenKnowledgeRoads(reduceMotion);
     roads.applyLook(initialLook);
+    yield assembling.keep(roads);
     const gates = new SectorWarpGates(reduceMotion);
+    yield assembling.keep(gates);
     const frustum = new FrustumScheduler();
     const arenas = new BossCombatArenas(reduceMotion);
+    yield assembling.keep(arenas);
     const islands = new Map<string, LandmarkNode>();
     for (const def of WORLD_ISLANDS) {
       const node = createLandmark({ def, reduceMotion });
       node.applyTheme(theme);
       node.setCompleted(Boolean(snap.completed[def.chapterId]));
       islands.set(def.id, node);
+      yield assembling.keep(node);
     }
 
-    linkOutdoor(escarpment.mesh, expedition.group, city.group, horizon.group, riparian.group, cascades.group,
-      gorgeWater.group, gorgeRock.group, ridgeWaterfalls.group, dragon.group, roads.group,
+    linkOutdoor(escarpment.mesh, expedition.group, city.group, skyCapital.group, horizon.group, riparian.group, cascades.group,
+      gorgeWater.group, gorgeRock.group, lakeFalls.group, ridgeWaterfalls.group, dragon.group, roads.group,
       gates.group, arenas.group, ...Array.from(islands.values(), node => node.group));
+    onProgress(76);
+    yield;
     const barriers = [...arenas.paving,...gorgeRock.outcrops];
     const stationViews = new Map(WORLD_ISLANDS.map(def => [def.id,
       stationApproachView(def, islands.get(def.id)!.approachView(), barriers)]));
-    const groves = new PineAndCrystalGroves(compact, [...stationViews.values()], visualHeightAt, SANCTUARIES, crowdsLodge);
+    const groves = yield* PineAndCrystalGroves.assemble(compact, [...stationViews.values()], visualHeightAt, SANCTUARIES, crowdsLodge);
     groves.applyLook(initialLook);
+    yield assembling.keep(groves);
     if (overlapCompilation && lights.sun.castShadow && manager.renderer.shadowMap.enabled) {
       postProcessor.prepareShadows(outdoorLights, groves.crownDepth);
     }
-    const heroLandmarks = new MacroHeroLandmarks();
-    const commons = new AdventureCommons(visualHeightAt, compact);
-    const settlements = new Settlements(compact, postProcessor.stageVertices, manager.stream, postProcessor.prepareDistrict);
-    const frontier = new FrontierLandmarks(visualHeightAt, compact);
+    const heroLandmarks = new MacroHeroLandmarks(visualHeightAt);
+    yield assembling.keep(heroLandmarks);
+    const commons = yield* AdventureCommons.assemble(visualHeightAt, compact);
+    yield assembling.keep(commons);
+    const lakeLanding = yield* LakeLanding.assemble(visualHeightAt, compact);
+    yield assembling.keep(lakeLanding);
+    onProgress(80);
+    const settlements = new Settlements(compact, postProcessor.stageVertices, manager.stream,
+      postProcessor.prepareDistrict, undefined, texture => manager.renderer.initTexture(texture));
+    yield assembling.keep(settlements);
+    const frontier = yield* FrontierLandmarks.assemble(visualHeightAt, compact);
+    yield assembling.keep(frontier);
     const farRanges = new FarRanges(visualHeightAt, compact);
-    const roamingPets = new RoamingPets(visualHeightAt, compact, encounterSeed('field', todayKey(), fieldRoster.encounterSeq));
+    yield assembling.keep(farRanges);
+    const replaySeed = (window as Window & { __worldFieldSeed?: () => number }).__worldFieldSeed?.();
+    const roamingPets = new RoamingPets(visualHeightAt, compact, replaySeed, meadow.wildFoot);
+    yield assembling.keep(roamingPets);
     const townTrail = new TownTrail(visualHeightAt);
+    yield assembling.keep(townTrail);
     const motes = new CosmicDustMotes(initialLook, reduceMotion);
+    yield assembling.keep(motes);
 
     const adventurer = new PlayerAdventurer(reduceMotion, snap.travellerId);
+    yield assembling.keep(adventurer);
     const modelCompanion = new ModelCompanion();
+    yield assembling.keep(modelCompanion);
     const foundation = new FoundationCompanion(false);
     foundation.sync(snap.completed);
-    const fieldSites = new CompanionFieldSites();
+    yield assembling.keep(foundation);
+    const fieldSites = new CompanionFieldSites(visualHeightAt);
+    yield assembling.keep(fieldSites);
     const habitatTrails = new HabitatTrails();
+    yield assembling.keep(habitatTrails);
     const trial = new FieldTrialRun();
     fieldSites.setRun(trial);
     adventurer.group.add(modelCompanion.group, foundation.group);
     adventurer.applyTheme(theme);
     const combat = new CombatEngine();
+    yield assembling.keep(combat);
 
     const starfield = new DataStarfield();
     starfield.applyLook(initialLook);
     starfield.setReduceMotion(reduceMotion);
+    yield assembling.keep(starfield);
     const aurora = new BackpropAurora();
+    yield assembling.keep(aurora);
     const storm = new NanStorm(reduceMotion);
+    yield assembling.keep(storm);
     const sanctuaryPortals = new SanctuaryPortals(reduceMotion, compact);
-    linkOutdoor(groves.group, heroLandmarks.group, frontier.group, commons.group, adventurer.group,
+    yield assembling.keep(sanctuaryPortals);
+    linkOutdoor(groves.group, heroLandmarks.group, frontier.group, commons.group, lakeLanding.group, adventurer.group,
       sanctuaryPortals.group, fieldSites.group, habitatTrails.group, starfield.points, aurora.mesh, storm.group);
     let skinProgramOwner: THREE.Material | undefined;
     if (overlapCompilation) {
@@ -2400,6 +2816,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         // parallel linking is in flight can invalidate the driver's query
         // and force a second compilation on the first pet encounter.
         skinProgramOwner = skinMat;
+        assembling.keep(skinMat);
       } finally {
         skinGeo.dispose();
         skinSkel.dispose();
@@ -2416,6 +2833,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       cascades.group,
       gorgeWater.group,
       gorgeRock.group,
+      lakeFalls.group,
       ridgeWaterfalls.group,
       arenas.group,
       groves.group,
@@ -2423,14 +2841,17 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       horizon.group,
       frontier.group,
       commons.group,
+      lakeLanding.group,
       roads.group,
       habitatTrails.group,
     ]) {
       freezeStaticSubtree(staticObj);
+      yield;
     }
 
     const outdoorGroups: THREE.Object3D[] = [
       city.group,
+      skyCapital.group,
       horizon.group,
       lights.group,
       sky.mesh,
@@ -2441,6 +2862,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       cascades.group,
       gorgeWater.group,
       gorgeRock.group,
+      lakeFalls.group,
       ridgeWaterfalls.group,
       dragon.group,
       roads.group,
@@ -2455,6 +2877,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       roamingPets.group,
       townTrail.group,
       commons.group,
+      lakeLanding.group,
       fieldSites.group,
       habitatTrails.group,
       motes.points,
@@ -2501,29 +2924,70 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       npcs.set(def.id, node);
       pickTargets.push(node.group);
       manager.scene.add(node.group);
+      yield assembling.keep(node);
     }
 
     // 3. All 12 Patrolling Monsters + 3 Colossal Sector Bosses
     const enemies = new Map<string, EnemyUnit>();
-    WORLD_ENEMIES.forEach((def, idx) => {
+    for (const [idx, def] of WORLD_ENEMIES.entries()) {
       const unit = new EnemyUnit(def, reduceMotion, idx);
       if (snap.defeatedEnemies[def.id]) unit.shatter();
       enemies.set(def.id, unit);
       pickTargets.push(unit.group);
       manager.scene.add(unit.group);
-    });
+      yield assembling.keep(unit);
+    }
 
+    // A loading screen does not own travel input. Attach these only once
+    // all interruptible geometry and actor work has completed.
+    if (paceIdle) {
+      worldElement?.addEventListener('pointerdown', onPointerPress, true);
+      worldElement?.addEventListener('pointerup', wakeForAction, true);
+      worldElement?.addEventListener('pointercancel', cancelTouch, true);
+      worldElement?.addEventListener('pointermove', wakeWhileDragging, true);
+      window.addEventListener('blur', clearTouchHold);
+      window.addEventListener('keydown', wakeForAction, true);
+    }
     const cruise = new GroundTravelController({
       camera: manager.camera,
       domElement: manager.renderer.domElement,
       reduceMotion,
-      portalFloor: (x, z, h) => sanctuaryPortals.floor.standingHeight(x, z, h),
+      portalFloor: (x, z, h) => lakeLanding.heightAt(x, z,
+        sanctuaryPortals.floor.standingHeight(x, z, heroLandmarks.surface.standingHeight(x, z, h))),
       visibleGround: (x,z) => commons.lane.heightAt(x,z,arenas.standingHeight(x,z,visualHeightAt(x,z))),
       groveTop: (x,z,pad) => groves.obstacleTop(x,z,pad),
       trunkLimit: (eye,boom) => groves.trunkLimit(eye,boom),
-      rockSurface: (x,z) => gorgeRock.surface.heightAt(x,z),
+      rockSurface: (x,z) => Math.max(gorgeRock.surface.heightAt(x,z),lakeFalls.surface.heightAt(x,z),
+        grandLandmarks.ridgeHeightAt(x,z)),
     });
     const sampleFeet = (x: number, z: number) => cruise.sampleVisualGround(x, z);
+    const partnerScene = new PartnerScene(manager.camera, { sampleVisualGround: sampleFeet, waterHeight: waterSurfaceAt },
+      (eye, subject, radius) => cruise.clearBattleView(eye,subject,radius), setResting);
+    const gestureCamera = new GestureCamera(manager.camera, (eye,subject,radius) => cruise.clearBattleView(eye,subject,radius));
+    yield assembling.keep(partnerScene);
+    const wanderingFriends = new WanderingFriends(sampleFeet, compact);
+    yield assembling.keep(wanderingFriends);
+    const forage = new ForageWorld(sampleFeet, compact);
+    const shops = new MerchantStalls(sampleFeet,compact);
+    yield assembling.keep(shops);
+    const streetMargins = yield* StreetMargins.assemble(compact);
+    yield assembling.keep(streetMargins);
+    yield assembling.keep(forage);
+    const secrets = new SecretWorld(sampleFeet,compact);
+    yield assembling.keep(secrets);
+    while (!secrets.step()) yield;
+    const festival = new SecretCelebration(compact,sampleFeet);
+    yield assembling.keep(festival);
+    const cliffFlocks = new CliffFlocks(visualHeightAt, compact);
+    yield assembling.keep(cliffFlocks);
+    // Announce each flock type only on the first shared flight per journey.
+    const sharedFlights = new Set<'polar' | 'coast'>();
+    let forageDay = todayKey(), forageTimer = 1;
+    let forageLedger = getGameSnapshot().trade;
+    let harvested = readTradeLedger(forageLedger, forageDay).gathered;
+    outdoorGroups.push(wanderingFriends.group, forage.group, secrets.group, festival.group, cliffFlocks.group, shops.group, streetMargins.group, partnerScene.group);
+    manager.scene.add(wanderingFriends.group, forage.group, secrets.group, festival.group, cliffFlocks.group, shops.group, streetMargins.group, partnerScene.group);
+    linkOutdoor(wanderingFriends.group, forage.group, secrets.group, festival.group, cliffFlocks.group, shops.group, streetMargins.group, partnerScene.group);
     const visitor = new VisitingPartner(cruise, compact);
     adventurer.group.add(visitor.group);
     const treasure = new TreasureWorld(sampleFeet, reduceMotion);
@@ -2555,7 +3019,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     rotateScreen();
     useToasts.setState({ recording: true });
     const neighbors = WORLD_NPCS.map(({ position }) => ({ x: position[0], z: position[2], radius: 0.62 }));
-    cruise.setExclusions([...exclusions, ...commons.obstacles, ...frontier.obstacles, ...farRanges.obstacles,
+    cruise.setExclusions([...exclusions, ...commons.obstacles, ...lakeLanding.obstacles, ...frontier.obstacles, ...farRanges.obstacles,
       ...citizenObstacles, ...springObstacles, ...treasure.obstacles, ...neighbors, ...outdoorObstacles,
       ...sanctuaryPortals.obstacles, ...arenas.obstacles, ...gates.obstacles]);
     cruise.setSpeedMultiplier(snap.speedMultiplier);
@@ -2569,7 +3033,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       saved.x === camp.x + 1.65 && saved.z === camp.z + camp.arrivalOffsetZ && saved.yaw === 0 &&
       !snap.completedCount && !snap.discoveredCount && !snap.talkedNpcCount && !snap.defeatedCount;
     const landing = !saved || legacyStart ? overlook : saved;
-    if (cruise.restoreGroundPosition(landing.x, landing.z, landing.yaw)) {
+    if (saved?.skyCapital && !legacyStart && cruise.restoreSkyPosition(saved.x,saved.z,saved.yaw)) {
+      cruise.frameHallEntrance(.15,9,true);
+    } else if (cruise.restoreGroundPosition(landing.x, landing.z, landing.yaw)) {
       if (landing.x === overlook.x && landing.z === overlook.z && Math.abs(landing.yaw-overlook.yaw) < 1e-6) {
         cruise.frameHallEntrance(overlook.tilt, overlook.zoom, true);
       }
@@ -2585,6 +3051,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const resumeTrack = saved
       ? resumeHike(saved.trackId, snap.ridgeStamps)
         ?? TREASURE_SITES.filter(site => !snap.treasure?.sites[site.id] && site.id === saved.trackId).map(treasureStop)[0]
+        ?? FORAGE_STOPS.find(site => site.id === saved.trackId && !snap.trade?.gathered.includes(site.id))
+        ?? SECRET_STOPS.find(site => site.id === saved.trackId)
+        ?? SKY_STOPS.find(site => site.id === saved.trackId)
         ?? [...FIELD_PLACES, ...GATE_PLACES, ...EXPEDITION_PLACES, ...FRONTIER_SITES, overlook, ...SETTLEMENTS, ...HALL_STOPS, ...CITY_VISITS, CITY_WARP, ...SANCTUARY_PLACES].find(({ id }) => id === saved.trackId) ?? null
       : null;
     const checkpointPosition = new THREE.Vector3();
@@ -2604,11 +3073,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           yaw: Math.atan2(activeTrial.x - activeTrial.endX, activeTrial.z - activeTrial.endZ),
           trackId: activeTrial.id, retryTrial: true,
         });
-      } else if (!cruise.companionFlying) {
+      } else if (!cruise.companionFlying || cruise.skyTransit || cruise.inSkyCapital) {
         cruise.getCheckpointPosition(checkpointPosition);
         writeCheckpoint({
           x: checkpointPosition.x, z: checkpointPosition.z, yaw: cruise.groundYaw,
           trackId: trackedFieldRef.current?.id,
+          skyCapital: cruise.inSkyCapital || undefined,
         });
       }
     };
@@ -2626,9 +3096,13 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       snap.sanctuaries,
     );
 
+    // Inert DOM does not suppress global keyboard events. Release this in
+    // the same layout effect that exposes the first submitted world frame.
+    cruise.lockInput({ pauseFlight: true });
     worldRef.current = {
       manager,
       cruise,
+      trailFloor: (x, z) => cruise.sampleVisualGround(x, z),
       adventurer,
       modelCompanion,
       foundation,
@@ -2662,10 +3136,17 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       escarpment,
       sky,
       commons,
+      lakeLanding,
       settlements,
       frontier,
       farRanges,
       roamingPets,
+      wanderingFriends,
+      forage,
+      secrets, festival,
+      shops,
+      partnerScene,
+      gestureCamera,
       treasure,
       wildHud,
       townTrail,
@@ -2704,9 +3185,16 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       gate1Unlocked: initFlow.gate1Unlocked,
       gate2Unlocked: initFlow.gate2Unlocked,
     };
+    // The asynchronous build can span a preference change. Sync before the
+    // first outdoor frame, even if the effect already ran with an empty ref.
+    applyMotionPreference(worldRef.current, motionRef.current);
     cruise.getPlayerPosition(checkpointPosition);
     switchSector(worldRef.current, nearestSector(checkpointPosition.x, checkpointPosition.z).id);
     if(climate.move(checkpointPosition.x,checkpointPosition.z))applyWorldWeatherRef.current(null,true);
+    // The initial players and roaming animals share the HD readiness barrier.
+    // Resolve the actual saved sector first. This tick consumes no play time
+    // and does not advance an encounter sequence or grant a sighting.
+    roamingPets.update(0, checkpointPosition, motionRef.current, climate.time, climate.weather, snap.level,trailGoal.current);
     if (saved) {
       trackedFieldRef.current = resumeTrack;
       setTrackedField(resumeTrack);
@@ -3103,6 +3591,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       return world.scenePartner ?? world.fieldAssist ?? (fieldPartner(world).partnerAction ? world.shownCompanion : undefined);
     };
     const perfTelemetry = {
+      get actionState(){return duelView.current?.state ?? null;},
+      get actionReady(){return duelView.current?.ready ?? false;},
+      get skyHigh(){return cruise.inSkyCapital;},
+      get skyTransit(){return cruise.skyTransit;},
+      get skyTransitPhase(){return cruise.skyTransitPhase;},
+      get skyRescuing(){return cruise.skyRescuing;},
       get stamina() { return cruise.stamina; },
       get climbing() { return cruise.climbing; },
       get jumping() { return cruise.jumping; },
@@ -3110,11 +3604,15 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       get immersion() { return cruise.immersion; },
       get partnerId() { return presentPartner()?.id ?? null; },
       get partnerAbility() { return presentPartner()?.ability ?? null; },
+      get partnerUid() { return worldRef.current?.scenePartner?.uid ?? null; },
+      get partnerShiny() { return !!worldRef.current?.scenePartner?.shiny; },
+      get wanderingFriend() { return wanderingFriends.nearby(cruise.getPlayerPosition(sampledFeet))?.petId ?? null; },
+      get partnerScene() { return partnerScene.progress; },
       get partnerAction() { return visitor.partnerAction ?? foundation.partnerAction ?? modelCompanion.partnerAction ?? null; },
       get partnerPhase() { return visitor.partnerPhase ?? foundation.partnerPhase ?? modelCompanion.partnerPhase; },
-      get travellerVisible() { return duelView.current ? !!duelView.current.partner : adventurer.group.visible && adventurer.ready; },
+      get travellerVisible() { return duelView.current ? duelView.current.travellerVisible : adventurer.group.visible && adventurer.ready; },
       get companionVisible() {
-        if (duelView.current) return !!duelView.current.partner;
+        if (duelView.current) return duelView.current.ready;
         return adventurer.group.visible && (visitor.ready ||
           (modelCompanion.group.visible && (!modelCompanion.hd || modelCompanion.hd.root.visible)) ||
           (foundation.group.visible && (!foundation.hd || foundation.hd.root.visible)));
@@ -3159,8 +3657,10 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     (window as unknown as Record<string, unknown>).__worldSetWeather = (mode: string, immediate = true) => {
       if (isWeatherPreset(mode)) applyWorldWeatherRef.current(mode, immediate);
     };
-    (window as unknown as Record<string, unknown>).__worldPlacePlayer = (x: number, z: number, yaw = 0, tilt?: number, zoom?: number) => {
-      worldRef.current?.cruise.placeAt(x, z, yaw);
+    (window as unknown as Record<string, unknown>).__worldPlacePlayer = (x: number, z: number, yaw = 0, tilt?: number, zoom?: number, sky = false) => {
+      if (sky) {
+        if (!worldRef.current?.cruise.restoreSkyPosition(x,z,yaw)) return;
+      } else worldRef.current?.cruise.placeAt(x,z,yaw);
       if (tilt !== undefined || zoom !== undefined) {
         worldRef.current?.cruise.setCameraView(tilt ?? 0.14, zoom);
       }
@@ -3177,11 +3677,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       const world = worldRef.current;
       const pet = companionById(id);
       if (!world || !pet) return null;
+      world.partnerScene.cancel();
       world.foundationEquipped = pet.id === FOUNDATION_ID;
       world.modelCompanion.setSpecies(world.foundationEquipped ? undefined : pet);
       world.modelCompanion.hd?.setGroundSampler(sampleFeet);
       world.foundation.update(0, world.foundationEquipped, false, false, 0, true);
-      world.modelCompanion.update(0, false, true);
+      world.modelCompanion.update(0, false, true,compact,undefined,0,world.cruise);
       const subject = world.foundationEquipped ? world.foundation : world.modelCompanion;
       const box = new THREE.Box3().setFromObject(subject.group);
       if (box.isEmpty()) return null;
@@ -3192,6 +3693,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       if (disposed) return;
       const world = worldRef.current;
       if (!world) return;
+      world.gestureCamera.restore();
+      world.partnerScene.restore();
+      if ((world.partnerScene.active || world.partnerScene.resting) &&
+          (world.pendingGesture || world.sanctuary || world.cruise.riding || world.cruise.companionFlying ||
+           (world.scenePartner && !world.scenePartner.guestLabel) || world.lockedEnemyId || duelView.current)) world.partnerScene.cancel();
 
       if (duelView.current) {
         world.wildHud.update(world.cruise.getPlayerPosition(), false);
@@ -3200,12 +3706,34 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         previousGlideValid = false;
         if (paceIdle) manager.setIdleRendering(!duelView.current.playing);
         duelView.current.update(dt,motionRef.current);
+        if(!world.sanctuary) {
+          world.lights.updateShadowFocus(manager.camera);
+          world.sky.update(dt);
+        }
+        patchPainterlyAir(manager.scene);
         return;
       }
       const paused = modalOpenRef.current;
       if (!world.lockedEnemyId) world.cruise.releaseBattleView();
+      if (paused) world.cruise.updateConversationCamera(dt);
       if (!paused || (world.observingHabitat && world.cruise.flying)) {
+        const transit = world.cruise.skyTransit;
         world.cruise.update(movementDt);
+        if (transit && !world.cruise.skyTransit) {
+          const up = transit==='up';
+          const destination=trackedFieldRef.current;
+          const keepAbove = destination && ('high' in destination || ('secret' in destination && destination.deck));
+          if (up && !keepAbove) {
+            const crown=SKY_STOPS.find(s=>s.island==='capital')!;
+            trackedFieldRef.current=crown;
+            setTrackedField(crown);
+          } else if (!up && keepAbove) {
+            trackedFieldRef.current=null;
+            setTrackedField(null);
+          }
+          world.saveCheckpoint();
+          toast(up?'抵达乘云渡 · 向东北过桥，沿翡翠屿和悬泉花园前往天空之城。':'回到云帆驿 · 沿西侧风桥返回山谷。');
+        }
       }
       audio.travel(dt, world.cruise.telemetry, paused);
       const route = trackedFieldRef.current;
@@ -3346,7 +3874,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         if (paceIdle) {
           const camMoving = !camera.matrixWorld.equals(lastCameraMatrix);
           if (camMoving) lastCameraMatrix.copy(camera.matrixWorld);
-          const activeNow = !!(world.scenePartner || fieldPartner(world).partnerAction) || activeTouches > 0 || camMoving || world.cruise.telemetry.speed >= 0.05
+          const activeNow = !!(world.scenePartner || fieldPartner(world).partnerAction) || activeTouches.size > 0 || camMoving || world.cruise.telemetry.speed >= 0.05
             || Math.abs(world.cruise.telemetry.yawRate) > 0.005 || world.cruise.jumping || world.cruise.climbing
             || world.cruise.companionFlying || Boolean(world.lockedEnemyId)
             || world.companionGuardUntil > performance.now();
@@ -3365,6 +3893,14 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         companionFeedback.updateFlight(world.cruise.gliding, world.cruise.landing, world.cruise.stamina);
         const mounted = world.cruise.riding;
         world.cruise.getPlayerPosition(groundScratch);
+        const conversation = speakerRef.current;
+        if (conversation) {
+          const here = citizenFeet(conversation);
+          if (!world.settlements.citizenEye(conversation, gazeScratch)) {
+            gazeScratch.set(here.x, here.y + 1.61, here.z);
+          }
+          world.adventurer.lookAt(gazeScratch);
+        }
         world.adventurer.updateGround(movementDt, world.cruise.getVisualPlayerPosition(playerGroundScratch), world.cruise.playerYaw + Math.PI,
           world.cruise.telemetry, flying || world.cruise.jumping, world.companionGuardUntil > performance.now(), mounted,
           world.cruise.immersion);
@@ -3389,12 +3925,31 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         const roaming = !paused && !world.lockedEnemyId && world.companionGuardUntil <= performance.now() && !world.trial.id
           ? world.cruise : undefined;
         world.modelCompanion.update(movementDt, flying, motionRef.current, phoneView.matches,
-          roaming, world.cruise.telemetry.speed, world.cruise);
-        if (world.modelCompanion.group.visible) world.modelCompanion.group.position.y += world.cruise.immersion * .58;
+          roaming, world.cruise.telemetry.speed, world.cruise, world.cruise.immersion, world.partnerScene.slotFor(world.modelCompanion));
         world.foundation.update(movementDt, world.foundationEquipped || mounted, mounted,
-          flying, world.cruise.telemetry.speed, motionRef.current, world.cruise, world.cruise.immersion, roaming);
+          flying, world.cruise.telemetry.speed, motionRef.current, world.cruise, world.cruise.immersion, roaming, world.partnerScene.slotFor(world.foundation));
         if (mounted) placeRider(world);
         advancePartner(world, movementDt, motionRef.current);
+        const guest = world.scenePartner?.guestLabel ? world.visitor.sceneActor : undefined;
+        if (guest && world.incomingGuest !== undefined) {
+          world.incomingGuest += movementDt;
+          if (world.visitor.ready && world.adventurer.ready) {
+            if (!world.partnerScene.begin('call', guest, world.adventurer, true)) world.partnerScene.restore();
+            world.incomingGuest = undefined;
+          } else if (world.incomingGuest > 15) {
+            cancelFieldGesture(world);
+            setGestures(false);
+            toast('伙伴没能赶到，请稍后重新邀请。', 'warning');
+          }
+        }
+        const wasSceneActive = world.partnerScene.active;
+        world.partnerScene.update(world.adventurer, guest ?? fieldPartner(world), movementDt, motionRef.current);
+        const companionAction = guest ? world.visitor : fieldPartner(world);
+        if (gesturesRef.current && !wasSceneActive && !world.partnerScene.active && !world.partnerScene.resting &&
+            !motionRef.current && !world.lockedEnemyId && !world.cruise.riding) {
+          world.gestureCamera.update(world.adventurer, guest ?? fieldPartner(world), companionAction.partnerAction ?? undefined,
+            companionAction.partnerPhase ?? 1, movementDt);
+        } else world.gestureCamera.reset();
         world.adventurer.getWorldPosition(playerPosScratch);
         world.fieldSites.update(dt, groundScratch.x, groundScratch.z, motionRef.current);
         const trialId = world.trial.id;
@@ -3489,12 +4044,36 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       world.roads.update(dt, world.frustum, false);
       world.gates.update(dt, world.frustum, false);
       world.commons.update(world.frustum, compact, motionRef.current ? 0 : dt);
-      world.settlements.update(groundScratch, paused ? 0 : dt, motionRef.current, climate.time === 'night');
+      // Only the local cast stays live over a commission. World motion and
+      // quest timers keep their usual panel pause.
+      world.settlements.update(groundScratch, paused ? 0 : dt, motionRef.current, climate.time === 'night',
+        !paused || speakerRef.current ? dt : 0);
       world.frontier.update(motionRef.current ? 0 : dt, groundScratch);
       world.farRanges.update(motionRef.current ? 0 : dt, groundScratch);
-      world.roamingPets.update(paused ? 0 : dt, groundScratch, motionRef.current, climate.time, climate.weather, getGameSnapshot().level);
-      world.wildHud.update(groundScratch, !paused && !world.lockedEnemyId && !world.trial.id && !world.townTrail.run &&
-        !world.cruise.companionFlying && !world.cruise.gliding && !world.cruise.riding && !world.cruise.flying && !world.inspectingRegion);
+      const fieldState = getGameSnapshot();
+      forageTimer -= dt;
+      if (forageTimer <= 0 || forageLedger !== fieldState.trade) {
+        forageTimer = 1;
+        const today = todayKey();
+        if (forageLedger !== fieldState.trade || today !== forageDay) {
+          forageLedger = fieldState.trade;
+          forageDay = today;
+          harvested = readTradeLedger(forageLedger, forageDay).gathered;
+        }
+      }
+      world.forage.update(paused ? 0 : dt, groundScratch, motionRef.current, harvested);
+      const ritual = ritualRef.current;
+      world.secrets.update(paused && !ritual ? 0 : dt,groundScratch,motionRef.current,
+        fieldState.secrets ?? UNDISCOVERED,ritual?.site.id,ritual?.progress ?? 0);
+      world.festival.update(paused ? 0 : dt);
+      const freeToMeet = !paused && !world.cruise.inSkyCapital && !world.lockedEnemyId && !world.trial.id && !world.townTrail.run &&
+        !world.cruise.companionFlying && !world.cruise.gliding && !world.cruise.riding && !world.cruise.flying && !world.inspectingRegion;
+      world.roamingPets.update(paused ? 0 : dt, groundScratch, motionRef.current, climate.time, climate.weather,
+        fieldState.level, trailGoal.current);
+      world.wanderingFriends.update(paused || photoBusy.current ? 0 : dt, groundScratch, motionRef.current,
+        world.shownCompanion?.id ?? fieldState.activeCompanion ?? undefined, fieldState.capturedCompanions,
+        freeToMeet && !world.cruise.jumping && !world.cruise.climbing && !world.observingHabitat);
+      world.wildHud.update(groundScratch, freeToMeet && !world.wanderingFriends.nearby(groundScratch));
       if (!paused) {
         const notice = world.treasure.update(dt, groundScratch, world.cruise.consumeSkyRingPass() ?? world.cruise.skyRingPass);
         if (notice?.action) {
@@ -3519,6 +4098,15 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       world.grandLandmarks.update(dt, world.frustum, false, groundScratch, camera.position);
       world.hallSignals.update(dt,groundScratch,motionRef.current);
       city.update(dt,motionRef.current);
+      skyCapital.update(dt,groundScratch,motionRef.current);
+      const formation = cliffFlocks.update(paused ? 0 : dt, groundScratch,
+        !paused && (world.cruise.flying || world.cruise.gliding || world.cruise.companionFlying),
+        motionRef.current);
+      if (formation && !sharedFlights.has(formation) && !photoBusy.current) {
+        sharedFlights.add(formation);
+        const text = formation === 'polar' ? '云鲸峡 · 雪鸢与你并肩飞行' : '归帆集北崖 · 潮鸥随你飞向海湾';
+        setDiscoveryReward({ text, flight:true, first:true, regionComplete:false });
+      }
       world.sanctuaryPortals.update(dt, world.frustum, false);
       world.sky.update(dt);
       world.aurora.update(dt);
@@ -3558,7 +4146,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       }
 
       const camp = ADVENTURE_CAMPS[world.sectorId];
-      const inCamp = camp && !world.lockedEnemyId
+      const inCamp = camp && !world.cruise.inSkyCapital && !world.lockedEnemyId
         && Math.hypot(playerPosScratch.x - camp.x, playerPosScratch.z - camp.z) < 21;
       world.sheltered = Boolean(inCamp);
       if (inCamp && !paused && !world.inspectingRegion && phaseRef.current !== 'cockpit') {
@@ -3652,7 +4240,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         // boundary never repeatedly allocates and disposes the same stage.
         // The transfer ref is synchronous. React may not have committed the
         // pause overlay yet when a remote entry arrives just before a frame.
-        if (!transfer.current && !paused && !world.cruise.flying && !softwareRendering && !world.sanctuary &&
+        if (!transfer.current && !paused && !world.cruise.flying && !softwareRendering && !world.sanctuary && !world.cruise.inSkyCapital &&
             pendingRoom === undefined) {
           if (world.preparedRoom && portalDistance(world.preparedRoom.def, p) > 64) {
             world.preparedRoom.cancel();
@@ -3688,7 +4276,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         const waypoint = mainWaypointRef.current;
         const targetEnemy = quest?.type === 'enemy' ? world.enemies.get(quest.id) : undefined;
         const targetStation = quest?.type === 'station' ? questStation(quest.id) : null;
-        const wind = field && 'sky' in field ? windBearing(p.x,p.z,getGameSnapshot().windSignals) : undefined;
+        const upperTarget = field && 'high' in field ? field : field && 'secret' in field ? field.deck : undefined;
+        const wind = upperTarget ? (field && 'secret' in field && skyDistrict(p) === upperTarget
+          ? field : skyBearing(p,world.cruise.inSkyCapital,upperTarget,world.cruise,nearLodge(p.x,p.z)))
+          : world.cruise.inSkyCapital ? skyBearing(p,true,SKY_STOPS[0])
+          : field && 'sky' in field ? windBearing(p.x,p.z,getGameSnapshot().windSignals) : undefined;
         const marker = townTrail.run?.target ?? (field && world.trial.id && 'endX' in field && world.trial.stage !== 'ready'
           ? { x: field.endX, z: field.endZ } : wind ?? field ?? waypoint ?? (quest?.type === 'npc'
             ? world.npcs.get(quest.id)?.group.position : targetEnemy?.group.position ?? (targetStation
@@ -3702,16 +4294,31 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         }
         if (marker && ((questDistanceRef.current && questArrowRef.current) || bearingNeedle.current)) {
           const id = field?.id ?? waypoint?.id ?? targetStation?.id ?? quest?.id ?? '';
-          const reach = townTrail.run || (field && 'street' in field) ? 2.5 : field ? ('gateIndex' in field ? 10 : 'hall' in field ? HALL_REACH : 'hike' in field ? HIKE_REACH : FIELD_REACH) : waypoint ? ('gateIndex' in waypoint ? 10 : 8)
+          const treasureTarget = !townTrail.run && field && 'treasure' in field ? field : null;
+          const plantTarget = !townTrail.run && field && 'forage' in field ? field : null;
+          const clue = !townTrail.run && field && 'secret' in field ? field : null;
+          const reach = clue ? 3.1 : plantTarget ? FORAGE_REACH : treasureTarget ? TREASURE_REACH : townTrail.run || (field && 'street' in field) ? 2.5
+            : field ? ('gateIndex' in field ? 10 : 'hall' in field ? HALL_REACH : 'hike' in field ? HIKE_REACH : FIELD_REACH)
+            : waypoint ? ('gateIndex' in waypoint ? 10 : 8)
             : targetStation ? stationExclusionRadius(targetStation) + 9 : targetEnemy ? targetEnemy.strikeReach + 4 : 8;
           const waymark = field && 'trailStart' in field ? expeditionWaypoint(field, p.z) : marker;
           const footPath = compassRoute(field?.id ?? waypoint?.id ?? targetStation?.chapterId ?? quest?.id ?? '', p.x);
-          const detour = townTrail.run || (field && 'street' in field) ? townTrail.waypoint : world.trial.id || wind || world.cruise.gliding || (field && 'yaw' in field) ? null : world.cruise.walkingWaypoint(waymark, reach, id, footPath);
+          const detour = townTrail.run || (field && 'street' in field) ? townTrail.waypoint : world.trial.id || wind || world.cruise.skyTransit || world.cruise.gliding || (field && 'yaw' in field) ? null :
+            windExitBearing(p,waymark) ?? world.cruise.walkingWaypoint(waymark, reach, id, footPath);
           const point = detour ?? waymark;
           const dx = point.x - p.x;
           const dz = point.z - p.z;
           const distance = Math.hypot(marker.x - p.x, marker.z - p.z);
-          const text = distance <= (world.trial.id ? 2.75 : reach) ? '就在附近' : `${Math.round(distance)} m`;
+          const port = world.cruise.inSkyCapital ? SKY_PORTS.down : SKY_PORTS.up;
+          const guidingToPort = wind && wind.x===port.x && wind.z===port.z && marker===wind;
+          const inReach = guidingToPort ? canMeetOnFoot(world.cruise) && !!skyPort(p,world.cruise.inSkyCapital) :
+            distance <= (world.trial.id ? 2.75 : reach) &&
+            (!clue || (canMeetOnFoot(world.cruise) && world.secrets.nearby(p)?.id === clue.id)) &&
+            (!plantTarget || (canMeetOnFoot(world.cruise) && world.forage.nearby(p)?.id === plantTarget.id)) &&
+            (!treasureTarget || (canMeetOnFoot(world.cruise) && world.treasure.nearby(p)?.id === treasureTarget.id));
+          const text = guidingToPort && world.cruise.gliding && distance<=port.r ? '收翼降落' :
+            guidingToPort && inReach ? (world.cruise.inSkyCapital ? '返回地表' : '乘风上行') :
+            inReach ? '就在附近' : `${guidingToPort ? distance.toFixed(1) : Math.round(distance)} m`;
           if (questDistanceRef.current && questDistanceRef.current.textContent !== text) questDistanceRef.current.textContent = text;
           const bearing = Math.atan2(dx, -dz) + world.cruise.headingYaw;
           const turn = `rotate(${bearing.toFixed(3)}rad)`;
@@ -3751,30 +4358,50 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       if (proxTimer >= 0.25) {
         proxTimer = 0;
         const p = world.cruise.getPlayerPosition(groundScratch);
+        const high = world.cruise.inSkyCapital;
+        const moving = world.cruise.skyTransit;
+        const here = high && !moving ? skyDistrict(p) : undefined;
+        const status = moving ? (moving==='up'?'穿云而上':'乘风下行')
+          : high ? here?.name ?? (world.cruise.skyRescuing ? '回到云桥' : '云海长桥') : '';
+        if (status!==skyStatus || high!==highLayer) {
+          skyStatus=status; highLayer=high;
+          setCloudDistrict(status); setSkyHigh(high);
+        }
+        if (skyAltimeter.current) skyAltimeter.current.textContent=Math.round(p.y)+' m';
+        if(here && canMeetOnFoot(world.cruise) && Math.hypot(here.x-p.x,here.z-p.z) <= Math.min(here.r*.6,12)) {
+          if(lastStamp!==here.stamp) {
+            lastStamp=here.stamp;
+            const earned=discoverSkyIsland(here.stamp);
+            if (earned) {
+              toast((earned.complete?'七岛巡游完成':'发现'+here.name)+' · 经验 +'+earned.xp+' · 晶核 +'+earned.cores,'success');
+              world.saveCheckpoint();
+            }
+          }
+        } else lastStamp=0;
         if (climate.move(p.x,p.z)) applyWorldWeatherRef.current(null);
         if (phaseRef.current !== 'cockpit') {
           world.habitatTrails.update(p.x, p.z, getGameSnapshot().capturedCompanions);
           // Natural lantern spirit discovery cues when wandering near a Sanctuary entrance!
-          for (const s of SANCTUARIES) {
+          if (!high && !moving) for (const s of SANCTUARIES) {
             if (Math.hypot(p.x - s.entryX, p.z - s.entryZ) <= 32) {
               triggerSparkCommsRef.current(sparkSanctuaryWhisper(s.id));
               break;
             }
           }
-          const district=settlementAt(p.x,p.z)?.name;
+          const district=high || moving ? undefined : settlementAt(p.x,p.z)?.name;
           if (district !== lastTown) {
             lastTown=district;
             setTownName(district);
           }
-          const onDeck = windDeck(p.x,p.z) !== undefined;
+          const onDeck = !high && !moving && windDeck(p.x,p.z) !== undefined;
           if (onDeck !== onSkyWalk) {
             onSkyWalk = onDeck;
             setOnWindDeck(onDeck);
           }
-          const station = nearestStation(p.x, p.z);
+          const station = high || moving ? null : nearestStation(p.x, p.z);
           if (station && !getGameSnapshot().discovered[station.chapterId]) recordDiscovery(station.chapterId);
           const interaction = resolveNearbyInteraction(world, p, questTargetRef.current, trackedFieldRef.current, selectedIdRef.current,
-            station, nearbyInteractionRef.current);
+            station, nearbyInteractionRef.current, speakerRef.current);
           setNearbyInteraction((prev) => sameInteraction(prev, interaction) ? prev : interaction);
 
           // Update Locked / Nearest Combat Target Bar
@@ -3789,7 +4416,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
               world.lockedEnemyId = null;
             }
           }
-          if (!activeUnit && !world.inspectingRegion && !inCamp) {
+          if (!high && !moving && !activeUnit && !world.inspectingRegion && !inCamp) {
             let nearestD = 18;
             for (const u of world.enemies.values()) {
               if (u.state === 'defeated') continue;
@@ -3835,12 +4462,12 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         }
 
         // Sector atmosphere transition
-        switchSector(world, nearestSector(p.x, p.z).id);
+        switchSector(world, high || moving ? 'sector-arch' : nearestSector(p.x, p.z).id);
       }
       if (paceIdle) {
         const camMoving = !camera.matrixWorld.equals(lastCameraMatrix);
         if (camMoving) lastCameraMatrix.copy(camera.matrixWorld);
-        const activeNow = !!(world.scenePartner || fieldPartner(world).partnerAction) || activeTouches > 0 || camMoving || world.cruise.telemetry.speed >= 0.05
+        const activeNow = !!speakerRef.current || world.partnerScene.active || !!(world.scenePartner || fieldPartner(world).partnerAction) || activeTouches.size > 0 || camMoving || world.cruise.telemetry.speed >= 0.05
           || Math.abs(world.cruise.telemetry.yawRate) > 0.005 || world.cruise.jumping || world.cruise.climbing
           || world.cruise.flying || world.cruise.companionFlying
           || Boolean(world.trial.id && world.trial.stage !== 'ready') || Boolean(world.lockedEnemyId)
@@ -3851,20 +4478,21 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       }
       // 画家内核：之后才进入场景的材质（例如秘境）也要接上统一的空气，每秒最多遍历一次
       patchPainterlyAir(manager.scene);
+      // The flag, the meadow and the clouds must sample the same wind phase.
+      world.lakeLanding.update(motionRef.current ? 0 : dt, groundScratch);
     });
 
-    let chartFrame = 0;
     const releaseWorld = () => {
       disposed = true;
       meadow.cancel();
-      cancelAnimationFrame(chartFrame);
+      cancelTravelChart();
       duelView.current?.dispose();
       duelView.current = null;
       hudObserver?.disconnect();
       if (paceIdle) {
         worldElement?.removeEventListener('pointerdown', onPointerPress, true);
         worldElement?.removeEventListener('pointerup', wakeForAction, true);
-        worldElement?.removeEventListener('pointercancel', clearTouchHold, true);
+        worldElement?.removeEventListener('pointercancel', cancelTouch, true);
         worldElement?.removeEventListener('pointermove', wakeWhileDragging, true);
         window.removeEventListener('blur', clearTouchHold);
         window.removeEventListener('keydown', wakeForAction, true);
@@ -3880,6 +4508,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerCancel);
       dom.removeEventListener('pointerleave', onPointerLeave);
+      gestureCamera.reset();
+      partnerScene.dispose();
       cruise.dispose();
       fieldSites.dispose();
       habitatTrails.dispose();
@@ -3902,11 +4532,15 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       sanctuaryPortals.dispose();
       terrain.dispose();
       expedition.dispose();
+      cliffFlocks.dispose();
+      skyCapital.dispose();
       city.dispose();
       horizon.dispose();
       cascades.dispose();
       gorgeWater.dispose();
       gorgeRock.dispose();
+      lakeHabitat.dispose();
+      lakeFalls.dispose();
       riparian.dispose();
       ridgeWaterfalls.dispose();
       dragon.dispose();
@@ -3923,9 +4557,16 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       wildHud.dispose();
       treasure.dispose();
       roamingPets.dispose();
+      wanderingFriends.dispose();
+      festival.dispose();
+      secrets.dispose();
+      forage.dispose();
+      streetMargins.dispose();
+      shops.dispose();
       townTrail.dispose();
       settlements.dispose();
       commons.dispose();
+      lakeLanding.dispose();
       motes.dispose();
       starfield.dispose();
       aurora.dispose();
@@ -3941,6 +4582,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       manager.dispose();
       worldRef.current = null;
     };
+    // From this point the normal teardown owns every resource.
+    assembling.transfer(releaseWorld);
 
     // A slow worker may miss the first paint. Give its queued message a
     // turn before deciding on the synchronous fallback, with teardown armed.
@@ -3948,11 +4591,15 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       onProgress(84);
       yield releaseWorld;
     }
+    if (manager.renderer.extensions.has('WEBGL_multi_draw')) {
+      yield* grandLandmarks.prepareHarbor(manager.camera);
+    }
     meadow.bake({
       heightAt: visualHeightAt,
+      canopies: groves.meadowCanopies,
       paving: [...grandLandmarks.paving, ...sanctuaryPortals.paving, ...arenas.paving, ...frontier.obstacles,
-        ...farRanges.obstacles, ...commons.paving, ...HERO_PAVING, ...springObstacles, ...treasure.obstacles],
-      exclusions: [...exclusions, ...outdoorObstacles, ...springObstacles, ...treasure.obstacles],
+        ...farRanges.obstacles, ...commons.paving, ...lakeLanding.paving, ...HERO_PAVING, ...springObstacles, ...treasure.obstacles],
+      exclusions: [...exclusions, ...lakeLanding.obstacles, ...outdoorObstacles, ...springObstacles, ...treasure.obstacles],
     });
     // Leave the loading passage up while all initially visible actors pose,
     // decode and compile. An incomplete or rejected model must never appear.
@@ -3970,31 +4617,23 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     // Queue shader links together while the first camp is loading. Linking on
     // first draw serializes driver waits when a new district comes into view,
     // especially if the renderer changes from the HDR buffer to the canvas.
-    if (manager.renderer.extensions.has('KHR_parallel_shader_compile') || softwareRendering) {
-      queueMicrotask(() => {
-        if (disposed) return;
-        // 先接上统一的空气，再一次性下发编译，避免之后逐个重编译
-        patchPainterlyAir(manager.scene, true);
-        void manager.warmupShaders();
-        if (overlapCompilation) audio.prepareOutput();
-      });
-    }
+    // The manager schedules both asynchronous and synchronous drivers. All
+    // contexts need the same air shader before their first program is linked.
+    queueMicrotask(() => {
+      if (disposed) return;
+      // Compile the exact outdoor materials that will be drawn.
+      patchPainterlyAir(manager.scene, true);
+      void manager.warmupShaders();
+    });
     onProgress(92);
     manager.onNextFrameSubmitted(() => {
       if (disposed) return;
       setReady(true);
-      // Schedule the existing relief worker after the first frame. Cache
-      // against the terrain buffer, so a later visit cannot reuse a stale map.
-      if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
-        chartFrame = requestAnimationFrame(() => {
-          if (!disposed) void prepareTravelChart();
-        });
-      }
     });
 
     return releaseWorld;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [webgl]);
+  }, error => onAssetFailure(error, 'world')), [webgl]);
 
   /* Deep-link warp /world?node=island-2-3, /world?sanctuary=dawn-cavern, /world?weather=snow */
   useEffect(() => {
@@ -4078,30 +4717,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   useEffect(() => {
     const world = worldRef.current;
-    if (!world) return;
-    world.terrain.setReduceMotion(reduceMotion);
-    world.treasure.setReduceMotion(reduceMotion);
-    world.cascades.setReduceMotion(reduceMotion);
-    world.gorgeWater.setReduceMotion(reduceMotion);
-    world.ridgeWaterfalls.setReduceMotion(reduceMotion);
-    world.dragon.setReduceMotion(reduceMotion);
-    world.roads.setReduceMotion(reduceMotion);
-    world.gates.setReduceMotion(reduceMotion);
-    world.arenas.setReduceMotion(reduceMotion);
-    world.groves.setReduceMotion(reduceMotion);
-    world.grandLandmarks.setReduceMotion(reduceMotion);
-    world.sky.setReduceMotion(reduceMotion);
-    setPainterlyReducedMotion(reduceMotion);
-    world.cruise.setReduceMotion(reduceMotion);
-    world.adventurer.setReduceMotion(reduceMotion);
-    world.motes.setReduceMotion(reduceMotion);
-    world.starfield.setReduceMotion(reduceMotion);
-    world.weatherSystem.setReduceMotion(reduceMotion);
-    world.sanctuaryPortals.setReduceMotion(reduceMotion);
-    world.sanctuary?.setReduceMotion(reduceMotion);
-    for (const node of world.islands.values()) node.setReduceMotion(reduceMotion);
-    for (const npc of world.npcs.values()) npc.setReduceMotion(reduceMotion);
-    for (const e of world.enemies.values()) e.setReduceMotion(reduceMotion);
+    if (world) applyMotionPreference(world, reduceMotion);
   }, [reduceMotion]);
 
   useEffect(() => {
@@ -4163,15 +4779,19 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   useLayoutEffect(() => {
     const world = worldRef.current;
-    const shown = visit ? fieldCompanion(visit.id, game.evolutionStages) : captureVisible ? capturePet : activeCompanion;
+    const shown = visit ? (visit.uid ? undefined : fieldCompanion(visit.id, game.evolutionStages))
+      : captureVisible ? capturePet : activeCompanion;
     if (!world) return;
     if (world.fieldAssist && world.fieldAssist.id !== shown?.id) {
       world.fieldAssist = undefined;
       world.companionGuardUntil = 0;
     }
+    if (world.shownCompanion?.id !== shown?.id || world.scenePartner?.uid !== visit?.uid ||
+        world.scenePartner?.guestLabel !== visit?.guestLabel ||
+        (world.scenePartner && !visit)) cancelFieldGesture(world, false);
     world.scenePartner = visit;
     world.shownCompanion = shown ?? undefined;
-    world.visitor.select(visit && !shown ? visit.id : undefined, visit?.shiny);
+    world.visitor.select(visit && !shown ? visit.id : undefined, visit?.shiny, visit?.uid);
     world.foundationEquipped = shown?.id === FOUNDATION_ID;
     world.modelCompanion.setSpecies(world.foundationEquipped ? undefined : shown,
       shown ? game.evolutionStages?.[shown.id] : undefined);
@@ -4181,7 +4801,14 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   }, [activeCompanion, capturePet, captureVisible, ready, game.evolutionStages, visit]);
   useLayoutEffect(() => {
     const world = worldRef.current;
-    if (world) world.pendingGesture = visit?.action;
+    if (world) {
+      const queued = world.returnGesture;
+      world.pendingGesture = visit?.action ?? (queued && !visit && queued.id === world.shownCompanion?.id
+        ? queued.action : undefined);
+      world.returnGesture = undefined;
+      world.visitRemaining = undefined;
+      world.incomingGuest = visit?.guestLabel ? 0 : undefined;
+    }
   }, [visit, ready]);
 
   useEffect(() => { worldRef.current?.foundation.sync(game.completed); }, [game.completed, ready]);
@@ -4194,11 +4821,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   const openTraining = useCallback((id: string) => {
     const world = worldRef.current;
-    if (!world || world.sanctuary || world.lockedEnemyId || world.trial.id) {
+    if (!world || world.sanctuary || world.lockedEnemyId || world.trial.id ||
+        !canMeetOnFoot(world.cruise) || world.cruise.immersion >= .54) {
       toast('回到安全地面再和伙伴研习。', 'warning');
       return;
     }
-    if (world.cruise.companionFlying) return;
     const pet = companionById(id);
     if (!pet || !getGameSnapshot().companions[id]) return;
     closeRoster();
@@ -4207,7 +4834,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     setRiding(false);
     world.cruise.resumeFollow();
     dispatch({ type: 'CANCEL' });
-    if (id === getGameSnapshot().activeCompanion) {
+    // A returning guest still owns this frame until the visit effect runs.
+    // Do not route the opening pat to a different individual.
+    if (world.scenePartner?.dismiss) {
+      cancelFieldGesture(world);
+    } else if (!world.scenePartner && id === getGameSnapshot().activeCompanion && world.shownCompanion?.id === id) {
       world.pendingGesture = 'pet';
     }
     setTrainingId(id);
@@ -4243,22 +4874,55 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   const openGestures = useCallback(() => {
     const world = worldRef.current;
-    if (!world || !world.shownCompanion || world.cruise.companionFlying || world.cruise.jumping ||
-        world.lockedEnemyId || world.trial.id || world.cruise.immersion > .6) {
+    if (!world || (!world.shownCompanion && !world.scenePartner?.dismiss) || !canMeetOnFoot(world.cruise) ||
+        world.lockedEnemyId || world.trial.id || world.cruise.immersion >= .54) {
       toast('在安全的岸边或草地上和伙伴互动吧。', 'warning');
       return;
     }
+    if (world.scenePartner?.dismiss) cancelFieldGesture(world);
     closeRoster();
+    world.cruise.cancelInteractionReturn();
     if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
     world.cruise.resumeFollow();
     setGestures(true);
   }, [closeRoster]);
+  const playScene = useCallback((action: PartnerSceneAction) => {
+    const world = worldRef.current;
+    if (!world || (!world.shownCompanion && !world.scenePartner?.guestLabel) ||
+        (world.scenePartner && !world.scenePartner.guestLabel) || world.sanctuary || world.cruise.riding ||
+        !canMeetOnFoot(world.cruise) || world.cruise.immersion >= .54 || world.trial.id || world.lockedEnemyId)
+      return '回到户外，站稳后再和伙伴互动。';
+    const guest = world.scenePartner?.guestLabel ? world.visitor.sceneActor : undefined;
+    if (world.scenePartner?.guestLabel && (!guest || !world.visitor.ready || world.incomingGuest !== undefined))
+      return '伙伴正在赶来。';
+    const pet = guest ?? fieldPartner(world);
+    if (world.pendingGesture || (guest ? world.visitor.partnerAction : fieldPartner(world).partnerAction))
+      return '等伙伴完成动作再发出指令。';
+    const reason = world.partnerScene.begin(action, pet, world.adventurer);
+    if (!reason) {
+      world.manager.setIdleRendering(false);
+      world.manager.renderer.shadowMap.needsUpdate = true;
+    }
+    return reason;
+  }, []);
   const playGesture = useCallback((action: PartnerAction) => {
     const world = worldRef.current;
-    if (world) world.pendingGesture = action;
+    if (world) {
+      world.partnerScene?.cancel();
+      world.incomingGuest = undefined;
+      world.pendingGesture = action;
+    }
   }, []);
   const closeGestures = useCallback(() => {
-    if (worldRef.current) worldRef.current.pendingGesture = undefined;
+    const world = worldRef.current;
+    if (world) {
+      world.cruise.returnFromInteraction(() => {
+        world.gestureCamera.reset();
+        world.pendingGesture = undefined;
+        if (world.partnerScene?.active) world.partnerScene.cancel();
+        if (world.scenePartner?.guestLabel) cancelFieldGesture(world);
+      });
+    }
     setGestures(false);
   }, []);
 
@@ -4267,7 +4931,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     if (!world || world.trial.id || world.lockedEnemyId || modalOpenRef.current || phaseRef.current !== 'cruising') return;
     const mount = !world.cruise.riding;
     if (!world.cruise.setRiding(mount)) return;
-    if (mount) { world.fieldAssist = undefined; world.companionGuardUntil = 0; }
+    if (mount) {
+      cancelFieldGesture(world);
+      world.fieldAssist = undefined;
+      world.companionGuardUntil = 0;
+    }
     setRiding(mount);
     containerRef.current?.focus({ preventScroll: true });
   }, []);
@@ -4283,7 +4951,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     if (world.cruise.companionFlying) return;
     const now = performance.now();
     if (world.companionReadyAt > now) return;
-    const power = companionPower(pet, snap.companions[pet.id], undefined, 0, snap.evolutionStages?.[pet.id]);
+    const power = fieldCompanionPower(pet, snap.companions[pet.id], snap.evolutionStages?.[pet.id], snap.litRuins);
     const feet = world.cruise.getPlayerPosition();
     const trial = FIELD_TRIALS.find((site) => site.id === world.trial.id);
     if (trial && (world.trial.stage !== 'ready' || pet.ability !== trial.ability)) return;
@@ -4341,8 +5009,14 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       if (trial) world.trial.activate('guard', feet);
       else toast(world.sanctuary ? '护罩已展开，可穿过棘光幕或抵御冲击。' : '伙伴护罩已展开，期间迎战异象可抵挡首次攻击。');
     }
+    if (world.scenePartner?.dismiss) {
+      // A guest can still be walking off after closing the care panel.
+      // Wait for the equipped partner to reclaim the rig before cueing it.
+      cancelFieldGesture(world);
+      world.returnGesture = {id:pet.id,action:pet.ability};
+    } else world.pendingGesture = pet.ability;
+    world.partnerScene?.cancel();
     world.fieldAssist = pet;
-    world.pendingGesture = pet.ability;
     if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
     audio.cue('ability');
     const scaledCooldown = world.cruise.gliding ? 0 : Math.round(power.cooldownMs * snap.companionCooldownScale);
@@ -4432,7 +5106,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       return;
     }
     const {x,z}=world.cruise.getPlayerPosition();
-    const person=citizenAt(x,z);
+    const person=canMeetOnFoot(world.cruise) ? citizenAt(x,z,host?.npc) : undefined;
     const local=person && hostsByPerson.get(person);
     const track=trackedFieldRef.current;
     const closest=host ?? local ?? (track && 'street' in track ? track : undefined)
@@ -4459,6 +5133,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       setCampPage(service);
       setCampOpen(true);
     }else{
+      setInitialShopId(service !== 'shop' ? undefined : speaker?.street === 'bell-market' && speaker.slot === 8
+        ? 'shop-herbs' : speaker?.street === 'cloud-crown' ? 'shop-relic' : 'shop-camp');
       setPartnerTab(service);
       setPartnerCenter(true);
     }
@@ -4468,7 +5144,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     closeCity();
     if(!world)return;
     const feet=world.cruise.getPlayerPosition();
-    if(citizenAt(feet.x,feet.z)!==CITY_STOPS[job].npc || world.cruise.gliding) {
+    if(!canMeetOnFoot(world.cruise) || citizenAt(feet.x,feet.z,CITY_STOPS[job].npc)!==CITY_STOPS[job].npc) {
       toast('请在驿站长或驯鹰师身边落地后开始。');
       return;
     }
@@ -4500,12 +5176,65 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       return;
     }
     const action = resolveNearbyInteraction(world, feet, questTargetRef.current, trackedField, selectedIsland?.id ?? null,
-      world.sanctuary ? null : nearestStation(feet.x, feet.z), displayed?.kind === 'npc' ? displayed : nearbyInteractionRef.current);
+      world.sanctuary ? null : nearestStation(feet.x, feet.z), displayed?.kind === 'npc' ? displayed : nearbyInteractionRef.current, speakerRef.current);
     if (displayed && !sameInteraction(displayed, action)) {
       setNearbyInteraction(action);
       return;
     }
     if (!action) return;
+    if (action.kind === 'wayside') {
+      const site = action.target;
+      const next = site.nextId && SECRET_STOPS.find(stop => stop.id === site.nextId);
+      if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
+      if (site.kind === 'rest') {
+        world.cruise.restAtTrail();
+        if (!motionRef.current && !world.scenePartner && fieldPartner(world).group.visible) {
+          world.pendingGesture = 'pet';
+        } else world.adventurer.interact();
+      } else if (site.kind === 'lookout' || site.kind === 'tracks') {
+        const focus = next || INSTRUMENTS.find(point => point.id === site.nextId) || site;
+        world.cruise.sightTrail(focus.x, focus.z);
+        world.adventurer.greet();
+      } else {
+        world.adventurer.interact();
+      }
+      // Let a first-time visitor follow a bearing without replacing an
+      // active destination or an existing player-selected quest marker.
+      if (next && !trackedFieldRef.current && !getGameSnapshot().secrets?.includes(next.id)) trackField(next);
+      const text = site.kind === 'rest' ? '飞行体力已恢复 · ' + site.text : site.text;
+      const key = toast(text);
+      if (useToasts.getState().recording) setTrailNote({ site, text, key });
+      audio.cue('ui');
+      return;
+    }
+    if (action.kind === 'secret') {
+      if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
+      const site = action.target;
+      const focus = site.kind === 'pond' ? SECRET_POND_WATER[site.region] : site;
+      if (Math.hypot(focus.x-feet.x,focus.z-feet.z)>.15) world.cruise.facePoint(focus.x,focus.z);
+      ritualRef.current = {site, progress:0};
+      world.adventurer.interact();
+      world.saveCheckpoint();
+      setDiscoveryReward(undefined);
+      setDiscovery(site);
+      return;
+    }
+    if (action.kind === 'forage') {
+      const gathered = gatherHerb(action.target.id);
+      if (!gathered.ok) { toast(gathered.message, 'warning'); return; }
+      if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
+      world.adventurer.interact();
+      world.forage.update(0, feet, motionRef.current, readTradeLedger(getGameSnapshot().trade).gathered);
+      if (trackedFieldRef.current?.id === action.target.id) {
+        trackedFieldRef.current = null;
+        setTrackedField(null);
+      }
+      nearbyInteractionRef.current = null;
+      setNearbyInteraction(null);
+      world.saveCheckpoint();
+      toast(gathered.message);
+      return;
+    }
     if (action.kind === 'treasure') {
       if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
       world.adventurer.interact();
@@ -4515,6 +5244,23 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     }
     if (action.kind === 'wildling') {
       exploreRegion(action.target.regionId, action.target);
+      return;
+    }
+    if (action.kind === 'wanderer') {
+      const greeting = world.wanderingFriends.greet(action.target, feet);
+      if (greeting) {
+        world.adventurer.greet();
+        toast(greeting);
+      }
+      return;
+    }
+    if (action.kind === 'merchant') {
+      if (world.cruise.riding) { world.cruise.setRiding(false); setRiding(false); }
+      world.adventurer.interact();
+      world.saveCheckpoint();
+      setInitialShopId(action.target.shopId);
+      setPartnerTab('shop');
+      setPartnerCenter(true);
       return;
     }
     if (action.kind === 'citizen') {
@@ -4530,6 +5276,18 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         case 'forge': setForgeOpen(true); break;
         case 'routes': setLedger(false); setLogOpen(true); break;
       }
+      return;
+    }
+    if (action.kind==='lift') {
+      cancelFieldGesture(world);
+      if (!world.cruise.startSkyTransit(action.target.direction)) {
+        toast('请在风环中心站稳后再乘风。','warning');
+        return;
+      }
+      setRiding(false);
+      setNearbyInteraction(null);
+      nearbyInteractionRef.current=null;
+      world.saveCheckpoint();
       return;
     }
     if(action.kind==='wind'){
@@ -4589,7 +5347,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   useLayoutEffect(() => {
     const world = worldRef.current;
     if (!world) return;
-    if (rosterOpen.current || otherInputLock.current) world.cruise.lockInput({pauseFlight: true});
+    if (!ready || rosterOpen.current || otherInputLock.current) world.cruise.lockInput({pauseFlight: true});
     else world.cruise.unlockInput();
   }, [crossing, duel, logOpen, forgeOpen, wildEncounter, captureVisible, trainingId, fieldPanelOpen, ready]);
   // Resolve against terrain before changing sector, checkpoint, or camera.
@@ -4599,6 +5357,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         (!playtest && (world.sanctuary || world.lockedEnemyId || world.trial.id ||
           (world.cruise.companionFlying && !world.cruise.gliding) || world.observingHabitat))) {
       toast('先返回地面并结束当前活动，再使用传送。', 'warning');
+      return;
+    }
+    const highSite=SKY_STOPS.find(stop=>stop.id===site.id);
+    if (highSite && !((getGameSnapshot().skyStamps??0)&highSite.stamp)) {
+      toast('初次到访请从云帆驿东塔的升云风道上行。','warning');
       return;
     }
     if (!allowArrival(world, site.sectorId)) return;
@@ -4615,7 +5378,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const reach = room ? 1.5 : entry ? .32 : animal ? 3 : site.kind === 'gate' ? 7.5 : site.kind === 'view' ? 4 : FIELD_REACH - .5;
     const heading = animal?.facing ?? EXPEDITION_PLACES.find(place => place.id === site.id)?.arrivalYaw
       ?? FRONTIER_SITES.find(place => place.id === site.id)?.yaw ?? (site.kind === 'gate' ? -Math.PI / 2 : 0);
-    const landing = station ? stationLanding(world, station)
+    const view = arrivalView(site.id, world.cruise.usesPhoneCamera);
+    const landing = highSite ? highSite : station ? stationLanding(world, station, view?.approachTurn)
       : entry ? world.cruise.outdoorLanding(entry.x, entry.z, 0)
       : world.cruise.outdoorApproach(site.x, site.z, reach, heading);
     if (!landing || (entry && Math.hypot(landing.x-entry.x, landing.z-entry.z) > reach + .001)) {
@@ -4626,16 +5390,24 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     resetEncounter(world);
     const focusX = street ? street.npc.x : hall?.hall === 'summit' ? landing.x : site.x;
     const focusZ = street ? street.npc.z : site.kind === 'sky' ? CITY_WARP.z - 24 : site.z;
-    world.cruise.placeAt(landing.x, landing.z, meadow?.yaw ?? Math.atan2(landing.x-focusX, landing.z-focusZ));
+    if (highSite) {
+      const { yaw, tilt, zoom } = skyArrival(highSite.island);
+      if(!world.cruise.restoreSkyPosition(highSite.x,highSite.z,yaw)) {
+        toast('云桥正在修复，请选择另一处落脚地。','warning');
+        return;
+      }
+      world.cruise.frameHallEntrance(tilt, zoom, true);
+    } else world.cruise.placeAt(landing.x, landing.z, meadow?.yaw ?? Math.atan2(landing.x-focusX, landing.z-focusZ) + (view?.turn ?? 0));
     setRiding(false);
     if (meadow) world.cruise.frameHallEntrance(meadow.tilt, meadow.zoom, true);
-    if (street || animal) world.cruise.frameHallEntrance(.075,6);
-    if (hall) world.cruise.frameHallEntrance();
+    if (street || animal) world.cruise.frameHallEntrance(.075, 6, false, street?.npc ?? animal);
+    if (hall && !view) world.cruise.frameHallEntrance();
     if (town) world.cruise.frameHallEntrance(town.id==='cloud-crown' ? -.18 : -.08, town.id==='cloud-crown' ? 18 : 11);
     const vistaView = FAR_SITES.find(place => place.id === site.id);
     if (vistaView) world.cruise.frameHallEntrance(vistaView.tilt, vistaView.zoom);
     if (site.id === 'tide-pools') world.cruise.frameHallEntrance(.37, 8);
-    const route = hike ?? street ?? hall ?? (site.kind === 'sky' ? CITY_WARP
+    if (view) world.cruise.frameHallEntrance(view.tilt, view.zoom, 'chart');
+    const route = highSite ?? hike ?? street ?? hall ?? (site.kind === 'sky' ? CITY_WARP
       : room ? SANCTUARY_PLACES.find(p => p.sanctuaryId === room.id)
       : GATE_PLACES.find(p => p.id === site.id) ?? FIELD_PLACES.find(p => p.id === site.id)) ?? null;
     if (hike) {
@@ -4685,9 +5457,15 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         action: '追踪渡门', select: () => trackField(place),
       });
     }
-    sites.push({...CITY_WARP, x: PLATFORMS.center.x, z: PLATFORMS.center.z, arrival: CITY_WARP.landing,
+    sites.push({...CITY_WARP, arrival: CITY_WARP.landing,
       layer:'routes',kind:'sky',action:'追踪风桥',
       hint:windObjective(game.windSignals)+'。'+CITY_WARP.hint, select:()=>trackField(CITY_WARP)});
+    for (const stop of SKY_STOPS) {
+      const visited=!!((game.skyStamps??0)&stop.stamp);
+      sites.push({...stop,layer:'routes',kind:'sky', action:'追踪云桥',
+        arrival: {x:stop.x,z:stop.z,name:stop.name}, warpLocked:!visited,
+        hint:skyHint(stop,skyHigh)+(visited?' 已点亮传送。':' 首次抵达岛心即可点亮传送。'),select:()=>trackField(stop)});
+    }
     for (const place of SETTLEMENTS) sites.push({
       ...place, layer: 'routes', kind: 'hall', arrival: place.landing,
       action: place.id === 'bell-market' ? '追踪集市' : '追踪王城', select: () => trackField(place),
@@ -4740,7 +5518,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     });
     for (const site of sites) {
       if (site.kind === 'camp') continue;
-      site.warpLocked = !regionOpen(adventureFlow, site.sectorId);
+      site.warpLocked = !!site.warpLocked || !regionOpen(adventureFlow, site.sectorId);
       if (site.warpLocked && (site.kind === 'ruin' || site.kind === 'grotto' || site.kind === 'trial')) {
         site.disabled = true;
         site.hint = '先解开通往目标区域的渡门。' + site.hint;
@@ -4798,6 +5576,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   }, [audio]);
 
   useEffect(() => {
+    if (!ready) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.defaultPrevented || rosterOpen.current || duelView.current) return;
@@ -4928,6 +5707,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
+    ready,
     machine.phase,
     fieldPanelOpen,
     cancelCrossing,
@@ -4976,6 +5756,21 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   let prompt: { label: string; name: string } | undefined;
   if (nearbyInteraction) {
     switch (nearbyInteraction.kind) {
+      case 'wayside': {
+        const { name, action } = nearbyInteraction.target;
+        prompt = { name, label: action };
+        break;
+      }
+      case 'secret': {
+        const { id, kind, name } = nearbyInteraction.target;
+        prompt = {name, label:(game.secrets?.includes(id)?'重游 · ':'')+SECRET_ACTIONS[kind]};
+        break;
+      }
+      case 'forage': {
+        const { itemId, count } = nearbyInteraction.target;
+        prompt = { name: ITEMS[itemId].name + ' ×' + count, label: '采集' };
+        break;
+      }
       case 'treasure': {
         const { name, kind } = nearbyInteraction.target;
         prompt = { name, label: kind === 'rune' ? '解谜' : kind === 'vista' ? '眺望' : '打开宝箱' };
@@ -4984,6 +5779,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       case 'lodge': {
         const {use,name}=nearbyInteraction.target;
         prompt={name,label:use==='companions'?'照看伙伴':use==='forge'?'打开工坊':'查看旅图'};
+        break;
+      }
+      case 'lift': {
+        const up=nearbyInteraction.target.direction==='up';
+        prompt={name:up?'天空之城 · 780 米':'云帆驿 · 东塔',label:up?'乘风上行':'返回地表'};
         break;
       }
       case 'wind': {
@@ -5027,12 +5827,14 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         prompt = { label: '返回群岛', name: `离开${nearbyInteraction.target.name}` };
         break;
       case 'enemy': prompt = { label: '迎战', name: nearbyInteraction.target.name }; break;
+      case 'wanderer': prompt = { label: nearbyInteraction.target.known ? '打招呼' : '认识一下', name: nearbyInteraction.target.name }; break;
       case 'wildling': {
         const spot=nearbyInteraction.target;
         const level=regionById(spot.regionId)?.requiredLevel ?? 1;
         prompt={label:level>game.level ? 'Lv.'+level+' 可接近' : '接近',name:expandedSpeciesById(spot.speciesId)?.name ?? '野生精灵'};
         break;
       }
+      case 'merchant': prompt = { label:'进店', name:nearbyInteraction.target.name }; break;
       case 'citizen': prompt = { label: speaking ? '道别' : hostsByPerson.has(nearbyInteraction.target) ? '委托' : '交谈', name: nearbyInteraction.target.name }; break;
       case 'npc': prompt = { label: '交谈', name: nearbyInteraction.target.name }; break;
       case 'trail':
@@ -5085,9 +5887,11 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       <div id="field-directions"><strong>{trackedField.name} · <span ref={questDistanceRef} /></strong>
         <small>{'sanctuaryId' in trackedField ? '顺着入口光印靠近秘境，互动进入'
           : 'hike' in trackedField ? `风信远足 ${stamps}/${RIDGE_HIKE.length} · 步行到路标自动集章`
+          : 'secret' in trackedField ? (trackedField.deck && !skyHigh ? '从云帆驿东塔乘风上行，再沿金边云桥寻找。' : trackedField.hint)
+          : 'high' in trackedField ? skyHint(trackedField,skyHigh)
           : 'sky' in trackedField ? windObjective(game.windSignals)
           : 'street' in trackedField ? '进城沿蓝色箭头找'+trackedField.npc.name+'，靠近后互动'
-          : 'treasure' in trackedField || 'hall' in trackedField || 'halfX' in trackedField ? trackedField.hint
+          : 'forage' in trackedField || 'treasure' in trackedField || 'hall' in trackedField || 'halfX' in trackedField ? trackedField.hint
           : 'trailStart' in trackedField ? '沿石径登上观景台'
           : trackedField.id === HARBOR_MEADOW.id ? '沿罗盘走向湖边，在花坡上向西看'
           : 'yaw' in trackedField ? '沿罗盘方向飞行，到达观景点上空后降落'
@@ -5098,7 +5902,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         <small className="world__detour-cue" ref={questDetourRef} hidden>沿箭头绕开前方障碍</small>
       </div>
       <div id="field-actions" className="world__objective-actions">
-        {!trialActive && !('treasure' in trackedField) && !('hike' in trackedField) && !('yaw' in trackedField) && !('trailStart' in trackedField) && !('halfX' in trackedField) && !('hall' in trackedField) && !('sky' in trackedField) && <Button size="sm" variant="ghost" onClick={() => {
+        {!trialActive && !('secret' in trackedField) && !('high' in trackedField) && !('forage' in trackedField) && !('treasure' in trackedField) && !('hike' in trackedField) && !('yaw' in trackedField) && !('trailStart' in trackedField) && !('halfX' in trackedField) && !('hall' in trackedField) && !('sky' in trackedField) && <Button size="sm" variant="ghost" onClick={() => {
           if ('sanctuaryId' in trackedField) {
             const def = sanctuaryById(trackedField.sanctuaryId);
             if (def) visitSanctuary(def);
@@ -5117,7 +5921,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const isSelectedDone = selectedIsland ? Boolean(game.completed[selectedIsland.chapterId]) : false;
 
   return (
-    <div className="world world--adventure" data-asset-tier={ASSET_TIER} data-game-mode="adventure" data-land={sectorId} data-clock={timeOfDay} data-weather={weather} data-field-ui={handHeld || undefined} data-playtest={playtest || undefined} data-panels={minimal ? 'folded' : 'expanded'} data-colors={prefs.colors} style={{ "--world-captions": prefs.captions } as CSSProperties} data-photo={photoMode ? "active" : undefined} data-phase={machine.phase} data-wild={wildEncounter ? 'active' : undefined}>
+    <div className="world world--adventure" data-action-arena={duel?.state.match.mode} data-asset-tier={ASSET_TIER} data-game-mode="adventure" data-land={sectorId} data-clock={timeOfDay} data-weather={weather} data-field-ui={handHeld || undefined} data-playtest={playtest || undefined} data-panels={minimal ? 'folded' : 'expanded'} data-colors={prefs.colors} style={{ "--world-captions": prefs.captions } as CSSProperties} data-photo={photoMode ? "active" : undefined} data-phase={machine.phase} data-wild={wildEncounter ? 'active' : undefined}>
       <div ref={containerRef} className="world__canvas" tabIndex={-1} aria-label="群岛探索场景" />
       {display !== 'ready' && <div className="world__context-note" role="status">
         <span>{display==='lost'?'画面暂时中断，旅程已暂停':'正在恢复画面，稍候即可继续'}</span>
@@ -5168,7 +5972,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
               const animal = roamingSource.current;
               if (animal && outcome.result === 'fled') worldRef.current?.roamingPets.retire(animal.id);
               if (outcome.result !== 'caught') return;
-              const result = captureWildPet(wildMeet, outcome.itemId);
+              const result = captureWildPet(wildMeet, outcome.itemId, { alreadySeen: true });
               if (!result.ok) toast(result.reason ?? '收服失败', 'warning');
               else {
                 if (animal) worldRef.current?.roamingPets.retire(animal.id);
@@ -5180,48 +5984,10 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           />
         </Dialog>
       )}
-      {/* 野战首发与换人同步出场伙伴，DuelView 负责灵契伙伴对战。
-          impact（落数值）与 finish（进下一拍）由定时器驱动，页面卸载时清理。 */}
-      {worldBattle && <WorldBattlePanel initial={worldBattle} pets={battlePets} onPartnerChange={changeBattlePartner}
-        onBeat={(beat, impact, finish) => {
-          if (worldBeatTimer.current) window.clearTimeout(worldBeatTimer.current);
-          audio.cue(beat.source === 'foe' ? 'hit' : 'ability');
-          worldBeatTimer.current = window.setTimeout(() => {
-            impact?.();
-            worldBeatTimer.current = window.setTimeout(() => {
-              worldBeatTimer.current = null;
-              finish?.();
-            }, 380);
-          }, 300);
-        }}
-        onVictory={finishWorldBattle}
-        onLeave={() => finishWorldBattle()} />}
-      {/* 任务16 · 旅人切磋面板：战斗状态与结算全部在面板内自管（recordTrainerVictory 落盘）；
-          本层只驱动 beat 节奏并接 audio 提示（与 worldBattle 同一拍机制，定时器独立）。 */}
-      {trainerPanel && <TrainerPanel onPartnerChange={changeLeaguePartner} onClose={closeTrainerPanel}
-        onBeat={(beat, impact, finish) => {
-          if (trainerBeatTimer.current) window.clearTimeout(trainerBeatTimer.current);
-          audio.cue(beat.damage > 0 ? 'hit' : 'ability');
-          trainerBeatTimer.current = window.setTimeout(() => {
-            impact?.();
-            trainerBeatTimer.current = window.setTimeout(() => {
-              trainerBeatTimer.current = null;
-              finish?.();
-            }, 380);
-          }, 300);
-        }} />}
+      {trainerPanel && <TrainerPanel onAction={startAction} onClose={closeTrainerPanel} />}
       <div ref={trialNoticeRef} className="world__trial-notice" role="status" aria-live="polite" aria-atomic="true" />
 
-      {duel && <PetBattlePanel initial={duel}
-        onBeat={(beat, impact, finish) => {
-          const view = duelView.current;
-          if (!view) return;
-          view.animate(beat, () => {
-            impact?.();
-            audio.cue(beat.source==='foe'?'hit':'ability');
-          }, finish);
-        }}
-        onVictory={()=>finishDuel(true)} onLeave={()=>finishDuel(false)} />}
+      {duel && createPortal(<ActionHud loop={duel} paused={battlePaused} onPause={pauseAction} onFinish={finishAction} />,document.body)}
       <div hidden={Boolean(crossing || duel || worldBattle || activeNpc || trainingId)}>
       {/* Center Minimal Sci-Fi Targeting Crosshair */}
       {machine.phase !== 'cockpit' && !modalOpenRef.current && (
@@ -5335,8 +6101,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         !duel && !wildEncounter && !activeNpc && !activeHall &&
         !forgeOpen && !logOpen && !trainingId && !captureVisible && !selectedIsland &&
         <FrameMeter manager={worldRef.current.manager} close={()=>setShowTiming(false)}/>}
-      {/* Top AAA Action-RPG Command HUD */}
-      {!activeHall && ready && !crossing && !duel && !wildEncounter && !activeNpc && !forgeOpen && !logOpen && !trainingId && !captureVisible && !selectedIsland && !engagedEnemy &&
+      {/* Compose the party and bearing beneath the inert passage. */}
+      {!activeHall && !crossing && !duel && !wildEncounter && !activeNpc && !forgeOpen && !logOpen && !trainingId && !captureVisible && !selectedIsland && !engagedEnemy &&
         !trialActive && !photoMode && !showCampaignEnding && <>
         {(!handHeld || minimal || sanctuaryHud) && <FieldParty active={travelingId} order={game.battleOrder} ranks={game.companions}
           feedback={companionFeedback} roster={()=>setRosterOpen(true)}
@@ -5371,9 +6137,10 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
                   </svg>
                 </button>
               )}
-              <strong>{onWindDeck ? CITY_WARP.name : nearbyInteraction?.kind==='hall' ? nearbyInteraction.target.name :
+              <strong>{cloudDistrict || (onWindDeck ? CITY_WARP.name : nearbyInteraction?.kind==='hall' ? nearbyInteraction.target.name :
                 townName ? <button className="city-open" type="button" onClick={()=>openCity()} aria-label={townName+'城镇手册'}>{townName} ▾</button>
-                : sector.name}</strong>
+                : sector.name)}</strong>
+              {cloudDistrict && <span className="world__sky-altitude"><span ref={skyAltimeter} /> · 云印 {SKY_STOPS.filter(s=>((game.skyStamps??0)&s.stamp)!==0).length}/7</span>}
               <span className="world__phase">
                 <span>{playtest ? '自由试玩' : BRAND.zh}</span>
                 <span>战力 {game.combatPower} CP</span>
@@ -5697,10 +6464,16 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           {!sanctuaryHud && <Button variant="ghost" size="sm" onClick={() => setActiveTreasure(null)}>
             <MenuIcon name="map"/>寻宝手记
           </Button>}
+          {!sanctuaryHud && <Button variant="ghost" size="sm" aria-label="奇遇集章册" onClick={() => {
+            const feet = worldRef.current?.cruise.getPlayerPosition();
+            if (feet) setJournalOrigin(feet.clone());
+          }}>
+            <MenuIcon name="explore"/>奇遇集章册<span className="field-total"> {game.secrets?.length ?? 0}/{SECRET_SITES.length}</span>
+          </Button>}
           {!sanctuaryHud && <Button variant="ghost" size="sm" onClick={openCamp} title="寻迹、孵化与编队">
             <MenuIcon name="camp"/>巡野营地
           </Button>}
-          {/* 任务16 · 旅人切磋入口：独立按钮挂载 TrainerPanel（训练师列表 + 回合战斗 + 奖励落盘）。 */}
+          {/* 任务16 · 旅人切磋入口：独立按钮挂载 TrainerPanel（训练师列表 + 即时战斗 + 奖励落盘）。 */}
           <Button variant="ghost" size="sm" aria-label="旅人切磋" title="挑战各地旅人与试炼庭主"
             onClick={openTrainerPanel}>
             <MenuIcon name="trainer"/>旅人切磋
@@ -5731,7 +6504,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
             <span className="travel-color-name">{theme === 'dark' ? '浅色' : '深色'}</span>
           </Button>
           <Button variant="ghost" size="sm" aria-pressed={showTiming} onClick={()=>{
-            setShowTiming(value=>!value);
+            setShowTiming(!showTiming);
             travelToggle.current?.close();
           }}><MenuIcon name="timing"/>{showTiming?'关闭帧率':'帧率'}</Button>
           {handHeld && <FullscreenAction pause={pauseForReplay} />}
@@ -6274,7 +7047,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       </footer>
 
       {!duel && !activeHall && !wildEncounter && !captureVisible && !activeNpc && !forgeOpen && !logOpen && (
-        <AdventureControls move={touchMove} sprint={touchSprint} interact={interact} dodge={dodge} strike={sendPet}
+        <AdventureControls feedback={companionFeedback} move={touchMove} sprint={touchSprint} interact={interact} dodge={dodge} strike={sendPet}
           jump={!sanctuaryHud && !riding ? jump : undefined} strikeDisabled={trialActive}
           showStrike={Boolean(lockedTarget || (sanctuaryHud && worldRef.current?.sanctuary?.eliteUnit))}
           showInteract={false} />
@@ -6294,12 +7067,18 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           onClose={() => setForgeOpen(false)}
         />
       )}
-      {ready && (
-        <CompanionRoster ref={rosterRef} owned={roster} order={game.battleOrder} onArrange={arrangeParty} activeId={travelingId} cores={game.cores}
-          onGestures={openGestures} onEquip={equipFromRoster} onTrain={openTraining} onClose={closeRoster} />
-      )}
+      <CompanionRoster ref={rosterRef} owned={roster} order={game.battleOrder} onArrange={arrangeParty} activeId={travelingId} cores={game.cores}
+        onGestures={openGestures} onEquip={equipFromRoster} onTrain={openTraining} onClose={closeRoster} />
       {partnerCenter && (
-        <PartnerCenterModal initialTab={partnerTab} onPartnerChange={changeLeaguePartner} onCareAction={careForPartner} game={game} onClose={closePartnerCenter} onOpenCamp={openCamp} />
+        <PartnerCenterModal initialTab={partnerTab} initialShopId={initialShopId} onFindMaterial={findMaterial} onAction={startAction} onCareAction={careForPartner}
+          onVisitPet={inviteGuest} onCareCheck={checkCare}
+          game={game} onClose={closePartnerCenter} onOpenCamp={openCamp} time={timeOfDay}
+          readEvolutionSite={() => {
+            const world = worldRef.current;
+            if (!world || world.sanctuary || !canMeetOnFoot(world.cruise) || world.cruise.immersion >= .5) return;
+            const {x,z} = world.cruise.getPlayerPosition();
+            return {x,z,sectorId:world.sectorId,nearDyer:citizenAt(x,z) === CITY_STOPS.loom.npc};
+          }} />
       )}
       {cityPage && <TownBook initial={cityPage} game={game} gate1={adventureFlow.gate1Unlocked} gate2={adventureFlow.gate2Unlocked}
         onClose={closeCity} onStart={startDelivery} onService={offerService}
@@ -6311,6 +7090,39 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         <b>{courier.seconds} 秒</b>
         <button type="button" onClick={cancelDelivery}>结束</button>
       </div>}
+      {trailNote && !fieldPanelOpen && !logOpen && !photoMode && !discoveryReward && !duel && !courier && (
+        <aside className="world__trail-receipt" role="status" aria-live="polite" key={trailNote.key}
+          data-kind={trailNote.site.kind} data-motion={!reduceMotion}>
+          <svg className="world__trail-compass" aria-hidden="true" viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="15.5" fill="none" stroke="currentColor" strokeOpacity=".65"/>
+            <path fill="none" stroke="currentColor" strokeWidth="1.7" d="M20 1v6m0 26v6M1 20h6m26 0h6"/>
+            <path fill="currentColor" d="M28 9 22.8 23.2 17 17.8Z"/>
+            <path fill="#8ae4d2" d="m12 31 5-13.2 5.8 5.4Z"/>
+            <circle cx="20" cy="20" r="1.9" stroke="currentColor" fill="#17374b"/>
+          </svg>
+          <div>
+            <strong className="world__trail-title">{trailNote.site.name}</strong>
+            <span className="world__trail-clue">{trailNote.text}</span>
+          </div>
+        </aside>
+      )}
+      {discoveryReward && (
+        <div className="world__secret-receipt" role="status" aria-live="polite"
+          data-motion={!reduceMotion} data-complete={discoveryReward.regionComplete}>
+          <span aria-hidden="true">{discoveryReward.flight ? '✧' : discoveryReward.first ? '✦' : '✓'}</span>
+          <strong>{discoveryReward.text}</strong>
+        </div>
+      )}
+      {journalOrigin && <SecretJournal origin={journalOrigin} found={game.secrets ?? UNDISCOVERED}
+        onClose={() => setJournalOrigin(undefined)} onTrack={site => {
+          const stop = SECRET_STOPS.find(item=>item.id===site.id);
+          setJournalOrigin(undefined);
+          if (stop) trackField(stop);
+        }} />}
+      {discovery && createPortal(<SecretEncounter site={discovery} partner={activeCompanion?.name ?? '同行伙伴'}
+        cleared={!!game.secrets?.includes(discovery.id)}
+        onPulse={value => {if (ritualRef.current) ritualRef.current.progress=value;}}
+        onComplete={() => endRitual(true)} onClose={() => endRitual(false)} />, document.body)}
       {activeTreasure !== undefined && <TreasureJournal site={activeTreasure} progress={game.treasure ?? readTreasure()}
         onAction={submitTreasure} onTrack={site => trackField(treasureStop(site))}
         onClose={() => setActiveTreasure(undefined)} />}
@@ -6326,7 +7138,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       {activeNpc && <GuideVisit key={activeNpc.id} guide={activeNpc} visited={!!game.talkedNpcs[activeNpc.id]}
         onLeave={() => setActiveNpc(null)}
         onAccept={() => { handleGuideVisit(activeNpc); setActiveNpc(null); }} />}
-      {gestures && <PartnerGestures name={activeCompanion?.name ?? '同行伙伴'} play={playGesture} close={closeGestures} />}
+      {gestures && <PartnerGestures name={visit?.guestLabel ?? activeCompanion?.name ?? '同行伙伴'} play={playGesture} close={closeGestures}
+        resting={resting} scene={worldRef.current?.sanctuary ? undefined : playScene} />}
       {trainingPet && <SpiritPractice onCareAction={careForPartner} key={trainingPet.id} pet={trainingPet} rank={game.companions[trainingPet.id]}
         cost={trainingCost} cores={game.cores} bond={game.bond?.[trainingPet.id] ?? 0}
         onSuccess={() => { audio.cue('evolve'); worldRef.current?.adventurer.triggerShieldFlash(trainingPet.accent, .9); }}

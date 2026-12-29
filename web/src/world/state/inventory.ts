@@ -6,7 +6,7 @@
  * 战斗系统只需构造 ItemBattleTarget 并调用 useItemInBattle，
  * 成功（ok=true）即视为占用出战伙伴当回合行动，不消耗技能次数。
  */
-import { getGameSnapshot, refreshGameState, type GamePersist } from '@/app/gameState';
+import { getGameSnapshot, readGame, refreshGameState, type GamePersist } from '@/app/gameState';
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { playtest } from '@/app/playtest';
 import { companionById } from '@/world/rpg/modelCompanions';
@@ -17,6 +17,7 @@ import {
   hasItem,
   isItemId,
   itemById,
+  listItems,
   readInventory,
   removeItem,
   ITEM_STACK_MAX,
@@ -31,7 +32,10 @@ import {
 /* ------------------------------------------------------------ 存档读写 */
 
 function readGameRecord(): Partial<GamePersist> {
-  return (readSaveRecord('game') as Partial<GamePersist> | undefined) ?? {};
+  const saved = readSaveRecord('game') as Partial<GamePersist> | undefined;
+  // New players own the starter pack before their first write. Detach the
+  // outer record so an aborted transaction never mutates the live payload.
+  return saved ? { ...saved } : readGame();
 }
 
 function writeGameRecord(game: Partial<GamePersist>): void {
@@ -51,7 +55,8 @@ export function getItemCount(itemId: string): number {
 }
 
 export function hasItemInBag(itemId: string, count = 1): boolean {
-  return isItemId(itemId) && hasItem(readGameRecord().inventory, itemId, count);
+  return isItemId(itemId) && Number.isSafeInteger(count) && count > 0
+    && hasItem(readGameRecord().inventory, itemId, count);
 }
 
 /** 伙伴随身持有道具表（companionId → itemId）。 */
@@ -65,9 +70,13 @@ export function getHeldItems(): Record<string, string> {
 export function grantItems(entries: Partial<Record<ItemId, number>>): Inventory {
   const game = readGameRecord();
   let inv = readInventory(game.inventory);
+  let changed = false;
   for (const [key, count] of Object.entries(entries)) {
-    if (isItemId(key) && Number.isFinite(count) && (count as number) > 0) inv = addItem(inv, key, count as number);
+    if (!isItemId(key) || !Number.isSafeInteger(count) || !count || count < 1 || countItem(inv, key) >= ITEM_STACK_MAX) continue;
+    inv = addItem(inv, key, count);
+    changed = true;
   }
+  if (!changed) return inv;
   game.inventory = inv;
   writeGameRecord(game);
   return inv;
@@ -75,7 +84,7 @@ export function grantItems(entries: Partial<Record<ItemId, number>>): Inventory 
 
 /** 消耗道具（收服铃铛、进化纹路等系统通用扣减入口）。存量不足返回 false 且不改动。 */
 export function consumeItem(itemId: string, count = 1): boolean {
-  if (!isItemId(itemId) || !Number.isFinite(count) || count <= 0) return false;
+  if (!isItemId(itemId) || !Number.isSafeInteger(count) || count <= 0) return false;
   const game = readGameRecord();
   const inv = readInventory(game.inventory);
   if (!hasItem(inv, itemId, count)) return false;
@@ -119,7 +128,7 @@ export interface ShopListing {
 
 /** 商店货架（含道具定义与玩家持有数）；shopId 缺省列出全部商店。 */
 export function listShop(shopId?: string): { shop: ShopDef; listings: ShopListing[] }[] {
-  const inv = readGameRecord().inventory;
+  const inv = readInventory(readGameRecord().inventory);
   return SHOPS
     .filter(shop => !shopId || shop.id === shopId)
     .map(shop => ({
@@ -135,26 +144,110 @@ export function listShop(shopId?: string): { shop: ShopDef; listings: ShopListin
 }
 
 /** 用回响碎片购买道具；playtest 模式免费。 */
-export function buyItem(shopId: string, itemId: string, count = 1): { ok: boolean; reason?: string; coresLeft?: number } {
+export function buyItem(shopId: string, itemId: string, count = 1, expectedOwned?: number):
+  { ok: boolean; reason?: string; coresLeft?: number } {
   const shop = SHOPS.find(entry => entry.id === shopId);
   const entryDef = shop?.entries.find(entry => entry.itemId === itemId);
   if (!shop || !entryDef || !isItemId(itemId)) return { ok: false, reason: '商店没有这件商品' };
-  const amount = Number.isFinite(count) ? Math.floor(count) : 0;
-  if (amount < 1) return { ok: false, reason: '购买数量无效' };
+  if (!Number.isSafeInteger(count) || count < 1 || count > ITEM_STACK_MAX) return { ok: false, reason: '购买数量无效' };
+  const amount = count;
   const item = itemById(itemId)!;
   const unitPrice = Number.isFinite(entryDef.price) && entryDef.price >= 0 ? entryDef.price : item.price;
   const total = unitPrice * amount;
   const game = readGameRecord();
   const inv = readInventory(game.inventory);
-  if (countItem(inv, itemId) + amount > ITEM_STACK_MAX) {
+  const owned = countItem(inv, itemId);
+  if (expectedOwned !== undefined && expectedOwned !== owned) return { ok:false, reason:'持有数量已变化，请重新确认。' };
+  if (owned + amount > ITEM_STACK_MAX) {
     return { ok: false, reason: `背包放不下（单种上限 ${ITEM_STACK_MAX}）` };
   }
-  const cores = Number.isFinite(game.cores) ? (game.cores as number) : 0;
+  const cores = game.cores ?? 0;
+  if (!Number.isSafeInteger(cores) || cores < 0 || !Number.isSafeInteger(total)) {
+    return { ok:false, reason:'碎片余额或价格无效。' };
+  }
   if (!playtest && cores < total) return { ok: false, reason: `回响碎片不足（需要 ${total}，当前 ${cores}）` };
   if (!playtest) game.cores = cores - total;
   game.inventory = addItem(inv, itemId, amount);
   writeGameRecord(game);
   return { ok: true, coresLeft: playtest ? cores : cores - total };
+}
+
+/** A full stack can block a one-time treasure even for items absent from
+ * the shop shelves. Free play purchases cannot be converted to currency. */
+function resalePrice(item: ItemEntry): number {
+  if (playtest) return 0;
+  const offers = SHOPS.flatMap(shop => shop.entries.filter(e => e.itemId === item.id).map(e => e.price));
+  // Reward-only items still have a one-core value in the full-stack recovery flow.
+  if (!offers.length && !item.price) return 1;
+  return Math.floor(Math.min(item.price, ...offers) / 2);
+}
+
+export function listFullStacks() {
+  const inventory = readInventory(readGameRecord().inventory);
+  return listItems().filter(item => countItem(inventory, item.id) === ITEM_STACK_MAX)
+    .map(item => ({ item, unitPrice: resalePrice(item) }));
+}
+
+/** Keep event rewards and scarce gear out of the regular sell list.
+ * At 99 the separate, explicit 1/10-item recovery flow is still available. */
+export function isProtectedItem(itemId: string): boolean {
+  const item = itemById(itemId);
+  return !item || item.type === 'evolution' || item.price === 0 || item.price >= 60;
+}
+
+export interface SellListing { item: ItemEntry; owned: number; unitPrice: number }
+
+export function listSellable(): SellListing[] {
+  const inventory = readInventory(readGameRecord().inventory);
+  return listItems().filter(item => countItem(inventory, item.id) > 0 && !isProtectedItem(item.id))
+    .map(item => ({ item, owned: countItem(inventory, item.id), unitPrice: resalePrice(item) }));
+}
+
+type SaleResult = { ok: true; earned: number; remaining: number } | { ok: false; reason: string };
+
+function commitSale(game: Partial<GamePersist>, item: ItemEntry, count: number, owned: number): SaleResult {
+  const earned = resalePrice(item) * count;
+  const balance = game.cores ?? 0;
+  if (!Number.isSafeInteger(balance) || balance < 0 || !Number.isSafeInteger(balance + earned)) {
+    return { ok: false, reason: '碎片余额已满，请先使用一些。' };
+  }
+  game.inventory = removeItem(readInventory(game.inventory), item.id, count);
+  game.cores = balance + earned;
+  writeGameRecord(game);
+  return { ok: true, earned, remaining: owned - count };
+}
+
+/** The confirmation carries only the quoted quantity. Price and balance
+ * are always computed from the live record, never supplied by the UI. */
+export function sellItem(itemId: string, count = 1, expectedOwned?: number): SaleResult & { message: string } {
+  const fail = (message: string) => ({ok:false as const, reason:message, message});
+  const item = itemById(itemId);
+  if (!item) return fail('没有这件道具。');
+  if (isProtectedItem(item.id)) return fail(`珍稀道具已保护。装满 ${ITEM_STACK_MAX} 件后，可到整理行囊中腾出空位。`);
+  if (!Number.isSafeInteger(count) || count < 1 || count > ITEM_STACK_MAX) return fail('出售数量无效。');
+  const game = readGameRecord();
+  const owned = countItem(readInventory(game.inventory),item.id);
+  if (expectedOwned !== undefined && expectedOwned !== owned) return fail('持有数量已变化，请重新确认。');
+  if (count > owned) return fail(`${item.name}不足，当前只有 ${owned} 件。`);
+  const result = commitSale(game,item,count,owned);
+  if (!result.ok) return fail(result.reason);
+  const message = result.earned
+    ? `卖出${item.name} ×${count}，获得 ${result.earned} 枚回响碎片。`
+    : `已移出${item.name} ×${count}。`;
+  return {...result,message};
+}
+
+export type SaleQuantity = 1 | 10;
+export function sellFromFullStack(itemId: string, count: SaleQuantity): SaleResult {
+  const item = itemById(itemId);
+  if (!item || (count !== 1 && count !== 10)) return { ok: false, reason: '请选择要整理的道具和数量。' };
+  // Read again on confirmation. A repeated click or another purchase must
+  // never sell from a partial stack, or pay for the same items twice.
+  const game = readGameRecord();
+  if (countItem(readInventory(game.inventory), item.id) !== ITEM_STACK_MAX) {
+    return { ok: false, reason: '这件道具已有空位，无需再整理。' };
+  }
+  return commitSale(game,item,count,ITEM_STACK_MAX);
 }
 
 /* ---------------------------------------------------------- 战斗中使用 */

@@ -14,6 +14,98 @@ export function installHdProbe(catalog) {
   const valid = m => !!m && m.elements.every(Number.isFinite) && Math.abs(m.determinant()) > 1e-12;
   const keys = ['map','normalMap','roughnessMap','metalnessMap','aoMap'];
 
+  // Use the manifest and the JSON chunk of the exact responses consumed by
+  // the application. No additional requests, private paths in reports, GLB
+  // binary payload parsing, texture readback or changes to response bytes.
+  const files=new Map(), layouts=new Map(), decoder=new TextDecoder();
+  function observePack(url,buffer) {
+    if (url.pathname==='/hd-pack/pack-manifest.json') {
+      const pack=JSON.parse(decoder.decode(buffer));
+      for (const model of pack.models) {
+        for (const lod of [0,1]) {
+          const file=model['lod'+lod];
+          const path=new URL(file.url.split('/').map(encodeURIComponent).join('/'),url).pathname;
+          files.set(path,{id:model.entityId,lod,bytes:file.bytes});
+        }
+      }
+      return;
+    }
+    const file=files.get(url.pathname);
+    if (!file) return;
+    const view=new DataView(buffer),n=view.getUint32(12,true);
+    if (file.bytes!==buffer.byteLength || view.getUint32(0,true)!==0x46546c67 ||
+        view.getUint32(4,true)!==2 || view.getUint32(8,true)!==file.bytes ||
+        view.getUint32(16,true)!==0x4e4f534a || !n || n>file.bytes-20)
+      throw Error('Invalid model response header');
+    const doc=JSON.parse(decoder.decode(new Uint8Array(buffer,20,n)));
+    const rows=doc.materials.map(material=>{
+      const pbr=material.pbrMetallicRoughness,orm=pbr.metallicRoughnessTexture;
+      const uses=[pbr.baseColorTexture,material.normalTexture,orm,orm,material.occlusionTexture];
+      return uses.map(use=>{
+        const tex=doc.textures[use.index];
+        const ext=tex.extensions?.KHR_texture_basisu?'KHR_texture_basisu':'EXT_texture_webp';
+        const source=tex.extensions?.[ext]?.source;
+        const image=doc.images[source];
+        if (!Number.isInteger(source) || !image || !doc.extensionsRequired?.includes(ext) ||
+            !doc.bufferViews[image.bufferView]?.byteLength) throw Error('Missing embedded PBR source');
+        return {source,ext,mime:image.mimeType,name:tex.name||image.name,channel:use.texCoord??0};
+      });
+    });
+    layouts.set(file.id+'|'+file.lod,rows);
+  }
+  const readBuffer=Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer=function() {
+    const promise=readBuffer.apply(this,arguments);
+    if (this.ok && this.url.startsWith(location.origin+'/hd-pack/')) {
+      const url=new URL(this.url);
+      promise.then(buffer=>observePack(url,buffer)).catch(()=>fail('Invalid HD transport metadata'));
+    }
+    return promise;
+  };
+
+  // Three r170 uses texStorage2D for both native block formats and RGBA8.
+  // A Basis RGBA fallback still carries isCompressedTexture. Observe the
+  // actual transfer calls during initTexture and match their bound GL handle
+  // to the one in use on the first draw. Never retain the pixel buffers.
+  const uploads=new WeakMap();
+  let nextHandle=0;
+  function observeUploads(renderer) {
+    const gl=renderer.getContext(),init=renderer.initTexture;
+    let texture=null,trace=null;
+    renderer.initTexture=function(tex) {
+      if (!tex?.userData?.mimeType) return init.apply(this,arguments);
+      texture=tex;
+      try { return init.apply(this,arguments); }
+      finally { texture=trace=null; }
+    };
+    for (const op of ['texStorage2D','texSubImage2D','compressedTexSubImage2D','generateMipmap']) {
+      const original=gl[op];
+      gl[op]=function() {
+        const result=original.apply(this,arguments);
+        if (!texture || arguments[0]!==gl.TEXTURE_2D) return result;
+        const a=arguments;
+        if (op==='texStorage2D') {
+          const handle=gl.getParameter(gl.TEXTURE_BINDING_2D);
+          if (!handle) { fail('Missing upload binding'); return result; }
+          trace={handle:++nextHandle,levels:a[1],internal:a[2],width:a[3],height:a[4],generated:false,mips:[]};
+          uploads.set(handle,trace);
+        } else if (trace && op==='generateMipmap') {
+          trace.generated=true;
+        } else if (trace) {
+          const block=op==='compressedTexSubImage2D',image=!block && a.length===7;
+          const index=a[1],data=a[image?6:block?7:8];
+          const source=texture.mipmaps?.[index];
+          const width=image?data?.width:a[4],height=image?data?.height:a[5];
+          trace.mips.push({index,width,height,block,format:a[image?4:6],type:block?null:a[image?5:7],
+            bytes:image?null:data?.byteLength,matched:a[2]===0 && a[3]===0 &&
+              (image ? data===texture.image : data instanceof Uint8Array && data===source?.data &&
+                source.width===width && source.height===height)});
+        }
+        return result;
+      };
+    }
+  }
+
   function inspectGeometry(mesh) {
     const geo = mesh.geometry;
     if (geometry.has(geo)) return geometry.get(geo);
@@ -122,17 +214,24 @@ export function installHdProbe(catalog) {
     require(material.name==='hd-painterly' && material.isShaderMaterial && material.lights &&
       floor?.toArray().every(Number.isFinite) && coverage?.x>=0 && coverage.y>coverage.x && coverage.y<=1,
       'HD shader not ready');
-    // GLTFLoader r170 stores the source MIME type on texture.userData. Check
-    // metadata and the actual GL binding without opening the image payload.
-    const textures = keys.map(key => {
+    const layout=layouts.get(id+'|'+lod)?.find(row=>row.every((source,i)=>
+      !!source.name && source.name===material[keys[i]]?.name && source.channel===material[keys[i]]?.channel));
+    require(!!layout,'missing or mismatched PBR channel mapping');
+    const textures = keys.map((key,i) => {
       const tex=material[key], gpu=tex && renderer.properties.get(tex).__webglTexture;
-      const mime=tex?.userData.mimeType, width=tex?.image?.width, height=tex?.image?.height;
+      const mime=tex?.userData?.mimeType, width=tex?.image?.width, height=tex?.image?.height;
       const uploaded=!!gpu && gl.isTexture(gpu);
-      require(tex?.isTexture && material.uniforms[key]?.value===tex && mime==='image/webp' &&
-        tex.colorSpace===(key==='map' ? 'srgb' : '') && width>0 && height>0 && uploaded,'invalid PBR '+key);
-      return {key,mime,width,height,uploaded};
+      const transfer=uploads.get(gpu),source=layout?.[i];
+      const mapped=!!tex?.isTexture && material.uniforms[key]?.value===tex && source?.mime===mime &&
+        (mime==='image/webp' || mime==='image/ktx2');
+      require(mapped && tex.colorSpace===(key==='map' ? 'srgb' : '') &&
+        width>0 && height>0 && uploaded && !!transfer,'invalid PBR '+key);
+      return {key,mime,width,height,uploaded,mapped,source:source?.source,extension:source?.ext,
+        colorSpace:tex?.colorSpace,format:tex?.format,type:tex?.type,compressed:!!tex?.isCompressedTexture,
+        mipCount:tex?.mipmaps?.length,generate:tex?.generateMipmaps,minFilter:tex?.minFilter,transfer};
     });
-    const record = {id,role,lod,phase:live.phase,frame:live.frame+1,draws:0,queries:0,passed:0,
+    const spotId=role==='roaming' && root.parent?.userData.speciesId===id ? root.parent.name : undefined;
+    const record = {id,role,lod,spotId,phase:live.phase,frame:live.frame+1,draws:0,queries:0,passed:0,
       shape,bones:bones.size,badMatrices,pose,textures,coverage:coverage?.toArray(),issues};
     live.first.push(record);
     for (const issue of issues) fail(id+' '+issue);
@@ -186,14 +285,19 @@ export function installHdProbe(catalog) {
   window.__THREE_DEVTOOLS__=new EventTarget();
   window.__THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
     if (!r.isWebGLRenderer) return;
+    observeUploads(r);
     const render=r.render, direct=r.renderBufferDirect;
     let gl, main, active;
     const queue=[];
     function resolve() {
       for (let i=queue.length-1; i>=0; i--) {
-        const {q,record,frame}=queue[i];
+        const {q,record,frame,full}=queue[i];
         if (!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)) continue;
-        if (gl.getQueryParameter(q,gl.QUERY_RESULT)) { record.passed++; record.lastPassed=frame; }
+        if (gl.getQueryParameter(q,gl.QUERY_RESULT)) {
+          record.passed++;
+          record.lastPassed=frame;
+          if (full) record.lastFullPassed=Math.max(record.lastFullPassed??0,frame);
+        }
         gl.deleteQuery(q);
         queue.splice(i,1);
       }
@@ -202,6 +306,9 @@ export function installHdProbe(catalog) {
       if (!active || camera!==main.camera || r.getRenderTarget()!==main.rt ||
           !mesh?.userData?.hdEntity || !mesh.isSkinnedMesh) return direct.apply(this,arguments);
       let entry=seen.get(mesh);
+      // A pooled mesh can be attached to a different encounter. Do not
+      // credit its new samples to the owner that released it.
+      if (entry && entry.root!==entry.level.parent) entry=undefined;
       const record=entry?.record;
       const needs=!record || entry.phase!==live.phase ||
         (!entry.success && entry.attempts<12 && record.draws%6===0);
@@ -226,11 +333,13 @@ export function installHdProbe(catalog) {
           entry.attempts=0;
           entry.start=live.frame;
         }
-        entry.success=record.lastPassed>entry.start;
+        entry.success=(live.requireFull ? record.lastFullPassed : record.lastPassed)>entry.start;
         if (q) {
           record.queries++;
           entry.attempts++;
-          queue.push({q,record,frame:live.frame+1});
+          const span=material.uniforms?.uHdCoverage?.value;
+          const full=live.requireFull && span?.x===0 && span.y===1;
+          queue.push({q,record,frame:live.frame+1,full});
         }
       } catch (e) {
         if (q) gl.deleteQuery(q);
@@ -255,14 +364,16 @@ export function installHdProbe(catalog) {
         live.gpu=gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
         live.glVersion=gl.getParameter(gl.VERSION);
         r.domElement.addEventListener('webglcontextlost',()=>fail('WebGL context lost'));
-        live.locate=id=>{
-          const root=scene.getObjectByName('hd-'+id);
+        live.locate=(id,spotId)=>{
+          const scope=spotId ? scene.getObjectByName('野外伙伴')?.getObjectByName(spotId) : scene;
+          const root=scope?.getObjectByName('hd-'+id);
           if (!root) return {present:false};
           let active=true;
           for (let node=root;node;node=node.parent) if (!node.visible) active=false;
           const center=point(root), m=root.matrixWorld.elements;
-          center[1]+=.5*models.get(id).heightM*Math.hypot(m[4],m[5],m[6]);
-          return {present:true,active,center,eye:camera.position.toArray(),
+          const height=models.get(id).heightM*Math.hypot(m[4],m[5],m[6]);
+          center[1]+=.5*height;
+          return {present:true,active,center,height,eye:camera.position.toArray(),
             submitted:live.first.some(r=>r.id===id),hour:new Date().getHours()};
         };
         live.drain=()=>{

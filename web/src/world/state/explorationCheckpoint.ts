@@ -6,6 +6,8 @@ export interface ExplorationCheckpoint {
   yaw: number;
   trackId?: string;
   retryTrial?: boolean;
+  /** Absent on legacy saves and on the lower world, including its towers. */
+  skyCapital?: true;
   /** Distinguish an intentional return to camp from the old default spawn. */
   visitedWorld?: boolean;
 }
@@ -21,6 +23,7 @@ export function readExplorationCheckpoint(): ExplorationCheckpoint | null {
       yaw: saved.yaw,
       trackId: typeof saved.trackId === 'string' ? saved.trackId : undefined,
       retryTrial: saved.retryTrial === true,
+      ...(saved.skyCapital === true ? { skyCapital:true } : {}),
       visitedWorld: saved.visitedWorld === true,
     };
   } catch {

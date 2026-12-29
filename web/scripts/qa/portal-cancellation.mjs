@@ -1,3 +1,4 @@
+import { portalProgress } from './portal-progress.mjs';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,18 +14,17 @@ try{
     const page=await browser.newPage({viewport,screen:viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
     page.on('pageerror',e=>report.errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
-    await page.addInitScript(touch=>{
+    await page.addInitScript(({touch, path})=>{
       if(touch){
         Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>4});
         Object.defineProperty(navigator,'deviceMemory',{get:()=>2});
       }
       if(!localStorage.getItem('mtlab.game.v1'))localStorage.setItem('mtlab.game.v1',JSON.stringify({
         xp:500,cores:0,talkedNpcs:{'npc-turing':true},
-        knowledge:{data:true,training:true,evaluation:true,regularization:true,finetuning:true,alignment:true,architecture:true},
-        quizSolved:{'2.1':true,'2.2':true},defeatedEnemies:{'boss-entropy-overlord':true},
+        ...path, defeatedEnemies:{'boss-entropy-overlord':true},
         companions:{seedbell:1,shale:1,swift:1},activeCompanion:'swift',
       }));
-    },touch);
+    },{touch,path:portalProgress('tide-echo-ruins')});
     const tag=touch?'touch':'desktop';
     const press=button=>touch?button.tap():button.click();
     const close=page.getByRole('group',{name:'秘境通行'}).getByRole('button',{name:'取消'});
@@ -38,6 +38,7 @@ try{
     });
     await page.goto(url+'#/world',{waitUntil:'domcontentloaded'});
     await boot();
+    assert.ok(await page.evaluate(()=>window.__worldPerf.gate1 && window.__worldPerf.gate2), 'Both gates must be open before approaching the portal');
     await page.evaluate(()=>window.__worldPlacePlayer(432,-62,0));
     const portal=page.locator('.world__interact-prompt').filter({hasText:'潮汐圣殿'});
     await portal.waitFor();

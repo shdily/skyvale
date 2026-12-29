@@ -15,10 +15,30 @@ function section(u: number, angle: number) {
 /** Each course runs on the same stations as the shell. Both sheer rails and
  * the cambered deck meet the hull even at its narrow bow and raised stern. */
 export function createGalleonHull(compact: boolean) {
+  const steps = createGalleonHullSteps(compact);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+export function* createGalleonHullSteps(compact: boolean) {
+  const held: THREE.BufferGeometry[] = [];
+  let complete = false;
+  try {
+    const parts = yield* makeHull(compact,held);
+    complete = true;
+    return parts;
+  } finally {
+    if (!complete) for (const geometry of held) geometry.dispose();
+  }
+}
+
+function* makeHull(compact:boolean,held:THREE.BufferGeometry[]) {
   const stations = compact ? 18 : 32;
-  function loft(rows: number, vertex: (u: number, v: number) => THREE.Vector3, reverse = false) {
+  function* loft(rows: number, vertex: (u: number, v: number) => THREE.Vector3, reverse = false) {
     const positions: number[] = [], uv: number[] = [], indices: number[] = [];
     for (let i = 0; i <= stations; i++) {
+      if ((i&3)===0) yield;
       for (let j = 0; j <= rows; j++) {
         const u = i / stations, v = j / rows;
         const p = vertex(u, v);
@@ -30,22 +50,25 @@ export function createGalleonHull(compact: boolean) {
         else indices.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
+    yield;
     const geometry = new THREE.BufferGeometry();
+    held.push(geometry);
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setIndex(indices);
+    yield;
     geometry.computeVertexNormals();
     return geometry;
   }
-  const shell = loft(12, (u, v) => section(u, (v - 0.5) * Math.PI));
+  const shell = yield* loft(12, (u, v) => section(u, (v - 0.5) * Math.PI));
   const deckRows = 6;
-  const deck = loft(deckRows, (u, v) => {
+  const deck = yield* loft(deckRows, (u, v) => {
     const p = section(u, Math.PI / 2);
     p.y += 0.07 * (1 - (2 * v - 1) ** 2) * Math.min(p.z, 1);
     p.z *= 2 * v - 1;
     return p;
   }, true);
-  const transom = loft(1, (u, v) => {
+  const transom = yield* loft(1, (u, v) => {
     const p = section(0, (u - 0.5) * Math.PI);
     p.y = THREE.MathUtils.lerp(p.y, section(0, Math.PI / 2).y, v);
     return p;
@@ -74,7 +97,7 @@ export function createGalleonHull(compact: boolean) {
   const railHeight = 0.54;
   for (const side of [-1, 1]) {
     for (const [angle, radius, lift] of [[1.21, 0.07, 0], [Math.PI / 2, 0.105, 0], [Math.PI / 2, 0.07, railHeight]]) {
-      rails.push(loft(8, (u, v) => {
+      rails.push(yield* loft(8, (u, v) => {
         const p = section(u, angle * side);
         const round = v * Math.PI * 2;
         p.z += side * (0.025 + Math.cos(round) * radius) * Math.min(1, (1 - u) * 38);

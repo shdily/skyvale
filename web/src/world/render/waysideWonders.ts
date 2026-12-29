@@ -4,6 +4,9 @@ import type { Obstacle } from './frontierCraft';
 import { Craft, WOOD, TILE, LAMP, STONE, type Point } from './marketCraft';
 import { RuinCraft, METAL, LIGHT, gold, honey, teal, brass, TAU, ruinPaint } from '../nodes/ruinCraft';
 import { TRAIL_MARKS, type TrailMark } from './explorationTrails';
+import { TRAIL_STOPS } from './trailStops';
+import { regions, trailPlacements, trailVignette } from './trailVignettes';
+import { onHarborDeck } from './terrainSampler';
 import { SKY_PASSAGES, RING_RADIUS, COLUMN_RISE, type SkyPassage } from './skyPassages';
 import { worldUniforms } from './painterly/worldUniforms';
 import { marketFloor } from './marketLayout';
@@ -12,17 +15,8 @@ import { strongholdFloor } from './strongholdSites';
 import { windDeck } from '../graph/windReach';
 
 const shore='#5a626c', wood='#72442e', bronze='#b88340', linen='#faf2ce';
-const regions={
-  harbor: ['#1e8990','#ca4c36','#d7b471','#729a46'],
-  falls: ['#207a73','#6baca4','#c4ccb4','#45845c'],
-  orchard: ['#b44838','#ee9389','#d7b97b','#91aa47'],
-  dunes: ['#a34b34','#eda540','#d98f51','#8d883c'],
-  whale: ['#37608e','#92eeff','#b7cbe1','#cfedff'],
-  shore: ['#524076','#df5039','#af93a0','#68a196'],
-  crown: ['#283758','#e4b052','#ead9bd','#427d63'],
-} as const;
 
-function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Obstacle[]) {
+function* detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Obstacle[]) {
   const {x,z,yaw,region}=mark, y=floor(x,z),dx=Math.sin(yaw),dz=Math.cos(yaw);
   const local=(u:number,h:number,v:number):Point=>[x+u*dz+v*dx, y+h, z-u*dx+v*dz];
   const color=regions[region], [ink,accent,sand,leaf]=color;
@@ -40,9 +34,11 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
     const bottom=floor(a,b)-.19;
     c.column(tint,a,(bottom+y+height)*.5,b,thickness,Math.max(.12,y+height-bottom),WOOD);
   };
+  yield;
   if(style===0) {
     // Hooded waylamp with a warm core and a pennant in the shared wind.
     foot(0,0,index===0?.12:.16,2.47,wood);
+    yield;
     box(bronze,0,2.34,0,1.24,.12,.17,WOOD,-.06);
     c.beam(bronze,local(0,1.78,0),local(.43,2.33,0),.094);
     box(glyph,.43,1.97,0,.32,.47,.32,LAMP);
@@ -57,13 +53,16 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
     box(sand,0,1,0,.89,.99,.72);
     box(ink,0,1,.38,.59,.66,.07,WOOD);
     for(let j=-1;j<=1;j++)box(gold,0,1+j*.147,.428,j===0?.29:.43,.041,.046);
+    yield;
     c.ring(bronze,x,y+2.14,z,.65,yaw);
+    yield;
     c.ring(gold,x,y+2.14,z,.46,yaw+.79,.75);
     c.jewel(glyph,x,y+2.14,z,.23,.38,.23,LAMP);
     top=2.84;
   } else if(style===2) {
     // Split crystals in the snow, amber reeds in the dunes, or bell flowers.
     for(let j=0;j<5;j++) {
+      yield;
       const u=Math.sin(j*2.4)*.47,v=Math.cos(j*2.4)*.41,h=1.09+.92*Math.sin(j*2.39+index)**2;
       const [a,,b]=local(u,0,v);
       const ground=floor(a,b);
@@ -78,7 +77,12 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
     }
     top=2.45;
   } else if(style===3) {
-    for(const u of [-.72,.72])for(const v of [-.25,.25])foot(u,v,.108,.53,wood);
+    yield;
+    for(const u of [-.72,.72])for(const v of [-.25,.25]){
+      yield;
+      foot(u,v,.108,.53,wood);
+    }
+    yield;
     for(let j=-1;j<=1;j++)box(j===0?ink:wood,0,.58,.21*j,1.83,.13,.195,WOOD);
     for(const u of [-.72,.72])box(wood,u,.91,-.237,.11,.89,.12,WOOD);
     box(accent,0,1.17,-.249,1.83,.36,.128,WOOD);
@@ -87,11 +91,14 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
     top=1.43;
   } else if(style===4) {
     // Wind-carved window, open at eye level to frame the opposite ridge.
+    yield;
     for(const s of [-1,1]) {
+      yield;
       foot(s*.74,0,.21,1.57,sand);
       box(shore,s*.74,.18,0,.57,.49,.62);
     }
     for(let j=0;j<8;j++) {
+      yield;
       const a=j*Math.PI/8,b=(j+1)*Math.PI/8;
       c.beam(j%2?ink:sand,local(.74*Math.cos(a),1.55+.8*Math.sin(a),0),
         local(.74*Math.cos(b),1.55+.8*Math.sin(b),0),.27,STONE);
@@ -104,6 +111,7 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
     c.column(ink,x,y+.24,z,.41,.78,STONE);
     c.jewel(bronze,x,y+2.02,z,.34,.26,.38);
     for(const s of [-1,1])for(let j=0;j<3;j++) {
+      yield;
       const tip=local(s*(1.15-j*.15),2.62-j*.33,-.22);
       c.beam(j===0?gold:ink,local(0,2.03,0),tip,.139);
     }
@@ -112,6 +120,7 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
   }
   if(index!==0 && !city) {
     for(let i=0;i<6;i++) {
+      yield;
       const a=i*2.4+index, reach=.51+(i%3)*.13;
       const u=x+reach*Math.sin(a),v=z+reach*Math.cos(a),h=floor(u,v);
       c.puff(i%2?leaf:sand,u,h+.038,v,.27,.147,.197,0,.11,a);
@@ -121,17 +130,20 @@ function detail(c:Craft, mark:TrailMark, index:number, floor:HeightAt, solids:Ob
   solids.push({x,z,radius,top:y+top});
 }
 
-function airGates(path:SkyPassage,floor:HeightAt) {
+function* airGates(path:SkyPassage,floor:HeightAt) {
   const c=new RuinCraft();
   const cyan=path.id==='falls'||path.id==='whale'||path.id==='windward'||path.id==='harbor';
   const tint=cyan?teal:honey;
   const stone=cyan?'#558083':'#916848';
   for(const [i,ring] of path.rings.entries()) {
+    yield;
     const y=ring.y-path.y, z=ring.distance, r=RING_RADIUS;
     const hub:Point=[0,y,z];
     c.band(brass,hub,r,.205,.27);
+    yield;
     c.band(tint,hub,r-.122,.092,.29,LIGHT);
     for(let j=0;j<4;j++) {
+      yield;
       const a=j*TAU/4;
       c.band(gold,hub,r+.33,.088,.124,METAL,a+.12,TAU/4-.24);
       const x=Math.cos(a),v=Math.sin(a);
@@ -146,19 +158,21 @@ function airGates(path:SkyPassage,floor:HeightAt) {
   // A broken corona on the launch slope. Recessed inlays leave the circular
   // take-off area clear for foot travel and for vertical landing.
   for(let i=0;i<12;i++){
+    yield;
     const a=TAU*i/12,r=3.48;
     const x=r*Math.sin(a),z=r*Math.cos(a);
     const y=floor(path.x+x*path.dz+z*path.dx,path.z+z*path.dz-x*path.dx)-path.y;
     c.box(stone,[x,y-.083,z],[.817,.245,.49],METAL,0,a);
     c.box(tint,[x,y+.05,z],[.579,.049,.093],LIGHT,0,a);
   }
-  return c.finish();
+  return yield* c.finishSteps();
 }
 
 /** Tapered ribbons trace the rising current instead of a solid column. */
-function windRibbons() {
+function* windRibbons() {
   const pos:number[]=[],uv:number[]=[],idx:number[]=[];
   for(let i=0;i<11;i++) {
+    yield;
     const n=20,base=pos.length/3;
     for(let k=0;k<=n;k++){
       for(const edge of [-1,1]){
@@ -210,6 +224,8 @@ function windPaint(clock:THREE.IUniform<number>) {
   });
 }
 
+const DEFER_WAYSIDE = Symbol('defer wayside construction');
+
 /** Geometry belongs to the parent FrontierLandmarks tree, including disposal.
  * Shared paint is released here, after the last district has gone away. */
 export class WaysideWonders {
@@ -219,17 +235,61 @@ export class WaysideWonders {
   private readonly zones:THREE.Mesh[]=[];
   private readonly lanes:THREE.Group[]=[];
 
-  constructor(parent:THREE.Group, terrain:HeightAt, compact:boolean, paint:THREE.Material, solids:Obstacle[]) {
+  constructor(parent:THREE.Group, terrain:HeightAt, compact:boolean, paint:THREE.Material, solids:Obstacle[],
+    mode?:typeof DEFER_WAYSIDE) {
+    if (mode===DEFER_WAYSIDE) return;
+    const steps=this.populate(parent,terrain,compact,paint,solids);
+    while (!steps.next().done) { /* synchronous callers */ }
+  }
+
+  static *assemble(parent:THREE.Group,terrain:HeightAt,compact:boolean,paint:THREE.Material,
+    solids:Obstacle[]): Generator<void,WaysideWonders> {
+    const wayside=new WaysideWonders(parent,terrain,compact,paint,solids,DEFER_WAYSIDE);
+    return yield* wayside.populate(parent,terrain,compact,paint,solids);
+  }
+
+  private *populate(parent:THREE.Group,terrain:HeightAt,compact:boolean,paint:THREE.Material,
+    solids:Obstacle[]): Generator<void,WaysideWonders> {
+    const before=solids.length;
+    let complete=false;
+    try {
+      yield;
+      yield* this.build(parent,terrain,compact,paint,solids);
+      complete=true;
+      return this;
+    } finally {
+      if (!complete) {
+        // Completed groups normally belong to FrontierLandmarks. Roll back
+        // only this attempt, preserving any pre-existing parent children.
+        for(const object of [...this.zones,...this.lanes]) {
+          object.removeFromParent();
+          object.traverse(node=>{ if(node instanceof THREE.Mesh)node.geometry.dispose(); });
+        }
+        solids.length=before;
+        this.dispose();
+      }
+    }
+  }
+
+  private *build(parent:THREE.Group,terrain:HeightAt,compact:boolean,paint:THREE.Material,solids:Obstacle[]) {
     const floor:HeightAt=(x,z)=>windDeck(x,z)??highCastleFloor(x,z)??marketFloor(x,z)??strongholdFloor(x,z)??terrain(x,z);
     const tiles=new Map<string,Craft>();
-    for(const [i,mark] of TRAIL_MARKS.entries()) {
-      const key=Math.floor(mark.x/128)+','+Math.floor(mark.z/128);
+    for(const {index:i,mark,stop,edition,tile:key} of trailPlacements(TRAIL_MARKS,TRAIL_STOPS)) {
       let tile=tiles.get(key);
       if(!tile){ tile=new Craft(compact); tiles.set(key,tile); }
-      detail(tile,mark,i,floor,solids);
+      yield;
+      if (!stop) yield* detail(tile,mark,i,floor,solids);
+      else {
+        const {x,z}=mark;
+        const city=marketFloor(x,z)!==undefined || highCastleFloor(x,z)!==undefined;
+        const paved=city || onHarborDeck(x,z) || windDeck(x,z)!==undefined || strongholdFloor(x,z)!==undefined;
+        const signal=i<0 ? undefined : !city && i%6===5 ? 'vane' : 'lamp';
+        yield* trailVignette(tile,stop,floor,solids,paved,signal,edition);
+      }
     }
     for(const [key,tile] of tiles) {
-      const mesh=new THREE.Mesh(tile.finish(),paint);
+      yield;
+      const mesh=new THREE.Mesh(yield* tile.finishSteps(),paint);
       mesh.name='trail-verge-'+key;
       mesh.castShadow=true;
       mesh.receiveShadow=true;
@@ -238,18 +298,21 @@ export class WaysideWonders {
     }
     this.wind.forceSinglePass=true;
     for(const path of SKY_PASSAGES) {
+      yield;
       const frame=new THREE.Group();
       frame.name='sky-passage-'+path.id;
       frame.position.set(path.x,path.y,path.z);
       frame.rotation.y=Math.atan2(path.dx,path.dz);
-      const gates=new THREE.Mesh(airGates(path,floor),this.goldwork);
+      const gates=new THREE.Mesh(yield* airGates(path,floor),this.goldwork);
       gates.name='star-rings';
       gates.receiveShadow=true;
-      const column=new THREE.Mesh(windRibbons(),this.wind);
-      column.name='updraft';
-      frame.add(gates,column);
+      frame.add(gates);
       this.lanes.push(frame);
       parent.add(frame);
+      yield;
+      const column=new THREE.Mesh(yield* windRibbons(),this.wind);
+      column.name='updraft';
+      frame.add(column);
     }
   }
 

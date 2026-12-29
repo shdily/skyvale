@@ -43,8 +43,24 @@ try {
   await leave();
   for(let i=0;i<2;i++){
     await page.evaluate(()=>{location.hash='#/world';});
+    if(i===0){
+      await page.waitForFunction(()=>document.querySelector('.world[inert] .world__canvas canvas') &&
+        Number(document.querySelector('.world__loading [role=progressbar]')?.getAttribute('aria-valuenow'))>=84);
+      // A global listener can receive keys even while the overlay owns focus.
+      await page.keyboard.press('m');
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      report.chartDuringLoading=await page.locator('#travel-log:visible').count();
+      assert.equal(report.chartDuringLoading,0,'Travel chart opened behind the loading scene');
+    }
     await page.waitForFunction(expected=>window.log.length===expected && window.log.at(-1).draws>1 &&
       !document.querySelector('.world__loading,.world[inert]') && window.__worldPerf?.active>0, i+2);
+    assert.equal(await page.locator('#travel-log:visible').count(),0,'Deferred action leaked into play');
+    if(i===0){
+      await page.keyboard.press('m');
+      await page.locator('#travel-log').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('#travel-log').waitFor({state:'hidden'});
+    }
     await page.locator('.world__travel-toggle').tap();
     await page.waitForFunction(()=>document.querySelector('.world__travel-toggle')?.getAttribute('aria-expanded')==='true');
     await page.evaluate(()=>{location.hash='#/start';});

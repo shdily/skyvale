@@ -2,6 +2,73 @@ import { cream, ink, lamp, oak, trim, FABRIC, LAMP, STONE, WATER, WOOD, type Cra
 import { barrel, brass, cherry, Facade, jade, navy, pi, sides, turn, type StreetArt } from './townDetail';
 import { bridgeMax, bridgeMin, bridgeRise, BRIDGES, CANAL, WHEEL } from './townPlan';
 
+// Copper-bound oil lights mark the bridge entries. Low turned caps leave
+// a clear view over the middle of the span towards the mill.
+function cap(c:Craft,[x,y,z]:Point,lit:boolean) {
+  const p=(i:number,r:number,h:number):Point=>[x+Math.sin(i*pi/3)*r,y+h,z+Math.cos(i*pi/3)*r];
+  for(let i=0;i<6;i++){
+    const band=(color:string,r:number,h:number,t:number,v:number,k=0)=>
+      c.panel(color,k,p(i,r,h),p(i+1,r,h),p(i+1,t,v),p(i,t,v));
+    if(lit){
+      band(brass,.112,1.16,.183,1.235);
+      band('#db712f',.183,1.235,.195,1.284,LAMP);
+      band(lamp,.195,1.284,.171,1.397,LAMP);
+      band('#bd632e',.171,1.397,.129,1.438,LAMP);
+      c.panel(ink,WOOD,p(i,.129,1.438),p(i+1,.129,1.438),[x,y+1.497,z]);
+    }else{
+      band(brass,.186,1.154,.162,1.242);
+      c.panel(i%2?trim:brass,0,p(i,.162,1.242),p(i+1,.162,1.242),[x,y+1.372,z]);
+    }
+  }
+}
+
+// Scalloped plantings sit on the coping. Individual shoots stand at
+// different heights, with a dark side and a sun-facing fold.
+function bankFlowers(c:Craft,x:number,z:number) {
+  const angle=x*1.27+z*.63;
+  const p=(i:number,j:number):Point=>[x+(i<2?1:-1)*(j ? .4 : .362),j ? .534 : .416,z+(i===0||i===3?1:-1)*(j ? .472 : .428)];
+  for(let i=0;i<4;i++){
+    const k=(i+1)%4;
+    c.panel('#c28664',STONE,p(i,0),p(k,0),p(k,1),p(i,1));
+  }
+  c.panel('#e3bf8c',STONE,p(0,1),p(1,1),p(2,1),p(3,1));
+  c.panel('#544334',0,[x-.34,.54,z-.345],[x+.34,.54,z-.345],[x+.34,.54,z+.345],[x-.34,.54,z+.345]);
+  for(let j=0;j<7;j++){
+    const a=angle+j*turn/7,s=Math.sin(a),v=Math.cos(a);
+    const leaf=(r:number,d:number,h:number):Point=>[x+r*s+d*v,h,z+r*v-d*s];
+    const root=leaf(.04,0,.536),tip=leaf(.358+.038*Math.cos(3*a),0,.622+.084*Math.sin(2*a));
+    c.panel(j%2?'#428459':'#397352',FABRIC,root,leaf(.209,-.102,.603),tip);
+    c.panel(j%2?'#79ad4e':'#9cb54b',FABRIC,root,leaf(.192,.104,.664),tip);
+  }
+  for(const side of sides){
+    const u=x+.134*side,v=z+side*.093*Math.sin(angle),h=.712+side*.037+.023*Math.cos(angle);
+    const hue=side>0?cream:Math.sin(angle)>0?'#f6685f':'#ef9855';
+    const bud:Point=[u,h,v];
+    c.panel('#497c48',FABRIC,[x-.028,.539,z+.04],[x+.032,.539,z-.04],bud);
+    for(let j=0;j<5;j++) {
+      const a=angle+turn*j/5;
+      const petal=(t:number,r:number):Point=>[u+r*Math.sin(a+t),h+.43*r+.03*Math.cos(a),v+r*Math.cos(a+t)];
+      c.panel(hue,FABRIC,bud,petal(-.531,.113),petal(0,.157),petal(.531,.113));
+    }
+    c.panel('#ffcf53',0,[u-.053,h+.025,v],[u,h+.026,v-.05],[u+.053,h+.025,v],[u,h+.026,v+.05]);
+  }
+}
+
+function waterLily(c:Craft,x:number,z:number,phase:number) {
+  const pad=(i:number):Point=>{
+    const a=phase+i*.621;
+    return [x+.519*Math.sin(a),.016+.012*Math.cos(a*3),z+.373*Math.cos(a)];
+  };
+  for(let j=0;j<9;j++)c.panel(j%3?'#508e50':'#73a74a',FABRIC,[x,.018,z],pad(j),pad(j+1));
+  for(let j=0;j<10;j++){
+    const a=phase+j*2.4,r=j<6 ? .238 : .119,h=j<6 ? .14 : .235;
+    const at=(t:number,d:number,y:number):Point=>[x+r*d*Math.sin(a+t),y,z+r*d*Math.cos(a+t)];
+    const root=at(0,.081,.018),tip=at(0,1,h);
+    for(const s of sides)c.panel(s>0?'#f67e87':'#ffc2b4',FABRIC,root,at(s*.501,.78,h*.62),tip);
+  }
+  c.puff('#ffd679',x,.182,z,.082,.068,.081,LAMP);
+}
+
 function crossing(art:StreetArt, x:number, w:number) {
   const {base:c,near:n}=art;
   const pt=(i:number,u:number,h=0):Point=>{
@@ -11,7 +78,7 @@ function crossing(art:StreetArt, x:number, w:number) {
   const length=bridgeMax-bridgeMin;
   const hull=w>5?cherry:jade;
   for(let i=0;i<length;i++) {
-    const depth=i%2?'#b36e44':'#cf8856';
+    const depth=['#aa6844','#bf7e51','#b57546','#cf8856','#b36e44'][i%5];
     c.panel(depth,WOOD,pt(i,-w/2),pt(i+1,-w/2),pt(i+1,w/2),pt(i,w/2));
     n.panel(ink,WOOD,pt(i+.015,-w/2,.008),pt(i+.054,-w/2,.008),pt(i+.054,w/2,.008),pt(i+.015,w/2,.008));
     for(const side of sides) {
@@ -27,13 +94,13 @@ function crossing(art:StreetArt, x:number, w:number) {
     for(let i=0;i<=length;i+=2) {
       c.beam(ink,pt(i,u,-.099),pt(i,u,1.18),.25);
       n.box(brass,...pt(i,u,.89),.287,.126,.287);
-      c.jewel(i===0||i===length?lamp:trim,...pt(i,u,1.262),.195,.199,.195,LAMP);
+      cap(c,pt(i,u),i===0||i===length);
       if(i===length)break;
       c.beam(hull,pt(i,u,1.046),pt(i+2,u,1.046),.181);
       c.beam(hull,pt(i,u,.223),pt(i+2,u,.223),.163);
       const left=pt(i+.31,u,.61),right=pt(i+1.69,u,.61);
       n.panel(hull,WOOD,left,pt(i+1,u,.269),right,pt(i+1,u,.96));
-      n.panel(trim,0,pt(i+.679,u+.022,.61),pt(i+1,u+.022,.42),pt(i+1.321,u+.022,.61),pt(i+1,u+.022,.8));
+      n.panel(trim,0,pt(i+.679,u-side*.022,.61),pt(i+1,u-side*.022,.42),pt(i+1.321,u-side*.022,.61),pt(i+1,u-side*.022,.8));
     }
   }
 }
@@ -113,11 +180,7 @@ export function canal(art:StreetArt) {
       const u=(from+to)/2,w=to-from;
       c.box('#96765e',u,.049,z,w,.55,.805,STONE);
       c.box('#d9b37f',u,.349,z,w,.162,.93,STONE);
-      for(let x=from+.5;x<to-.42;x+=2.8) {
-        n.box('#e3bf8c',x,.36,z,.8,.348,.944,STONE);
-        n.jewel('#749146',x,.39,z,.43,.31,.314);
-        n.jewel(x%3<-1?cream:'#ff817e',x-.11,.64,z,.155,.14,.143);
-      }
+      for(let x=from+.5;x<to-.42;x+=2.8)bankFlowers(n,x,z);
     }
     if(b.w)crossing(art,b.x,b.w);
     from=b.x+b.w*.5;
@@ -132,8 +195,7 @@ export function canal(art:StreetArt) {
     n.panel('#98dfe0',WATER,p(-.75,.015),p(.27,-.081),p(.79,.021),p(.18,.066));
     if(i%3===0){
       const v=z+(z>mid?-.48:.48);
-      n.jewel('#73b358',x,-.004,v,.64,.066,.398);
-      for(let j=-1;j<=1;j++)n.jewel(j?'#ff9c9f':'#fff3ab',x+.133*j,.07,v,.11,.25,.16,LAMP);
+      waterLily(n,x,v,i*.71);
     }
   }
   const {x,z}=WHEEL;

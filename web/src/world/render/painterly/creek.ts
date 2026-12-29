@@ -32,11 +32,13 @@ float creekDepth(vec2 p, float coarse) {
   float local = texture2D(uCreekDepth,box*.5+.5).r * 5.1 - 1.;
   return mix(local,coarse,smoothstep(.81,1.,edge));
 }
-vec3 creekWash(vec3 color, vec2 p, float depth, vec2 wave, float fres, vec3 sky, inout vec4 reflection) {
+float creekReach(vec2 p) {
   vec2 span = abs(p - vec2(${BRIDGE_X}.0, ${BRIDGE_Z}.0));
-  float reach = 1.0 - smoothstep(0.72, 1.0, max(span.x / ${spanX}.0, span.y / ${spanZ}.0));
+  return 1.0 - smoothstep(0.72, 1.0, max(span.x / ${spanX}.0, span.y / ${spanZ}.0));
+}
+vec3 creekWash(vec3 color, vec2 p, float depth, vec2 wave, float fres, vec3 sky, inout vec4 reflection, float reach) {
   if (reach <= 0.0) return color;
-  float shelter = 1.0 - smoothstep(${RAIL_OFFSET}, ${RAIL_OFFSET + 0.7}, span.y);
+  float shelter = 1.0 - smoothstep(${RAIL_OFFSET}, ${RAIL_OFFSET + 0.7}, abs(p.y - ${BRIDGE_Z}.0));
   float rain = uWetnessAmount * (1.0 - shelter);
   vec2 grid = mat2(0.8, -0.6, 0.6, 0.8) * p * 1.12;
   vec2 cell = floor(grid);

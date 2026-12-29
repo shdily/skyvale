@@ -97,8 +97,8 @@ const trails: Record<TreasureRegion, Trail> = {
   ],
   crown: [
     [east, 751.2, -2.5, -1.57, '王城信箱', '走进云冠王城南门，沿中轴北行，在大路东边找。'],
-    [middle, 134, -100.25, 2.09, '风桥行李', '从银叶营地去云帆天城，爬上风桥之前，在山道转弯处向西看。'],
-    [middle, 204, -237, -2.35, '星官石印', '登上云帆天城中央浮台，沿东南侧的平台边缘走。'],
+    [middle, 134, -100.25, 2.09, '风桥行李', '从银叶营地去云帆驿，爬上风桥之前，在山道转弯处向西看。'],
+    [middle, 204, -237, -2.35, '星官石印', '登上云帆驿中央浮台，沿东南侧的平台边缘走。'],
     [east, 719, 78.5, -2.63, '金羽宝匣', '流火山口与王城之间，路从东西向折往北方的位置。'],
     [east, 794.5, 80, 2.18, '城墙与群星', '千层壁正南面的高地。从这里回望，王城的穹顶像镀了一层星光。'],
     [east, 930.65, -10.33, -1.95, '城外星盘', '从王城东墙沿山脊向南，越过第一处弯，寻找悬崖旁的金色辉光。'],
@@ -124,6 +124,6 @@ export const TREASURE_FLIGHTS: Readonly<Record<string, { region: TreasureRegion;
   dunes: { region: 'dunes', name: '红岩追风', start: '星落营地南边，沿峡谷向南。' },
   whale: { region: 'whale', name: '与鲸同行', start: '霜晶丘东南，迎着北风飞入云鲸峡。' },
   shore: { region: 'shore', name: '霞光渡海', start: '日穗高原以南，向绯霞塔飞行。' },
-  windward: { region: 'crown', name: '云梯登天', start: '云帆天城南坡，沿风桥向上飞。' },
+  windward: { region: 'crown', name: '云梯登天', start: '云帆驿南坡，沿风桥向上飞。' },
   crown: { region: 'crown', name: '王城巡礼', start: '王城南门外，沿王城中轴向北。' },
 };

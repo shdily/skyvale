@@ -7,7 +7,8 @@ import {
   canTrain, chimeProgress, getTrainingMeta, trainingChimes, trainPet,
   type TrainingDef, type TrainingOutcome,
 } from '../rpg/petTraining';
-import { getPetSkills } from '../state/rosterState';
+import { getPetSkills, previewTrainingSupply, type TrainingSupply } from '../state/rosterState';
+import { countItem, itemById, type Inventory } from '../state/items';
 import { pendingPrompts } from '../rpg/skillLearning';
 import './pet-care.css';
 
@@ -19,15 +20,61 @@ interface Relay {
 
 const chimes = ['左铃', '中铃', '右铃'];
 
-export function PetTrainingPanel({ pets, onTrain, onPetUpdated, onBack }: {
+function TrainingSupplies({ pet, inventory, onUse }: {
+  pet: PetInstance;
+  inventory?: Readonly<Inventory>;
+  onUse: (offer: TrainingSupply) => void;
+}) {
+  const [pending, setPending] = useState<{ offer: TrainingSupply; message: string } | null>(null);
+  const dust = countItem(inventory, 'dust-exp');
+  const patterns = (['pattern-wind', 'pattern-tide', 'pattern-rock'] as const)
+    .filter(id => countItem(inventory, id) > 0);
+  if (pending) return <section aria-label="确认道具培养" data-supply={pending.offer.itemId}>
+    <strong>{petLabel(pet)} · {pending.message}</strong>
+    <p>将消耗{itemById(pending.offer.itemId)?.name} ×1，背包剩余 {pending.offer.owned - 1}。</p>
+    <div className="pet-care__actions">
+      <Button variant="ghost" onClick={() => setPending(null)}>取消</Button>
+      <Button variant="primary" onClick={() => { setPending(null); onUse(pending.offer); }}>确认使用</Button>
+    </div>
+  </section>;
+  return <section aria-label="道具培养">
+    <p>无需训练体力，不占每日次数。星尘为一项努力值加 20 点，同系纹路最多升 2 级，达到进化等级后由你选择形态。</p>
+    {dust > 0 && <>
+      <div className="pet-care__growth"><strong>经验星尘 ×{dust}</strong><span>选择一项努力值</span></div>
+      <div className="pet-care__options">
+        {STAT_KEYS.map(stat => {
+          const { offer, message } = previewTrainingSupply(pet, inventory, 'dust-exp', stat);
+          return <Button key={stat} size="sm" variant="subtle" disabled={!offer}
+            onClick={() => offer && setPending({ offer, message })}>
+            <span>{STAT_LABELS[stat]} · {pet.evs[stat] ?? 0}<small>{offer ? '努力值 +20' : message}</small></span>
+          </Button>;
+        })}
+      </div>
+    </>}
+    {patterns.length > 0 && <div className="pet-care__options">
+      {patterns.map(id => {
+        const { offer, message } = previewTrainingSupply(pet, inventory, id);
+        return <Button key={id} data-supply={id} size="sm" variant="subtle" disabled={!offer}
+          onClick={() => offer && setPending({ offer, message })}>
+          <span>{itemById(id)?.name} ×{countItem(inventory, id)}<small>{message}</small></span>
+        </Button>;
+      })}
+    </div>}
+    {!dust && !patterns.length && <p>背包里还没有培养道具。「苔灯的补给站」有经验星尘，「烛鸢的秘藏」有进化纹路。</p>}
+  </section>;
+}
+
+export function PetTrainingPanel({ pets, onTrain, onPetUpdated, onBack, inventory, onSupply }: {
   pets: readonly PetInstance[];
+  inventory?: Readonly<Inventory>;
+  onSupply?: (offer: TrainingSupply) => TrainingOutcome;
   onTrain?: (uid: string, trainingId: string, taps?: readonly number[]) => TrainingOutcome;
   onPetUpdated?: (pet: PetInstance) => void;
   onBack?: () => void;
 }) {
   const [selectedUid, setSelectedUid] = useState<string>(() => pets[0]?.uid ?? '');
   const [message, setMessage] = useState('');
-  const [challenge, setChallenge] = useState(false);
+  const [mode, setMode] = useState<'practice' | 'relay' | 'supply'>('practice');
   const [relay, setRelay] = useState<Relay | null>(null);
   const pet = pets.find(candidate => candidate.uid === selectedUid) ?? pets[0];
   const back = onBack ? <Button size="sm" variant="quiet" onClick={onBack}>返回</Button> : undefined;
@@ -117,19 +164,24 @@ export function PetTrainingPanel({ pets, onTrain, onPetUpdated, onBack }: {
         ) : (
           <section aria-label="训练项目">
             <div className="pet-care__actions">
-              <Button size="sm" aria-pressed={!challenge} variant={!challenge ? 'primary' : 'ghost'}
-                onClick={() => setChallenge(false)}>普通研习</Button>
-              <Button size="sm" aria-pressed={challenge} variant={challenge ? 'primary' : 'ghost'}
-                onClick={() => setChallenge(true)}>风铃接力 · 额外经验</Button>
+              <Button size="sm" aria-pressed={mode === 'practice'} variant={mode === 'practice' ? 'primary' : 'ghost'}
+                onClick={() => setMode('practice')}>普通研习</Button>
+              <Button size="sm" aria-pressed={mode === 'relay'} variant={mode === 'relay' ? 'primary' : 'ghost'}
+                onClick={() => setMode('relay')}>风铃接力 · 额外经验</Button>
+              {onSupply && <Button size="sm" aria-pressed={mode === 'supply'} variant={mode === 'supply' ? 'primary' : 'ghost'}
+                onClick={() => { setMode('supply'); setMessage(''); }}>道具培养</Button>}
             </div>
             <p>努力值 {total}/{EV_TOTAL_MAX} · 单项上限 {EV_MAX_PER_STAT} · 每日回满体力</p>
-            <div className="pet-care__options">
+            {mode === 'supply' && onSupply ? (
+              <TrainingSupplies key={pet.uid} pet={pet} inventory={inventory}
+                onUse={offer => setMessage(onSupply(offer).message)} />
+            ) : <div className="pet-care__options">
               {TRAININGS.map(def => {
                 const check = canTrain(pet, def, meta);
                 return <Button key={def.id} size="sm" variant={check.ok ? 'subtle' : 'quiet'}
                   disabled={!check.ok} title={check.ok ? def.desc : check.reason}
                   onClick={() => {
-                    if (!challenge) return train(def);
+                    if (mode !== 'relay') return train(def);
                     setMessage('');
                     setRelay({ def, pattern: trainingChimes(pet.uid, def.id, meta), taps: [] });
                   }}>
@@ -138,7 +190,7 @@ export function PetTrainingPanel({ pets, onTrain, onPetUpdated, onBack }: {
                   </span>
                 </Button>;
               })}
-            </div>
+            </div>}
           </section>
         )}
       </div>

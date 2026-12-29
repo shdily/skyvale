@@ -13,6 +13,11 @@ export type PetAction = 'attack' | 'hit' | 'startle' | 'shake';
 export class HdPet {
   private action?: PetAction;
   private remaining = 0;
+  private gliding = false;
+  private flightSpeed = NaN;
+  private lastClip?: string;
+  private fade = 0;
+  private holdFirstFrame = false;
   private readonly floor = new THREE.Vector3();
 
   private constructor(readonly handle: HdHandle, readonly model: HdModel) {}
@@ -37,19 +42,40 @@ export class HdPet {
     if (!group.parent) return;
     group.getWorldPosition(this.floor);
     const y = surface.sampleVisualGround(this.floor.x, this.floor.z);
-    if (!Number.isFinite(y) || Math.abs(y - this.floor.y) > .62) return;
+    // A full-size mount can land well downhill of the rider's origin on dismount.
+    const maxStep = Math.max(.62, .36 * this.model.heightM * group.scale.y);
+    if (!Number.isFinite(y) || Math.abs(y - this.floor.y) > maxStep) return;
     this.floor.y = y;
     group.position.y = group.parent.worldToLocal(this.floor).y;
   }
 
-  private clip(roam: CompanionRoam, speed: number, flying: boolean): string {
+  /** Gestures can drive the pooled handle directly, bypassing our gait cursor. */
+  resumeAfterGesture() {
+    this.lastClip = undefined;
+  }
+
+  private clip(roam: CompanionRoam, speed: number, flying: boolean, dt: number): string {
     const { rig, clips } = this.model;
     if (this.action && this.remaining > 0) return this.action;
     if (roam.activity === 'looking') {
       if (roam.bow > .05 && clips.includes('sniff')) return 'sniff';
       if (clips.includes('look')) return 'look';
     }
-    if (rig === 'winged') return flying && speed > 4 ? 'glide' : 'fly';
+    if (rig === 'winged') {
+      // Filter the controller's instantaneous pace. The two thresholds keep
+      // braking near cruise speed from restarting both clips every frame.
+      if (!flying) {
+        this.flightSpeed = NaN;
+        this.gliding = false;
+      } else if (!Number.isFinite(this.flightSpeed) || !dt) {
+        this.flightSpeed = speed;
+        this.gliding = speed > 4;
+      } else {
+        this.flightSpeed += (speed-this.flightSpeed)*(1-Math.exp(-dt*9));
+        if (!this.fade) this.gliding = this.flightSpeed > (this.gliding ? 3.6 : 4.4);
+      }
+      return this.gliding ? 'glide' : 'fly';
+    }
     if (rig === 'aquatic' || rig === 'serpentine') {
       return speed > .08 || flying ? 'swim' : clips.includes('pulse') ? 'pulse' : 'idle';
     }
@@ -59,12 +85,20 @@ export class HdPet {
 
   update(dt: number, reduced: boolean, roam: CompanionRoam, speed: number, flying: boolean) {
     const pace = roam.pace || speed;
-    const clip = this.clip(roam, pace, flying);
-    // The paw solver needs real elapsed time while moving. Freeze decorative
-    // idle motion without sliding the feet or stalling an explicit action.
+    const clip = this.clip(roam, pace, flying, dt);
     const moving = clip === 'walk' || clip === 'run' || (pace > .08 &&
       (clip === 'swim' || clip === 'glide' || clip === 'fly'));
-    this.handle.update(reduced && !moving && this.remaining <= 0 ? 0 : dt, clip, undefined, pace);
+    const freeze = reduced && !moving && this.remaining <= 0;
+    // HdPose blends for 125 ms. A zero delta on landing skips that blend.
+    // Advance the mixer clock but keep the incoming resting pose still.
+    if (clip !== this.lastClip) {
+      this.lastClip = clip;
+      this.fade = .125;
+      this.holdFirstFrame = freeze;
+    } else if (!freeze) this.holdFirstFrame = false;
+    const step = freeze ? Math.min(dt, this.fade, .04) : dt;
+    this.handle.update(step, clip, undefined, pace, this.holdFirstFrame ? 0 : undefined);
+    this.fade = Math.max(0, this.fade - Math.min(step,.12));
     this.remaining = Math.max(0, this.remaining - dt);
   }
 }

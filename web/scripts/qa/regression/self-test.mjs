@@ -10,6 +10,7 @@ import { auditManifest, inputKeys } from './preflight.mjs';
 import { classify, runChild, saddleEvidence } from './execute.mjs';
 import { compareFiles, digest, inspectChunks } from './current-output.mjs';
 import { scenePolicy } from './current-policy.mjs';
+import './live-evidence.test.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 process.chdir(process.argv[2] ? resolve(root, process.argv[2]) : root);
@@ -27,7 +28,7 @@ assert.deepEqual(byId('world-source-current.hd').args,['$hd-dist','$report','hd-
 assert.equal(manifest.filter(j=>j.file.endsWith('/field-journey.mjs')).length,4);
 assert.deepEqual(byId('twin-city-campaign').args,['$url','$dir']);
 assert.deepEqual(byId('twin-city-campaign.self-test').args,['--self-test']);
-assert.deepEqual(byId('adventure-campaign').args,['--url','$url','--route','full','--json','$report']);
+assert.deepEqual(byId('adventure-campaign').args,['--url','$url','--route','full','--json','$report','--states','$dir']);
 assert.equal(byId('adventure-campaign.fixture').story,'adventure-fixture');
 assert.equal(byId('adventure-campaign.self-test').group,'cpu');
 assert.equal(byId('preload-upload').group, 'cpu');
@@ -140,6 +141,15 @@ assert.equal(checkResult(), 'Pass');
 for (const id of ['harbor-planks.current','tide-construction.current','duel-partners','adventure-campaign']) {
   assert.equal(classify(byId(id),success,dir,signal)[0],'Fail',id+' rejects incomplete evidence');
 }
+const fullRun = byId('adventure-campaign');
+writeFileSync(report, JSON.stringify({ok:true,route:'full',campaignComplete:true,persisted:true,bossWins:['a','b','c']}));
+assert.equal(classify(fullRun,success,dir,signal)[0],'Fail','incomplete browser checkpoints');
+const state = {cookies:[],origins:[{indexedDB:[{name:'echo-isles',stores:[{name:'saveSlots',records:[
+  {value:{key:'main',envelope:{payload:{game:{}}}}}]}]}]}]};
+for(const file of ['before-final-boss.json','after-ending.json'])writeFileSync(join(dir,file),JSON.stringify(state));
+assert.equal(classify(fullRun,success,dir,signal)[0],'Pass');
+writeFileSync(join(dir,'before-final-boss.json'), JSON.stringify({...state,cookies:[{}]}));
+assert.equal(classify(fullRun,success,dir,signal)[0],'Fail','unrelated browser state');
 const files = new Map([['index.html',digest('index')]]);
 assert.deepEqual(compareFiles(files,files),[]);
 assert.equal(compareFiles(files,new Map()).length,1);
@@ -174,11 +184,13 @@ for (const patch of [{mode:'desktop'},{tier:'oss'},{stages:[]},{sessions:[]},{er
 }
 for (const file of ['hd-live', 'world-numeric']) {
   const gated = { ...check, file: 'scripts/qa/' + file + '.mjs' };
+  const coverage = {distinctTextureUploads:3,textureFormats:{'image/webp → RGBA':3}};
   for (const [value, expected] of [
     [{}, 'Fail'], [{ gate: { pass: false } }, 'Fail'],
     [{ gate: { pass: true }, probeErrors: ['error'] }, 'Fail'],
     [{ gate: { pass: true, issues: ['bad'] } }, 'Fail'],
-    [{ gate: { pass: true, issues: [] } }, 'Pass'],
+    [{ gate: { pass: true, issues: [] } }, file==='hd-live'?'Fail':'Pass'],
+    [{ gate: { pass: true, issues: [], coverage } }, 'Pass'],
   ]) {
     writeFileSync(report, JSON.stringify(value));
     assert.equal(classify(gated, success, dir, signal)[0], expected, file);

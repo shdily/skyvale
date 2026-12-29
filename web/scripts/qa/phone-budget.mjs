@@ -28,7 +28,7 @@ try{
       if(!r.isWebGLRenderer)return;
       const gl=r.getContext(), timer=gl.getExtension('EXT_disjoint_timer_query_webgl2');
       const pending=[];
-      let start=0,yaw=0,track=false,collect=false,info,active,index=0;
+      let start=0,yaw=0,track=false,collect=false,info,active,index=0,target;
       function stop(){
         if(active){gl.endQuery(timer.TIME_ELAPSED_EXT);pending.push(active);active=null}
       }
@@ -74,9 +74,11 @@ try{
       r.render=function(scene,camera){
         const rt=r.getRenderTarget();
         if(!r.domElement.matches('.world__canvas canvas'))return render.apply(this,arguments);
-        const hdr=rt?.depthTexture&&rt.texture.type===1016&&camera.isPerspectiveCamera&&rt.width===r.domElement.width;
+        const hdr=rt?.depthTexture&&rt.texture.type===1016&&camera.isPerspectiveCamera
+          &&rt.width===r.domElement.width&&rt.height===r.domElement.height;
         const display=!rt&&scene.children[0]?.material?.uniforms?.tDrawn;
         if(hdr&&!track){
+          target=rt.texture;
           const previous=log.sizes.at(-1);
           if(!previous || previous[1]!==rt.width || previous[2]!==rt.height) {
             log.sizes.push([log.mark,rt.width,rt.height]);
@@ -94,6 +96,7 @@ try{
             begin('world');
           }
         }
+        if(display&&log.mark&&(!track||target!==display.value))throw Error('Missing full-size world HDR pass');
         if(display&&track)begin('display');
         const result=render.apply(this,arguments);
         if(hdr&&track){
@@ -144,7 +147,8 @@ try{
   report.sizes=raw.sizes;
   for(const name of ['rest','pan','total','sweep','slower']){
     const frames=raw.frames.filter(([m])=>m===name);
-    if(!frames.length)continue;
+    if(!frames.length&&name==='slower'&&+limit<=1)continue;
+    assert.ok(frames.length>1,'Missing frame intervals in '+name);
     const series=v=>{
       v.sort((a,b)=>a-b);
       return [.5,.95,1].map(q=>+(v[Math.ceil(v.length*q)-1]??0).toFixed(2));

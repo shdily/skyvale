@@ -527,7 +527,7 @@ async function traverseEvaluation() {
   const log = page.getByRole('button', { name: /^旅图\s*\(/ });
   await toggleTravel(true);
   await log.tap();
-  await page.locator('.world__log-switch button:last-child').tap();
+  await page.locator('.world__log-switch button:has-text("手记")').tap();
   const camps = page.getByRole('navigation', { name: '营地快捷通行' });
   await camps.getByRole('button', { name: '银叶林海', exact: true }).tap();
   const blocked = page.locator('.toast-stack').getByText(/先完成萤晶洞窟和听风渡门条件/);
@@ -548,7 +548,7 @@ async function recruitSeedbell() {
   const journal = page.getByRole('navigation', { name: '群岛居民、遗迹与首领' });
   await toggleTravel(true);
   await page.getByRole('button', { name: /^旅图\s*\(/ }).tap();
-  await page.locator('.world__log-switch button:last-child').tap();
+  await page.locator('.world__log-switch button:has-text("手记")').tap();
   await journal.getByRole('button', { name: /青芽坡 · 青芽灵/ }).tap();
   const fieldObjective = page.getByRole('region', { name: '野外探索目标' });
   await fieldObjective.getByText(/青芽坡/).waitFor();

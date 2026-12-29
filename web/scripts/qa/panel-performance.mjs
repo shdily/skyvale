@@ -109,10 +109,30 @@ try {
         await tap(name,open);
         if (name === 'traveller') {
           await page.waitForFunction(() => window.panels.preview > 0);
-          const images = page.locator('.traveller-picker__grid img');
-          assert.equal(await images.count(),5);
+          const grid = page.locator('.traveller-picker__grid');
+          const images = grid.locator('img');
+          const options = await grid.locator('button').all();
+          const tier = await page.locator('.world').getAttribute('data-asset-tier');
+          assert.ok(['oss','overlay','hd-only'].includes(tier));
+          const base = ['岚音','潮屿','谷芽','星澈','森羽'];
+          const names = await grid.locator('button b').allTextContents();
+          assert.deepEqual(names.slice(0,base.length),base);
+          assert.equal(new Set(names).size,options.length);
+          if (tier === 'oss') {
+            assert.equal(options.length,5);
+            assert.equal(await images.count(),5);
+          }
+          // Packed travellers can have a coloured emblem in place of a still.
+          // Every entry requires a decoded portrait or an actual painted SVG.
           await images.evaluateAll(items => Promise.all(items.map(img => img.decode())));
-          for (const option of await page.locator('.traveller-picker__grid button').all()) {
+          assert.deepEqual(await grid.locator('button').evaluateAll(items => items.filter(item => {
+            const art = item.querySelectorAll('img, span > svg.voyage-icon[data-mark]');
+            if (art.length !== 1 || !art[0].checkVisibility()) return true;
+            const {width,height} = art[0].getBoundingClientRect();
+            return !width || !height || (art[0] instanceof HTMLImageElement
+              ? !art[0].naturalWidth || !art[0].naturalHeight : !art[0].childElementCount);
+          }).map(item => item.ariaLabel)),[]);
+          for (const option of options) {
             await option.tap();
             assert.equal(await option.getAttribute('aria-pressed'),'true');
             const frame = await page.evaluate(() => window.panels.preview);
@@ -125,11 +145,19 @@ try {
             const layout = await picker.evaluate(el => {
               const body = el.querySelector('.dialog__body');
               const bounds = body.getBoundingClientRect();
+              const grid = el.querySelector('.traveller-picker__grid');
+              const scrollable = grid.childElementCount > 5 && getComputedStyle(grid).overflowX === 'auto';
+              const leftEdge = grid.scrollLeft;
               const clipped = [...el.querySelectorAll('button')].filter(btn => {
+                // Extra costumes live on a snapping strip. Check each at its
+                // real scroll position, with the same minimum size and bounds.
+                if (scrollable && grid.contains(btn)) btn.scrollIntoView({block:'nearest',inline:'center',behavior:'instant'});
                 const {width,height,top,bottom,left,right} = btn.getBoundingClientRect();
+                const box = scrollable && grid.contains(btn) ? grid.getBoundingClientRect() : bounds;
                 return width < 44 || height < 44 || top < bounds.top || bottom > bounds.bottom ||
-                  left < bounds.left || right > bounds.right;
+                  left < bounds.left || right > bounds.right || left < box.left || right > box.right;
               }).map(btn => btn.ariaLabel || btn.textContent);
+              if (scrollable) grid.scrollLeft = leftEdge;
               return {clipped, overflow:body.scrollHeight > body.clientHeight || body.scrollWidth > body.clientWidth};
             });
             assert.deepEqual(layout,{clipped:[],overflow:false},'picker bounds at ' + size.width);

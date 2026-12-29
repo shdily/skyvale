@@ -57,14 +57,14 @@ export function blocksWalkingCitizen(x:number,z:number,pad:number,y?:number) {
   return false;
 }
 
-export function citizenAt(x:number,z:number) {
+export function citizenAt(x:number, z:number, preferred?: Citizen | null) {
   const location = settlementAt(x,z);
   if (!location) return;
   let best:Citizen|undefined, distanceSq=3.65**2;
   for (const person of location.id==='bell-market' ? merchants : courtiers) {
     const feet=citizenFeet(person);
     const dx=feet.x-x, dz=feet.z-z, d=dx*dx+dz*dz;
-    if (d>=distanceSq) continue;
+    if (d>=3.65**2 || (d>=distanceSq && person!==preferred)) continue;
     // Eye-level sight clears a stall counter but cannot cross a wall.
     const eye=feet.y+1.8;
     let clear=true;
@@ -72,7 +72,13 @@ export function citizenAt(x:number,z:number) {
       const u=x+dx*i/10,v=z+dz*i/10;
       if (hitsMarket(u,v,.04,eye) || hitsHighCastle(u,v,.04,eye)) { clear=false; break; }
     }
-    if (clear) { best=person; distanceSq=d; }
+    // Preserve a conversation only while the original speaker is still
+    // within earshot with a clear line of sight, even if a walker passes.
+    if (clear) {
+      if (person===preferred) return person;
+      best=person;
+      distanceSq=d;
+    }
   }
   return best;
 }

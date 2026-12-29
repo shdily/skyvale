@@ -1,6 +1,7 @@
 import { gorgePoolSurface, gorgeRockWetness } from '../../graph/riverGorges';
 import { harborRockExposure } from '../coastalMask';
-import { gridSampler, onHarborDeck } from '../terrainSampler';
+import { gridSampler } from '../terrainSampler';
+import { harborFloor, withHarborFloor } from '../harborFloor';
 import { MEADOW_GRID, MARGIN_ROWS } from '../terrainAtlas';
 import { MARKET, TOWN_BOUNDS } from '../marketLayout';
 import { CASTLE } from '../highCastleLayout';
@@ -23,7 +24,7 @@ export function fieldFromGrid({bounds,water,margins,cols,rows,xyz}:FieldSource) 
     getX:i=>xyz[i*3], getY:i=>xyz[i*3+1], getZ:i=>xyz[i*3+2],
   }, () => {throw Error('Missing meadow border sample')});
   const data = new Float32Array(MEADOW_GRID * MEADOW_GRID * 4);
-  growMeadow(bounds, data, (x,z) => onHarborDeck(x,z) ? water+1.68 : sample(x,z), margins, water);
+  growMeadow(bounds, data, withHarborFloor(sample, water), margins, water);
   return data;
 }
 
@@ -74,8 +75,10 @@ export function growMeadow(map:FieldBounds, data:Float32Array, heightAt:(x:numbe
       const onCastle=Math.abs(x-CASTLE.x)<136 && z>CASTLE.z-130 && z<CASTLE.z+100;
       const onBridge=Math.abs(x-CASTLE.x)<10 && z>=CASTLE.z+100 && z<=CASTLE.z+106;
       growth[k] *= onMarket || onCastle || onBridge ? 0 : 1 - frontierTrail(x,z);
-      // 海港栈桥是木板，不长草
-      if (x <= -75.0 && x >= -134.5 && Math.abs(z - 10) < 3.4) growth[k] = 0;
+      // Preserve the existing main-pier verge. The raised side boards
+      // also have a walking height above the sea, but are never soil.
+      if ((x <= -75.0 && x >= -134.5 && Math.abs(z - 10) < 3.4) ||
+          harborFloor(x, z, WATER_LEVEL) !== undefined) growth[k] = 0;
     }
   }
   for (let k = 0; k < N * N; k++) {

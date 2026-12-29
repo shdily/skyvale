@@ -9,6 +9,7 @@ import { PipelineWarmup } from './pipelineWarmup';
 import { createFilteredLight } from './filteredLight';
 import { filmOutput, screenVertex } from './lightKernels';
 import { worldUniforms } from './worldUniforms';
+import { updateOutdoorMatrices } from './outdoorMatrices';
 
 export function createPainterlyOutput(
   renderer: THREE.WebGLRenderer,
@@ -18,24 +19,17 @@ export function createPainterlyOutput(
   outdoorSky?: THREE.Object3D,
 ) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  type MirrorTarget = { prepareTarget(renderer: THREE.WebGLRenderer): void; releaseTarget(): void };
+  let mirror: MirrorTarget | undefined;
   // Rendering the reflection re-enters WebGLRenderer.render. Synchronize
   // the world once here so the mirror can reuse the same animated pose.
   // Preserve the normal scene policy for other passes and external tools.
   let drawOutdoor: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void =
     (r, scene, view) => r.render(scene, view);
+  const previousWorld = new THREE.Matrix4();
   function drawWorld() {
     if (!world.matrixWorldAutoUpdate) { renderer.render(world,camera); return; }
-    const changed = world.matrixWorldNeedsUpdate;
-    world.updateWorldMatrix(false,false);
-    world.matrixWorldNeedsUpdate=false;
-    for(const root of world.children){
-      if(!root.visible){
-        if(changed) root.matrixWorldNeedsUpdate=true;
-        continue;
-      }
-      if(!changed && root.userData.fixedLandscape && !root.matrixWorldNeedsUpdate) continue;
-      root.updateMatrixWorld(changed);
-    }
+    updateOutdoorMatrices(world,previousWorld);
     world.matrixWorldAutoUpdate=false;
     try { drawOutdoor(renderer,world,camera); }
     finally { world.matrixWorldAutoUpdate=true; }
@@ -77,6 +71,7 @@ export function createPainterlyOutput(
     uHasSky: { value: Boolean(outdoorSky) },
     uBloom: { value: new THREE.Vector2() },
     uGlow: { value: true },
+    uVibrance: { value: 1 },
   };
   const flat = new THREE.Camera();
   const geometry = new THREE.PlaneGeometry(2,2);
@@ -95,13 +90,19 @@ export function createPainterlyOutput(
   const uploads = new VertexWarmup(renderer);
   const pipelines = new PipelineWarmup(renderer, world, camera, target, nativeContours);
   const shadowVariants: THREE.MeshDepthMaterial[] = [];
+  const districtOwners = new Map<THREE.Material, THREE.Material>();
+  let flightPaint: THREE.MeshBasicMaterial | undefined;
   let shadowMapProbe: THREE.Texture | undefined;
   let lesson: {scene:THREE.Scene; camera:THREE.PerspectiveCamera} | undefined;
   return {
     stageVertices(geometry: THREE.BufferGeometry) { return uploads.stage(geometry); },
-    setOutdoorPass(draw: typeof drawOutdoor) { drawOutdoor = draw; },
+    setOutdoorPass(draw: typeof drawOutdoor, reflection?: MirrorTarget) {
+      drawOutdoor = draw;
+      mirror = reflection;
+    },
     setLesson(view?: typeof lesson) { lesson = view; },
     set glowEnabled(enabled: boolean) { uniforms.uGlow.value = enabled; },
+    setVibrance(amount:number) { uniforms.uVibrance.value = THREE.MathUtils.clamp(amount,0,1.5); },
     setSun(direction: THREE.Vector3, layers: THREE.Vector4, moonlight=0) {
       sun.copy(direction).normalize();
       // Extra optical path through the low coastal air. Only the in-scattered
@@ -126,26 +127,47 @@ export function createPainterlyOutput(
       // single-sided surfaces whose winding the shadow map reverses.
       const mappedBoth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking,
         side:THREE.DoubleSide, map:shadowMapProbe });
-      const earlyFront = new THREE.MeshDepthMaterial({side:THREE.FrontSide});
-      const earlyBoth = new THREE.MeshDepthMaterial({side:THREE.DoubleSide});
+      // Match EarlyDepth's state exactly. NoBlending suppresses r170's
+      // OPAQUE define even though the material is not transparent.
+      const prepass = {
+        colorWrite:false, depthWrite:true, depthTest:true, blending:THREE.NoBlending,
+        polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1,
+      } as const;
+      const earlyFront = new THREE.MeshDepthMaterial({...prepass,side:THREE.FrontSide});
+      const earlyBoth = new THREE.MeshDepthMaterial({...prepass,side:THREE.DoubleSide});
       shadowVariants.push(depth,both,mapped,mappedBoth,earlyFront,earlyBoth);
       const geometry = new THREE.BufferGeometry();
       const probes: THREE.Mesh[] = [
         new THREE.Mesh(geometry,depth), new THREE.Mesh(geometry,both),
         new THREE.BatchedMesh(1,3,3,depth), new THREE.BatchedMesh(1,3,3,both),
         new THREE.SkinnedMesh(geometry,depth), new THREE.SkinnedMesh(geometry,mapped),
-        new THREE.SkinnedMesh(geometry,mappedBoth),
+        new THREE.SkinnedMesh(geometry,mappedBoth), new THREE.SkinnedMesh(geometry,both),
       ];
       for (const caster of [depth, foliage]) {
         const tinted = new THREE.InstancedMesh(geometry, caster, 1);
         tinted.setColorAt(0, new THREE.Color(0xffffff));
         probes.push(tinted, new THREE.InstancedMesh(geometry, caster, 1));
       }
+      // Camp chimes are double-sided instanced casters with per-instance
+      // colour. The untextured citizens above use the same PCF winding.
+      const chimes = new THREE.InstancedMesh(geometry, both, 1);
+      chimes.setColorAt(0,new THREE.Color());
+      probes.push(chimes);
+      // The trail is constructed only when flight starts. Keep a program
+      // owner for its four-component colour layout without creating a trail.
+      flightPaint = new THREE.MeshBasicMaterial({
+        transparent:true, vertexColors:true, depthWrite:false, side:THREE.DoubleSide,
+      });
+      flightPaint.forceSinglePass = true;
+      const wake = new THREE.BufferGeometry();
+      wake.setAttribute('color',new THREE.BufferAttribute(new Float32Array(4),4));
       try {
         this.prepareRoots([...lights, ...probes], null);
         // The opaque depth prepass uses the actual HDR target and scene fog.
-        this.prepareRoots([...lights,new THREE.Mesh(geometry,earlyFront),new THREE.Mesh(geometry,earlyBoth)]);
+        this.prepareRoots([...lights,new THREE.Mesh(geometry,earlyFront),new THREE.Mesh(geometry,earlyBoth),
+          new THREE.Mesh(wake,flightPaint)]);
       } finally {
+        wake.dispose();
         for (const mesh of probes) {
           if (mesh instanceof THREE.InstancedMesh || mesh instanceof THREE.BatchedMesh) mesh.dispose();
         }
@@ -168,21 +190,45 @@ export function createPainterlyOutput(
       }
     },
     *prepareDistrict(root: THREE.Group) {
-      if (renderer.extensions.has('KHR_parallel_shader_compile')) {
-        yield* compilePages(renderer, camera, world, target, root);
-      }
+      const parallel = renderer.extensions.has('KHR_parallel_shader_compile');
+      // District scenery and actors are still detached during the first
+      // world scan. Register the final batches while their pages are read.
+      // Morph geometry can be evicted on departure. Hold a material-only
+      // reference to its program until this output is destroyed.
+      const borrowed = new THREE.Group(), owners = new THREE.Group();
+      borrowed.children.push(root,owners);
+      yield* compilePages(renderer, camera, world, target, borrowed, node => {
+        if (!(node instanceof THREE.Mesh) || node.parent === owners) return;
+        if (parallel) pipelines.includeDistrict(node);
+        const paint = node.material;
+        if (!node.geometry.morphAttributes.position || !(paint instanceof THREE.MeshLambertMaterial) ||
+            districtOwners.has(paint)) return;
+        const owner = paint.clone();
+        owner.customProgramCacheKey = paint.customProgramCacheKey;
+        owner.onBeforeCompile = paint.onBeforeCompile;
+        districtOwners.set(paint,owner);
+        owners.add(new THREE.Mesh(node.geometry,owner));
+      });
     },
     *prepareProgramSteps() {
       const textures = new SceneTextures();
-      const queueVertices = outdoorUploads(uploads,nativeContours);
-      yield* compilePages(renderer, camera, world, target, world, node => {
-        queueVertices(node);
-        textures.collect(node);
-      });
-      yield* filters.prepareProgramSteps();
-      yield* compilePages(renderer, flat, stage, null);
-      yield* textures.prepare(renderer);
-      pipelines.start(shadowVariants);
+      const queueVertices = outdoorUploads(uploads,nativeContours,camera);
+      let handedOff = false;
+      try {
+        yield* compilePages(renderer, camera, world, target, world, (node,visible) => {
+          queueVertices(node,visible);
+          textures.collect(node);
+        });
+        yield* filters.prepareProgramSteps();
+        yield* compilePages(renderer, flat, stage, null);
+        yield* textures.prepare(renderer);
+        // Allocate the mirror at the real frame size before the first visible reflection.
+        mirror?.prepareTarget(renderer);
+        pipelines.start(shadowVariants,queueVertices.bindings);
+        handedOff = true;
+      } finally {
+        if (!handedOff) queueVertices.bindings.clear();
+      }
     },
     preparePrograms() {
       const previous = renderer.getRenderTarget();
@@ -202,7 +248,7 @@ export function createPainterlyOutput(
     },
     // The next setRenderTarget uploads fresh attachments. Retain the same
     // texture objects so the shader uniforms continue pointing at them.
-    releaseTargets() { target.dispose(); filters.release(); },
+    releaseTargets() { target.dispose(); filters.release(); mirror?.releaseTarget(); },
     render() {
       // Camera.getWorldDirection already updates its world matrix in r170.
       camera.getWorldDirection(forward);
@@ -236,6 +282,9 @@ export function createPainterlyOutput(
       uploads.dispose();
       for (const paint of shadowVariants) paint.dispose();
       shadowMapProbe?.dispose();
+      flightPaint?.dispose();
+      for (const owner of districtOwners.values()) owner.dispose();
+      districtOwners.clear();
       quad.geometry.dispose();
       material.dispose();
       filters.dispose();

@@ -2,14 +2,15 @@ import { OBSERVATORY_OFFSET } from '../graph/outerRanges';
 import { Craft, LAMP, STONE, TILE, type Point } from './marketCraft';
 import { islandFir } from './painterly/islandTrees';
 import { brass, circle, fireflies, ivory, lantern, litGold, midnight, pi, tau, type ScenicPlan } from './farScenery';
+import { addGlacier, type IceSpire } from './glacierIce';
 import { skyWhale } from './skyWhale';
 
-const snow='#e1f7ff', blue='#3678a4', frost='#97d8ed', spark='#8cf2ff';
+const spark='#8cf2ff';
 
 function evergreens(plan:ScenicPlan,sites:number[][]) {
   for(const [i,[x,z,h]] of sites.entries()){
     const y=plan.foot(x,z,.054*h,h+1,[.16*h,.28*h]);
-    plan.paint.push(({fixed:c})=>islandFir(c,x,y,z,h,i*1.36));
+    plan.paint.push(({fixed:c})=>islandFir(c,x,y,z,h,i*1.36,(a,b)=>plan.ground(a,b),plan.site.id!=='snow-lanterns'));
   }
 }
 
@@ -94,73 +95,38 @@ export function observatory(plan:ScenicPlan) {
   });
 }
 
-const glacier=['#358ab6','#66badc','#a2e5fa','#5ac4e2','#387caa'];
-function prism(c:Craft,x:number,y:number,z:number,r:number,h:number,lean:number){
-  // Stagger the shoulders. Adjacent faces share the same vertices so a
-  // tapered ice vein can catch the light without a coplanar decal.
-  const corner=(i:number,t:number)=>circle(x+lean*t,y+t*h,z,r*(1-.26*t),i*tau/5);
-  const cap=(i:number)=>corner(i,.72+.079*Math.sin((i%5)*2.38+x));
-  const tip:Point=[x+lean,y+h,z];
-  for(let i=0;i<5;i++){
-    const a=corner(i,-.21),b=corner(i+1,-.21),d=cap(i+1),e=cap(i);
-    const m=corner(i,.25+.14*Math.cos(i+x));
-    c.panel(glacier[i],LAMP,a,b,m);
-    c.panel(glacier[(i+4)%5],LAMP,b,d,m);
-    c.panel(i%2?frost:'#71c9ed',LAMP,m,d,e);
-    c.panel(i%2?snow:frost,LAMP,e,d,tip);
-  }
-}
-
 export function iceArch(plan:ScenicPlan) {
-  const z=-15;
+  const z=-15, spires:IceSpire[]=[];
   for(const sign of [-1,1]){
     const x=sign*7.6;
     const y=plan.foot(x,z,3.5,19,[7.14,8.1]);
-    plan.paint.push(({fixed:c})=>{
-      prism(c,x,y,z,3.6,18.6,1.7*sign);
-      prism(c,x+.48*sign,y,z+1.37,2.23,12.4,4.63*sign);
-    });
+    spires.push([x,y,z,3.6,18.6,1.7*sign],[x+.48*sign,y,z+1.37,2.23,12.4,4.63*sign]);
     for(const [j,[u,v]] of [[5.3,-3],[7,-26],[14,-19],[21,-28],[14,-6],[11,5]].entries()){
       const h=5+j*1.83,r=1.31+j*.17;
       const b=plan.foot(u*sign,v,r,h+1,[2,r*1.66]);
-      plan.paint.push(({fixed:c})=>prism(c,u*sign,b,v,r,h,sign*r*.83));
+      spires.push([u*sign,b,v,r,h,sign*r*.83]);
     }
   }
   plan.paint.push(scene=>{
+    addGlacier(scene,spires,z);
     const c=scene.fixed;
-    const arc=(step:number,face:number):Point=>{
-      const a=pi*step/16,b=face*pi/4;
-      const radius=6.89+2.03*Math.cos(b)+.47*Math.sin(step*7.71+face*1.17);
-      return [radius*Math.cos(a),5.87+1.31*radius*Math.sin(a),z+2.2*Math.sin(b)+.41*Math.cos(step*2.18)];
-    };
-    for(let i=0;i<16;i++){
-      for(let k=0;k<8;k++){
-        const corners=[arc(i,k),arc(i+1,k),arc(i+1,(k+1)%8),arc(i,(k+1)%8)];
-        const shade=[blue,'#72c3e6',frost,'#4184bb','#7addf3'][k%5];
-        c.panel(shade,LAMP,corners[0],corners[1],corners[2]);
-        c.panel(k<2?snow:shade,LAMP,corners[2],corners[3],corners[0]);
-      }
-      if(i>1&&i<15){
-        const [x,y,v]=arc(i,3);
-        const len=1.26+2.31*(.5+.5*Math.cos(i*2.4));
-        prism(c,x,y,v,.25+.16*(i%2),-len,0);
-      }
-    }
-    c.ring(spark,0,15.4,z+2.53,1.7,0,0,LAMP);
-    c.jewel('#137bc2',0,15.4,z+2.6,1.1,2.12,.75,LAMP);
+    c.ring(spark,0,15.4,z+2.13,1.7,0,0,LAMP);
+    c.jewel('#137bc2',0,15.4,z+2.2,1.1,2.12,.75,LAMP);
     fireflies(scene,spark,3.4,-15);
   });
 }
 
 export function whaleFjord(plan:ScenicPlan) {
   evergreens(plan,[[-12,-2,12],[14,-13,16],[28,-23,21],[-26,-24,14],[-20,10,11],[25,4,14]]);
+  const spires:IceSpire[]=[];
   for(const side of [-1,1])for(let i=0;i<3;i++) {
     const x=side*(6.5+2.4*i),z=-9.2-6.2*i,h=4+i*2.7;
     const y=plan.foot(x,z,1.26,h,[1.9,1.62]);
+    spires.push([x,y,z,1.22,h,.69*side]);
     plan.paint.push(({fixed:c})=>{
-      prism(c,x,y,z,1.22,h,.69*side);
       c.pennant('#1b6588',[x,y+h*.66,z],[x,y+h*.36,z],[x+side*2,y+h*.45,z]);
     });
   }
+  plan.paint.push(scene=>addGlacier(scene,spires));
   plan.paint.push(skyWhale);
 }

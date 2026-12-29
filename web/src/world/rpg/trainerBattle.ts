@@ -78,9 +78,25 @@ function buildUnit(member: TrainerMember, game: GameSnapshot): TrainerUnit | nul
   };
 }
 
+export interface UnlockCheck {
+  unlocked: boolean;
+  reason: string;
+}
+
+/** 试炼者随时应战。流浪旅人接受等级达标或已赢过旅人切磋的挑战者。 */
+export function trainerUnlock(trainer: TrainerDef, game: GameSnapshot): UnlockCheck {
+  if (game.defeatedEnemies[trainer.id] === true) return { unlocked: true, reason: '已交手，可再次挑战' };
+  if (trainer.type === 'gym') return { unlocked: true, reason: '可以挑战' };
+  const beatenAny = TRAINERS.some(other => game.defeatedEnemies[other.id] === true);
+  if (game.level < 2 && !beatenAny) {
+    return { unlocked: false, reason: '达到 LV.2 或先赢一场旅人切磋。' };
+  }
+  return { unlocked: true, reason: '原野的旅人都欢迎' };
+}
+
 export function beginTrainerBattle(trainerId: string, game: GameSnapshot): TrainerBattle | null {
   const trainer = trainerById(trainerId);
-  if (!trainer) return null;
+  if (!trainer || !trainerUnlock(trainer, game).unlocked) return null;
   const roster = trainer.team.map(m => buildUnit(m, game)).filter(Boolean) as TrainerUnit[];
   if (!roster.length) return null;
   // 使用旅途小队的前三席，包括玩家指定的首发。

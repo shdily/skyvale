@@ -33,10 +33,39 @@ const paint: Record<Finish,string> = {
     alb *= 1.0 - 0.3 * (1.0 - smoothstep(0.0,0.025,edge));`,
   boards: `
     float pl = across / 0.2 + seed.x * 3.0, fp = fract(pl);
+    #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+    // The camp planks carry their own vertex paint.
     alb *= 0.84 + 0.3 * aHash(vec2(floor(pl),seed.z*50.0));
     alb *= 1.0 - 0.4 * (1.0-smoothstep(0.0,0.07,min(fp,1.0-fp)));
     alb *= 0.94 + 0.08 * sin(across*140.0 + sin(along*4.0)*2.0);
-    alb *= 1.0 - 0.25 * (1.0 - smoothstep(0.0,0.02,edge));`,
+    alb *= 1.0 - 0.25 * (1.0 - smoothstep(0.0,0.02,edge));
+    #else
+    // Quay and ship timbers. Integrate the narrow seams over the pixel
+    // footprint, retaining the mean pigment once the courses disappear.
+    float stepPx = fwidth(pl);
+    float width = .07 + min(.40,.5*stepPx);
+    float seam = (1.-smoothstep(0.,width,min(fp,1.-fp)))*(.07/width);
+    float plank = .84+.30*aHash(vec2(floor(pl),seed.z*50.));
+    float board = mix(plank,.99,seam)*(1.-.40*seam);
+    alb *= mix(.99*.972,board,1.-smoothstep(.14,.56,stepPx));
+
+    // Each stock piece has its own growth rings. Bend the fibres around
+    // an occasional knot in local metres, including on a pitching deck.
+    vec2 q = vec2(along-(seed.z-.5)*1.52*dot(h,axis),across-(seed.x-.5)*.22);
+    q *= vec2(4.2,12.);
+    float knot = max(0.,1.-dot(q,q))*smoothstep(.19,.72,seed.y);
+    float curl = sin(along*(2.8+2.4*seed.y)+6.283185*seed.x);
+    float phase = across*(116.+40.*seed.z)+6.283185*seed.y
+      + curl*(1.1+1.7*seed.x) + 7.*q.y*knot*knot;
+    float span = fwidth(phase);
+    float grain = sin(phase)*(1.-smoothstep(1.,3.08,span));
+    float fine = 1.-smoothstep(.36,1.45,span);
+    float latewood = (.5-grain*grain)*fine;
+    alb *= vec3(.94)+vec3(.123,.118,.106)*grain+.046*latewood;
+    alb *= 1.-.21*knot*knot*(1.-smoothstep(.12,.46,stepPx));
+    float bevel = .02 + min(.06,.45*fwidth(edge));
+    alb *= 1.-.25*(1.-smoothstep(0.,bevel,edge))*(.02/bevel);
+    #endif`,
   hull: `
     // vUV.x follows the keel. The top two strakes
     // carry a painted gunwale between the raised rubbing rails.

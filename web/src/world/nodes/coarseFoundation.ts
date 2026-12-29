@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { CompanionRoam } from './CompanionRoam';
+import type { PartnerReactions } from './partnerReactions';
 import { figurePaint } from '../render/painterly/figure';
+import { nearLodge } from '../render/lodgeSites';
 import { eyeOpening } from './PetPortrait';
 import { starterPortrait } from './coarseStarterPortrait';
 import pets from './art/pets.mesh.json';
@@ -22,6 +24,8 @@ export default class CoarseFoundation {
   private readonly body = new THREE.Group();
   private readonly limbs: { pivot: THREE.Group; paw: THREE.Mesh; phase: number }[] = [];
   private readonly wings: THREE.Group[] = [];
+  private readonly wingAngles = new THREE.Euler();
+  private readonly wingFlight = new THREE.Quaternion();
   private readonly footLevels = new Float32Array(4);
   private readonly modules: THREE.MeshLambertMaterial[] = [];
   private readonly forms = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
@@ -39,6 +43,15 @@ export default class CoarseFoundation {
     glazing: THREE.MeshLambertMaterial;
   };
 
+  // Keep the sculpt's joint layout in its own optional asset module.
+  get shoreRig() {
+    const { portrait, contact } = this.sculpt;
+    return {
+      trunk: this.body, head: portrait.head, muzzle: portrait.mask, tail: portrait.brush,
+      contact, wings: this.wings, paws: this.limbs.map(limb=>limb.paw),
+    };
+  }
+
   private readonly group: THREE.Group;
   private readonly roam: CompanionRoam;
   private readonly formation: THREE.Vector3;
@@ -48,7 +61,8 @@ export default class CoarseFoundation {
     return this.body.position.y + saddle.position.y + saddle.scale.y;
   }
 
-  constructor(compact: boolean, group: THREE.Group, roam: CompanionRoam, formation: THREE.Vector3) {
+  constructor(compact: boolean, group: THREE.Group, roam: CompanionRoam, formation: THREE.Vector3,
+              response?: PartnerReactions) {
     this.group = group;
     this.roam = roam;
     this.formation = formation;
@@ -108,6 +122,11 @@ export default class CoarseFoundation {
       fan.scale.x = side;
       fan.receiveShadow = true;
       wing.add(fan);
+      // At full stature the fan spans over two metres. Offer the outer
+      // feathers just above the hinge, forward and clear of the muzzle.
+      if (side > 0) response?.bindRigid({
+        mask: portrait.mask, head: portrait.head, wing: fan, hinge: wing, highFive: [.50,.13,.856],
+      });
       this.wings.push(wing);
       this.body.add(wing);
     }
@@ -180,26 +199,74 @@ export default class CoarseFoundation {
     const c=Math.cos(owner.rotation.y), s=Math.sin(owner.rotation.y);
     const scale=this.group.scale.x;
     const pc=Math.cos(this.group.rotation.y), ps=Math.sin(this.group.rotation.y);
+    // The pet and the traveller can be several treads apart. Measure the
+    // available leg extension against the ground below the pet itself.
+    const wx=x+c*this.group.position.x+s*this.group.position.z;
+    const wz=z-s*this.group.position.x+c*this.group.position.z;
+    const ground=surface.sampleVisualGround(wx,wz)-y;
+    // A missing field range (for example while the menu owns input) must
+    // not put the pet on the sea bed or at the bottom of a cliff.
+    const lodge=nearLodge(wx,wz,18);
+    if (!Number.isFinite(ground) || (!lodge && Math.abs(ground)>.62)) return false;
     let center=0;
     for (let i=0;i<4;i++) {
       const {x:dx,z:dz}=this.limbs[i].pivot.position;
       const u=this.group.position.x+(pc*dx+ps*(dz+pawOffset))*scale;
       const v=this.group.position.z+(pc*(dz+pawOffset)-ps*dx)*scale;
       const h=surface.sampleVisualGround(x+c*u+s*v,z-s*u+c*v)-y;
-      if (!Number.isFinite(h) || Math.abs(h)>.62) return false;
+      if (!Number.isFinite(h) || Math.abs(h-ground)>.62*scale) return false;
       this.footLevels[i]=h;
       center+=h*.25;
     }
     const [a,b,d,e]=this.footLevels;
-    // Stay airborne at a ledge instead of stretching a leg down the cliff.
-    if (Math.max(a,b,d,e)-Math.min(a,b,d,e)>.58*scale) return false;
-    this.formation.y=this.group.position.y=center;
-    // Offset in world units even on a miniature, so the shadow clears a
-    // woven rug without floating above the stair treads.
-    this.sculpt.contact.position.y=.03/scale;
-    this.sculpt.contact.rotation.set(-Math.PI/2-Math.atan((b+e-a-d)/(2.44*scale)),0,
+    const span=Math.max(a,b,d,e)-Math.min(a,b,d,e);
+    let grade=(b+e-a-d)/(2.44*scale);
+    const v=lodge ? (wx-lodge.x)*lodge.s+(wz-lodge.z)*lodge.c : 0;
+    const ramp=lodge && v>lodge.d-.4 && v<lodge.foot+1 &&
+      Math.abs((wx-lodge.x)*lodge.c-(wz-lodge.z)*lodge.s)<lodge.porch;
+    // As a grown animal lowers its crest, carry the extra displacement in
+    // the knees. Keep the four pads and their shadow on the support plane.
+    let lower=0, normalDrop=0;
+    if (lodge && scale>1) {
+      const reach=2.23*scale+.46;
+      const amount=Math.min(.16,Math.max(0,2.34*scale-lodge.lintel+.28));
+      lower=amount*(1-THREE.MathUtils.smoothstep(Math.abs(v-lodge.d),reach,reach+1.1));
+      normalDrop=lower;
+    }
+    if (ramp) {
+      // On an authored stair rotate the torso onto the supporting plane.
+      // Subtract the same rise from the hoof targets and the contact patch.
+      const limit=Math.abs(lodge.floor-lodge.apron)/lodge.stairRun;
+      grade=THREE.MathUtils.clamp(grade,-limit,limit);
+      center-=grade*pawOffset*scale;
+      normalDrop=lower/Math.hypot(1,grade);
+      for (let i=0;i<4;i++) {
+        this.footLevels[i]-=grade*(this.limbs[i].pivot.position.z+pawOffset)*scale+lower-normalDrop;
+      }
+      this.group.rotateX(-Math.atan(grade));
+      grade=0;
+    } else if (span>.58*scale) return false;
+    this.formation.y=this.group.position.y=center-lower;
+    this.sculpt.contact.position.y=(.03+normalDrop)/scale;
+    this.sculpt.contact.rotation.set(-Math.PI/2-Math.atan(grade),0,
       Math.atan((d+e-a-b)/(1.16*scale)),'ZXY');
     return true;
+  }
+
+  // The companion can be several metres ahead of its owner. Fold at the
+  // pet's own approach to the porch, including the angled lakeside stairs.
+  private porchFold() {
+    const owner = this.group.parent;
+    if (!owner) return 0;
+    const {x, z} = this.group.position;
+    const c = Math.cos(owner.rotation.y), s = Math.sin(owner.rotation.y);
+    const wx = owner.position.x + c*x + s*z, wz = owner.position.z - s*x + c*z;
+    const lodge = nearLodge(wx, wz, 12);
+    if (!lodge) return 0;
+    const dx = wx-lodge.x, dz = wz-lodge.z;
+    const u = dx*lodge.c - dz*lodge.s, v = dx*lodge.s + dz*lodge.c;
+    const outside = Math.max(Math.abs(u)-lodge.half, -lodge.d-v, v-lodge.foot);
+    return 1 - THREE.MathUtils.smoothstep(outside, 1.95, 3.75);
   }
 
   update(dt: number, riding: boolean, flying: boolean, speed: number, reducedMotion: boolean,
@@ -250,13 +317,25 @@ export default class CoarseFoundation {
     }
     const spread = this.air;
     const beat = Math.sin(wingPhase) + .115*Math.sin(wingPhase*2-.53);
+    const tuck = flying ? 0 : this.porchFold();
+    const sweep = THREE.MathUtils.lerp(1.4, 1.53, tuck);
+    const flex = .008 + .012*breath + .013*run*Math.sin(this.clock-.52);
+    // The hinge slides over the shoulder as it opens. Keep the tips
+    // raised through the intermediate sweep, especially on touchdown.
+    const shoulder = .39 - .03*spread + .18*spread*(1-spread);
+    const stroke = reducedMotion ? 0 : beat*.39 + .5*(1-spread);
     for (let index=0; index<2; index++) {
       const wing = this.wings[index];
       const side = index === 0 ? -1 : 1;
-      wing.rotation.z = side * THREE.MathUtils.lerp(.36 + breath*.043 + run*.049*Math.sin(this.clock-.52),
-        reducedMotion ? 0 : beat * .39, spread);
-      wing.rotation.y = side * THREE.MathUtils.lerp(.86, .082+.073*Math.cos(wingPhase-.26),spread);
-      wing.rotation.x = spread * .091 * Math.sin(wingPhase-.94);
+      // Turn the broad fan upright before sweeping it along the flank.
+      // Yaw alone drives the inner feathers through the opposite shoulder.
+      wing.position.set(side*shoulder, .91 - .05*spread, .43 - .12*spread);
+      wing.quaternion.setFromEuler(this.wingAngles.set(1.54, side*sweep, side*flex, 'YXZ'));
+      if (spread > 0) {
+        this.wingFlight.setFromEuler(this.wingAngles.set(.091*Math.sin(wingPhase-.94),
+          side*(.082+.073*Math.cos(wingPhase-.26)), side*stroke, 'XYZ'));
+        wing.quaternion.slerp(this.wingFlight, spread);
+      }
     }
   }
 

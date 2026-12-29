@@ -4,14 +4,16 @@ import {chromium} from 'playwright';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
+import {waitAction,readAction,pauseAction,resumeAction,fleeAction} from './action-campaign.mjs';
 
-const [base,out,widths='844,568,667,932',mode='both']=process.argv.slice(2);
+const turns=process.argv.includes('--legacy-turns');
+const [base,out,widths='844,568,667,932',mode='both']=process.argv.slice(2).filter(v=>!v.startsWith('--'));
 const url=new URL(base);
 assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
 url.hash='/world';
 const species=JSON.parse(await readFile('src/world/rpg/companionSpecies.json','utf8')).species;
 const cutout = process.argv.includes('--cutout');
-const report={cutout,errors:[],runs:[],passed:false};
+const report={cutout,combat:turns?'turns':'action',errors:[],runs:[],passed:false};
 const browser=await chromium.launch({channel:'chrome'});
 await mkdir(out,{recursive:true});
 try {
@@ -29,7 +31,7 @@ try {
       const session=await page.context().newCDPSession(page);
       await session.send('Emulation.setSafeAreaInsetsOverride',{insets});
     }
-    const run={width,height,duel,insets,screens:[],checks:[]};
+    const run={width,height,duel,insets,checks:[]};
     report.runs.push(run);
     const el=s=>page.locator(s);
     const tap=s=>el(s).first().tap();
@@ -37,13 +39,14 @@ try {
     const capture=async(name,selector)=>{
       const id=width+'-'+name;
       await page.waitForTimeout(280);
-      await page.screenshot({path:join(out,id+'.png')});
-      run.screens.push(id);
       if(!selector)return;
       if (duel) {
-        const clipped = await page.locator('.duel__status strong, .duel__forecast, .duel__team :is(b,small)')
+        const labels=turns?'.duel__status strong, .duel__forecast, .duel__team :is(b,small)':
+          '.ah-vitals>div:first-child b,.ah-skills button span,.ah-hand button span';
+        const clipped = await page.locator(labels)
           .evaluateAll(items=>items.filter(item=>{
-            const parent=item.closest('.duel__status,button').getBoundingClientRect();
+            if(!item.checkVisibility())return false;
+            const parent=item.closest('.duel__status,.ah-vitals,button').getBoundingClientRect();
             const box=item.getBoundingClientRect();
             return box.right>parent.right+0.5 || box.left<parent.left-0.5 || item.scrollWidth>item.clientWidth+1;
           }).map(item=>item.innerText));
@@ -63,7 +66,8 @@ try {
     };
     const field='.field-party button,.field-bearing,.adventure-controls button,.world__companion-actions button,'+
       '.room-tools button,.room-choice,.world__interact-prompt,.explore-tool,.world__travel-toggle';
-    const actions='.duel__moves button,.duel__tools button,.duel__team button,.duel__outcome button';
+    const actions=turns?'.duel__moves button,.duel__tools button,.duel__team button,.duel__outcome button':
+      'dialog.action-hud [data-action]';
     try{
       if(duel)await page.addInitScript(ids=>{
         if(localStorage.getItem('mtlab.game.v1'))return;
@@ -93,44 +97,117 @@ try {
         await tap('.field-party__fold');
         await tap('.world__travel-toggle');
         await tap('.explore-fold');
-        await tap('.world__mission-bearing');
+        const mission=el('.world__mission-bearing');
+        await mission.waitFor();
+        if(await mission.getAttribute('aria-expanded')==='false')await mission.tap();
+        assert.equal(await mission.getAttribute('aria-expanded'),'true');
         await el('.world__mission').getByRole('button',{name:'快捷抵达'}).tap();
-        await el('.duel').waitFor({timeout:18000});
-        await el('.world__crossing').waitFor({state:'hidden'});
-        await page.waitForTimeout(600);
-        await capture('duel',actions);
-        const turn=()=>el('.duel').getAttribute('data-turn');
-        const health=()=>el('.duel__hp').evaluateAll(bars=>bars.map(b=>+b.getAttribute('aria-valuenow')));
-        const hp=await health();
-        assert.equal(await turn(),'1');
-        assert.ok((await el('.duel__head').innerText()).includes(species[saved[0]].name));
-        await button('推演').tap();
-        await capture('plan',actions);
-        assert.equal(await el('.duel__forecast').count(),4);
-        await button('收起').tap();
-        assert.equal(await turn(),'1');
-        assert.deepEqual(await health(),hp);
-        await button('换宠').tap();
-        await capture('swap',actions);
-        await el('.duel__team button').nth(1).tap();
-        await el('.duel[data-turn="2"][aria-busy="false"]').waitFor();
-        assert.ok((await el('.duel__head').innerText()).includes(species[saved[1]].name));
-        await button('推演').tap();
-        const attack=el('[data-skill="signature"]');
-        const forecast=await attack.locator('.duel__forecast').innerText();
-        const start=await health();
-        await attack.tap();
-        await el('.duel[data-turn="3"][aria-busy="false"]').waitFor();
-        const end=await health();
-        const changes=[end[0]-start[0],start[1]-end[1]];
-        run.turn={forecast,changes};
-        assert.equal(+forecast.match(/体力 ([-+]?\d+)/)[1],changes[0]);
-        assert.equal(+forecast.match(/对手 −(\d+)/)[1],changes[1]);
-        await capture('turn',actions);
-        await button('撤离').tap();await capture('leave',actions);
-        await button('继续战斗').tap();assert.equal(await turn(),'3');
-        await button('撤离').tap();await button('撤离战斗').tap();
-        await el('.duel').waitFor({state:'hidden'});
+        if(!turns){
+          const initial=await waitAction(page);
+          await el('.world__crossing').waitFor({state:'hidden'});
+          assert.deepEqual(initial.player.team.map(p=>p.id),saved);
+          assert.equal(initial.activeId,saved[0]);
+          const name=el('.ah-vitals[data-side=player]>div:first-child b');
+          assert.equal(await name.textContent(),species[saved[0]].name);
+          const skills=initial.player.team[0].skills.slice(1);
+          assert.ok(skills.length>=3 && skills.length<=7);
+          assert.deepEqual(await el('.ah-skills button span').allTextContents(),skills.map(s=>s.name));
+          assert.deepEqual(await el('.ah-skills button').evaluateAll(nodes=>nodes.map(node=>[
+            Number(node.dataset.index),node.getAttribute('aria-keyshortcuts'),node.querySelector('kbd').textContent,
+            node.querySelector('i[data-read]').dataset.read,
+          ])),skills.map((_,i)=>[i+1,String(i+1),String(i+1),'skill'+(i+1)]));
+          await capture('duel',actions);
+          const paused=await pauseAction(page,true);
+          await capture('plan',actions);
+          const notes=await el('.ah-notes>div').allTextContents();
+          assert.equal(notes.length,skills.length);
+          skills.forEach((s,i)=>{
+            assert(notes[i].includes(s.name) && notes[i].includes('冷却 '+s.cd+' 秒'));
+            if(s.cost)assert(notes[i].includes('能量 '+s.cost));
+          });
+          assert.deepEqual(await readAction(page),paused,'Skill notes must freeze combat');
+          await resumeAction(page,true);
+          await capture('swap',actions);
+          assert.equal(await el('.ah-team [data-action=partner]').count(),saved.length-1);
+          await tap('.ah-team [data-action=partner][data-index="1"]');
+          await page.waitForFunction(()=>{
+            const p=window.__worldPerf,player=p.actionState?.player,cast=p.actionState?.foe.cast;
+            // Echo fires a narrow line. Time it against a stationary wind-up.
+            return p.actionReady && player?.active===1 && !player.recovery && !player.stun &&
+              cast && cast.move.shape!=='dash' && cast.move.windup-cast.elapsed>=.34;
+          });
+          assert.equal(await name.textContent(),species[saved[1]].name);
+          const before=await readAction(page);
+          assert.equal(before.activeId,saved[1]);
+          const move=before.player.team[1].skills[1],enemy=before.foe.team[before.target];
+          assert.equal(move.id,'signature');
+          assert.equal(before.player.team[1].cooldowns[1],0);
+          await tap('.ah-skills [data-action=skill][data-index="1"]');
+          await page.waitForFunction(hp=>{
+            const s=window.__worldPerf.actionState;
+            const pet=s?.foe.team[s.foe.active];
+            return s?.player.team[1].cooldowns[1]>0 && pet.hp<hp &&
+              document.querySelector('.ah-vitals [data-read=foecount]')?.textContent===Math.ceil(pet.hp)+'/'+pet.max;
+          },enemy.hp);
+          const after=await readAction(page);
+          const loss=enemy.hp-after.foe.team[after.target].hp;
+          assert.equal(after.damage-before.damage,loss);
+          assert.equal(after.status,'live');
+          assert.equal(after.activeId,saved[1]);
+          assert.equal(after.targetId,before.targetId);
+          assert(after.time>before.time && loss>0 && after.player.team[1].cooldowns[1]>0);
+          run.action={move:move.name,loss,seconds:after.time,cooldown:after.player.team[1].cooldowns[1]};
+          await capture('turn',actions);
+          const leave=await pauseAction(page,true);
+          await tap('dialog.action-hud [data-action=flee]');
+          await capture('leave',actions);
+          await tap('dialog.action-hud [data-action=back]');
+          assert.deepEqual(await readAction(page),leave,'Cancel must preserve the paused state');
+          await resumeAction(page,true);
+          await page.waitForFunction(t=>window.__worldPerf.actionState.time>t,leave.time);
+          await fleeAction(page,true);
+        }else{
+          await el('.duel').waitFor({timeout:18000});
+          await el('.world__crossing').waitFor({state:'hidden'});
+          await page.waitForTimeout(600);
+          await capture('duel',actions);
+          const turn=()=>el('.duel').getAttribute('data-turn');
+          const health=()=>el('.duel__hp').evaluateAll(bars=>bars.map(b=>+b.getAttribute('aria-valuenow')));
+          const hp=await health();
+          assert.equal(await turn(),'1');
+          assert.ok((await el('.duel__head').innerText()).includes(species[saved[0]].name));
+          await button('推演').tap();
+          await capture('plan',actions);
+          assert.equal(await el('.duel__forecast').count(),4);
+          await button('收起').tap();
+          assert.equal(await turn(),'1');
+          assert.deepEqual(await health(),hp);
+          await button('换宠').tap();
+          await capture('swap',actions);
+          await el('.duel__team button').nth(1).tap();
+          await el('.duel[data-turn="2"][aria-busy="false"]').waitFor();
+          assert.ok((await el('.duel__head').innerText()).includes(species[saved[1]].name));
+          await button('推演').tap();
+          const attack=el('[data-skill="signature"]');
+          const forecast=await attack.locator('.duel__forecast').innerText();
+          const start=await health();
+          await attack.tap();
+          await el('.duel[data-turn="3"][aria-busy="false"]').waitFor();
+          const end=await health();
+          const changes=[end[0]-start[0],start[1]-end[1]];
+          run.turn={forecast,changes};
+          // PetBattlePanel shows remaining HP and the opponent's damage.
+          // Recover the signed change from the pre-turn meter as well.
+          const predictedHp=Number(forecast.match(/体力 (\d+)/)[1]);
+          assert.equal(predictedHp,end[0]);
+          assert.equal(predictedHp-start[0],changes[0]);
+          assert.equal(+forecast.match(/对手 −(\d+)/)[1],changes[1]);
+          await capture('turn',actions);
+          await button('撤离').tap();await capture('leave',actions);
+          await button('继续战斗').tap();assert.equal(await turn(),'3');
+          await button('撤离').tap();await button('撤离战斗').tap();
+          await el('.duel').waitFor({state:'hidden'});
+        }
       }else{
         if (cutout) {
           const applied=await el('.field-party').evaluate(e=>parseFloat(getComputedStyle(e).left));
@@ -256,17 +333,22 @@ try {
         await button('关闭旅图').tap();
         await tap('.world__travel-toggle');
         const skies=el('#world-weather-actions .world__weather-pill');
-        assert.deepEqual(await skies.allTextContents(),['晴空','黑夜']);
+        const clocks=['dawn','day','dusk','night'];
+        assert.deepEqual(await skies.allTextContents(),['黎明','晴空','黄昏','黑夜']);
+        assert.deepEqual(await skies.evaluateAll(items=>items.map(el=>el.dataset.clock)),clocks);
         assert.ok(await el('.sky-clock__district').innerText());
         const original=await skies.evaluateAll(list=>list.findIndex(k=>k.ariaPressed==='true'));
         assert.ok(original>=0);
-        for(const step of [1,2]){
-          const i=(original+step)%2;
+        for(let step=1;step<=clocks.length;step++){
+          const i=(original+step)%clocks.length;
           await skies.nth(i).tap();
           await el('.world__travel-toggle[aria-expanded=false]').waitFor();
           assert.equal(await skies.nth(i).getAttribute('aria-pressed'),'true');
+          assert.equal(await el('.world').getAttribute('data-clock'),clocks[i]);
+          assert.equal(await el('#world-weather-actions [aria-pressed=true]').count(),1);
           await tap('.world__travel-toggle');
         }
+        assert.equal(await el('.world').getAttribute('data-clock'),clocks[original]);
         await page.touchscreen.tap(Math.floor(width*.25),Math.floor(height/2));
         await el('.world__travel-toggle[aria-expanded=false]').waitFor();
         await tap('.field-bearing');
@@ -290,7 +372,6 @@ try {
       }
       run.passed=true;
     }catch(e){
-      await page.screenshot({path:join(out,width+(duel?'-battle':'-travel')+'-error.png')}).catch(()=>{});
       report.errors.push(width+' '+duel+' '+e.message.slice(0,450));
       console.log(report.errors.at(-1));
     }finally{

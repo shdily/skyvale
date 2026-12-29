@@ -7,6 +7,16 @@ const gold='#ffce69', bronze='#bc7132', cobalt='#204391', pearl='#fff3da';
 const alabaster='#f8e2c6', shade='#58334b', glacier='#66c6ec', honey='#ffd684';
 type Point = readonly [number, number, number];
 
+// The glazed shoulders remain visible from the parade ground after the
+// individual tiles have fallen below a pixel. One blue bay per quadrant.
+const enamel = [
+  ['#274492','#387cc2','#83d8ef'],
+  ['#902145','#d13c4b','#ff9375'],
+  ['#86224d','#b93659','#ef8475'],
+  ['#952134','#da4e37','#ffae63'],
+] as const;
+const quarter=[0,1,2,3,2,1];
+
 /** A meridian is an ellipse terminating in a circular skylight. There is a
  * physical section through every seam, from the bronze feet to the ridge.
  * Duplicate just the material transitions so enamel and brass keep distinct
@@ -17,7 +27,7 @@ export function glazedCupola(compact:boolean) {
   const levels=compact?12:16, tiles=compact?3:5;
   const positions:number[]=[], normals:number[]=[], pigment:number[]=[];
   const uv:number[]=[], finish:number[]=[], index:number[]=[];
-  const colour=new THREE.Color();
+  const colour=new THREE.Color(),foot=new THREE.Color(),body=new THREE.Color(),lip=new THREE.Color();
   const rows=Array.from({length:levels+1},(_,i)=>{
     const a=i*Math.PI/(2*levels), sin=Math.sin(a), cos=Math.cos(a);
     const inv=1/Math.hypot(cos*rise,sin*span);
@@ -28,11 +38,14 @@ export function glazedCupola(compact:boolean) {
   });
   // The interval [0,1] traverses one bay. The two following bands
   // traverse the bevels of the rib on its right edge.
-  function strip(bay:number, material:number, tint:string, count:number, side:number) {
+  function strip(bay:number, material:number, stops:readonly [string,string,string], count:number, side:number) {
     const base=finish.length;
-    colour.set(tint);
+    foot.set(stops[0]); body.set(stops[1]); lip.set(stops[2]);
     for(let j=0;j<=levels;j++) {
       const {r,y,nr,ny,half,relief}=rows[j];
+      const v=j/levels;
+      colour.lerpColors(foot,body,THREE.MathUtils.smoothstep(v,0,.45))
+        .lerp(lip,THREE.MathUtils.smoothstep(v,.5,1));
       for(let i=0;i<=count;i++) {
         const t=i/count;
         const u=side===0?half/r+(step-2*half/r)*t:step+(t-(side<0?1:0))*half/r;
@@ -42,7 +55,9 @@ export function glazedCupola(compact:boolean) {
         const inv=1/Math.hypot(1,tangent);
         positions.push(s*radial,y+ny*lift,z+c*radial);
         normals.push((s*nr+c*tangent)*inv,ny*inv,(c*nr-s*tangent)*inv);
-        pigment.push(colour.r,colour.g,colour.b);
+        // A dark fired edge at the foot of each raised metal seam.
+        const glaze=side===0 ? .84+.25*Math.sin(Math.PI*t) : 1;
+        pigment.push(colour.r*glaze,colour.g*glaze,colour.b*glaze);
         finish.push(material);
         uv.push((bay+u/step)*4.84,j*28.6/levels);
         if(i===count || j===levels)continue;
@@ -52,9 +67,9 @@ export function glazedCupola(compact:boolean) {
     }
   }
   for(let i=0;i<ribs;i++) {
-    strip(i,3,i%6===0?'#274791':i%2?'#b12243':'#9c1f3b',tiles,0);
-    strip(i,2,'#dc8438',1,-1);
-    strip(i,2,'#ffd976',1,1);
+    strip(i,3,enamel[quarter[i%6]],tiles,0);
+    strip(i,2,['#b35829','#e08b42','#f8b662'],1,-1);
+    strip(i,2,['#eca54d','#ffdf88','#fff0b7'],1,1);
   }
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -84,7 +99,10 @@ function clerestory(a:CourtBuilder, angle:number, radius:number, y:number, w:num
       return at(-(r+add)*Math.cos(t),spr+(rise+add)*Math.sin(t),d);
     };
     const u=(k:number)=>-r*Math.cos(k*Math.PI/n);
-    a.quad(at(u(j),0,.06),at(u(j+1),0,.06),head(j+1,0,.06),head(j,0,.06),glass,6);
+    const edge=Math.min(j,n-1-j);
+    const pane=edge===0?(glass===glacier?'#3864ad':'#c25946'):
+      edge===n/2-1?(glass===glacier?'#a8f5f8':'#fff2ba'):glass;
+    a.quad(at(u(j),0,.06),at(u(j+1),0,.06),head(j+1,0,.06),head(j,0,.06),pane,6);
     a.quad(head(j,0,.10),head(j+1,0,.10),head(j+1,.19,.10),head(j,.19,.10),
       j===n/2 || j===n/2-1?gold:shade,2);
     a.quad(head(j,.19,.125),head(j+1,.19,.125),head(j+1,.37,.125),head(j,.37,.125),
@@ -96,8 +114,18 @@ function clerestory(a:CourtBuilder, angle:number, radius:number, y:number, w:num
     block(u-.042,-.12,u+.042,spr,.14,gold);
   }
   block(-r-.34,-.21,r+.34,0,.15,gold);
-  block(-.063,0,.063,h-.05,.15,bronze);
-  block(-r,spr-.083,r,spr+.037,.16,gold);
+  const mullion=w*.047;
+  block(-mullion,0,mullion,h-.05,.15,bronze);
+  block(-r,spr-.11,r,spr+.055,.16,gold);
+  if(w>2) {
+    // A jewel in a metal bezel on the wider drum lights.
+    const inset=(s:number,d:number,tint:string,finish:number)=>{
+      const v=h*.36;
+      a.quad(at(0,v-s,d),at(.58*s,v,d),at(0,v+s,d),at(-.58*s,v,d),tint,finish);
+    };
+    inset(.67,.19,gold,2);
+    inset(.46,.218,glass===glacier?honey:glacier,6);
+  }
   const j=spr+.48*rise;
   a.quad(at(0,j-.36,.18),at(.23,j,.18),at(0,j+.36,.18),at(-.23,j,.18),pearl,6);
 }

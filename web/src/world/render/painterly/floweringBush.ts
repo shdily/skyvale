@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { painterlyAir } from './air';
+import { WIND_FIELD } from './meadowPlacement';
 import { shadowed } from './paint';
 import { polarSurface } from './foliageForms';
 
@@ -110,7 +111,7 @@ export function floweringBushMaterial(weather:boolean) {
   const material = shadowed(painterlyAir(),{
     key:'botanical-leaf-fern-'+weather,
     side:THREE.DoubleSide,
-    vertexPars:shared+'attribute float blossom;',
+    vertexPars:shared+WIND_FIELD+'attribute float blossom;',
     vertex:`#include <begin_vertex>
       mat4 shrub = modelMatrix;
       vBushColor = color.rgb;
@@ -125,7 +126,7 @@ export function floweringBushMaterial(weather:boolean) {
       #endif
       vBushNormal = inverseTransformDirection(normalize(transformedNormal),viewMatrix);
       vBushWorld = (shrub*vec4(position,1.)).xyz;
-      float flow = .031 + .013*sin(1.64*uNow + dot(vBushWorld.xz,vec2(.74,.52)));
+      float flow = .031 + .013*sin(5.05*windPhase(windField(vBushWorld.xz)));
       vec2 motion = uWind.xy * (uWind.z*uHighland*flow*smoothstep(.14,1.42,position.y));
       transformed.xz += vec2(dot(normalize(shrub[0].xz),motion),dot(normalize(shrub[2].xz),motion));
       vBushWorld = (shrub*vec4(transformed,1.)).xyz;`,

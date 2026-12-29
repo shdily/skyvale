@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { build as bundle } from 'esbuild';
 import { build } from 'vite';
+import { productionPack } from './regression/production-pack.mjs';
 
 const web = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({ options: {
@@ -18,7 +19,7 @@ const { values: args } = parseArgs({ options: {
 if (args['cpu-only'] && (args.pack || args.dist || args.mapping || args['require-pack'])) {
   throw new Error('--cpu-only uses scratch assets exclusively');
 }
-const installed = resolve(web, args.pack || process.env.SKYVALE_ASSET_PACK_DIR || 'private-assets/hd-pack');
+const installed = args['cpu-only'] ? undefined : productionPack(web, args.pack);
 const mapping = resolve(web, args.mapping || 'private-assets/work/mapping.json');
 const cache = join(web, '.cache');
 mkdirSync(cache, { recursive: true });
@@ -226,21 +227,27 @@ async function run() {
   const checkMissing = (directory, url) => {
     const source = join(directory, url);
     const removed = source + '.withdrawn';
-    renameSync(source, removed);
-    assert(!existsSync(source), 'Scratch file still exists after removal');
+    // Only the temporary copy is mutated. The installed pack stays readable
+    // throughout a full regression run.
     const probe = join(root, 'negative.mjs');
     write(probe, [
       "import { build } from 'vite';", "import { assetOverlayPlugin } from './plugin.mjs';",
       "await build({mode:'production-hd',configFile:false,logLevel:'silent',plugins:[assetOverlayPlugin()],",
       "build:{write:false,rollupOptions:{input:'entry.js'}}});",
     ].join('\n'));
-    const proc = spawnSync(process.execPath, [probe], {
-      cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, SKYVALE_ASSET_PACK_DIR: directory },
-    });
-    renameSync(removed, source);
-    assert.equal(proc.status, 1, JSON.stringify({ stderr: proc.stderr, stdout: proc.stdout, error: proc.error }));
-    assert.match(proc.stderr, /ENOENT/);
-    assert(proc.stderr.includes(basename(url)), proc.stderr);
+    renameSync(source, removed);
+    let proc;
+    try {
+      assert(!existsSync(source), 'Scratch file still exists after removal');
+      proc = spawnSync(process.execPath, ['--single-threaded',probe], {
+        cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, SKYVALE_ASSET_PACK_DIR: directory },
+      });
+    } finally {
+      renameSync(removed, source);
+    }
+    assert.equal(proc.status, 1, 'Missing asset must stop the production build with exit 1');
+    assert.ok(proc.stderr.includes('ENOENT'), 'Build failed for a reason other than missing file');
+    assert(proc.stderr.includes(basename(url)), 'Build did not identify the withdrawn file');
   };
   checkMissing(fixture, models[0].lod1.url);
   const manifestFile = join(fixture, manifestName);
@@ -327,11 +334,17 @@ async function run() {
     const copy = join(root, 'installed-copy');
     for (const [path, bytes] of real.files) write(join(copy, path.slice(api.PACK_PATH.length)), bytes);
     write(join(copy, requiredName), readFileSync(join(installed, requiredName)));
-    checkMissing(copy, json(join(copy, manifestName)).models[0].lod0.url);
+    // Exercise every LOD in the real pack. A generic failure on the first
+    // entity cannot satisfy the file-specific error check for a later one.
+    const models = json(join(copy, manifestName)).models;
+    const paths = new Set(models.flatMap(({lod0, lod1}) => [lod0.url, lod1.url]));
+    for (const file of paths) checkMissing(copy, file);
+    console.log('[hd-only] withdrawnFiles=' + paths.size + ' expectedFailures=' + paths.size +
+      ' lodEntries=' + (models.length * 2));
     if (args.dist) checkDist(api, real, resolve(web, args.dist));
     console.log('[hd-only] realModels=' + real.covered.size + ' gaps=' + JSON.stringify(real.gaps));
   } else console.log('[hd-only] installed pack not present, production coverage not tested');
-  console.log('[hd-only] PASS modes=4 samples=8 negativeBuilds=' + (tests.length + 13) + ' missingFileExit=1');
+  console.log('[hd-only] PASS modes=4 samples=8 fixtureNegativeBuilds=' + (tests.length + 13) + ' missingFileExit=1');
 }
 
 async function testRuntime(api, manifest) {

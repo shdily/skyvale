@@ -7,7 +7,7 @@ export function bird(m:FieldRig) {
   const deep=bolt?'#322a6a':gull?'#793e3b':falcon?'#1b365c':'#254771';
   const mark=bolt?'#ffdd50':gull?'#ffbc4c':gold, sky=m.light;
   const speed=bolt?12.7:m.grown?7.6:11;
-  const root=m.joint(0,[0,0,0],(bone,t,alert)=>{
+  const root=m.part('chest',0,[0,0,0],(bone,t,alert)=>{
     bone.position.y=.64+alert*.19+.067*Math.sin(t*speed-2.2)+.08*Math.sin(t*2.66);
     bone.rotation.set(-.08+.12*Math.sin(t*2.53)-alert*.05,0,(1-alert)*.18*Math.sin(t*2.4));
   });
@@ -36,11 +36,11 @@ export function bird(m:FieldRig) {
     m.oval(root,gold,[s*.141,.174,.064],[.096,.056,.117],[-.39,0,0]);
     for(let j=-1;j<=1;j++)m.oval(root,mark,[s*.141+j*.061,.139,.132],[.032,.043,.082],[-.27,j*.35,0]);
 
-    const wing=m.joint(root,[s*.249,.536,-.02],(bone,t)=>{
+    const wing=m.part('wing',root,[s*.249,.536,-.02],(bone,t)=>{
       bone.rotation.z=s*((m.grown?.15:-.21)+(gull?.42:m.grown?.49:.69)*Math.sin(t*speed));
       bone.rotation.x=.221*Math.sin(t*speed-1.02);
     });
-    const tip=m.joint(wing,[s*.533,.583,-.054],(bone,t)=>{
+    const tip=m.part('wingTip',wing,[s*.533,.583,-.054],(bone,t)=>{
       bone.rotation.z=s*(.23*Math.sin(t*speed-.79)+.07);
     });
     m.oval(wing,coat,[s*.413,.561,-.066],[.281,.184,.249],[0,s*.24,s*.26]);
@@ -65,7 +65,7 @@ export function bird(m:FieldRig) {
       for(let k=0;k<3;k++)m.oval(wing,mark,[s*(.43+.061*k),.536+.038*k,.193-.026*k],
         [.028,.031,.023],undefined,jewel);
     }
-    const tail=m.joint(root,[s*.084,.379,-.395],(bone,t)=>{bone.rotation.x=.153*Math.sin(3.4*t);});
+    const tail=m.part('tail',root,[s*.084,.379,-.395],(bone,t)=>{bone.rotation.x=.153*Math.sin(3.4*t);});
     m.leaf(tail,coat,[0,.356,-.267],[s*.167,.342,-.618],
       [s*(bolt?.464:.341),bolt?.69:.469,bolt?-1.112:-.85],.153,.043,deep);
     m.leaf(tail,sky,[0,.378,-.302],[s*.118,.463,-.574],[s*.172,.562,-.814],.082,.053,cream);
@@ -101,7 +101,7 @@ export function bird(m:FieldRig) {
 
 export function butterfly(m:FieldRig){
   const coat='#876bc3',deep='#4f3477',pink='#ffb08b',bright=m.light;
-  const body=m.joint(0,[0,0,0],(bone,t,alert)=>{
+  const body=m.part('chest',0,[0,0,0],(bone,t,alert)=>{
     bone.position.y=.576+alert*.19+.13*Math.sin(t*3.13)+.06*Math.sin(t*7.4);
     bone.rotation.z=.127*Math.sin(t*2.9);
     bone.rotation.x=.11*Math.sin(t*2)-.145*alert;
@@ -110,11 +110,11 @@ export function butterfly(m:FieldRig){
   // The fan opens in two stages. The hind wing flexes a fraction of a
   // cycle after the shoulder. Markings wrap onto both sides of each wing.
   for(const s of pair){
-    const wing=m.joint(body,[s*.06,.574,-.035],(bone,t)=>{
+    const wing=m.part('wing',body,[s*.06,.574,-.035],(bone,t)=>{
       bone.rotation.y=s*(.327+.724*Math.sin(t*9.43));
       bone.rotation.z=s*.08*Math.sin(t*6.02);
     });
-    const small=m.joint(wing,[s*.12,.457,-.04],(bone,t)=>{
+    const small=m.part('wingTip',wing,[s*.12,.457,-.04],(bone,t)=>{
       bone.rotation.y=-s*.22*Math.sin(t*9.43-.56);
     });
     m.loft(wing,deep,[[s*.26,.439,-.06,0],[s*.364,.519,-.057,.224,.037],

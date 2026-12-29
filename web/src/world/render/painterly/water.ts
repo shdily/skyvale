@@ -39,7 +39,6 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     float filtered = 1.-smoothstep(.38,1.65,max(fwidth(riffle.x),fwidth(riffle.y)));
     float cap = (grain-.5)*filtered;
     vec3 N = normalize(vec3((r1-.5)*.19+.08*cap-vOcean.y, 1., (r2-.5)*.24+.11*cap-vOcean.z));
-    vec3 bed = waterAbsorption(deep,shallow*vec3(1.16,1.47,1.32),depth,max(.37,V.y));
   #else
     vec2 f = xz * vec2(0.55, 1.6) + vec2(time * 0.35, 0.0);
     float r1 = waterWash(f), r2 = waterWash(f * 2.3 + 9.0 - vec2(time * 0.2, 0.0));
@@ -63,6 +62,15 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
   #ifdef PAINTED_REFLECTION
     refl = reflectedInk(xz, f, N.xz);
   #endif
+  vec3 col = vec3(0.);
+  #ifdef PAINTED_HARBOR
+    // A full creek mix replaces both colour and reflected radiance. Take
+    // derivatives before diverging so a quad crossing the blend stays intact.
+    float reach = creekReach(xz);
+    float variance = waterNormalVariance(N);
+    if (reach < 1.) {
+      vec3 bed = waterAbsorption(deep,shallow*vec3(1.16,1.47,1.32),depth,max(.37,V.y));
+  #endif
   vec3 bedLit = bed * (lightColor * 0.75 + vec3(${skyFill.toArray().join(',')}));
   #ifdef PAINTED_HARBOR
     // Broken shafts of aquamarine over the shallows. Let the mirrored
@@ -72,7 +80,7 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     bedLit *= vec3(.79,1.24,1.09);
     bedLit += vec3(.014,.16,.127)*lightColor*(.3+.7*ripple)*shallows;
   #endif
-  vec3 col = mix(bedLit, refl * 1.05, clamp(0.12 + fres * 0.85, 0.0, 1.0));
+  col = mix(bedLit, refl * 1.05, clamp(0.12 + fres * 0.85, 0.0, 1.0));
   #ifdef PAINTED_HARBOR
     float bay = smoothstep(62.0, 76.0, -xz.x) * uHarborVisibility;
     if (bay > 0.0) {
@@ -127,7 +135,7 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
   #endif
   #ifdef PAINTED_HARBOR
     float crest = smoothstep(.59,.88,.52*r1+.39*r2+.09*grain);
-    float shine = waterSunGlitter(N,V,sun,uWetnessAmount);
+    float shine = waterSunGlitter(N,V,sun,uWetnessAmount,variance);
     float sparkle = smoothstep(.78,.98,grain)*filtered*pow(max(dot(ray,sun),0.),8.);
     float glancing = smoothstep(.68,.93,grain)*filtered*crest*(1.-uWetnessAmount);
     col += vec3(.017,.059,.073)*crest + lightColor*(shine*.41+sparkle*.86+glancing*.18);
@@ -142,7 +150,8 @@ vec3 paintWater(vec3 point, float time, float depth, vec3 shallow, vec3 deep,
     #ifdef REVIEW_WASH
       col += lightColor * 0.05 * smoothstep(0.78,0.92,waterWash(xz*vec2(2.3,7.0)+time*0.18));
     #endif
-    col = creekWash(col, xz, depth, N.xz, fres, refl, reflection);
+    }
+    col = creekWash(col, xz, depth, N.xz, fres, refl, reflection, reach);
     float white = 0.;
     if (vOcean.w > .001) {
       // Broken white water follows the steep face and washes back across

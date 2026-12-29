@@ -1,5 +1,7 @@
-import { Craft, cream, ink, lamp, oak, trim, FABRIC, LAMP, STONE, WOOD, type Point } from './marketCraft';
-import { gardenBranch, gardenCrown } from './painterly/gardenTrees';
+import { Craft, cream, ink, lamp, trim, FABRIC, LAMP, STONE, WOOD, type Point } from './marketCraft';
+import { gardenCrown } from './painterly/gardenTrees';
+import { cityLinden } from './painterly/cityLindens';
+import { cityPlanter } from './painterly/cityPlanters';
 import { beacon, brass, cherry, jade, navy, pi, post, sides, type StreetArt } from './townDetail';
 import { tileTurret } from './townRoofs';
 import {
@@ -73,35 +75,23 @@ function tree(art:StreetArt,x:number,z:number,k:number,seed:number,fruit:boolean
   const {base:c,near:n}=art;
   const shades=fruit?['#316445','#538b48','#77a449','#b5c751']:
     seed%2?['#ab4f68','#ef7a83','#ff9fac','#fed3b9']:['#437552','#6f994c','#89b856','#c0cc59'];
-  if(!fruit){
-    c.box('#996c4c',x,.32*k,z,1.52*k,.64*k,1.52*k,STONE);
-    c.box('#e3bc8a',x,.62*k,z,1.66*k,.17*k,1.66*k,STONE);
-  }
-  const toe:Point=[x,fruit?-.23:.3*k,z],elbow:Point=[x+.24*k,2.98*k,z+.12*k];
-  gardenBranch(c,'#864b30',toe,elbow,.639*k,.38*k);
-  for(let j=0;j<6;j++) {
-    const a=j*2.4+seed,dx=Math.sin(a),dz=Math.cos(a);
-    const y=2.58+(.86+j*.157)*k;
-    const b:Point=[elbow[0]+dx*k*.47,y-.68,elbow[2]+dz*k*.47];
-    const t:Point=[x+dx*k*1.87,y+1.21*k,z+dz*k*1.87];
-    gardenBranch(c,oak,elbow,b,.213*k,.18*k);
-    gardenBranch(c,oak,b,t,.18*k,.056*k);
-    gardenCrown(c,shades[j%2],...t,1.91*k,1.43*k,1.65*k);
-    gardenCrown(n,shades[2+j%2],t[0]+dx*.51*k,t[1]+.75*k,t[2]+dz*.29*k,1.56*k,1.5*k,1.38*k);
+  const soil=fruit?.046:.705*k;
+  cityPlanter(c,n,{x,z,r:(fruit?.755:.779)*k,soil,seed,bark:'#864b30',kind:fruit?'fruit':'street'});
+  const arms=cityLinden(c,n,{x,z,seed,soil,split:2.58,height:2.55+6.2*k,
+    reach:3.95*k,radius:.336*k,colors:shades,bark:'#864b30',form:'orchard'});
+  for(const b of arms) {
+    const a=b.angle,dx=Math.sin(a),dz=Math.cos(a);
     for(let m=0;m<(c.compact?2:4);m++){
-      const r=2.8-.36*Math.sin(j*42+m);
-      const u=x+r*k*Math.sin(a+.2*m),v=z+r*k*Math.cos(a+.2*m);
-      const blade=(t:number):Point=>[u+t*dz*k*.47,y+.19*m+(.26-.22*Math.abs(t))*k,v+t*dx*k*.56];
+      const [u,y,v]=b.edge(m-(c.compact?.5:1.5),.86-m*.145);
+      const blade=(t:number):Point=>[u+t*dz*k*.47,y+(.26-.22*Math.abs(t))*k,v-t*dx*k*.56];
       if(fruit) {
-        n.jewel(m%3===2?'#f27835':'#ffce4e',u,y+m*.19-.08,v,.25*k,.35*k,.251*k);
-        n.panel('#aebf43',FABRIC,blade(-.1),blade(1),[u+dz*.33,y+.19*m+.55,v+dx*.31]);
+        n.jewel(m%3===2?'#f27835':'#ffce4e',u-.029*dx*k,y-.16*k,v-.029*dz*k,.25*k,.35*k,.251*k);
+        n.panel('#aebf43',FABRIC,[u,y,v],blade(1),[u+dz*.33,y+.55*k,v-dx*.31]);
       }else {
-        n.panel(shades[2+m%2],FABRIC,blade(-1),[u+.14,y+.19*m-.11,v],blade(1),blade(0));
+        n.panel(shades[2+m%2],FABRIC,blade(-1),[u,y,v],blade(1),blade(0));
       }
     }
   }
-  gardenCrown(c,shades[2],x,2.5+3.64*k,z,2.3*k,2.31*k,2.23*k);
-  gardenCrown(n,shades[3],x-.23,2.5+4.62*k,z+.14,1.4*k,1.51*k,1.73*k);
 }
 
 function hedge(art:StreetArt,x:number,z:number,w:number,d:number) {

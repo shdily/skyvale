@@ -35,6 +35,24 @@
         { "itemId": "pattern-tide", "price": 120 },
         { "itemId": "pattern-rock", "price": 120 }
       ]
+    },
+    {
+      "id": "shop-herbs",
+      "npcId": "\u94c3\u5e06\u96c6-8",
+      "npcName": "杜衡 · 药师",
+      "title": "杜衡的草药行",
+      "hint": "西街的药柜里有六味原料。带上采来的材料，也能到工坊亲手调制。",
+      "entries": [
+        { "itemId": "mistleaf", "price": 4 },
+        { "itemId": "sunberry", "price": 5 },
+        { "itemId": "tidesalt", "price": 6 },
+        { "itemId": "frostbud", "price": 8 },
+        { "itemId": "emberroot", "price": 8 },
+        { "itemId": "starcap", "price": 9 },
+        { "itemId": "heal-mid", "price": 27 },
+        { "itemId": "power-tonic", "price": 29 },
+        { "itemId": "ward-tonic", "price": 29 }
+      ]
     }
   ]
 }

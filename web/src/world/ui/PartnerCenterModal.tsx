@@ -11,9 +11,10 @@ import { PartnerMark } from './PartnerMark';
 import { MenuIcon, type VoyageMark } from './VoyageIcon';
 import { getQuestState, questViews } from '../rpg/petQuest';
 import { dexProgress, emptyDexState } from '../rpg/petDex';
-import { petLabel, type PetInstance } from '../rpg/petBreeding';
+import type { PetInstance } from '../rpg/petBreeding';
 import { companionById, MODEL_COMPANIONS, type CompanionId } from '../rpg/modelCompanions';
 import {
+  applyTrainingSupply,
   evolveRosterPet,
   getRosterPets,
   skillInventoryView,
@@ -22,17 +23,20 @@ import {
 import { PetDexModal } from './PetDexModal';
 import { SkillBookPanel } from './SkillBookPanel';
 import { EvolutionPanel } from './EvolutionPanel';
+import { adventureEvolutionContext, type EvolutionExchange, type EvolutionSite } from '../rpg/evolutionAdventure';
+import type { TimeSlotId } from '../rpg/wildEncounter';
 import { PetTrainingPanel } from './PetTrainingPanel';
 import { PetInteractionPanel, RosterInteractionPanel } from './PetInteractionPanel';
 import { PetParkPanel } from './PetParkPanel';
 import { GymChallengePanel } from './GymChallengePanel';
-import type { PartnerChange } from './ChallengeFusion';
-import type { PartnerAction } from '../nodes/partnerActions';
+import type { ActionStart } from '../combat/actionTypes';
+import { individualLabel, type CareProps } from './CareResponse';
 import { BadgeWall } from './BadgeWall';
 import { PVPPanel } from './PVPPanel';
 import { RankingBoard } from './RankingBoard';
 import { QuestBoardPanel } from './QuestBoardPanel';
 import { ShopPanel } from './ShopPanel';
+import type { ItemId } from '../state/items';
 import './partner-center.css';
 
 // 只挂载当前页面。独立窗口替换中心，避免叠加遮罩和重复注册 Esc / Tab 焦点陷阱。
@@ -53,7 +57,7 @@ const TABS: Record<TabId, { label: string; hint: string; icon: VoyageMark }> = {
   'badge': { label: '徽章', hint: '收藏与加成', icon: 'badge' },
   'skills': { label: '技能', hint: '领悟与配招', icon: 'storm' },
   'evolution': { label: '进化', hint: '形态与分支', icon: 'flight' },
-  'training': { label: '灵能研习', hint: '普通研习与风铃接力', icon: 'touch' },
+  'training': { label: '灵能研习', hint: '普通研习、风铃接力与道具培养', icon: 'touch' },
   'gym': { label: '星曜试炼庭', hint: '分区挑战', icon: 'ruins' },
   'interact': { label: '互动', hint: '抚摸与赠礼', icon: 'assist' },
   'park': { label: '栖风牧原', hint: '喂食与玩耍', icon: 'cottage' },
@@ -61,10 +65,13 @@ const TABS: Record<TabId, { label: string; hint: string; icon: VoyageMark }> = {
   'ranking': { label: '排行', hint: '赛季战绩', icon: 'trophy' },
 };
 
-export interface PartnerCenterModalProps {
+export interface PartnerCenterModalProps extends CareProps {
   initialTab?: TabId;
-  onPartnerChange?: PartnerChange;
-  onCareAction?: (petId: string, action: PartnerAction) => void;
+  initialShopId?: string;
+  onFindMaterial?: (id: ItemId) => void;
+  onAction: ActionStart;
+  time?: TimeSlotId;
+  readEvolutionSite?: () => EvolutionSite | undefined;
   /** gameState 快照（WorldPage 已订阅 useGameState；本组件内不再订阅）。 */
   game: GameSnapshot;
   /** 关闭整个伙伴中心（WorldPage 负责恢复 3D 与输入锁、refreshGameState、容器 focus）。 */
@@ -72,7 +79,8 @@ export interface PartnerCenterModalProps {
   onOpenCamp?: () => void;
 }
 
-export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onPartnerChange, onCareAction }: PartnerCenterModalProps) {
+export function PartnerCenterModal({ initialTab, initialShopId, onFindMaterial, game, onClose, onOpenCamp, onAction,
+  onCareAction, onCareCheck, onVisitPet, time = 'day', readEvolutionSite }: PartnerCenterModalProps) {
   const [tab, setTab] = useState<TabId | null>(initialTab ?? null);
   /** 技能 Tab 选中的野外伙伴 uid（null = 显示选择器）。 */
   const [skillUid, setSkillUid] = useState<string | null>(null);
@@ -123,17 +131,20 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onPa
   }, []);
 
   const handleEvolve = useCallback(
-    (pet: PetInstance, ruleId: string) => evolveRosterPet(pet.uid, ruleId, {}),
-    [],
+    (pet: PetInstance, ruleId: string, exchange?: EvolutionExchange) => evolveRosterPet(
+      pet.uid, ruleId, adventureEvolutionContext(time, readEvolutionSite?.(), pet.uid, exchange, ruleId),
+    ),
+    [time, readEvolutionSite],
   );
 
   // 进化演出、技能树的输入锁由对应窗口自行管理。
-  if (tab === 'dex') return <PetDexModal dex={dex} onClose={closeTab} onClaim={handleClaim} />;
+  if (tab === 'dex') return <PetDexModal dex={dex} pets={rosterPets}
+    onVisitPet={onVisitPet} onClose={closeTab} onClaim={handleClaim} />;
   if (tab === 'quests') return <QuestBoardPanel game={game} onClose={closeTab} />;
-  if (tab === 'shop') return <ShopPanel game={game} onClose={closeTab} />;
+  if (tab === 'shop') return <ShopPanel initialShopId={initialShopId} onFindMaterial={onFindMaterial} game={game} onClose={closeTab} />;
   if (tab === 'evolution') return (
     <EvolutionPanel pets={rosterPets} inventory={game.inventory} affectionOf={uid => rosterPets.find(pet => pet.uid === uid)?.affection ?? 0}
-      onEvolve={handleEvolve} onClose={closeTab} />
+      time={time} site={readEvolutionSite?.()} onEvolve={handleEvolve} onClose={closeTab} />
   );
 
   const page = tab ? TABS[tab] : null;
@@ -183,13 +194,16 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onPa
         ))}
 
         {tab === 'training' && (
-          <PetTrainingPanel pets={rosterPets} onTrain={trainRosterPet} />
+          <PetTrainingPanel pets={rosterPets} onTrain={trainRosterPet}
+            inventory={game.inventory} onSupply={applyTrainingSupply} />
         )}
 
         {tab === 'interact' && (carePet ? (
-          <RosterInteractionPanel onCareAction={onCareAction} pet={carePet} onBack={() => setCareUid(null)} />
+          <RosterInteractionPanel onCareAction={onCareAction} onCareCheck={onCareCheck} onVisitPet={onVisitPet}
+            pet={carePet} pets={rosterPets} onBack={() => setCareUid(null)} />
         ) : companionId ? (
-          <PetInteractionPanel onCareAction={onCareAction} petId={companionId} onBack={() => setCompanionId(null)} />
+          <PetInteractionPanel onCareAction={onCareAction} onCareCheck={onCareCheck}
+            petId={companionId} onBack={() => setCompanionId(null)} />
         ) : (
           <>
             <CompanionPicker game={game} onPick={id => setCompanionId(id)} />
@@ -198,11 +212,12 @@ export function PartnerCenterModal({ initialTab, game, onClose, onOpenCamp, onPa
           </>
         ))}
 
-        {tab === 'park' && <PetParkPanel onCareAction={onCareAction} onClose={closeTab} />}
+        {tab === 'park' && <PetParkPanel onCareAction={onCareAction} onCareCheck={onCareCheck}
+          onVisitPet={onVisitPet} pets={rosterPets} onClose={closeTab} />}
 
-        {tab === 'gym' && <GymChallengePanel onClose={closeTab} onPartnerChange={onPartnerChange} />}
+        {tab === 'gym' && <GymChallengePanel onClose={closeTab} onAction={onAction} />}
         {tab === 'badge' && <BadgeWall onClose={closeTab} />}
-        {tab === 'pvp' && <PVPPanel onPartnerChange={onPartnerChange} />}
+        {tab === 'pvp' && <PVPPanel onAction={onAction} />}
         {tab === 'ranking' && <RankingBoard />}
       </div>
     </Dialog>
@@ -224,7 +239,7 @@ function RosterPicker({ pets, emptyHint, onPick }: {
           <div className="pc__chips">
             {pets.map(pet => (
               <button key={pet.uid} type="button" className="pc__chip" onClick={() => onPick(pet)}>
-                <span>{petLabel(pet)}<em>Lv.{pet.level} · 亲密度 {pet.affection ?? 0}</em></span>
+                <span>{individualLabel(pet, pets)}<em>Lv.{pet.level} · 亲密度 {pet.affection ?? 0}</em></span>
               </button>
             ))}
           </div>
@@ -395,7 +410,7 @@ function PartnerPortrait({ id, game, studio }: { id: CompanionId; game: GameSnap
     ref.current?.setAttribute('aria-valuenow', String(Math.floor(angle.current)));
     draw.current();
   };
-  if (failed) return hd ? <span role="alert">伙伴模型加载失败</span> : <PartnerMark id={id}/>;
+  if (failed) return hd ? <span role="alert">伙伴预览暂时不可用</span> : <PartnerMark id={id}/>;
   return (
     <div className="pc__model" ref={ref} tabIndex={0} role="slider" aria-label="旋转同行伙伴"
       title="拖动或按左右键旋转伙伴" aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.floor(angle.current)}

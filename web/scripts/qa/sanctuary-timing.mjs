@@ -50,7 +50,8 @@ try {
     });
   });
   await page.goto(new URL('#/world',url).href);
-  await page.waitForFunction(()=>window.probe.times.length>12);
+  await page.waitForFunction(()=>window.probe.times.length>12 && window.__worldShaderWarmupDone &&
+    window.__worldPerf?.active>0 && !document.querySelector('.world__loading'));
   for(const id of ['dawn-cavern','waterfall-grotto','mirror-illusion','tide-echo-ruins']) {
     if (save) {
       const entry=entries.find(s=>s.id===id);
@@ -76,14 +77,18 @@ try {
         if(enter) window.__worldEnterSanctuary(id,bypass);
         else window.__worldExitSanctuary();
         const sync=performance.now()-start;
-        while(d.times.length<7){
-          if(performance.now()-start>15000) throw Error('Missing HDR submissions for '+id);
+        // Entering keeps the old scene alive for a cancellable boarding
+        // interval. Include those frames in timing, then observe the commit.
+        const expected=enter?id:null;
+        while(d.times.length<7 || window.__worldPerf.sanctuaryId!==expected){
+          if(performance.now()-start>15000) throw Error('Missing HDR submissions or room transition for '+id);
           await new Promise(requestAnimationFrame);
         }
         const gaps=d.times.slice(1).map((v,i)=>v-d.times[i]);
         return {id,enter,sync,gaps,calls:d.calls,render:d.render,active:window.__worldPerf.sanctuaryId};
       },{id,enter,bypass:!save});
       rows.push(row);
+      assert.ok(row.gaps.length>=6);
       assert.ok(row.render.length && row.gaps.every(t=>Number.isFinite(t) && t>=0));
       assert.equal(row.active??null,enter?id:null);
       console.log(id,enter?'in':'out',...[row.sync,Math.max(...row.gaps),row.render[0]?.ms,

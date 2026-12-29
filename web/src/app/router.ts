@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { requestWorldFullscreen } from '@/world/ui/fullscreenPlay';
+import type { GameMode } from './settings';
 
 export type Route =
   | { name: 'home' }
@@ -15,16 +16,15 @@ export type Route =
 
 let cachedHash = typeof window === 'undefined' ? '' : window.location.hash;
 
-const KNOWN_PATHS = new Set(['/', '/start', '/lab', '/pipeline', '/first', '/atlas', '/code', '/world']);
-
 let cachedRoute: Route = parseHash(cachedHash);
 
-function parseHash(hash: string): Route {
+export function parseHash(hash: string): Route {
   // Legacy experiment links used the entire fragment for their payload.
   if (hash.startsWith('#exp=')) return { name: 'lab', tab: 'transparent' };
   const raw = hash.replace(/^#/, '');
-  const [path, query = ''] = raw.split('?');
-  const params = new URLSearchParams(query);
+  const separator = raw.indexOf('?');
+  const path = (separator < 0 ? raw : raw.slice(0, separator)).replace(/\/+$/, '');
+  const params = new URLSearchParams(separator < 0 ? '' : raw.slice(separator + 1));
   const from = params.get('from') ?? undefined;
 
   const chapter = path.match(/^\/chapter\/([\w.-]+)$/);
@@ -49,10 +49,17 @@ function parseHash(hash: string): Route {
     };
   }
 
-  if (path !== '/' && path !== '' && !KNOWN_PATHS.has(path)) {
-    return { name: 'not-found', path };
+  return path ? { name: 'not-found', path } : { name: 'home' };
+}
+
+export function entryForRoute(route: Route, preferred: GameMode) {
+  switch (route.name) {
+    case 'home': return preferred;
+    case 'world': return 'adventure';
+    case 'start': return route.guide && preferred === 'study' ? 'study' : 'choice';
+    case 'not-found': return 'not-found';
+    case 'atlas': case 'chapter': case 'code': case 'first': case 'lab': case 'pipeline': return preferred;
   }
-  return { name: 'home' };
 }
 
 function getSnapshot(): Route {

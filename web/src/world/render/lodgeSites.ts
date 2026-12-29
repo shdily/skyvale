@@ -37,11 +37,15 @@ function site(id:string, sector:string, name:string, use:LodgeUse,
   const apron=elevation(0,foot);
   const steps=Math.max(3,Math.ceil((floor-apron)/.225));
   const rise=(floor-apron)/steps;
+  // The outer corners of a cross-slope stair can differ by several risers.
+  // Continue its pitch into the soil until the downhill edge is buried.
+  const crossfall=Math.abs(elevation(-porch,foot)-elevation(porch,foot));
+  const runout=!lake&&crossfall>rise ? 1.25 : 0;
   const top=floor+(lake?3.45:use==='routes'?5.18:use==='forge'?4.98:4.62);
   const roofTop=top+(lake?3.8:ridge+(use==='routes'?4.45:use==='forge'?2.34:1.12));
   const counter=-d+1.56;
   return { id,sector,name,use,lake,x,z,half,depth,d,c,s,yaw,at,top,floor,low,
-    stairRun,foot,steps,rise,apron,counter,door,lintel,porch,windowX,pitch,ridge,roofY,roofTop };
+    stairRun,foot,steps,rise,apron,runout,counter,door,lintel,porch,windowX,pitch,ridge,roofY,roofTop };
 }
 
 export const CAMP_HOMES = Object.entries(ADVENTURE_CAMPS).flatMap(([sector,{x,z}])=>{
@@ -110,15 +114,22 @@ export function deskAt(x:number,z:number) {
   if(v>.34 && v<2.39 && Math.abs(lateral(a,x,z))<1.68)return a;
 }
 
+export function stairLevel(a:LodgeSite,v:number) {
+  return a.floor-Math.max(0,v-a.d-LANDING)/a.stairRun*(a.floor-a.apron);
+}
+
 export function lodgeFloor(x:number,z:number) {
   const a=nearLodge(x,z);
   if(!a)return;
   const u=Math.abs(lateral(a,x,z)), v=inwardZ(a,x,z);
   if(u<=a.half && Math.abs(v)<=a.d)return a.floor;
-  if(u>a.porch || v<a.d || v>a.foot)return;
-  // Follow the nosing of each tread. Interpolate the risers for the
-  // moving camera, with no discontinuity where the apron meets the path.
-  return a.floor-Math.max(0,v-a.d-LANDING)/a.stairRun*(a.floor-a.apron);
+  if(u>a.porch || v<a.d || v>a.foot+a.runout)return;
+  const level=stairLevel(a,v);
+  if(!a.runout)return level;
+  // Let earth cover the high corner. Outside the last tread, return to
+  // the normal terrain sampler as soon as the stone is under the slope.
+  const bed=ground(x,z);
+  return level>=bed?level:v<=a.foot?bed:undefined;
 }
 
 export function hitsLodge(x:number,z:number,r:number,y?:number) {

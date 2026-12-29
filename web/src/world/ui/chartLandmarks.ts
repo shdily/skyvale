@@ -15,22 +15,42 @@ export const chartArtUrls = (): ChartUrls => {
   return [url('ports'),url('ranges'),url('capitals')];
 };
 
-async function plate(url:string):Promise<Plate> {
-  try {
+function plate(url:string, signal:AbortSignal):Promise<Plate> {
+  return new Promise(resolve=>{
+    if (signal.aborted) return resolve(undefined);
     const image = new Image();
-    image.decoding = 'async';
-    image.src = url;
-    await image.decode();
-    return image;
-  } catch {
-    // The plain height map and every destination still work offline.
-    return undefined;
-  }
+    const finish = (loaded?:HTMLImageElement) => {
+      signal.removeEventListener('abort',cancel);
+      resolve(loaded);
+    };
+    const cancel = () => {
+      image.removeAttribute('src');
+      finish();
+    };
+    signal.addEventListener('abort',cancel,{once:true});
+    try {
+      image.decoding = 'async';
+      image.src = url;
+      void image.decode().then(()=>finish(image),()=>finish());
+    } catch { finish(); }
+  });
 }
 
-export function loadChartArt(): Promise<ChartArt> {
+export async function loadChartArt(signal?:AbortSignal): Promise<ChartArt> {
+  if (signal?.aborted) return [undefined,undefined,undefined];
   const [ports,ranges,capitals] = chartArtUrls();
-  return Promise.all([plate(ports),plate(ranges),plate(capitals)]);
+  // Don't retain the cached canvas for an image which never decodes.
+  // A failed or slow sheet must not discard the other two.
+  const request = new AbortController();
+  const cancel = () => request.abort();
+  const timeout = setTimeout(cancel,12000);
+  signal?.addEventListener('abort',cancel,{once:true});
+  try {
+    return await Promise.all([plate(ports,request.signal),plate(ranges,request.signal),plate(capitals,request.signal)]);
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort',cancel);
+  }
 }
 
 // The transparent sheets are drawn once, at map resolution. A landmark

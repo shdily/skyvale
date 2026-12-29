@@ -27,12 +27,17 @@ export const edgeResolve = /* glsl */ `
   vec3 resolveContour(vec2 uv,vec3 center) {
     vec3 n=textureLodOffset(tDrawn,uv,0.,ivec2(0, 1)).rgb;
     vec3 s=textureLodOffset(tDrawn,uv,0.,ivec2(0,-1)).rgb;
+    float y=brightness(center);
+    float threshold=.023+y*.13;
+    vec2 ns=vec2(brightness(n),brightness(s))-y;
+    // The smaller axis sets the energy. Keep both centre subtractions
+    // before differencing so rounding at the threshold stays unchanged.
+    float vertical=abs(ns.x-ns.y);
+    if(vertical<=threshold) return center;
     vec3 e=textureLodOffset(tDrawn,uv,0.,ivec2(1, 0)).rgb;
     vec3 w=textureLodOffset(tDrawn,uv,0.,ivec2(-1,0)).rgb;
-    float y=brightness(center);
-    vec4 delta=vec4(brightness(n),brightness(s),brightness(e),brightness(w))-y;
-    float threshold=.023+y*.13;
-    vec2 edges=abs(delta.xz-delta.yw);
+    vec4 delta=vec4(ns,vec2(brightness(e),brightness(w))-y);
+    vec2 edges=vec2(vertical,abs(delta.z-delta.w));
     float energy=min(edges.x,edges.y);
     if(energy<=threshold) return center;
     vec3 adjacent=.5*((abs(delta.x)>abs(delta.y)?n:s)+(abs(delta.z)>abs(delta.w)?e:w));

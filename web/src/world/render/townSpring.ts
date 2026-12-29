@@ -2,7 +2,8 @@ import { cream, ink, oak, trim, FABRIC, LAMP, STONE, WOOD, type Craft, type Poin
 import { brass, cherry, Facade, pi, sides, turn, type StreetArt } from './townDetail';
 import { BLOSSOM_PLOTS, EAST_POST, SPRING_CARTS, SPRING_FRAMES } from './townPlan';
 import { SHOPS } from './marketLayout';
-import { gardenBranch, gardenCrown } from './painterly/gardenTrees';
+import { cityLinden } from './painterly/cityLindens';
+import { cityPlanter } from './painterly/cityPlanters';
 
 const scarlet='#e82b27',orange='#ff8d27',vermilion='#ff4524',gold='#ffce57';
 const pink=['#ad3651','#e65473','#ff96a5','#ffe1bd'];
@@ -62,42 +63,27 @@ function flower(c:Craft,x:number,y:number,z:number,r:number,color:string,seed:nu
 function miniatureGarden(art:StreetArt,plot:typeof BLOSSOM_PLOTS[number],seed:number) {
   const [x,z,k,variant]=plot,{base:c,near:n}=art;
   const leaf=variant===0?pink:variant===1?red:citrus;
-  c.taper('#ad6340',x,.367,z,1.226*k,.69,STONE);
-  c.column(ivy(seed),x,.688,z,1.21*k,.206);
-  const fork:Point=[x+.33*k*Math.cos(seed),2.67,z];
-  gardenBranch(c,'#85422c',[x,.71,z],fork,.471*k);
-  const turn=seed*1.37;
-  const level=2.75+k*2.71;
-  gardenCrown(c,leaf[0],x,level-.378*k,z,k*2.347,k*1.56,k*2.373);
-  for(let j=0;j<5;j++) {
-    const a=turn+j*2.4,s=Math.sin(a),t=Math.cos(a),v=.23+.32*(j%3);
-    const px=x+1.65*k*s,pz=z+1.62*k*t;
-    const root:Point=[px,level+(v-.62)*k,pz];
-    if(j%2===0)gardenBranch(c,'#85422c',fork,root,.24*k,.087*k);
-    gardenCrown(c,leaf[1+j%2],...root,1.636*k,1.46*k,1.514*k);
-    if(!c.compact)gardenCrown(n,leaf[2+(j+1)%2],px-.18*k,root[1]+.843*k,pz+.09*k,1.212*k,1.051*k,1.414*k);
-    const u=x+2.93*k*s,w=z+2.841*k*t;
+  const soil=.79;
+  cityPlanter(c,n,{x,z,r:1.277*k,soil,seed,bark:'#85422c',kind:'spring'});
+  const arms=cityLinden(c,n,{x,z,seed,soil,split:2.67,height:2.9+6.1*k,
+    reach:3.56*k,radius:.262*k,colors:leaf,bark:'#85422c',form:'spring'});
+  for(const [j,b] of arms.entries()) {
+    const [u,h,w]=b.edge(-.5,.66);
     if(variant===2){
-      n.puff(orange,u,root[1]-.44*k,w,.328*k,.331*k,.33*k,LAMP);
-      n.puff(gold,u-.362*k,root[1]-.2*k,w+.258*k,.24*k,.245*k,.226*k,LAMP);
+      n.puff(orange,u,h-.17*k,w,.328*k,.331*k,.33*k,LAMP);
+      const [px,py,pz]=b.edge(.5,.36);
+      n.puff(gold,px,py-.12*k,pz,.24*k,.245*k,.226*k,LAMP);
     }else{
-      flower(n,u,root[1],w,.391*k,j%2?cream:'#ffc2c2',j+seed);
-      if(!c.compact)flower(n,u-.3*s,root[1]-.684*k,w-.23*t,.237*k,'#ffdc7d',j+seed+2);
+      flower(n,u,h,w,.391*k,j%2?cream:'#ffc2c2',j+seed);
+      if(!c.compact)flower(n,...b.edge(.5,.34),.237*k,'#ffdc7d',j+seed+2);
     }
-    const baseX=x+.912*k*s,baseZ=z+.898*k*t;
-    gardenCrown(n,ivy(j+seed),baseX,.789,baseZ,.42*k,.39*k,.487*k);
-    if(!c.compact || j%2===0)flower(n,baseX,.983,baseZ,.29*k,j%2?cream:'#ff7053',seed+j);
   }
-  gardenCrown(c,leaf[2],x,level+1.34*k,z,k*2.022,k*1.73,k*1.94);
-  gardenCrown(n,leaf[3],x-.721*k,level+2.12*k,z-.33*k,1.279*k,1.047*k,1.24*k);
   if(seed%3===1) {
-    const a=turn+pi/4,s=Math.sin(a)*2.07*k,t=Math.cos(a)*2.07*k;
-    n.beam(ink,[x+s,level+.14,z+t],[x+s,level-1.51*k,z+t],.066);
-    silkLight(n,x+s,level-1.64*k,z+t,.322*k,!c.compact);
+    const b=arms[1];
+    n.beam(ink,[b.x,b.y,b.z],[b.x,b.y-1.51*k,b.z],.066);
+    silkLight(n,b.x,b.y-1.64*k,b.z,.322*k,!c.compact);
   }
 }
-
-function ivy(i:number){return i%2?'#519124':'#83b644';}
 
 function giftCart(art:StreetArt,cart:typeof SPRING_CARTS[number]) {
   const {base:c,near:n}=art;

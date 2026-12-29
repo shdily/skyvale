@@ -11,6 +11,9 @@ try {
   const {TRAVELLERS} = await server.ssrLoadModule('/world/rpg/travellers.ts');
   const {PARTNER_ACTION_SECONDS} = await server.ssrLoadModule('/world/nodes/partnerActions.ts');
   const {PartnerReactions} = await server.ssrLoadModule('/world/nodes/partnerReactions.ts');
+  const {getPartnerContact} = await server.ssrLoadModule('/world/nodes/partnerContact.ts');
+  const {ModelCompanion} = await server.ssrLoadModule('/world/nodes/ModelCompanion.ts');
+  const {MODEL_COMPANIONS} = await server.ssrLoadModule('/world/rpg/modelCompanions.ts');
   // All town cuts must be dressable before any player outfit has been loaded.
   const paint = new THREE.MeshLambertMaterial({vertexColors:true});
   const heads = new Set();
@@ -55,14 +58,21 @@ try {
   })})};
   const origin = new THREE.Vector3();
   const telemetry = { speed:0, boosting:false, strafe:0, yawRate:0, flying:false, climb:0 };
-  let frames = 0, sharedActions = 0, maxFootSlip = 0, maxPalmError = 0;
+  let frames = 0, sharedActions = 0, maxFootSlip = 0, maxPalmError = 0, contacts = 0, gazeSum = 0, maxGaze = 0;
   for (const reduced of [false,true]) {
     const actor = new PlayerAdventurer(reduced);
-    const companion = new THREE.Group();
-    companion.name = 'test-partner';
+    // Use the public articulated face and wing. A floating rig only places
+    // its contact after both the traveller and the companion have posed.
+    const pet = new ModelCompanion();
+    pet.setSpecies(MODEL_COMPANIONS.find(item=>item.id==='moss'),0);
+    const companion = pet.group;
     companion.position.set(.85,1.53,-.34);
     actor.group.add(companion);
     const reactions = new PartnerReactions(companion);
+    const mask = companion.getObjectByName('familiar-mask');
+    const wing = companion.getObjectByName('familiar-right-wing');
+    assert(mask?.isMesh && wing?.isMesh);
+    reactions.bindRigid({mask,wing});
     const verifySeparate = () => {
       assert.equal(companion.parent, actor.group);
       assert(companion.visible);
@@ -137,27 +147,54 @@ try {
         const n = 2*Math.ceil(duration*30);
         const dt = duration/n;
         const near = joint('hand_r'), far = joint('hand_l');
+        const glove = near.children.find(child=>child.isMesh);
         const firstNear=near.getWorldPosition(new THREE.Vector3());
         const firstFar=far.getWorldPosition(new THREE.Vector3());
         let response=0, handMotion=0;
         for (let frame=1;frame<=n;frame++) {
+          // Keep the field update order, including the same-frame IK callback.
+          actor.updateGround(dt,origin,0,telemetry);
+          reactions.restore();
           companion.position.copy(follow);
           companion.rotation.set(0,0,0);
           reactions.place(dt,reduced,false,kind==='flight');
-          actor.updateGround(dt,origin,0,telemetry);
+          reactions.finish();
           actor.group.updateMatrixWorld(true);
           verifySeparate();
           response=Math.max(response,Math.abs(reactions.bow),Math.abs(reactions.wag),Math.abs(reactions.raise));
           handMotion=Math.max(handMotion,near.getWorldPosition(point).distanceTo(firstNear),
             far.getWorldPosition(point).distanceTo(firstFar));
-          if(frame===n/2 && ['pet','feed','highFive'].includes(kind)) {
-            const palm=near.getWorldPosition(new THREE.Vector3());
-            companion.getWorldPosition(point);
-            point.y += lift + (kind==='highFive' ? .10 : 0)
-              + (reduced ? .2 : 1)*(kind==='pet' ? .021 : kind==='feed' ? .042 : .088);
-            const error = palm.distanceTo(point);
+          if(frame/n>=.28 && frame/n<=.70 && ['pet','feed','highFive'].includes(kind)) {
+            const mark = getPartnerContact(companion);
+            assert.equal(mark?.target,kind==='highFive'?wing:mask);
+            const {vertex} = companion.userData.partnerContact;
+            const goal = mark.target.getVertexPosition(vertex,new THREE.Vector3());
+            assert(goal.distanceTo(mark.point)<.001);
+            goal.applyMatrix4(mark.target.matrixWorld);
+            const normal = mark.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(mark.target.matrixWorld));
+            const target = goal.clone();
+            // Verify the actual glove vertex against the designed normal
+            // clearance, retaining the 1 mm error budget in every pose.
+            goal.addScaledVector(normal,kind==='feed' ? .009 : .004);
+
+            let error = Infinity, depth = Infinity;
+            for(let i=0; i<glove.geometry.attributes.position.count; i++) {
+              glove.getVertexPosition(i,point).applyMatrix4(glove.matrixWorld);
+              error=Math.min(error,point.distanceTo(goal));
+              depth=Math.min(depth,point.sub(target).dot(normal));
+            }
             maxPalmError = Math.max(maxPalmError,error);
-            assert(error < .001,JSON.stringify({kind,id,reduced,error}));
+            assert(error < .001 && depth > -.001,JSON.stringify({kind,id,reduced,error,depth}));
+            const head=joint('head');
+            const view=head.getWorldDirection(new THREE.Vector3());
+            const aim=target.sub(actor.eyePosition(point));
+            const angle=view.angleTo(aim);
+            // The torso and neck can reach their angular limits. The face
+            // should still point within 15 degrees of the actual contact.
+            assert(angle < Math.PI/12,JSON.stringify({kind,id,reduced,angle}));
+            maxGaze=Math.max(maxGaze,angle);
+            gazeSum+=angle;
+            contacts++;
           }
           frames++;
         }
@@ -172,11 +209,13 @@ try {
       actor.updateGround(1/60,origin,.18,telemetry);
       verifySeparate();
     }
+    pet.dispose();
     actor.dispose();
     assert(!reactions.active);
   }
   console.log('PASS',TRAVELLERS.length,'travellers,',frames,'frames, normal and reduced motion',
-    {sharedActions,maxFootSlip,maxPalmError});
+    {sharedActions,maxFootSlip,maxPalmError,contacts,meanGazeDeg:THREE.MathUtils.radToDeg(gazeSum/contacts),
+      maxGazeDeg:THREE.MathUtils.radToDeg(maxGaze)});
 } finally {
   await server.close();
 }

@@ -1,16 +1,53 @@
 import { GorgeSurface } from './GorgeSurface';
+import { clipStaticRanges, type IndexBlock } from './clipStaticRanges';
 import * as THREE from 'three';
-import { createPainterlySolid, paintSolid } from './painterly/paint';
+import { createPainterlySolid } from './painterly/paint';
 import { painterlyAir } from './painterly/air';
 import { RIVER_GORGES, gorgeCenterX, gorgePoolLevel, gorgePoolEnd, gorgePoolShoreX, type RiverGorge } from '@/world/graph/riverGorges';
 import { gorgeSpillDividers, gorgeSpillSeams } from '@/world/graph/gorgeHydraulics';
 import { expeditionTrailX } from '@/world/graph/expeditionLayout';
 import type { HeightAt } from './renderedGround';
 
-interface RimBatch {
-  readonly positions: number[];
-  readonly colors: number[];
-  readonly indices: number[];
+// Grow in fixed-size pages. A single Array.push on the old gorge-wide
+// arrays could trigger a multi-megabyte resize inside an otherwise short
+// step. Keep doubles until all ledges, skirts and clearance radii are final.
+const PAGE = 3 * 1024;
+class RimValues {
+  private readonly pages: Float64Array[] = [];
+  length = 0;
+
+  push(x: number, y: number, z: number) {
+    const i = this.length % PAGE;
+    if (!i) this.pages.push(new Float64Array(PAGE));
+    const page = this.pages[this.pages.length - 1];
+    page[i] = x;
+    page[i + 1] = y;
+    page[i + 2] = z;
+    this.length += 3;
+  }
+
+  get(i: number) {
+    return this.pages[Math.floor(i / PAGE)][i % PAGE];
+  }
+
+  scale(i: number, factor: number) {
+    this.pages[Math.floor(i / PAGE)][i % PAGE] *= factor;
+  }
+
+  *copyTo(array: THREE.TypedArray): Generator<void> {
+    for (let i = 0; i < this.length; i += PAGE) {
+      const page = this.pages[i / PAGE];
+      array.set(page.subarray(0, Math.min(PAGE, this.length - i)), i);
+      yield;
+    }
+    this.pages.length = 0;
+  }
+}
+
+class RimBatch {
+  readonly positions = new RimValues();
+  readonly colors = new RimValues();
+  readonly indices = new RimValues();
 }
 
 // Sandstone, warm grey granite and lilac shale. Face, broken edge, recess.
@@ -50,8 +87,8 @@ function connectCrossSections(batch: RimBatch, first: number, rows: number, samp
   const duplicate = (index: number) => {
     const offset = index * 3;
     const result = batch.positions.length / 3;
-    batch.positions.push(batch.positions[offset], batch.positions[offset+1], batch.positions[offset+2]);
-    batch.colors.push(batch.colors[offset], batch.colors[offset+1], batch.colors[offset+2]);
+    batch.positions.push(batch.positions.get(offset), batch.positions.get(offset+1), batch.positions.get(offset+2));
+    batch.colors.push(batch.colors.get(offset), batch.colors.get(offset+1), batch.colors.get(offset+2));
     return result;
   };
   const backs: number[] = [];
@@ -68,8 +105,13 @@ function connectCrossSections(batch: RimBatch, first: number, rows: number, samp
       const next = wall ? backs[j+1] : a + 1;
       const b = wall ? backs[j+3] : a + rows;
       const nextB = wall ? backs[j+4] : b + 1;
-      if (side > 0) batch.indices.push(a, b, next, next, b, nextB);
-      else batch.indices.push(a, next, b, next, nextB, b);
+      if (side > 0) {
+        batch.indices.push(a, b, next);
+        batch.indices.push(next, b, nextB);
+      } else {
+        batch.indices.push(a, next, b);
+        batch.indices.push(next, nextB, b);
+      }
     }
   }
   for (const end of [0, samples]) {
@@ -139,9 +181,9 @@ function variedBlocks(
 }
 
 /** Grounded stepped cliff monoliths rooted deep into bedrock so zero thin floating beams occur. */
-function appendBed(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier: number, side: number,
+function* appendBed(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier: number, side: number,
     fromZ: number, toZ: number, phase: number, palette: (typeof COLORS)[number], profile: BeddingProfile,
-    compact: boolean): void {
+    compact: boolean): Generator<void> {
   const drop = gorge.drops[tier];
   const span = Math.max(1, toZ - fromZ);
   const face = new THREE.Color(palette[0]);
@@ -169,6 +211,7 @@ function appendBed(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier:
       const blockShade = 0.92 + hash1(blockSeed + 21.6) * 0.17;
 
       for (let i = 0; i <= count; i++) {
+        yield;
         const t = i / count;
         const z = THREE.MathUtils.lerp(start, end, t);
         const strike = (z - fromZ) / span - 0.5;
@@ -272,13 +315,14 @@ function appendBed(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier:
         }
       }
       connectCrossSections(batch, first, (compact ? 5 : 6) + roofCuts, count, side);
+      yield;
     }
   }
 }
 
 /** Chunky grounded shoulder buttresses emerging solidly from the upper canyon rim (replaces thin floating beams). */
-function appendShoulderButtresses(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier: number,
-    side: number, phase: number, palette: (typeof COLORS)[number], compact: boolean): void {
+function* appendShoulderButtresses(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier: number,
+    side: number, phase: number, palette: (typeof COLORS)[number], compact: boolean): Generator<void> {
   const drop = gorge.drops[tier];
   const underLookout = gorge.id === 'mirror-falls' && side < 0 && tier === 3;
   const extent = gorgePoolEnd(gorge, tier) - drop.lip;
@@ -300,18 +344,19 @@ function appendShoulderButtresses(batch: RimBatch, heightAt: HeightAt, gorge: Ri
     const depth = (underLookout ? 2.4 : 3.2) + hash1(seed + 6.1) * 2.8;
     const rise = underLookout ? 2.8 + hash1(seed + 8.3) * 1.5 : 5.4 + hash1(seed + 8.3) * 4.2;
     const deepFloorY = gorge.drops[gorge.drops.length - 1].floorY;
-    appendCrag(batch, heightAt, [x, z], [width, depth, rise], seed, palette, compact, true, Math.min(drop.floorY, deepFloorY) - 3.6);
+    yield* appendCrag(batch, heightAt, [x, z], [width, depth, rise], seed, palette, compact, true, Math.min(drop.floorY, deepFloorY) - 3.6);
   }
 }
 
 // A buried skirt can span the entire height of several pools. Break up
 // those long triangles with courses cut back into the original envelope.
 // Each course shares its two boundary rings with its neighbours.
-function cutBenches(batch: RimBatch, first: number, sides: number, count: number, phase: number,
-    x: number, z: number, width: number): void {
+function* cutBenches(batch: RimBatch, first: number, sides: number, count: number, phase: number,
+    x: number, z: number, width: number): Generator<void> {
   const {positions: p, colors: c, indices} = batch;
   let last = first;
   for (let row = 0; row <= count * 3; row++) {
+    yield;
     const top = row === count * 3;
     const next = top ? first + sides : p.length / 3;
     const bed = Math.floor(row / 3);
@@ -329,13 +374,16 @@ function cutBenches(batch: RimBatch, first: number, sides: number, count: number
         const t = (bed + [.34, .42, .62][lip] + dip + .13 * (hash1(seed) - .5)) / count;
         const fissure = Math.sin(3 * angle + seed) + .42 * Math.cos(7 * angle + phase);
         const inset = cut * THREE.MathUtils.smoothstep(fissure, -1.52, .51) * Math.min(1, 6 / width);
-        const px = THREE.MathUtils.lerp(p[a], p[b], t);
-        const pz = THREE.MathUtils.lerp(p[a+2], p[b+2], t);
-        p.push(px + (x-px)*inset, THREE.MathUtils.lerp(p[a+1],p[b+1],t), pz + (z-pz)*inset);
+        const px = THREE.MathUtils.lerp(p.get(a), p.get(b), t);
+        const pz = THREE.MathUtils.lerp(p.get(a+2), p.get(b+2), t);
+        p.push(px + (x-px)*inset, THREE.MathUtils.lerp(p.get(a+1),p.get(b+1),t), pz + (z-pz)*inset);
         const wash = 1 + (tone-1) * Math.min(1, inset*14);
-        for (let i = 0; i < 3; i++) c.push(THREE.MathUtils.lerp(c[a+i], c[b+i], t) * wash);
+        c.push(THREE.MathUtils.lerp(c.get(a), c.get(b), t) * wash,
+          THREE.MathUtils.lerp(c.get(a + 1), c.get(b + 1), t) * wash,
+          THREE.MathUtils.lerp(c.get(a + 2), c.get(b + 2), t) * wash);
       }
-      indices.push(last+j, next+j, last+k, last+k, next+j, next+k);
+      indices.push(last+j, next+j, last+k);
+      indices.push(last+k, next+j, next+k);
     }
     last = next;
   }
@@ -343,8 +391,8 @@ function cutBenches(batch: RimBatch, first: number, sides: number, count: number
 
 // Low shards grow out of the sampled walking surface. The submerged
 // skirt reaches below the lowest corner even at the break of a slope.
-function appendShingle(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge,
-    palette: (typeof COLORS)[number], compact: boolean): void {
+function* appendShingle(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge,
+    palette: (typeof COLORS)[number], compact: boolean): Generator<void> {
   const tint = new THREE.Color(palette[1]);
   const dark = new THREE.Color(palette[0]);
   function cluster(x: number, z: number, seed: number, size: number, level: number) {
@@ -374,10 +422,12 @@ function appendShingle(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge,
         const {dx,dz} = points[j];
         const a = rim+2*j, b = rim+2*((j+1)%n);
         const bevel = .48+.33*hash1(id-j);
-        batch.positions.push(px+dx,foot-radius*.32,pz+dz,
-          px+dx*bevel,py+radius*.46+.21*dx,pz+dz*bevel);
-        batch.colors.push(color.r*.4,color.g*.4,color.b*.4,color.r,color.g,color.b);
-        batch.indices.push(a,a+1,b,b,a+1,b+1);
+        batch.positions.push(px+dx,foot-radius*.32,pz+dz);
+        batch.positions.push(px+dx*bevel,py+radius*.46+.21*dx,pz+dz*bevel);
+        batch.colors.push(color.r*.4,color.g*.4,color.b*.4);
+        batch.colors.push(color.r,color.g,color.b);
+        batch.indices.push(a,a+1,b);
+        batch.indices.push(b,a+1,b+1);
         if (j > 0 && j < n-1) batch.indices.push(rim+1,b+1,a+1);
       }
     }
@@ -387,19 +437,21 @@ function appendShingle(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge,
       const z = THREE.MathUtils.lerp(drop.pool,gorgePoolEnd(gorge,tier),(i+.5)/5);
       const seed = gorge.phase + tier*41 + side*17 + i;
       cluster(gorgePoolShoreX(gorge,tier,z,side),z,seed,.36+.48*hash1(seed),drop.floorY);
+      yield;
     }
   }
   if (gorge.id === 'mirror-falls') {
     for (let i = 0; i < 28; i++) {
       cluster(206.6 + .89*Math.sin(i*.47),211+i,72+i*2.3,.11+.16*hash1(i),38.3);
+      yield;
     }
   }
 }
 
-function appendCrag(batch: RimBatch, heightAt: HeightAt, center: readonly [number, number],
+function* appendCrag(batch: RimBatch, heightAt: HeightAt, center: readonly [number, number],
     size: readonly [number, number, number], phase: number, palette: (typeof COLORS)[number],
     compact: boolean, deeplyRooted = false, minFloorY?: number, insetSkirt = false, hero = false,
-    escarpment = false): void {
+    escarpment = false): Generator<void> {
   const [x, z] = center;
   const [width, depth, rise] = size;
   const ground = heightAt(x, z);
@@ -438,6 +490,7 @@ function appendCrag(batch: RimBatch, heightAt: HeightAt, center: readonly [numbe
   const skirt = start + (breakRing - 1) * sides;
   let benches = 0;
   for (const [ring, scale] of bevels.entries()) {
+    yield;
     const height = bands[ring];
     const isTopRing = ring === bevels.length - 1;
     const isNearTop = ring >= bevels.length - 3;
@@ -488,17 +541,18 @@ function appendCrag(batch: RimBatch, heightAt: HeightAt, center: readonly [numbe
       const upper = start + ring * sides;
       if (ring === breakRing) {
         if (side === 0) {
-          const span = yOut - batch.positions[skirt*3+1];
+          const span = yOut - batch.positions.get(skirt*3+1);
           benches = Math.min(compact ? 4 : 10, Math.floor(span / (compact ? 9 : 5.8)));
         }
         if (benches) continue;
       }
       const lower = upper - sides;
       const next = (side + 1) % sides;
-      batch.indices.push(lower + side, upper + side, lower + next, lower + next, upper + side, upper + next);
+      batch.indices.push(lower + side, upper + side, lower + next);
+      batch.indices.push(lower + next, upper + side, upper + next);
     }
   }
-  if (benches) cutBenches(batch, skirt, sides, benches, phase, x, z, Math.max(width,depth));
+  if (benches) yield* cutBenches(batch, skirt, sides, benches, phase, x, z, Math.max(width,depth));
   const rim = start + (bevels.length - 1) * sides;
   if (escarpment) {
     // Radial cuts stay inside the notched outline. A fan rooted on one
@@ -513,8 +567,8 @@ function appendCrag(batch: RimBatch, heightAt: HeightAt, center: readonly [numbe
   for (let i = 1; i < sides - 1; i++) batch.indices.push(rim, rim + i + 1, rim + i);
 }
 
-function appendRimCap(batch: RimBatch, center: readonly [number, number], topY: number,
-    size: readonly [number, number, number], phase: number, palette: (typeof COLORS)[number], compact: boolean): void {
+function* appendRimCap(batch: RimBatch, center: readonly [number, number], topY: number,
+    size: readonly [number, number, number], phase: number, palette: (typeof COLORS)[number], compact: boolean): Generator<void> {
   const [x, z] = center;
   const [width, depth, thickness] = size;
   const start = batch.positions.length / 3;
@@ -526,6 +580,7 @@ function appendRimCap(batch: RimBatch, center: readonly [number, number], topY: 
   const seam = new THREE.Color(palette[2]);
   const color = new THREE.Color();
   for (const [ring, scale] of bevels.entries()) {
+    yield;
     const h = bands[ring];
     for (let side = 0; side < sides; side++) {
       const angle = (side / sides) * Math.PI * 2 + phase * 0.43;
@@ -542,15 +597,16 @@ function appendRimCap(batch: RimBatch, center: readonly [number, number], topY: 
       const upper = start + ring * sides;
       const lower = upper - sides;
       const next = (side + 1) % sides;
-      batch.indices.push(lower + side, upper + side, lower + next, lower + next, upper + side, upper + next);
+      batch.indices.push(lower + side, upper + side, lower + next);
+      batch.indices.push(lower + next, upper + side, upper + next);
     }
   }
   const rim = start + (bevels.length - 1) * sides;
   for (let i = 1; i < sides - 1; i++) batch.indices.push(rim, rim + i + 1, rim + i);
 }
 
-function appendSpillRidges(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier: number,
-    palette: (typeof COLORS)[number], compact: boolean): void {
+function* appendSpillRidges(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, tier: number,
+    palette: (typeof COLORS)[number], compact: boolean): Generator<void> {
   const drop = gorge.drops[tier];
   const steps = compact ? [0, 0.20, 0.52, 0.88] : [0, 0.10, 0.24, 0.42, 0.62, 0.82, 0.96];
   const sections = steps.map((t) => gorgeSpillSeams(gorge, tier, t));
@@ -562,6 +618,7 @@ function appendSpillRidges(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorg
     const first = batch.positions.length / 3;
     const side = Math.cos(gorge.phase + tier + divider) > 0 ? 1 : -1;
     for (const [i, t] of steps.entries()) {
+      yield;
       const { x, z, halfWidth } = sections[i][divider];
       const ground = heightAt(x, z);
       const plungeRoot = Math.min(
@@ -593,6 +650,7 @@ function appendSpillRidges(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorg
       }
     }
     connectCrossSections(batch, first, 7, steps.length - 1, 1);
+    yield;
     // The downstream face of the divider meets the scoured bed. Continue
     // its strike into the shallows with a broken apron, then smaller chips.
     const toe = gorgeSpillSeams(gorge, tier, 1)[divider];
@@ -603,6 +661,7 @@ function appendSpillRidges(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorg
       const start = batch.colors.length;
       const chips = compact ? 5 : 15;
       for (let i = 0; i < chips; i++) {
+        yield;
         const h = seed + i * 4.73;
         const spread = i === 0 ? 0 : (i % 2 ? -1 : 1) * (.32 + hash1(h) * .86);
         const reach = i === 0 ? -.4 : hash1(h + 1.7) * (i < 5 ? .94 : 1.78);
@@ -612,18 +671,107 @@ function appendSpillRidges(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorg
         const bed = heightAt(x, z);
         const crown = Math.min(level + size * .33, bed + .09 + size * .68);
         if (bed > level + .22 || crown < bed + .04) continue;
-        appendRimCap(batch, [x, z], crown, [size, size * (.58 + .45 * hash1(h + 4)), crown - bed + .45 + size * .5],
+        yield* appendRimCap(batch, [x, z], crown, [size, size * (.58 + .45 * hash1(h + 4)), crown - bed + .45 + size * .5],
           h, palette, compact);
       }
       // Wet slate near the impact, cooler and less chalky than the dry cap.
       for (let i = start; i < batch.colors.length; i += 3) {
-        batch.colors[i] *= .52;
-        batch.colors[i + 1] *= .68;
-        batch.colors[i + 2] *= .78;
+        batch.colors.scale(i, .52);
+        batch.colors.scale(i + 1, .68);
+        batch.colors.scale(i + 2, .78);
       }
     }
   }
 }
+
+// Preserve Three's indexed face order, C-B cross A-B, Float32 rounding
+// after each contribution, and box-centred bounding sphere. These gorges
+// have no morph targets. Each step touches only a small contiguous range.
+function* finishRim(geometry: THREE.BufferGeometry, batch: RimBatch, region: number,
+    waterlines: { from: number; to: number; level: number }[]): Generator<void,IndexBlock[]> {
+  const count = batch.positions.length / 3;
+  const position = new THREE.Float32BufferAttribute(count * 3, 3);
+  geometry.setAttribute('position', position);
+  yield* batch.positions.copyTo(position.array);
+
+  // The divider and its submerged chips share one waterline per pool.
+  const levels = new Float32Array(count).fill(-100);
+  for (const { from, to, level } of waterlines) levels.fill(level, from, to);
+  geometry.setAttribute('poolLevel', new THREE.BufferAttribute(levels, 1));
+  yield;
+
+  const index = count >= 65536
+    ? new THREE.Uint32BufferAttribute(batch.indices.length, 1)
+    : new THREE.Uint16BufferAttribute(batch.indices.length, 1);
+  geometry.setIndex(index);
+  yield* batch.indices.copyTo(index.array);
+
+  const p = position.array, faces = index.array;
+  const n = new Float32Array(p.length);
+  const normal = new THREE.BufferAttribute(n, 3);
+  geometry.setAttribute('normal', normal);
+  // Bound each existing normal-generation slice while its three corners
+  // are hot. Preserve the original index stream and collision geometry.
+  const blocks: IndexBlock[] = [];
+  const stride = 3 * 256;
+  let box!: THREE.Box3;
+  for (let i = 0; i < faces.length; i += 3) {
+    if (i % stride === 0) {
+      yield;
+      box = new THREE.Box3();
+      blocks.push({start:i, end:Math.min(i+stride,faces.length), box});
+    }
+    const a = 3 * faces[i], b = 3 * faces[i + 1], c = 3 * faces[i + 2];
+    box.min.x = Math.min(box.min.x,p[a],p[b],p[c]);
+    box.min.y = Math.min(box.min.y,p[a+1],p[b+1],p[c+1]);
+    box.min.z = Math.min(box.min.z,p[a+2],p[b+2],p[c+2]);
+    box.max.x = Math.max(box.max.x,p[a],p[b],p[c]);
+    box.max.y = Math.max(box.max.y,p[a+1],p[b+1],p[c+1]);
+    box.max.z = Math.max(box.max.z,p[a+2],p[b+2],p[c+2]);
+    if (i+3 === blocks[blocks.length-1].end) box.expandByScalar(.05);
+    const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2];
+    const cx = p[c] - p[b], cy = p[c + 1] - p[b + 1], cz = p[c + 2] - p[b + 2];
+    const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
+    n[a] += x; n[a + 1] += y; n[a + 2] += z;
+    n[b] += x; n[b + 1] += y; n[b + 2] += z;
+    n[c] += x; n[c + 1] += y; n[c + 2] += z;
+  }
+
+  const point = new THREE.Vector3();
+  const bounds = new THREE.Box3();
+  for (let i = 0; i < count; i++) {
+    if (i % 256 === 0) yield;
+    point.fromBufferAttribute(normal, i).normalize().toArray(n, i * 3);
+    bounds.expandByPoint(point.fromBufferAttribute(position, i));
+  }
+  normal.needsUpdate = true;
+  geometry.boundingBox = bounds;
+  const sphere = new THREE.Sphere();
+  bounds.getCenter(sphere.center);
+  let maxRadiusSq = 0;
+  // paintSolid's rock parameters, with the final tint supplied directly
+  // by the cliff courses instead of an intermediate white vertex buffer.
+  const kind = new Float32Array(count * 4);
+  const seed = ((region + 1) * 7.31) % 50;
+  for (let i = 0; i < count; i++) {
+    if (i % 256 === 0) yield;
+    const d = point.fromBufferAttribute(position, i).distanceToSquared(sphere.center);
+    maxRadiusSq = Math.max(maxRadiusSq, d);
+    kind[i * 4] = 1;
+    kind[i * 4 + 1] = .65;
+    kind[i * 4 + 2] = seed;
+    kind[i * 4 + 3] = .46;
+  }
+  sphere.radius = Math.sqrt(maxRadiusSq);
+  geometry.boundingSphere = sphere;
+  const tint = new THREE.Float32BufferAttribute(count * 3, 3);
+  geometry.setAttribute('tint', tint);
+  geometry.setAttribute('kind', new THREE.BufferAttribute(kind, 4));
+  yield* batch.colors.copyTo(tint.array);
+  return blocks;
+}
+
+const DEFER_RIMS = Symbol('defer-rims');
 
 /** Grounded sculpted rock monoliths and varied cliff strata, merged once per gorge. */
 export class GorgeRockRims {
@@ -635,12 +783,35 @@ export class GorgeRockRims {
   private readonly material = createPainterlySolid(painterlyAir(), undefined, true);
   private readonly rocks: THREE.BufferGeometry[] = [];
 
-  constructor(heightAt: HeightAt, compact: boolean) {
+  constructor(heightAt: HeightAt, compact: boolean, defer?: typeof DEFER_RIMS) {
     this.group.name = 'cut-gorge-stone';
+    if (defer === DEFER_RIMS) return;
+    const steps = this.populate(heightAt, compact);
+    while (!steps.next().done) { /* Keep the synchronous constructor for CPU tools. */ }
+  }
 
-    RIVER_GORGES.forEach((gorge, region) => {
+  static *assemble(heightAt: HeightAt, compact: boolean): Generator<void, GorgeRockRims> {
+    const rims = new GorgeRockRims(heightAt, compact, DEFER_RIMS);
+    return yield* rims.populate(heightAt, compact);
+  }
+
+  private *populate(heightAt: HeightAt, compact: boolean): Generator<void, GorgeRockRims> {
+    let complete = false;
+    try {
+      yield;
+      yield* this.build(heightAt, compact);
+      complete = true;
+      return this;
+    } finally {
+      // Also reached by return() while delegating to a bed or a surface scan.
+      if (!complete) this.dispose();
+    }
+  }
+
+  private *build(heightAt: HeightAt, compact: boolean): Generator<void> {
+    for (const [region, gorge] of RIVER_GORGES.entries()) {
       const waterlines: { from: number; to: number; level: number }[] = [];
-      const batch: RimBatch = { positions: [], colors: [], indices: [] };
+      const batch = new RimBatch();
       let seawardRange: [number, number] | undefined;
       const strata: [number, number][] = [];
       for (const [tier, drop] of gorge.drops.entries()) {
@@ -652,28 +823,28 @@ export class GorgeRockRims {
           const bankZ = drop.lip + Math.sin(phase) * 2.2;
           const towardPath = side === Math.sign(gorge.trail.x - gorge.center);
           const end = drop.lip + span * (towardPath ? 0.93 : 1.03);
-          appendBed(batch, heightAt, gorge, tier, side, bankZ - 2.4, end, phase, COLORS[region], BEDDING[region], compact);
+          yield* appendBed(batch, heightAt, gorge, tier, side, bankZ - 2.4, end, phase, COLORS[region], BEDDING[region], compact);
           if (tier < 2 || (!towardPath && tier === 2)
               || (gorge.id === 'mirror-falls' && towardPath && tier === 3)
               || (gorge.id === 'amethyst-coast' && !towardPath && tier === 3)) {
-            appendShoulderButtresses(batch, heightAt, gorge, tier, side, phase, COLORS[region], compact);
+            yield* appendShoulderButtresses(batch, heightAt, gorge, tier, side, phase, COLORS[region], compact);
           }
           const opening = mirrorPoolOpening(gorge, side, seam + 0.8);
           const nextFloor = gorge.drops[Math.min(gorge.drops.length - 1, tier + 1)].floorY;
           const bankOffset = gorge.id === 'mirror-falls' && tier === 2 && side > 0
             ? Math.max(drop.width * 0.55 + 4.4, 18.6) : drop.width * 0.55 + 4.4;
-          this.addBank(batch, heightAt, gorge, COLORS[region], seam + 0.8, side, bankOffset,
+          yield* this.addBank(batch, heightAt, gorge, COLORS[region], seam + 0.8, side, bankOffset,
             [2.9, 3.8, THREE.MathUtils.lerp(7.2 + 1.8 * Math.sin(phase), 1.75, opening)], phase, compact, Math.min(drop.floorY, nextFloor) - 3.6);
         }
         const from = batch.positions.length / 3;
         // The outcrop in front of the upper bench belongs to the bank,
         // not the summit. Do not change the spill dividers or the shingle.
         if (gorge.id === 'golden-rim') strata.push([bankStart, from]);
-        appendSpillRidges(batch, heightAt, gorge, tier, COLORS[region], compact);
+        yield* appendSpillRidges(batch, heightAt, gorge, tier, COLORS[region], compact);
         const to = batch.positions.length / 3;
         if (to > from) waterlines.push({ from, to, level: gorgePoolLevel(gorge, tier) });
         for (const [i, rock] of gorgeSpillDividers(gorge, tier).entries()) {
-          appendCrag(batch, heightAt, [rock.x, rock.z], [rock.halfWidth * 1.06, rock.halfDepth * 1.05, 9.2 + 1.45 * i],
+          yield* appendCrag(batch, heightAt, [rock.x, rock.z], [rock.halfWidth * 1.06, rock.halfDepth * 1.05, 9.2 + 1.45 * i],
             gorge.phase + tier * 1.73 + i * 2.86, COLORS[region], compact, true, drop.floorY);
           this.obstacles.push({ x: rock.x, z: rock.z, radius: Math.max(rock.halfWidth, rock.halfDepth) });
         }
@@ -683,7 +854,7 @@ export class GorgeRockRims {
         // (replaces tiny pointy clipping tips in the east foam!).
         // On the left branch of the second drop the channel bed grazes
         // the falling sheet. A wet rib meets the divider below the lip.
-        appendCrag(batch, heightAt, [230.3,163.75], [2.08,2.15,13.8],
+        yield* appendCrag(batch, heightAt, [230.3,163.75], [2.08,2.15,13.8],
           32.6, COLORS[region], compact, true, 25.5);
         const shelfStones: readonly (readonly [number, number, number, number, number])[] = [
           [197.7, -0.92, 1.35, 1.45, 2.85],
@@ -696,7 +867,7 @@ export class GorgeRockRims {
         ];
         for (const [i, [z, cross, w, d, rise]] of shelfStones.entries()) {
           const x = gorgePoolShoreX(gorge, 3, z, cross);
-          appendCrag(batch, heightAt, [x, z], [w, d, rise],
+          yield* appendCrag(batch, heightAt, [x, z], [w, d, rise],
             gorge.phase + i * 2.8, COLORS[region], compact, true, 9.6);
         }
         // Sculpted cliff monoliths covering:
@@ -731,7 +902,7 @@ export class GorgeRockRims {
         ];
         for (const [i, [cx, cz, w, d, r, floorY]] of mirrorCladding.entries()) {
           const steepEastShoulder = cx > gorge.center && cz < gorge.drops[3].lip;
-          appendCrag(batch, heightAt, [cx, cz], [w, d, r], 12.4 + i * 2.17, COLORS[region], compact, true, floorY, steepEastShoulder, i >= 11 && i <= 16);
+          yield* appendCrag(batch, heightAt, [cx, cz], [w, d, r], 12.4 + i * 2.17, COLORS[region], compact, true, floorY, steepEastShoulder, i >= 11 && i <= 16);
         }
         // Subtle flush corner stones strictly clear of BOTH 03_basin & 02_arch plunge-pool sightlines!
         const mirrorRimCaps: readonly (readonly [number, number, number, number, number, number])[] = [
@@ -742,7 +913,7 @@ export class GorgeRockRims {
           [211.4, 237.4, 1.95, 2.05, 36.40, 12.0],
         ];
         for (const [i, [cx, cz, w, d, topY, thick]] of mirrorRimCaps.entries()) {
-          appendRimCap(batch, [cx, cz], topY, [w, d, thick], 41.3 + i * 2.47, COLORS[region], compact);
+          yield* appendRimCap(batch, [cx, cz], topY, [w, d, thick], 41.3 + i * 2.47, COLORS[region], compact);
         }
       } else if (gorge.id === 'amethyst-coast') {
         // Clothe the ENTIRE eastern Tide dome, break smooth mid-shoulder bulges, sculpt west cliff bluff, AND cap top inflow headwall!
@@ -788,7 +959,7 @@ export class GorgeRockRims {
         ];
         for (const [i, [cx, cz, w, d, r]] of tideCladding.entries()) {
           this.outcrops.push({ x:cx, z:cz, radius:Math.max(w,d)*1.22 });
-          appendCrag(batch, heightAt, [cx, cz], [w, d, r], 21.7 + i * 3.13, COLORS[region], compact, true, -2.0, false, i < 4);
+          yield* appendCrag(batch, heightAt, [cx, cz], [w, d, r], 21.7 + i * 3.13, COLORS[region], compact, true, -2.0, false, i < 4);
         }
       } else if (gorge.id === 'golden-rim') {
         // The dry seaward face below the inlet is also visible across the bay.
@@ -803,11 +974,11 @@ export class GorgeRockRims {
           [-73.8,133.1,4.9,4.4,12.3], [-66.5,135.4,6.2,5.2,16.4],
         ].entries()) {
           const first = batch.positions.length;
-          appendCrag(batch, heightAt, [x,z], [w,d,rise], 74.3 + i*2.17, COLORS[region], compact, true, -2);
+          yield* appendCrag(batch, heightAt, [x,z], [w,d,rise], 74.3 + i*2.17, COLORS[region], compact, true, -2);
           // Derive clearance from the generated skirt, including displaced ledges.
           let radius = 0;
           for (let j = first; j < batch.positions.length; j += 3) {
-            radius = Math.max(radius, Math.hypot(batch.positions[j]-x, batch.positions[j+2]-z));
+            radius = Math.max(radius, Math.hypot(batch.positions.get(j)-x, batch.positions.get(j+2)-z));
           }
           this.obstacles.push({ x, z, radius });
         }
@@ -828,49 +999,46 @@ export class GorgeRockRims {
           // Join the east lip to the bank outside the falling lane.
           [-64.8, 151.2, 4.15, 5.4, 9.2],
         ].entries()) {
-          appendCrag(batch, heightAt, [cx, cz], [w, d, r], 31.2 + i * 2.7, COLORS[region], compact, true, -2.0, false, i >= 6, true);
+          yield* appendCrag(batch, heightAt, [cx, cz], [w, d, r], 31.2 + i * 2.7, COLORS[region], compact, true, -2.0, false, i >= 6, true);
         }
         strata.push([seawardRange[1], batch.positions.length / 3]);
       }
-      appendShingle(batch,heightAt,gorge,COLORS[region],compact);
+      yield* appendShingle(batch,heightAt,gorge,COLORS[region],compact);
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(batch.positions, 3));
-      // The divider and its submerged chips share one waterline per pool.
-      const levels = new Float32Array(batch.positions.length / 3).fill(-100);
-      for (const { from, to, level } of waterlines) levels.fill(level, from, to);
-      geometry.setAttribute('poolLevel', new THREE.BufferAttribute(levels, 1));
-      geometry.setIndex(batch.indices);
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
-      paintSolid(geometry, '#ffffff', { scale: 0.65, moss: 0.46, seed: ((region + 1) * 7.31) % 50 });
+      // Own the geometry before the first yield, including a half-filled mesh.
+      this.rocks.push(geometry);
+      const blocks = yield* finishRim(geometry, batch, region, waterlines);
       for (const [start, end] of strata) {
         // Rock kind 2 carries folded strata in place of the small boulder cells.
         for (let j = start; j < end; j++) {
+          if (j % 512 === 0) yield;
           geometry.attributes.kind.setX(j, 2);
         }
       }
       if (seawardRange) {
         // Broader pigment on the salt-weathered face, less moss above the spray.
         for (let j = seawardRange[0]; j < seawardRange[1]; j++) {
+          if (j % 512 === 0) yield;
           geometry.attributes.kind.setY(j, .36);
           geometry.attributes.kind.setW(j, .29);
         }
       }
-      geometry.setAttribute('tint', new THREE.Float32BufferAttribute(batch.colors, 3));
+      yield;
       const mesh = new THREE.Mesh(geometry, this.material);
+      clipStaticRanges(mesh,blocks,'gorge');
       mesh.name = `${gorge.id}-beds-and-faults`;
-      this.surface.add(geometry);
-      this.rocks.push(geometry);
+      yield* this.surface.addSteps(geometry);
       this.group.add(mesh);
-    });
+      yield;
+    }
   }
 
-  private addBank(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, palette: (typeof COLORS)[number],
-    z: number, side: number, offset: number, size: readonly [number, number, number], phase: number, compact: boolean, minFloorY?: number): void {
+  private *addBank(batch: RimBatch, heightAt: HeightAt, gorge: RiverGorge, palette: (typeof COLORS)[number],
+    z: number, side: number, offset: number, size: readonly [number, number, number], phase: number, compact: boolean, minFloorY?: number): Generator<void> {
     const x = gorgeCenterX(gorge, z) + side * offset;
     const radius = Math.max(size[0], size[1]) * 1.22;
     if (Math.abs(x - expeditionTrailX(gorge.trail, z)) < radius + 8.5) return;
-    appendCrag(batch, heightAt, [x, z], size, phase, palette, compact, true, minFloorY);
+    yield* appendCrag(batch, heightAt, [x, z], size, phase, palette, compact, true, minFloorY);
     this.obstacles.push({ x, z, radius });
   }
 

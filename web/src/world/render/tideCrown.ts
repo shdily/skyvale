@@ -159,6 +159,56 @@ export function* buildTideCrown(parent: THREE.Group, low: boolean, finishes: Fin
   }
 }
 
+/** These cliff pines share one compact trunk. On the steepest authored
+ * shoulder the five tip rings need up to 4.05 local units below the old
+ * foot and the central stem needs 1.31. Keep the extra reach in the buried
+ * part of the other pines. tide-root-seat measures both across all islets. */
+function seatCypressRoots(g:THREE.BufferGeometry) {
+  const p=g.getAttribute('position') as THREE.BufferAttribute;
+  const grain=g.getAttribute('wood') as THREE.BufferAttribute;
+  const spans=g.userData.rootSpans as {first:number;end:number;sides:number}[];
+  const point=new THREE.Vector3(),oldAxis=new THREE.Vector3(),axis=new THREE.Vector3();
+  const turn=new THREE.Quaternion();
+  for(const {first,end,sides} of spans){
+    const last=(end-first)/sides-1;
+    const current:THREE.Vector3[]=[],bent:THREE.Vector3[]=[];
+    for(let row=0;row<=last;row++){
+      const center=new THREE.Vector3();
+      for(let i=0;i<sides;i++)center.add(point.fromBufferAttribute(p,first+row*sides+i));
+      current.push(center.divideScalar(sides));
+      const seat=center.clone();
+      seat.y-=4.23*(row/last)**2;
+      bent.push(seat);
+    }
+    // Turn each section down with its tangent. A vertical stretch alone
+    // folds the small end caps through the bark. Keep the grain in metres.
+    let extra=0;
+    for(let row=1;row<=last;row++){
+      const next=Math.min(row+1,last);
+      oldAxis.subVectors(current[next],current[row-1]).normalize();
+      axis.subVectors(bent[next],bent[row-1]).normalize();
+      turn.setFromUnitVectors(oldAxis,axis);
+      extra+=bent[row-1].distanceTo(bent[row])-current[row-1].distanceTo(current[row]);
+      for(let i=0;i<sides;i++){
+        const j=first+row*sides+i;
+        point.fromBufferAttribute(p,j).sub(current[row]).applyQuaternion(turn).add(bent[row]);
+        p.setXYZ(j,point.x,point.y,point.z);
+        grain.setZ(j,grain.getZ(j)+extra);
+      }
+    }
+  }
+  // The longitudinal coordinate is constant across the base ring. Only
+  // extend that ring; the collar and the trunk's upper grain stay pinned.
+  const base=grain.getZ(0);
+  for(let i=0;i<spans[0].first&&grain.getZ(i)===base;i++){
+    p.setY(i,p.getY(i)-1.44);
+    grain.setZ(i,base-1.44);
+  }
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+}
+
 /** Staggered ledges run down past the cloud layer, including below tower
  * buttresses and the roots of the flanking spruces. */
 export function* tideIslets(parent:THREE.Group, spires:number[][], rows:number[]) {
@@ -246,6 +296,7 @@ export function* tideIslets(parent:THREE.Group, spires:number[][], rows:number[]
     parent.add(mesh);
     if (trees.length) {
       const spruce=buildAlpineSpruceGeometry(true);
+      seatCypressRoots(spruce.trunk);
       const bark=new THREE.InstancedMesh(spruce.trunk,createBarkMaterial(),trees.length);
       const crown=new THREE.InstancedMesh(spruce.foliage,createCrownMaterial(0xffffff,true),trees.length);
       trees.forEach((m,i)=>{ bark.setMatrixAt(i,m); crown.setMatrixAt(i,m); });

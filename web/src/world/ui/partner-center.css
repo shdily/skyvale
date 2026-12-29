@@ -210,6 +210,7 @@
 }
 .pc__chips {display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));}
 .pc__chip {
+  & > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   gap:8px; padding:8px; background:var(--voyage-card); text-align:left;
   font-size:14px;font-weight:560;min-height:44px;border:1px solid var(--pc-line);
   & .companion-portrait {width:40px;height:40px;filter:none;}

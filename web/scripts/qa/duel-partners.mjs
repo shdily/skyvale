@@ -19,7 +19,7 @@ const fixtures = {
   'world/nodes/assetRegistry.ts': 'export let ASSET_TIER="oss";export function setHD(){ASSET_TIER="hd-only"}' +
     'export const getHdModel=id=>globalThis.duelTest.models.get(id),getHdModels=()=>[...globalThis.duelTest.models.values()]',
   'world/nodes/hdPool.ts': 'export class HdPool { acquire(...a){return globalThis.duelTest.acquire(...a)} drop(){} dispose(){} }',
-  'world/render/lodgeSites.ts': 'export function guideLodgeCompanion(){}',
+  'world/render/lodgeSites.ts': 'export function guideLodgeCompanion(){} export function nearLodge(){}',
   'world/render/painterly/worldUniforms.ts': 'export function sampleWorldWind(out){return out.set(0,0,0)}',
   'world/render/painterly/figure.ts': 'import { MeshLambertMaterial } from "three"; export const figureOutdoors={value:1};' +
     'export const figurePaint=(color,_,p)=>new MeshLambertMaterial({color,...p});',
@@ -77,8 +77,13 @@ function acquire(model, root) {
     const hips = joint(base, 'hips', 0, .89);
     const chest = joint(hips, 'chest', 0, .34);
     joint(chest, 'head', 0, .29);
+    joint(hips, 'socket_seat', 0, -.11);
     for (const side of ['l', 'r']) {
       const dx = side === 'l' ? 1 : -1;
+      const thigh = joint(hips, 'upper_leg_' + side, dx * .12, -.03);
+      const shin = joint(thigh, 'shin_' + side, 0, -.38, .02);
+      const ankle = joint(shin, 'ankle_' + side, 0, -.38, -.02);
+      joint(ankle, 'socket_sole_' + side, 0, -.10, .025);
       const arm = joint(chest, 'upper_arm_' + side, dx * .17, .12);
       const elbow = joint(arm, 'forearm_' + side, dx * .05, -.24);
       const hand = joint(elbow, 'hand_' + side, dx * .02, -.24);

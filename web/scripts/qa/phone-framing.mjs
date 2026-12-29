@@ -62,11 +62,15 @@ try {
           if(!actor||!actor.visible)return;
           let l=Infinity,t=Infinity,b=-Infinity,h=-Infinity,count=0;
           actor.traverseVisible(o=>{
-            if(!o.isMesh||o.material.transparent||!o.material.visible)return;
+            if(!o.isMesh)return;
+            const materials=Array.isArray(o.material)?o.material:[o.material];
+            if(!materials.some(material=>material.visible&&!material.transparent))return;
             const p=o.geometry.attributes.position;
             const mv=m.clone().multiply(o.matrixWorld);
             for(let j=0;j<p.count;j++){
-              v.fromBufferAttribute(p,j).applyMatrix4(mv);
+              // HD travellers and companions are skinned. The raw position
+              // attribute describes the bind pose, even during flight.
+              o.getVertexPosition(j,v).applyMatrix4(mv);
               const x=.5+v.x*.5,y=.5-v.y*.5;
               l=Math.min(x,l);h=Math.max(x,h);t=Math.min(y,t);b=Math.max(y,b);
             }
@@ -124,8 +128,10 @@ try {
           check(Math.abs(close.body?.height-first.body.height)<.018,'pinch back');
           check(Math.abs(close.yaw-first.yaw)<.025,'no pinch drift');
           await page.setViewportSize({width:height,height:width});
+          await el('.turn-phone[open]').waitFor();
           await react(270);
           await page.setViewportSize(viewport);
+          await el('.turn-phone[open]').waitFor({state:'hidden'});
           await react(780);
           const rotated=await shot('landscape');
           check(Math.abs(rotated.body?.height-first.body.height)<.018,'rotation');
@@ -194,7 +200,7 @@ try {
       await react(1200);
       const mirror=await shot('mirror');
       check(mirror.sanctuary==='mirror-illusion'&&mirror.body?.b<.96,'mirror arrival');
-      await hit(page.getByRole('button',{name:'返回群岛'}).first());
+      await hit(el('.room-guide[data-place="mirror-illusion"] button[title="返回群岛"]'));
       await page.waitForFunction(()=>!window.__worldPerf.sanctuaryId);
       await react(1100);
       const outside = await shot('return');
@@ -205,8 +211,11 @@ try {
       if(width===844){
         if(outside.pet?.id!==first.pet.id) {
           row.manualSwitch=true;
-          await hit(el('.field-pet[data-member="foundation"]'));
+          const starter=el('.field-pet[data-member="foundation"]');
+          if(!await starter.isVisible())await hit(el('.field-party__fold[aria-expanded="false"]'));
+          await hit(starter);
           await react(620);
+          assert.equal(await starter.getAttribute('aria-pressed'),'true');
         }
         await map('vista-golden-rim');
         await shot('cliff');

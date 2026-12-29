@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { MoonStone } from './moonStone';
 import { createCutStone, pointedArch } from './cutStone';
 
 export const LUNAR_LEVEL = -0.065;
@@ -40,14 +40,14 @@ export const LUNAR_DEPTH = LUNAR_LEVEL - bedTop;
 export function mirrorCauseway(lowSpec: boolean, arches: readonly number[], stone: THREE.Material, skirt: THREE.Material) {
   const group = new THREE.Group();
   group.name = 'mirror-causeway';
-  const dark: THREE.Matrix4[] = [], light: THREE.Matrix4[] = [];
-  const slab = (batch: THREE.Matrix4[], x: number, top: number, z: number, w: number, h: number, d: number) =>
-    batch.push(new THREE.Matrix4().makeScale(w,h,d).setPosition(x,top-h/2,z));
-  const addBatch = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, transforms: THREE.Matrix4[]) => {
-    const mesh = new THREE.InstancedMesh(geometry,material,transforms.length);
+  const dark = new MoonStone(), light = new MoonStone();
+  const slab = (batch: MoonStone, x: number, top: number, z: number, w: number, h: number, d: number) => {
+    if (Math.min(w,d) < .3) batch.rail(x,top,z,w,h,d);
+    else batch.course(x,top,z,w,h,d);
+  };
+  const addBatch = (name: string, batch: MoonStone, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(batch.geometry(),material);
     mesh.name = name;
-    transforms.forEach((matrix,i) => mesh.setMatrixAt(i,matrix));
-    mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
     group.add(mesh);
   };
@@ -70,18 +70,22 @@ export function mirrorCauseway(lowSpec: boolean, arches: readonly number[], ston
   // The bedding course remains above water in the 24 mm joints. The crowns
   // coincide with travelConfig.heightAt, from the exit all the way to spawn.
   slab(dark,0,-0.038,-2,treadWidth,0.36,106);
-  const treads: THREE.Matrix4[] = [];
+  const step = new MoonStone();
+  step.course(0,.12,0,treadWidth,.24,1.976,'tread',lowSpec);
+  const treads = new THREE.InstancedMesh(step.geometry(),stone,53);
+  treads.name = 'mirror-stone-treads';
+  treads.receiveShadow = true;
+  const matrix = new THREE.Matrix4();
   for (let z = -54; z <= 50; z += 2) {
-    treads.push(new THREE.Matrix4().makeTranslation(0,-0.12,z));
+    treads.setMatrixAt((z+54)/2,matrix.makeTranslation(0,-.12,z));
     for (const side of [-1,1]) {
-      slab(light,side*2.23,0.009,z,0.074,0.036,1.90);
+      light.rail(side*2.23,0.009,z,0.074,0.011,1.90,true);
       if (z === -18 || Math.abs(z) === 50)
         slab(dark,side*5.05,0,z,5.25,0.28,3.78);
     }
   }
-  const step = lowSpec ? new THREE.BoxGeometry(treadWidth,0.24,1.976)
-    : new RoundedBoxGeometry(treadWidth,0.24,1.976,2,0.033);
-  addBatch('mirror-stone-treads',step,stone,treads);
+  treads.computeBoundingSphere();
+  group.add(treads);
 
   // Pair the principal voussoirs with a projecting inner order. The cross
   // ribs and the side arcade spring from the same projecting abacus.
@@ -108,7 +112,7 @@ export function mirrorCauseway(lowSpec: boolean, arches: readonly number[], ston
       }
     }
   }
-  addBatch('mirror-court-foundations',new THREE.BoxGeometry(),skirt,dark);
-  addBatch('mirror-coping-and-imposts',new THREE.BoxGeometry(),createCutStone('#b0bfd0','flags'),light);
+  addBatch('mirror-court-foundations',dark,skirt);
+  addBatch('mirror-coping-and-imposts',light,createCutStone('#b0bfd0','flags'));
   return group;
 }

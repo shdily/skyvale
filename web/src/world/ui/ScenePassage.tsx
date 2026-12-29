@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND } from '@/app/brand';
-import { ModeButton } from '@/app/ModeChoice';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import type { Scene3DManager } from '@/scene3d/manager/Scene3DManager';
 import { phonePortrait } from './fullscreenPlay';
@@ -142,7 +141,6 @@ export function ScenePassage({ destination, cancel, opening, revealed, progress 
   return (
     <div ref={rootRef} className={'sea-passage' + (opening ? ' world__loading' : cancel ? ' world__crossing' : '') + (revealed ? ' sea-passage--landed' : '')}
       aria-hidden={revealed || undefined} data-destination={destination}>
-      {opening && !revealed && <div className="passage-switch"><ModeButton mode="study" /></div>}
       <PassagePoster key={destination} destination={opening ? undefined : destination} revealed={revealed} />
       <div onKeyDown={e => { if (cancel && e.key === 'Tab') e.preventDefault(); }} className="sea-passage__actions" role={cancel ? 'group' : undefined} aria-label={cancel ? '秘境通行' : undefined}>
         <div className="passage-panel">

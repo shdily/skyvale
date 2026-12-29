@@ -163,6 +163,136 @@ for (const [memory,limit] of [[null,1920*1080],[8,1920*1080],[4,1600*900],[2,128
 }
 console.log('40 DPR checks,',pairs,'device/restore pairs kept the original framebuffer');
 
+// Use the same display timestamp for all callbacks in one refresh. Main
+// thread delivery delay and work inside each callback advance only now().
+const {PortalPreparation} = load('world/render/PortalPreparation.ts', {
+  '../../scene3d/manager/FrameStream':stream,
+});
+for (const hz of [60,90,120,144]) {
+  const { manager, r, state, size } = fixture();
+  const period = 1000/hz;
+  let stamp = time;
+  const pulse = (cost=1, delay=0, step=period) => {
+    stamp += step;
+    assert.ok(time <= stamp+delay+.001);
+    time = stamp + delay;
+    state.cost = cost;
+    for (const [id, fn] of [...frames]) if (frames.delete(id)) fn(stamp);
+  };
+  const start = state.draws;
+  for (let i=0;i<25;i++) pulse(1,i%2 ? .8 : 0,i%9 ? period : 2*period);
+  const budget = period*.78;
+  for (let i=0;i<8;i++) pulse(budget-.08);
+  assert.equal(manager.deferRoomPreparation,false,'unexpected pressure at '+hz);
+  for (let i=0;i<6;i++) pulse(budget+.08);
+  assert.equal(manager.deferRoomPreparation,true,'missing pressure at '+hz);
+  for (let i=0;i<6;i++) pulse();
+  assert.equal(manager.deferRoomPreparation,false);
+  assert.equal(state.draws-start,45,'active frames cannot be throttled');
+
+  // An initial spike or late callback must let the foreground stream
+  // progress and leave an unrequested detached scene for a later tick.
+  let urgent=0, built=0;
+  const room = () => new PortalPreparation({
+    def:{}, *assemble(){ built++; yield; }, dispose(){},
+  },r,function*(){},()=>manager.deferRoomPreparation);
+  const optional = room();
+  manager.stream.enqueue(()=>{ urgent++;return 'done'; });
+  pulse(period-.5);
+  assert.deepEqual([urgent,built,optional.complete],[1,0,false]);
+  pulse(period*.45,period*.55-.5);
+  assert.equal(built,0);
+  pulse(1,0,period*2);
+  assert.equal(built,0,'a missed refresh can follow a short submission');
+  pulse();
+  assert.deepEqual([built,optional.complete],[1,true]);
+  const requested = room();
+  manager.steerCamera();
+  const entry = requested.enter();
+  pulse(period-.5);
+  assert.ok(requested.complete && await entry,'explicit entry must not wait for spare capacity');
+  assert.equal(manager.deferRoomPreparation,true);
+  for (let i=0;i<Math.ceil(180/period);i++) pulse();
+  assert.equal(manager.deferRoomPreparation,false);
+  assert.deepEqual(size(),[2120,978]);
+  assert.equal(r.allocations,1);
+  assert.ok(r.shadowMap.enabled && !manager.canReuseWaterFrame);
+  manager.setIdleRendering(true);
+  for (let i=0;i<Math.ceil(1300/period);i++) pulse();
+  const idle = state.draws;
+  for (let i=0;i<hz;i++) pulse();
+  assert.ok(Math.abs(state.draws-idle-hz/Math.ceil(31/period))<=1);
+  manager.setIdleRendering(false,true);
+  // Only sustained changes to a slower refresh rate may relax prefetch.
+  for (let i=0;i<48;i++) pulse(9,0,1000/60);
+  assert.equal(manager.deferRoomPreparation,false,'stale fast-display budget');
+  manager.dispose();
+  assert.equal(frames.size,0);
+}
+console.log('60/90/120/144 Hz pressure, first spike, queued uploads, explicit entry and idle pacing passed');
+
+// Compile pages and resolve uniforms on both driver paths. Lose the display
+// mid-page, then require a complete fresh batch before the replacement draw.
+for (const parallel of [false,true]) {
+  const { manager,r,state } = fixture();
+  const draws = state.draws;
+  let batch = 0, pages = 0, closed = 0, polls = 0, peak = 0;
+  const uniforms = [], seen = new Set(), linked = new Set();
+  r.extensions.has = name => name === 'KHR_parallel_shader_compile' && parallel;
+  manager.setPostProcessor({
+    *prepareProgramSteps() {
+      const id = ++batch;
+      pages = 0;
+      r.info.programs = Array.from({ length:8 }, (_,i)=>({
+        isReady() {
+          polls++;
+          if (!seen.has(i)) { seen.add(i); return false; }
+          linked.add(i);
+          return true;
+        },
+        getUniforms() { uniforms.push([id,i,pages,linked.size]); time+=.25; },
+      }));
+      try {
+        for (let i=0;i<6;i++) { pages++; time+=.25; yield; }
+      } finally { closed++; }
+    },
+    render() { state.draws++; },
+  });
+  const step = () => {
+    const start = time;
+    tick();
+    peak = Math.max(peak,time-start-16);
+    assert.ok(peak<=stream.STREAM_BUDGET_MS);
+  };
+  browser.__worldShaderWarmupDone = false;
+  const interrupted = manager.warmupShaders();
+  assert.equal(interrupted,manager.warmupShaders());
+  step();
+  assert.ok(pages>0 && pages<6);
+  r.lose();
+  await interrupted;
+  step();
+  assert.equal(browser.__worldShaderWarmupDone,false);
+  assert.deepEqual([closed,uniforms.length,frames.size,state.draws],[1,0,0,draws]);
+  r.restore();
+  for(let i=0;i<24 && state.events.at(-1)!=='ready';i++) {
+    if (uniforms.length<8) assert.equal(state.draws,draws);
+    step();
+  }
+  assert.deepEqual(state.events,['lost','restoring','ready']);
+  assert.deepEqual([batch,closed,pages,state.draws],[2,2,6,draws+1]);
+  assert.deepEqual(uniforms,Array.from({length:8},(_,i)=>[2,i,6,parallel?8:0]));
+  if (!parallel) assert.equal(polls,0);
+  assert.equal(browser.__worldShaderWarmupDone,true);
+  const completed = {parallel,pages,uniforms:uniforms.length,polls,peak};
+  const cancelled = manager.warmupShaders();
+  step();
+  manager.dispose();
+  await cancelled;
+  assert.deepEqual([closed,frames.size,uniforms.length],[3,0,8]);
+  console.log('shader restore',completed);
+}
+
 {
   const { manager,r,state,size,sun } = fixture();
   const feed = (n,ms,cost=0) => {
@@ -330,7 +460,8 @@ console.log('40 DPR checks,',pairs,'device/restore pairs kept the original frame
   assert.equal(taps,3);
   captures.clear();
   const movement=[], sprint=[], altitude=[];
-  const controls=AdventureControls({move:(...v)=>movement.push(v),sprint:x=>sprint.push(x)});
+  const feedback={subscribe:()=>()=>{},getFlightMode:()=>'ground'};
+  const controls=AdventureControls({feedback,move:(...v)=>movement.push(v),sprint:x=>sprint.push(x)});
   const zone=controls.props.children[0].props;
   const stick=zone.children.props;
   const dom=Object.assign(new Element(),{offsetWidth:110,parentElement:{

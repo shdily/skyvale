@@ -60,7 +60,8 @@ export function createButterflies(air: PainterlyAir, ground: THREE.DataTexture, 
         vec2 center = (floor(perch.xy * quadrant) + 0.5) / quadrant * uTile.x;
         vec2 w = center + floor((cameraPosition.xz - center) / uTile.x + 0.5) * uTile.x;
         vec4 ground = texture2D(tGround, (w - uMap.xy) * uMap.z);
-        return ground.b * ground.g;
+        float soil = 1. - duneCover(w, ground.r);
+        return ground.b * ground.g * soil * soil;
       }
     `,
     vertex: `
@@ -79,9 +80,10 @@ export function createButterflies(air: PainterlyAir, ground: THREE.DataTexture, 
       vec2 dest = fTop.xz + travel;
       vec4 landing = texture2D(tGround, (dest - uMap.xy) * uMap.z);
       // Turn back at the edge of the stand instead of blinking out over a path.
-      float safe = smoothstep(0.18, 0.29, landing.b);
+      float safe = smoothstep(0.18, 0.29, landing.b * (1. - duneCover(dest, landing.r)));
       dest = mix(fTop.xz, dest, safe);
       landing = texture2D(tGround, (dest - uMap.xy) * uMap.z);
+      landing.b *= 1. - duneCover(dest, landing.r);
       landing.r = meadowHeight(dest);
       vec3 transformed = vec3(dest.x, mix(fTop.y + 0.014,
         landing.r + 0.30 + 1.30 * aNoise(vec2(phase, seed.z * 41.0)), flight), dest.y);
@@ -148,4 +150,3 @@ export function createButterflies(air: PainterlyAir, ground: THREE.DataTexture, 
   mesh.receiveShadow = true;
   return mesh;
 }
-

@@ -1,0 +1,214 @@
+/* Panels mounted in the game tree, outside the shared Dialog portal. */
+:root[data-surface=game] .world.world--adventure[data-panels] {
+  & :is(.rpg-forge,.voyage-book,.duel[role=dialog]) {
+    --voyage-ink:var(--folio-ink);
+    --voyage-muted:var(--folio-quiet);
+    --voyage-line:var(--folio-rule);
+    --voyage-gold:var(--folio-brown);
+    --voyage-selected:var(--folio-sel);
+    --voyage-action:var(--folio-action);
+    --voyage-card:var(--folio-card);
+    --voyage-shadow:var(--folio-rim);
+    & button:focus-visible {outline:2px solid var(--folio-focus,var(--folio-action));outline-offset:-2px;}
+  }
+  & .rpg-dialog.rpg-forge {
+    background:var(--folio-wash),url('/art/panels/wind-forge.webp') center / cover,
+      linear-gradient(123deg,#4c301d,#a67841);
+    border-color:var(--folio-gilt);
+    box-shadow:var(--folio-rim);
+    & .rpg-forge__head {
+      --folio-focus:var(--folio-gilt);
+      background:var(--folio-heading),var(--folio-night);
+      & :is(h2,.rpg-close) {color:var(--folio-title);}
+      & :is(.rpg-power-label,.rpg-cp,.rpg-forge__wallet > span) {color:var(--folio-gilt);}
+    }
+    & .rpg-forge__card {
+      background:var(--folio-card);
+      box-shadow:inset 0 -2px var(--folio-rule);
+      & .rpg-forge__icon {background:var(--folio-well);border-color:var(--folio-copper);}
+      & .btn--primary:enabled::before {background:var(--folio-action);box-shadow:var(--folio-bevel);}
+      & .btn--primary:enabled:hover::before {background:var(--folio-hover);}
+      & .btn--primary:enabled:active::before {background:var(--folio-pressed);}
+    }
+    & .rpg-forge__summary {background:var(--folio-well);border-color:var(--folio-rule);}
+    & .rpg-forge__scroll {scrollbar-color:var(--folio-copper) transparent;}
+  }
+  & .voyage-book {
+    color:var(--folio-ink);
+    background:var(--folio-page);
+    border-color:var(--folio-gilt);
+    box-shadow:var(--folio-rim);
+    &::backdrop {background:#071e309e;}
+    & header {
+      --folio-focus:var(--folio-gilt);
+      background:var(--folio-heading),url('/art/panels/bellwind-harbor.webp') center 38% / cover,var(--folio-night);
+      & :is(strong,button) {color:var(--folio-title);}
+      & small,& button:hover {color:var(--folio-gilt);}
+    }
+    & li {color:var(--folio-ink);}
+    & [data-tone=success] b {color:var(--folio-sea);}
+    & [data-tone=warning] b {color:var(--folio-danger);}
+  }
+
+  /* The sea, survey pins, labels and relief belong to the chart. Style
+     the floating keys separately so the terrain stays completely clear. */
+  & #travel-log {
+    --float:var(--folio-paper);
+    --depth:0 0 0 1px #926530,0 2px 0 2px #112f40;
+    --voyage-selected:var(--folio-sel);
+    --voyage-card:var(--folio-card);
+    --voyage-action:var(--folio-action);
+    --voyage-ink:var(--folio-ink);
+    --voyage-muted:var(--folio-quiet);
+    --voyage-line:var(--folio-rule);
+    --voyage-gold:var(--folio-brown);
+    & :is(button,summary,select,input):focus-visible {outline:2px solid var(--folio-focus,var(--folio-action));outline-offset:-2px;}
+    & .travel-chart__destination {
+      border-color:var(--folio-gilt);
+      box-shadow:var(--folio-rim);
+      & .travel-chart__actions button::before {box-shadow:var(--folio-bevel);}
+    }
+    & .travel-chart__index {
+      background:var(--folio-page);
+      border-color:var(--folio-gilt);
+      box-shadow:var(--folio-rim);
+      color-scheme:light;
+      & header {
+        background:var(--folio-heading),var(--folio-night);
+        & button {--folio-focus:var(--folio-gilt);color:var(--folio-title);}
+        & input {background:var(--folio-card);color:var(--folio-ink);}
+      }
+    }
+    &[data-tab=journal] {
+      color-scheme:light;
+      background:var(--folio-wash),url('/art/panels/starfall-lake.webp') center / cover,var(--folio-board);
+      border-color:var(--folio-gilt);
+      box-shadow:var(--folio-rim),0 0 0 100vmax #071e30a6;
+      & .world__log-head {
+        --folio-focus:var(--folio-gilt);
+        background:var(--folio-heading),url('/art/panels/first-light.webp') 15% 34% / cover,var(--folio-night);
+        & :is(strong,.rpg-close,.explore-badge,.world__log-switch button) {color:var(--folio-title);}
+        & > span, & > span::before {color:var(--folio-gilt);}
+        & .world__log-switch button[aria-pressed=true]:enabled {
+          --folio-focus:var(--folio-sea);
+          background:var(--folio-sel);
+          color:var(--folio-ink);
+          box-shadow:inset 0 -3px var(--folio-copper);
+        }
+      }
+      & .world__ledger {
+        color:var(--folio-ink);
+        scrollbar-color:var(--folio-copper) transparent;
+        & h3, & .world__preferences summary {color:var(--folio-brown);}
+        & .world__log-item.is-done em {color:var(--folio-sea);}
+        & .world__preferences {
+          background:var(--folio-card);
+          border-color:var(--folio-rule);
+          color:var(--folio-ink);
+          & output {color:var(--folio-sea);}
+          & input {accent-color:var(--folio-sea);}
+          & :is(select,button) {color:var(--folio-ink);background:var(--folio-paper);border-color:var(--folio-rule);}
+          & button:hover {background:var(--folio-jade);}
+        }
+        & .world__save .btn {
+          background:var(--folio-card);
+          color:var(--folio-ink);
+          border-color:var(--folio-rule);
+          &.btn--primary {--folio-focus:var(--folio-gilt);background:var(--folio-action);color:var(--folio-title);}
+        }
+      }
+    }
+  }
+  &[data-colors=blue-amber] #travel-log[data-tab=journal] .world__ledger .world__log-item.is-done em {
+    color:#225287;
+  }
+
+  /* No full-screen backplate over the battle. The two sides keep their
+     original HP, risk, gem and elemental colours and their own layouts. */
+  & .duel[role=dialog] {
+    --paper:var(--folio-ink);
+    --frame:var(--folio-paper);
+    --honey:var(--folio-sel);
+    --lift:0 1px 0 1px var(--folio-night);
+    & .duel__status {
+      color:var(--folio-ink);
+      background:var(--folio-jade);
+      border-color:var(--folio-night);
+      box-shadow:inset 0 2px var(--folio-sea);
+      &.duel__rival {background:var(--folio-coral);box-shadow:inset 0 2px var(--folio-danger);}
+    }
+    & .duel__turn {background:var(--folio-sel);color:var(--folio-ink);border-color:var(--folio-copper);}
+    & .duel__commands[data-preview] .duel__moves button {
+      background:var(--folio-card);
+      color:var(--folio-ink);
+      border-color:var(--folio-copper);
+      box-shadow:var(--folio-bevel);
+      &:enabled:is(:hover,:focus-visible) {background:var(--folio-jade);}
+      &:enabled:is([aria-pressed=true],[data-skill=resonance],[data-playing=true]) {background:var(--folio-sel);}
+    }
+    & .duel__outcome button.duel__primary {
+      --folio-focus:var(--folio-gilt);
+      background:var(--folio-action);
+      color:var(--folio-title);
+      border-color:var(--folio-copper);
+      box-shadow:var(--folio-bevel);
+      &:enabled:hover {background:var(--folio-hover);}
+    }
+  }
+  &:not([data-field-ui]) .duel[role=dialog] .duel__commands {
+    background:var(--folio-paper);
+    border-color:var(--folio-copper);
+    box-shadow:var(--folio-rim);
+  }
+  &[data-field-ui] .duel[role=dialog] {
+    & .duel__report :is(span,strong):not(.is-heavy,.wild-fusion *) {background:var(--folio-night);color:var(--folio-title);}
+    & .duel__commands:not([data-preview]) .duel__moves button > span:not(.duel__forecast) {
+      background:var(--folio-paper);
+      box-shadow:var(--folio-bevel);
+    }
+  }
+}
+
+/* SkillTreeView nests inside a second, focus-managed surface. */
+:root[data-surface=game] body:has(.world.world--adventure) .rpg-backdrop > .rpg-dialog.stv {
+  --plate:var(--folio-night);
+  --surface-2:var(--folio-lagoon);
+  --line:#b496625e;
+  --text-2:var(--folio-quiet);
+  color:var(--folio-ink);
+  background:var(--folio-page);
+  border-color:var(--folio-gilt);
+  box-shadow:var(--folio-rim);
+  & .stv__head {
+    --text-2:var(--folio-gilt);
+    color:var(--folio-title);
+    background:var(--folio-heading),var(--folio-night);
+    & :is(h2,.rpg-close,.stv__progress) {color:var(--folio-title);}
+  }
+  & .stv__detail {
+    background:var(--folio-card);
+    border-color:var(--folio-rule);
+    & .stv__detail-stats b {color:var(--folio-brown);}
+  }
+}
+:root[data-surface=game] body > .toast-stack .toast {
+  background:var(--folio-night);
+  color:var(--folio-title);
+  border-color:var(--folio-copper);
+  box-shadow:0 2px #071c29;
+  & .toast__icon {color:var(--folio-gilt);}
+  &[data-tone=success] .toast__icon {color:#a0ecc7;}
+  &[data-tone=warning] .toast__icon {color:#ffb98b;}
+}
+
+/* This native prompt can open before the first world canvas exists. */
+:root[data-surface=game] .turn-phone[open] {
+  & .turn-phone__brand span {color:var(--folio-gilt);}
+  & .turn-phone__fullscreen {
+    background:var(--folio-sel);
+    color:var(--folio-night);
+    border-color:var(--folio-title);
+    box-shadow:var(--folio-bevel);
+    &:active {background:var(--folio-gilt);}
+  }
+}

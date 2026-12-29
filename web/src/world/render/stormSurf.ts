@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STORM_REEF } from './regionalSky';
 import { OCEAN_VERTEX } from './stormSea';
 
 const WISP = /* glsl */ `
@@ -93,15 +94,30 @@ function mistBanks(uniforms: Record<string, THREE.IUniform>) {
 
 function breakers(depth: (x: number,z: number) => number, uniforms: Record<string, THREE.IUniform>) {
   const anchors: number[] = [];
-  // Use wet cells facing actual cliffs. No collidable props or dry-bank particles.
-  for (let z=-107; z<54; z+=2.7) for (let x=-309; x<-93; x+=2.7) {
-    if (x > -157 && Math.abs(z-10) < 6) continue;
+  function add(x: number, z: number, cliff: boolean) {
     const d=depth(x,z);
-    if (d < .38 || d > 2.1) continue;
+    if (d < .38 || d > 2.1) return;
     const nx=depth(x-1,z)-depth(x+1,z), nz=depth(x,z-1)-depth(x,z+1);
     const length = Math.hypot(nx,nz);
-    if (length < .33) continue;
+    if (length < .33) return;
+    // Extra impacts only where a wet lip meets rock above the waterline.
+    if (cliff && (length < .65 || depth(x+2*nx/length,z+2*nz/length) > -.08)) return;
     for (let i=0; i<7; ++i) anchors.push(x,z,nx/length,nz/length);
+  }
+  const spacing=2.7, x0=-309, z0=-107;
+  for (let z=z0; z<54; z+=spacing) for (let x=x0; x<-93; x+=spacing) {
+    if (x > -157 && Math.abs(z-10) < 6) continue;
+    add(x,z,false);
+  }
+  // Stagger the second row over the storm core. Append it so the harbour
+  // keeps the original gl_InstanceID seeds, launch phases and trajectories.
+  const [cx,cz,rx,rz] = STORM_REEF;
+  for (let z=z0+spacing/2; z<cz+rz; z+=spacing) {
+    const v=(z-cz)/rz;
+    for (let x=x0+spacing/2; x<cx+rx; x+=spacing) {
+      const u=(x-cx)/rx;
+      if (u*u+v*v <= .41) add(x,z,true);
+    }
   }
   const plane = new THREE.PlaneGeometry(1,1);
   const geo = new THREE.InstancedBufferGeometry();

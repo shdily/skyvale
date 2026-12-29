@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as THREE from 'three';
+import { basisAsset, extensionsFor, installBasisFixture } from './hd-basis.mjs';
 
 const require = createRequire(import.meta.url);
 const { MeshoptEncoder } = require('meshoptimizer');
@@ -38,7 +39,7 @@ globalThis.Image = class {
   set src(_value) { queueMicrotask(() => this.onload()); }
 };
 globalThis.fetch = async input => {
-  const url = String(input);
+  const url = input.url ?? String(input);
   if (url.startsWith('blob:')) return nativeFetch(input);
   const data = files.get(url);
   assert(data, 'Unexpected URL ' + url);
@@ -50,7 +51,7 @@ function modules(tier) {
   const cache = new Map();
   function load(base, ref) {
     if (ref === 'three') return THREE;
-    if (ref.endsWith('?url')) return ref;
+    if (ref.endsWith('?url')) return basisAsset(ref);
     if (ref.startsWith('@/')) ref = join(project, 'src', ref.slice(2));
     if (!ref.startsWith('.') && !ref.startsWith(project)) return require(ref);
     const path = resolve(base, ref);
@@ -362,6 +363,55 @@ for (const failure of ['link', 'ground']) {
 assert.equal(listeners.size, 0);
 console.log('HD shader and runtime rejection pass');
 
+// One pool owns both LOD transfers, including reads of an already-open response.
+// Cancelled leases may stop waiting without interrupting other consumers.
+{
+  const fetchFixture = globalThis.fetch;
+  const signals = [], failures = [];
+  let aborted = 0, restarted = 0;
+  const report = error => failures.push(error);
+  try {
+    globalThis.fetch = async (_url, { signal, credentials, redirect }) => {
+      assert.equal(credentials, 'same-origin');
+      assert.equal(redirect, 'error');
+      assert(signal && !signal.aborted);
+      signals.push(signal);
+      const transfer = new Promise((_, reject) => signal.addEventListener('abort', () => {
+        aborted++;
+        reject(signal.reason);
+      }, { once: true }));
+      return signals.length === 1 ? transfer : { ok: true, arrayBuffer: () => transfer };
+    };
+    api.setHdFailureHandler(report);
+    api.configureHdRenderer(renderer, scene, camera);
+    const first = api.acquireHd('hero', scene), other = api.acquireHd('hero', scene);
+    const preflight = api.prepareHd('hero'), waiting = api.waitForHdActors();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(signals.length, 2);
+    first.release();
+    await first.ready;
+    assert.equal(aborted, 0);
+    api.disposeHdPool();
+    assert.equal(aborted, 2);
+    assert(!other.root.parent && !other.root.visible);
+
+    globalThis.fetch = async (input, { signal }) => {
+      assert(signal && !signal.aborted);
+      restarted++;
+      return fetchFixture(input);
+    };
+    api.setHdFailureHandler(report);
+    await Promise.all([other.ready, preflight, waiting, api.prepareHd('hero')]);
+    await api.waitForHdActors();
+    assert.equal(restarted, 2);
+    assert.equal(failures.length, 0);
+    console.log('HD transfer cancellation pass', { aborted, restarted });
+  } finally {
+    api.disposeHdPool();
+    globalThis.fetch = fetchFixture;
+  }
+}
+
 // Use the real stream with a synthetic elapsed clock. The renderer replaces its
 // extension registry on restore. A stale program must never be polled again.
 const { streamFor } = game.read('../../scene3d/manager/FrameStream');
@@ -490,10 +540,19 @@ if (process.argv[3]) {
   carrier.scale.setScalar(.72);
   testScene.add(carrier);
   const slope = (x, z) => 3 + .05 * (x - 6.5) + .02 * (z + 4.4);
+  let basis, compressed = 0;
   const testView = {
+    extensions: extensionsFor('etc'),
     capabilities: { maxTextureSize: 4096 },
     properties: { get: () => ({}) },
-    initTexture(texture) { assert(texture.image.width > 0); },
+    initTexture(texture) {
+      assert(texture.image.width > 0);
+      if (texture.isCompressedTexture) {
+        assert.equal(texture.format,THREE.RGB_ETC2_Format);
+        assert.equal(texture.mipmaps[0].width,texture.image.width);
+        compressed++;
+      }
+    },
     compile(root) {
       assert.equal(root.visible, false);
       for (const mesh of skins(root)) {
@@ -509,12 +568,27 @@ if (process.argv[3]) {
       const url = new URL(spec.url.split('/').map(encodeURIComponent).join('/'), baseURL).href;
       files.set(url, readFileSync(join(pack,spec.url)));
     }
+    if (!basis) {
+      // Choose native single-threaded Meshopt first. The worker fixture only
+      // simulates the Basis transcoder and never opens image pixels.
+      await hd.prepareHd(model.entityId);
+      basis = installBasisFixture();
+    }
     const actor = hd.acquireHd(model.entityId, carrier);
     assert(actor && !actor.root.visible);
     actor.setGroundSampler(slope);
     await actor.ready;
     const surfaces = skins(actor.root);
     assert(surfaces.length >= 2);
+    for (const mesh of surfaces) {
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        for (const key of ['map','normalMap','roughnessMap','metalnessMap','aoMap']) {
+          assert.equal(mat[key],mat.uniforms[key].value);
+          assert.equal(mat[key].colorSpace,key === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace);
+          if (mat[key].userData.mimeType === 'image/ktx2') assert(mat[key].isCompressedTexture);
+        }
+      }
+    }
     const feet = model.sockets.filter(name => /^socket_(sole|paw)_/.test(name));
     for (let frame = 0; frame < 9; ++frame) {
       carrier.scale.setScalar([.55, .72, 1][frame % 3]);
@@ -550,11 +624,15 @@ if (process.argv[3]) {
   }
   await hd.waitForHdActors();
   hd.disposeHdPool();
+  basis.restore();
+  assert.equal(basis.requests,compressed ? 2 : 0);
+  assert.equal(basis.textures,compressed);
   assert.equal(calls.size, 1 + loaded * 2);
   assert.equal(listeners.size, 0);
   assert(maxFootErrorM < .001, 'Idle foot error ' + maxFootErrorM + ' m');
   console.log('Installed pack CPU pass', {
     loaded, rigCount, clips, attachments, contacts, maxFootErrorM, requests: calls.size,
+    compressed, basisRequests: basis.requests, basisWorkers: basis.stops,
   });
 }
 

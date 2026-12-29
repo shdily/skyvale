@@ -457,5 +457,162 @@ if (process.argv.includes('--world')) {
   }
   assert.ok(checked>100000 && offscreen>1000);
   console.log(JSON.stringify({views:120,tests,hidden,checked,offscreen,totals}));
+  audit=null;
+  await shorelineQA(world,follow,terrain,water,macro.WATER_LEVEL,move,intersects);
   trees.dispose(); grove.dispose(); terrain.dispose();
+}
+
+// Independent oracle for the primary pass. For each pixel ray intersect the
+// whole water column between BOTH wave extrema, including dry atlas cells.
+// The mirror samples the mean plane. Its V is fractional-linear along this
+// segment, so checking the two endpoints covers every phase in between.
+async function shorelineQA(world,follow,terrain,water,L,move,intersects) {
+  const { ReflectionWindow,waterFootprint }=await import('../src/world/render/reflectionWindow.ts');
+  const { Shoreline }=await import('../src/world/render/shoreline.ts');
+  const { MAX_SWELL }=await import('../src/world/render/stormSea.ts');
+  const u=water.material.uniforms, ground=terrain.group.children[0];
+  const bounds=new T.Box3(new T.Vector3(-625.4,L-.4,-696.4),new T.Vector3(-61.6,L+.4,120.4));
+  const cells=waterFootprint(water,bounds,L,40);
+  const crop=new ReflectionWindow(), cut=new Shoreline(cells,L);
+  const target=new T.WebGLRenderTarget(896,504);
+  const vp=new T.Matrix4(), a=new T.Vector3(), b=new T.Vector3(), d=new T.Vector3();
+  const uv=new T.Vector4();
+  let width=1920,height=1080, mirror, seen, frames=0, pixels=0, blocked=0, clipped=0;
+  const cpu={...renderer,shadowMap:{autoUpdate:false},
+    state:{...renderer.state,viewport(){}},
+    getDrawingBufferSize(size){size.set(width,height);},
+    setRenderTarget(t){if(t?.scissor) seen=t;}, render(s,c){if(c!==follow) mirror=c;},
+  };
+  function draw() {
+    follow.updateMatrixWorld();
+    seen=undefined;
+    water.onBeforeRender(cpu,world,follow,water.geometry,water.material,null);
+    if (!seen) return;
+    ++frames;
+    target.setSize(seen.width,seen.height);
+    crop.begin(follow,L);
+    assert.ok(crop.includeBay(cells,u.uSquall.value>.001 ? MAX_SWELL : undefined));
+    crop.write(target);
+    const before=target.scissor.clone(), after=seen.scissor;
+    assert.equal(after.x,before.x); assert.equal(after.z,before.z);
+    assert.equal(after.y+after.w,before.y+before.w);
+    assert.ok(after.y>=before.y && after.w>0);
+    if (after.y>before.y) ++clipped;
+    return {before,after:after.clone()};
+  }
+  function retained() {
+    const {before,after}=draw();
+    assert.ok(before.equals(after),'uncertain depth must retain the entire original window');
+  }
+  function checkPixels(stride,sx=.5,sy=.5) {
+    const {before,after}=draw()??{};
+    if (!before || after.y===before.y) return;
+    const p=follow.projectionMatrix.elements, m=follow.matrixWorld.elements, eye=follow.position;
+    vp.multiplyMatrices(follow.projectionMatrix,follow.matrixWorldInverse);
+    const projection=u.uHarborProjection.value;
+    const lookup=q=>{
+      uv.set(q.x,-q.z,0,1).applyMatrix4(projection);
+      return uv.w>0 ? uv.y/uv.w : 0;
+    };
+    for (let j=0;j<height;j+=stride) for (let i=0;i<width;i+=stride) {
+      ++pixels;
+      const x=(2*(i+sx)/width-1+p[8])/p[0], y=(2*(j+sy)/height-1+p[9])/p[5];
+      d.set(m[0]*x+m[4]*y-m[8],m[1]*x+m[5]*y-m[9],m[2]*x+m[6]*y-m[10]);
+      if (d.y>=0) continue;
+      const start=Math.max(follow.near,(L+.03528-eye.y)/d.y);
+      const end=Math.min(follow.far,(L-.03528-eye.y)/d.y);
+      if (start>end) continue;
+      a.copy(eye).addScaledVector(d,start); b.copy(eye).addScaledVector(d,end);
+      if (Math.min(a.x,b.x)>-62 || Math.max(a.x,b.x)<-625 ||
+          Math.min(a.z,b.z)>120 || Math.max(a.z,b.z)<-696) continue;
+      const low=T.MathUtils.clamp(Math.min(lookup(a),lookup(b))-.22*.074,.002,.998);
+      if (Math.floor(low*seen.height-.5)>=after.y) continue;
+      ++blocked;
+      if (!intersects(eye,a,vp)) assert.fail('uncovered first bilinear tap at '+[i,j,eye.toArray(),a.toArray(),after.y]);
+    }
+  }
+  u.uSquall.value=0;
+  move.restoreGroundPosition(-65,-18,1.51);
+  move.frameHallEntrance(-.15,9.7,true);
+  world.updateMatrixWorld();
+  // A weather transition can leave the refined topology selected until
+  // terrain.update. Refuse to assume the calm triangle slopes in that gap.
+  if (water.geometry.drawRange.start) retained();
+  terrain.update(0,follow.position);
+  const opening=draw(), pose=follow.clone();
+  assert.equal(opening.before.w,260);
+  assert.ok(opening.after.y>=50 && opening.after.y<100);
+  assert.ok(mirror && seen.scissorTest);
+  checkPixels(1);
+  assert.ok(blocked>100000);
+  for (const x of [.001,.999]) for (const y of [.001,.999]) checkPixels(4,x,y);
+  for (const wave of [1e-8,.000999,.001,.001001,.12,.5,1]) {
+    u.uSquall.value=wave; terrain.update(0,follow.position); retained();
+  }
+  u.uSquall.value=0;
+  retained();
+  terrain.update(0,follow.position);
+  const originalFog=world.fog;
+  world.fog=new T.FogExp2(0x554433,.2);
+  for (const wet of [0,.4,1]) {
+    u.uWetnessAmount.value=wet;
+    assert.ok(draw().after.equals(opening.after));
+  }
+  world.fog=originalFog;
+  const sector=terrain.group.children[1];
+  for (const [o,k,v] of [[ground.material,'depthWrite',false],[ground.material,'transparent',true],
+    [ground.material,'side',T.BackSide],[sector,'visible',false],[sector.geometry.drawRange,'count',0],
+    [world,'overrideMaterial',ground.material],[sector.matrixWorld.elements,12,1],[water.material,'depthTest',false],
+    [water.matrixWorld.elements,13,L+.001],[water.geometry.drawRange,'start',3],
+    [ground.geometry.attributes.position,'version',1],[ground.geometry.index,'version',1],
+    [follow.projectionMatrixInverse.elements,0,999],[follow,'viewport',new T.Vector4(0,0,100,100)],
+    [cpu,'clippingPlanes',[new T.Plane()]],[cpu,'xr',{isPresenting:true}],
+    [cpu,'capabilities',{reverseDepthBuffer:true}],[cpu,'getRenderTarget',()=>({depthBuffer:false})]]) {
+    const saved=o[k];o[k]=v;retained();o[k]=saved;
+  }
+  assert.ok(draw().after.equals(opening.after));
+  follow.position.set(-78,6.4,29);follow.lookAt(-147,1,14);
+  retained();
+  for (const size of [[390,844],[844,390],[640,640],[2560,1080],[1920,1080]]) {
+    [width,height]=size;
+    follow.copy(pose);follow.aspect=width/height;follow.updateProjectionMatrix();
+    checkPixels(2);
+    for (let i=-3;i<=3;i++) {
+      follow.quaternion.copy(pose.quaternion);
+      follow.rotateZ(.073*i); follow.rotateY(-.02*i); follow.rotateX(.03*i);
+      follow.filmOffset=i; follow.updateProjectionMatrix();
+      checkPixels(6);
+    }
+    for(let i=0;i<36;i++) {
+      follow.position.copy(pose.position);
+      follow.position.y=L+[.001,.14,.3,3,7.54,20][i%6];
+      follow.rotation.set((i%5-2)*.27,i*Math.PI/18,(i%11)*.37,'YXZ');
+      follow.filmOffset=i%7-3;follow.fov=[36,49,78][i%3];
+      follow.near=[.05,.5,2][i%3];follow.updateProjectionMatrix();
+      checkPixels(11);
+    }
+  }
+  for (const x of [-48.001,-51,-54,-58,-61.99,-62,-62.01,-69,-76,-93,-110]) {
+    follow.copy(pose);follow.position.x=x;
+    checkPixels(6);
+    follow.position.y=L+.001;
+    const low=draw();
+    if (low) assert.ok(low.after.equals(low.before));
+  }
+  follow.copy(pose);follow.updateMatrixWorld();
+  assert.ok(draw().after.equals(opening.after));
+  const elapsed=[];
+  for(let i=0;i<100;++i) {
+    follow.position.x+=i%2?-.002:.002; follow.updateMatrixWorld();
+    crop.begin(follow,L);crop.includeBay(cells);crop.write(target);
+    const start=performance.now();
+    cut.trim(world,follow,water,target,width,height);
+    elapsed.push(performance.now()-start);
+    assert.ok(target.scissor.y>=50);
+  }
+  elapsed.sort((a,b)=>a-b);
+  const {before,after}=opening;
+  console.log(JSON.stringify({shoreline:{frames,clipped,pixels,blocked,before:before.toArray(),after:after.toArray(),
+    savedPixels:before.z*(before.w-after.w),medianMs:elapsed[50],p95Ms:elapsed[95]}}));
+  target.dispose();
 }

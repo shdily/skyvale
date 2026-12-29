@@ -17,18 +17,19 @@ interface ResidentLook {
   trim: string;
   hair: string;
   skin: string;
-  height: number;
+  /** Neutral eye line in metres above the feet. Hats do not change it. */
+  eyeHeight: number;
   hairStyle: 'bun' | 'crop' | 'long';
   prop: 'folio' | 'staff' | 'satchel';
 }
 
 const RESIDENTS: Record<string, ResidentLook> = {
-  'npc-turing':   { coat: '#217876', trim: '#d5b56e', hair: '#554637', skin: '#ffdcb7', height: 1.00, hairStyle: 'bun', prop: 'folio' },
-  'npc-neumann':  { coat: '#a73f46', trim: '#c09e6a', hair: '#32221e', skin: '#eda37a', height: 0.96, hairStyle: 'crop', prop: 'satchel' },
-  'npc-hebb':     { coat: '#2b6091', trim: '#a2c0ab', hair: '#b4b1a1', skin: '#db956d', height: 1.04, hairStyle: 'long', prop: 'folio' },
-  'npc-shannon':  { coat: '#208969', trim: '#c4c193', hair: '#4e2c25', skin: '#fac69b', height: 0.94, hairStyle: 'crop', prop: 'staff' },
-  'npc-ada':      { coat: '#8450ac', trim: '#c89182', hair: '#6e3d32', skin: '#ffcca1', height: 0.98, hairStyle: 'long', prop: 'satchel' },
-  'npc-zero':     { coat: '#b86a30', trim: '#d7c28d', hair: '#575458', skin: '#eaa77b', height: 1.08, hairStyle: 'bun', prop: 'staff' },
+  'npc-turing':   { coat: '#217876', trim: '#d5b56e', hair: '#554637', skin: '#ffdcb7', eyeHeight: 1.64, hairStyle: 'bun', prop: 'folio' },
+  'npc-neumann':  { coat: '#a73f46', trim: '#c09e6a', hair: '#32221e', skin: '#eda37a', eyeHeight: 1.60, hairStyle: 'crop', prop: 'satchel' },
+  'npc-hebb':     { coat: '#2b6091', trim: '#a2c0ab', hair: '#b4b1a1', skin: '#db956d', eyeHeight: 1.68, hairStyle: 'long', prop: 'folio' },
+  'npc-shannon':  { coat: '#208969', trim: '#c4c193', hair: '#4e2c25', skin: '#fac69b', eyeHeight: 1.58, hairStyle: 'crop', prop: 'staff' },
+  'npc-ada':      { coat: '#8450ac', trim: '#c89182', hair: '#6e3d32', skin: '#ffcca1', eyeHeight: 1.62, hairStyle: 'long', prop: 'satchel' },
+  'npc-zero':     { coat: '#b86a30', trim: '#d7c28d', hair: '#575458', skin: '#eaa77b', eyeHeight: 1.72, hairStyle: 'bun', prop: 'staff' },
 };
 
 class FigureParts {
@@ -91,6 +92,7 @@ export class NpcNode {
   private readonly marker: THREE.Mesh;
   private readonly markerMat = relicPaint('bronze', '#eac17b', '#c27626', 0.62);
   private readonly markerY: number;
+  private readonly eyeHeight: number;
   private readonly direction = new THREE.Vector3();
   private clock = 0;
   private exposition = 0;
@@ -98,6 +100,7 @@ export class NpcNode {
 
   constructor(readonly def: WorldNpcDef, private reduceMotion: boolean, compact = false, ground = sampleContinentHeight) {
     const look = RESIDENTS[def.id] ?? RESIDENTS['npc-turing'];
+    this.eyeHeight = look.eyeHeight;
     const groundY = ground(def.position[0], def.position[2]);
     this.group.name = def.id;
     this.group.position.set(def.position[0], groundY, def.position[2]);
@@ -112,7 +115,6 @@ export class NpcNode {
         if (object instanceof THREE.Mesh) object.userData.npcId = def.id;
       }), () => { /* Reported by the world asset barrier. */ });
     } else {
-      this.bodyRoot.scale.setScalar(1.11*look.height);
       const style = look.hairStyle === 'crop' ? 'reef' : look.hairStyle === 'bun' ? 'rowan'
         : look.prop === 'satchel' ? 'clover' : 'dusk';
       const palette = { ...palettes[style], skin: look.skin, hair: look.hair, trim: look.trim,
@@ -156,8 +158,16 @@ export class NpcNode {
       }
       if (!this.head.children.some(child => child instanceof THREE.Mesh)) throw Error('Missing resident sculpt');
     }
-    this.markerY = packed ? packed.heightM + .39 : 3.27 * look.height;
-    this.labelAnchor.set(def.position[0], groundY + this.markerY + .41 * look.height, def.position[2]);
+    // Fit the neutral eye once. The packed avatar exposes its authored eye
+    // offset while loading. Keep world position, foot IK and both LODs together.
+    const neutralEye = this.eyePosition(new THREE.Vector3()).y - groundY;
+    if (!(neutralEye > 0)) throw new Error('Missing resident eye anchor');
+    const scale = look.eyeHeight / neutralEye;
+    this.bodyRoot.scale.setScalar(scale);
+    if (!packed) this.head.updateWorldMatrix(true, false);
+    const crown = packed ? packed.heightM * scale : new THREE.Box3().setFromObject(this.head).max.y - groundY;
+    this.markerY = crown + .38;
+    this.labelAnchor.set(def.position[0], groundY + this.markerY + .38, def.position[2]);
     this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.149), this.markerMat);
     this.marker.scale.y = 1.31;
     this.marker.position.y = this.markerY;
@@ -194,6 +204,7 @@ export class NpcNode {
       this.hd.cancelGesture();
       return;
     }
+    this.bodyRoot.scale.y = this.bodyRoot.scale.x;
     this.head.rotation.z = 0;
     this.head.rotation.x = 0;
     this.gaze.scale.y = 1;
@@ -226,7 +237,11 @@ export class NpcNode {
         this.rightArm.rotation.x = 0.035 * Math.sin(this.clock * 1.4 + 1.1) - 0.62 * emphasis;
         this.rightArm.rotation.z = 0.245 + this.exposition * 0.15 + 0.16 * emphasis;
         this.head.rotation.z = 0.025 * Math.sin(this.clock * 0.77) + 0.05 * emphasis;
-        this.head.rotation.x = .05 + .022 * breath + .095 * emphasis;
+        const pitch = talking && playerEye ? THREE.MathUtils.clamp(Math.atan2(
+        this.group.position.y + this.eyeHeight - playerEye.y,
+        Math.max(.8, Math.hypot(playerEye.x - this.group.position.x, playerEye.z - this.group.position.z)),
+      ), -.27, .29) : .05;
+      this.head.rotation.x = THREE.MathUtils.lerp(.05, pitch, this.exposition) + .022 * breath + .095 * emphasis;
         const blink = Math.abs(((this.clock + this.def.position[0] * .01 + 4) % 4.2) - 2);
         this.gaze.scale.y = .78 + .22 * THREE.MathUtils.smoothstep(blink, .052, .098);
         this.lids.visible = blink < .052;

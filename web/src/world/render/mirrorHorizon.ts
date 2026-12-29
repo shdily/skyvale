@@ -60,7 +60,7 @@ export class MirrorHorizon {
     this.indexRevision = this.index?.version;
   }
 
-  private completeSurface(scene: THREE.Scene, camera: THREE.Camera) {
+  completeSurface(scene: THREE.Scene, camera: THREE.Camera) {
     const { ground, position, index } = this;
     const root = ground.parent, material = ground.material;
     if (scene.overrideMaterial || !scene.visible || !root?.visible || root.parent !== scene ||
@@ -122,19 +122,29 @@ export class MirrorHorizon {
     return true;
   }
 
-  // Only the immutable, wind-expanded boxes owned by groveTiles enter here.
+  get proofVersion() { return this.version; }
+
+  ownsSector(mesh: THREE.Mesh) {
+    return mesh.parent === this.ground.parent && mesh.geometry.index === this.index &&
+      mesh.geometry.attributes.position === this.position && mesh.material === this.ground.material &&
+      mesh.matrixWorld.equals(identity);
+  }
+
+  // Only immutable grove and terrain block boxes enter this cache.
   // A crop or rotation never narrows the tested cone. Only the actual eye,
   // oblique plane and depth precision matter for the cached decision.
   hides(box: THREE.Box3) {
     const saved = this.decisions.get(box);
     if (saved === this.version) return true;
     if (saved === -this.version) return false;
-    const blocked = this.occluded(box);
+    const blocked = this.hidesTransient(box);
     this.decisions.set(box,blocked ? this.version : -this.version);
     return blocked;
   }
 
-  private occluded({min,max}: THREE.Box3) {
+  // The meadow reuses a single box across translated blocks and tile seams.
+  // It must never read or write a decision indexed by object identity.
+  hidesTransient({min,max}: THREE.Box3) {
     const {eye,xs,zs} = this;
     const dx = Math.max(min.x-eye.x,eye.x-max.x), dz = Math.max(min.z-eye.z,eye.z-max.z);
     const front = Math.max(dx,dz);
@@ -154,30 +164,81 @@ export class MirrorHorizon {
     const approach = (x ? n.x : n.z)*sign + Math.min(cross*a,cross*b) + n.y*low;
     if (!(approach*front+this.eyeDistance > clearance)) return false;
     const start = (clearance-this.eyeDistance)/approach;
+    const ds=scan.distances, count=scan.count;
+    // A valid crossing needs two different rows, the first above the ground
+    // and a later one below. Distances increase even on the displaced grid.
+    if (count < 2 || start > ds[count-2] || start >= front-clearance) return false;
     const length = Math.sqrt(1+Math.max(a*a,b*b)+Math.max(low*low,high*high));
     const stop = Math.min(front-clearance,1/(1/front+this.depthGuard*length));
+    let firstRow = 0;
+    while (firstRow+8 < count && ds[firstRow+7] < start) firstRow+=8;
+    while (ds[firstRow] < start) firstRow++;
+    if (ds[firstRow+1] >= stop) return false;
     const step = x ? xs.axis.length*3 : 3;
     const xyz = this.position.array;
+    const {scale,bins,axis} = across;
+    const lastBin = bins.length-1, lastCell = axis.length-2;
     let above = false;
-    for (let k=0; k<scan.count; k++) {
-      const d = scan.distances[k];
-      if (d < start) continue;
+    for (let k=firstRow; k<count; k++) {
+      const d = ds[k];
       if (d >= stop) break;
       const lo = offset+a*d-clearance, hi = offset+b*d+clearance;
       if (lo < across.first || hi > across.end) break;
-      const first = across.cell(lo), base = scan.bases[k];
-      const limit = eye.y+(above ? high*d+clearance : low*d-clearance);
+      // Same lookup as axisLookup.cell. The coordinate is already clipped.
+      let first = bins[Math.min(lastBin,(lo-across.first)*scale) >>> 0];
+      while (first < lastCell && lo >= axis[first+1]) first++;
       // Include both endpoints of every edge touched by the cone.
-      for (let i=first; ; i++) {
-        const y = xyz[base+i*step];
-        if (!(above ? y > limit : y < limit)) break;
-        if (i > first && across.axis[i] >= hi) {
-          if (above) return true;
-          above = true;
-          break;
+      const base = scan.bases[k]+first*step;
+      if (above) {
+        const limit = eye.y+(high*d+clearance);
+        if (!(xyz[base] > limit)) continue;
+        for (let i=first+1,j=base+step; xyz[j] > limit; i++,j+=step) {
+          if (axis[i] >= hi) return true;
+        }
+      } else {
+        const limit = eye.y+(low*d-clearance);
+        if (!(xyz[base] < limit)) continue;
+        for (let i=first+1,j=base+step; xyz[j] < limit; i++,j+=step) {
+          if (axis[i] >= hi) { above=true; break; }
         }
       }
     }
     return false;
+  }
+}
+
+// A reflected pass gets its proof only after Reflector has installed the
+// oblique projection. Scope it to the actual render, including nested draws.
+// A second renderer can prepare the same grid for a different eye. If it
+// does, drop the old proof instead of applying a different cone to the caller.
+export class MirrorPass {
+  private static readonly active = new WeakMap<THREE.WebGLRenderer,MirrorPass | undefined>();
+  private renderer?: THREE.WebGLRenderer;
+  private scene?: THREE.Scene;
+  private camera?: THREE.Camera;
+  private horizon?: MirrorHorizon;
+  private previous?: MirrorPass;
+  private revision = 0;
+
+  begin(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, horizon?: MirrorHorizon) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.horizon = horizon;
+    this.revision = horizon?.proofVersion ?? 0;
+    this.previous = MirrorPass.active.get(renderer);
+    MirrorPass.active.set(renderer,this);
+  }
+
+  static current(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    const pass = MirrorPass.active.get(renderer);
+    if (pass && pass.scene === scene && pass.camera === camera && !scene.overrideMaterial &&
+        pass.horizon?.proofVersion === pass.revision) return pass.horizon;
+  }
+
+  end() {
+    if (!this.renderer) return;
+    MirrorPass.active.set(this.renderer,this.previous);
+    this.renderer = this.scene = this.camera = this.horizon = this.previous = undefined;
   }
 }

@@ -44,7 +44,7 @@ try {
     },touch);
     await page.goto(new URL('#/world',url).href);
     await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.portalScene && window.__worldPerf.active>0);
-    for(const {id,name:title,entryX:x,entryZ:z,entryYaw:yaw} of portals){
+    for(const {id,name:title,entryX:x,entryZ:z,entryYaw:yaw,sectorId} of portals){
       const name=profile+'-'+(touch?'touch':'mouse')+'-'+id;
       const shot=label=>page.screenshot({path:join(out,name+'-'+label+'.png')});
       await page.evaluate(([x,z,yaw])=>window.__worldPlacePlayer(x,z,yaw,.12,6),[x+7*Math.sin(yaw),z+7*Math.cos(yaw),yaw]);
@@ -100,16 +100,28 @@ try {
           if(touch)assert.ok(run.notice.top>viewport.height*.79);
         }
         assert.ok(!run.post.realm && run.post.label?.includes('封印未解'));
-        assert.ok(run.feedback.some(t=>/先实践|需先|封印/.test(t)),JSON.stringify(run.feedback));
+        assert.ok(run.feedback.some(t=>/先解开通往目标区域的渡门|需先点亮|封印/.test(t)),JSON.stringify(run.feedback));
       }
       run.back=await move('s',6.4);
       assert.ok(!run.back.realm && run.back.along>=6.3);
       if(flag!=='--baseline'){
         const activate=loc=>touch?loc.tap({timeout:4000}):loc.click({timeout:4000});
         await activate(page.locator('.chart-shortcut'));
-        await activate(page.locator('.world__log-switch button:last-child'));
+        await activate(page.locator('.world__log-switch').getByRole('button',{name:'手记',exact:true}));
         const log=page.locator('#travel-log');
         await activate(log.locator('.world__log-item').filter({hasText:title}).first());
+        // A character walking up to a portal and a traveller jumping to its
+        // region have independent locks. A fresh journal must respect both.
+        if(profile==='new' && sectorId!=='sector-start'){
+          await page.getByText('先解开通往目标区域的渡门。',{exact:true}).last().waitFor({state:'visible',timeout:4000});
+          assert.ok(await log.isVisible());
+          run.denied=await page.evaluate(id=>window.portalAt(id),id);
+          assert.ok(!run.denied.realm && Math.abs(run.denied.along-run.back.along)<.05 &&
+            Math.abs(run.denied.across-run.back.across)<.05,JSON.stringify(run.denied));
+          await activate(log.getByRole('button',{name:'关闭旅图',exact:true}));
+          await log.waitFor({state:'detached',timeout:4000});
+          continue;
+        }
         await log.waitFor({state:'detached',timeout:4000});
         await page.waitForTimeout(420);
         run.arrival=await page.evaluate(id=>window.portalAt(id),id);
@@ -121,6 +133,10 @@ try {
     await page.close();
   }
   assert.equal(report.runs.length,12);
+  if(flag!=='--baseline'){
+    assert.equal(report.runs.filter(run=>run.denied).length,6);
+    assert.equal(report.runs.filter(run=>run.arrival).length,6);
+  }
   assert.deepEqual(report.errors,[]);
 } finally {
   await browser.close();

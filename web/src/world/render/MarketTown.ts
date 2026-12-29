@@ -6,8 +6,10 @@ import { canal, paddleWheel } from './townCanal';
 import { guild } from './townGuild';
 import { greenhouse } from './townGreenhouse';
 import { MarketClock } from './marketClock';
-import { gardenCrown, gardenBranch } from './painterly/gardenTrees';
+import { cityLinden } from './painterly/cityLindens';
+import { cityPlanter } from './painterly/cityPlanters';
 import { GardenQuarter } from './gardenQuarters';
+import { MarketShell } from './marketShell';
 import { belfry, bellRoof, marketFront } from './marketArchitecture';
 import { gateBell, gateBanners } from './marketOrnament';
 import * as THREE from 'three';
@@ -238,19 +240,12 @@ function blades(c:Craft){
 }
 
 function linden(c:Craft,x:number,z:number,id:number){
-  const foliage=id%4===1?['#e07257','#eea469','#ffc56b']:['#40724f','#729842','#a3bf58'];
-  c.column(slate,x,.36,z,.966,.718,STONE);
-  c.column('#f0ca97',x,.751,z,1.01,.17,STONE);
-  c.column('#556642',x,.86,z,.817,.077);
-  gardenBranch(c,oak,[x,.81,z],[x,5.47,z],.63,.37);
-  gardenCrown(c,foliage[0],x,5.47,z,2.89,2.01,2.85);
-  for(let i=0;i<6;i++){
-    const dx=Math.cos(i*2.4+id),dz=Math.sin(i*2.4+id),level=5.17+(i%3)*.68;
-    gardenBranch(c,oak,[x,3.92,z],[x+dx*1.59,level,z+dz*1.59],.146,.052);
-    gardenCrown(c,foliage[1+i%2],x+dx*1.51,level,z+dz*1.46,1.46,1.58,1.42);
-    if(!c.compact)c.jewel('#ffc258',x+dx*2.11,level-.97,z+dz*2.17,.249);
-  }
-  gardenCrown(c,foliage[2],x,7.01,z,1.9,1.71,1.85);
+  const foliage=id%4===1?['#ab453c','#d7643e','#ee9760','#ffc56b']:
+    ['#235e4e','#398552','#70a653','#a9cb62'];
+  const soil=.67;
+  cityPlanter(c,c,{x,z,r:.924,soil,seed:id,bark:oak,kind:'market'});
+  cityLinden(c,c,{x,z,seed:id,soil,split:3.12,height:8.74,reach:3.1,radius:.241,
+    colors:foliage,bark:oak,form:'market'});
 }
 
 export class MarketTown {
@@ -278,23 +273,24 @@ export class MarketTown {
       this.group.add(mesh);
       return mesh;
     };
-    const batch=(name:string,build:(c:Craft)=>void,casts=true)=>{
-      const c=new Craft(compact);
+    const batch=(name:string,build:(c:Craft)=>void,casts=true,c:Craft=new Craft(compact))=>{
       build(c);
       return attach(name,c,casts);
     };
+    // Only these self-contained static batches can hide their own faces.
+    const shell=(name:string,build:(c:Craft)=>void)=>batch(name,build,true,new MarketShell(compact));
     batch('石板街',c=>c.box('#dcc7ab',0,-.15,0,MARKET.halfX*2,.3,MARKET.halfZ*2,ROAD),false);
     yield;
-    batch('帆门',gate);
+    shell('帆门',gate);
     yield;
     batch('钟楼',tower);
     this.clock=new MarketClock((name,build,casts)=>this.hands=batch(name,build,casts));
     this.hands.position.y=BELL_LIFT;
     yield;
-    batch('茶亭',pavilion);
-    batch('泉池',fountain);
+    shell('茶亭',pavilion);
+    shell('泉池',fountain);
     yield;
-    batch('磨坊',mill);
+    shell('磨坊',mill);
     this.rotor=batch('风帆',blades);
     this.rotor.userData.dynamicMatrix=true;
     this.rotor.position.set(-32,10.13,28.68);
@@ -305,12 +301,12 @@ export class MarketTown {
         for(const shop of SHOPS)if(shop.x*a>0 && shop.z*b>0)marketFront(c,shop);
       });
       yield;
-      batch('市摊',c=>{
+      shell('市摊',c=>{
         for(const cart of STALLS)if(cart.x*a>0 && cart.z*b>0)stall(c,cart);
       });
       yield;
     }
-    batch('帆旗',c=>FESTOONS.forEach((x,i)=>festoon(c,x,i)));
+    shell('帆旗',c=>FESTOONS.forEach((x,i)=>festoon(c,x,i)));
     yield;
     const trees=new GardenQuarter(compact,plots);
     LINDENS.forEach(([x,z],i)=>linden(trees,x,z,i));

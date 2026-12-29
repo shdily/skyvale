@@ -22,7 +22,9 @@ import {
   type SanctuaryId,
 } from '@/world/rpg/sanctuaries';
 import { type GymProgressBook } from '@/world/rpg/gymChallenge';
-import { ITEM_STACK_MAX, addItem, countItem, createStartingInventory, isItemId, itemById, readHeldItems, readInventory, removeItem } from '@/world/state/items';
+import { ITEM_STACK_MAX, addItem, countItem, createStartingInventory, isItemId, itemById, readHeldItems, readInventory, removeItem, type ItemId } from '@/world/state/items';
+import { readTradeLedger, type TradeLedger } from '@/world/state/tradeLedger';
+import { SECRET_SITES } from '@/world/graph/secretSites';
 import { BOND_MAX, checkAchievements, type AchievementDef } from '@/world/state/achievements';
 import { advanceDaily, normalizeDaily, todayKey, type DailyEventKind, type DailyQuestDef, type DailyState } from '@/world/state/dailyQuests';
 // ── 自持久化 rpg 模块的状态类型（gameState 只声明类型 + 原样透传，不迁移、不改写）──
@@ -85,6 +87,9 @@ export interface GamePersist {
   habitatVisits: VisitScore;
   hallSeals: HallProgress;
   windSignals: number;
+  skyStamps?: number;
+  /** Stable discoveries. Order doubles as the field notes timeline. */
+  secrets?: string[];
   sanctuaries: Partial<Record<SanctuaryId, SanctuaryProgress>>;
   relics: Record<string, boolean>;
   knowledge: KnowledgeProgress;
@@ -98,6 +103,7 @@ export interface GamePersist {
   competitionBest: number;
   /** 道具背包（道具 id → 数量）。可选，旧存档缺省视为空，保证迁移兼容。 */
   inventory?: Record<string, number>;
+  trade?: TradeLedger;
   /** 伙伴随身持有道具（companionId → itemId）。可选。 */
   heldItems?: Record<string, string>;
   /** 日常任务状态（东八区每日 0 点刷新）。可选，旧存档缺省视为全新当日。 */
@@ -150,9 +156,9 @@ export interface GamePersist {
 const KNOWN_GAME_KEYS: ReadonlySet<string> = new Set<string>([
   'xp', 'cores', 'discovered', 'litRuins', 'legacyGateAccess', 'quizSolved', 'defeatedEnemies', 'talkedNpcs', 'upgrades',
   'companions', 'activeCompanion', 'battleOrder', 'fieldTrials', 'habitatVisits', 'hallSeals',
-  'windSignals', 'sanctuaries', 'relics', 'knowledge', 'legacyLearningPath', 'companionTraining',
+  'windSignals', 'skyStamps', 'secrets', 'sanctuaries', 'relics', 'knowledge', 'legacyLearningPath', 'companionTraining',
   'evolutionStages', 'studies', 'forgettingTrialPassed', 'weekly', 'competitionBest',
-  'inventory', 'heldItems', 'daily', 'achievements', 'bond', 'winStreak', 'bestWinStreak',
+  'inventory', 'trade', 'heldItems', 'daily', 'achievements', 'bond', 'winStreak', 'bestWinStreak',
   'petPark', 'gymBadges', 'gymProgress', 'petDex',
   // 自持久化模块字段（只透传，不迁移）
   'petStatus', 'petInteraction', 'petQuest', 'petTraining', 'bondSystem', 'roster', 'travellerId', 'ridgeStamps', 'townLife',
@@ -295,6 +301,17 @@ function notify(): void {
   listeners.forEach((fn) => fn());
 }
 
+const discoverySites = new Map(SECRET_SITES.map(site => [site.id, site]));
+function readDiscoveries(data: unknown): string[] {
+  if (!Array.isArray(data)) return [];
+  const seen = new Set<string>();
+  for (const id of data) {
+    if (typeof id === 'string' && discoverySites.has(id)) seen.add(id);
+    if (seen.size === SECRET_SITES.length) break;
+  }
+  return Array.from(seen);
+}
+
 function emptyGamePersist(): GamePersist {
   return {
     ...readRuinProgress({}),
@@ -310,6 +327,8 @@ function emptyGamePersist(): GamePersist {
     habitatVisits: {},
     hallSeals: {},
     windSignals: 0,
+    skyStamps: 0,
+    secrets: [],
     sanctuaries: {},
     relics: {},
     knowledge: {},
@@ -320,6 +339,7 @@ function emptyGamePersist(): GamePersist {
     weekly: null,
     competitionBest: 0,
     inventory: createStartingInventory(),
+    trade: readTradeLedger(),
     heldItems: {},
     daily: emptyDailyState(),
     achievements: {},
@@ -409,6 +429,8 @@ export function readGame(): GamePersist {
       habitatVisits,
       hallSeals: readHallProgress(parsed.hallSeals),
       windSignals: readWind(parsed.windSignals),
+      skyStamps: Number.isInteger(parsed.skyStamps) && (parsed.skyStamps ?? -1) >= 0 && (parsed.skyStamps ?? 128) <= 127 ? parsed.skyStamps : 0,
+      secrets: readDiscoveries(parsed.secrets),
       sanctuaries,
       relics,
       knowledge,
@@ -421,6 +443,7 @@ export function readGame(): GamePersist {
       competitionBest: Number.isFinite(parsed.competitionBest) ? Math.max(0, Math.min(100, parsed.competitionBest!)) : 0,
       // 道具背包：旧存档无该字段时默认为空（新档在 emptyGamePersist 里发放初始道具）。
       inventory: readInventory(parsed.inventory),
+      trade: readTradeLedger(parsed.trade),
       heldItems: readHeldItems(parsed.heldItems),
       // 日常任务/成就/养成：旧存档缺省即迁移为当日全新状态或空记录。
       daily: normalizeDaily(parsed.daily, todayKey()),
@@ -690,7 +713,14 @@ export function captureWildCompanion(id: HabitatId, proof: WildCaptureProof): bo
   return recruitCompanion(game, habitat.petId, true);
 }
 
-/* ------------------------------------------- 灵契博物志（dex-dev） */
+function fullStackMessage(item: ItemId): string {
+  return `「${itemById(item)?.name ?? '道具'}」已满。请到伙伴中心的商店，在「整理行囊」中${playtest ? '移出' : '卖出'} 1 件。`;
+}
+
+function rewardOverflow(cores: number, xp: number): string | undefined {
+  if (!Number.isSafeInteger(xp)) return '经验将超出存档上限，奖励尚未领取。';
+  if (!Number.isSafeInteger(cores)) return '碎片将超出存档上限，请先在商店购买补给。';
+}
 
 export function claimTreasure(action: TreasureAction): import('@/world/rpg/treasure').TreasureResult {
   // Re-read after the last tap. A receipt and its items must be saved together.
@@ -698,15 +728,21 @@ export function claimTreasure(action: TreasureAction): import('@/world/rpg/treas
   const result = applyTreasure(game.treasure, action);
   if (!result.ok) return result;
   const { cores, xp, item } = result.reward;
+  const reject = (message: string) => ({
+    ok: false, progress: readTreasure(game.treasure), reward: { cores: 0, xp: 0 }, message,
+  });
   if (item && countItem(game.inventory, item) >= ITEM_STACK_MAX) {
-    return { ok: false, progress: readTreasure(game.treasure), reward: { cores: 0, xp: 0 },
-      message: '这件道具已满，整理行囊后再来领取吧。' };
+    return reject(fullStackMessage(item) + (action.kind === 'flight' ? '整理后请重新穿环。' : '整理后可再领取。'));
   }
-  game.treasure = result.progress;
+  // A pending achievement can pay on the same tap. Validate the whole
+  // settlement on this detached record before publishing any receipt.
   game.cores += cores;
   game.xp += xp;
-  if (item) game.inventory = addItem(game.inventory, item, 1);
   settleProgress(game);
+  const overflow = rewardOverflow(game.cores, game.xp);
+  if (overflow) return reject(overflow);
+  game.treasure = result.progress;
+  if (item) game.inventory = addItem(game.inventory, item, 1);
   writeGame(game);
   return result;
 }
@@ -715,29 +751,44 @@ export function claimTreasure(action: TreasureAction): import('@/world/rpg/treas
 // at hand-in so a second tap cannot redeem a stale daily receipt.
 export function finishCommission(proof:Proof) {
   const game=readGame();
+  if(proof.job==='exchange' && countItem(game.inventory,proof.item)>=ITEM_STACK_MAX) {
+    return {ok:false,message:fullStackMessage(proof.item)+'集市券未扣除。'};
+  }
+  // Keep paid dates, stamps and ingredients in a draft until all rewards fit.
   const book=readTownLife(game.townLife);
   const result=completeCommission(book,proof,todayKey(),visitRecord(game));
   if (!result.ok)return result;
-  game.townLife=book;
   if(result.reward) {
     const {item,cores,xp}=result.reward;
+    if(proof.job!=='exchange' && item && countItem(game.inventory,item)>=ITEM_STACK_MAX) {
+      const retry=proof.job==='courier'?'整理后请重新送信。':'材料未扣除，整理后可重新交付。';
+      return {ok:false,message:fullStackMessage(item)+retry};
+    }
+    if(book.tickets>readTownLife(book).tickets) {
+      return {ok:false,message:'集市券将超出上限，请先到双城手册的「换物」页兑换，再来交付。'};
+    }
     game.cores+=cores;
     if(xp)game.xp=Math.max(game.xp,getGameSnapshot().xp)+xp;
+    const overflow=rewardOverflow(game.cores,game.xp);
+    if(overflow)return {ok:false,message:overflow};
     if(item)game.inventory=addItem(game.inventory,item,1);
   }
+  game.townLife=book;
   writeGame(game);
   return result;
 }
+
+/* ------------------------------------------- 灵契博物志（dex-dev） */
 
 /**
  * 记录一次野外遭遇：图鉴点亮「已遇到」并累计次数。
  * 遭遇生成逻辑在 world/rpg/wildEncounter.ts，本函数只负责持久化。
  * @returns isNew 是否首次遇到（UI 可弹「新条目」提示）。
  */
-export function recordWildSighting(speciesId: string, outdoors=false): { ok: boolean; isNew: boolean } {
+export function recordWildSighting(speciesId: string, outdoors = false, level?: number): { ok: boolean; isNew: boolean } {
+  if (!expandedSpeciesById(speciesId)) return { ok: false, isNew: false };
   const game = readGame();
-  const result = markSeen(game.petDex ?? emptyDexState(), speciesId);
-  if (result.state === game.petDex) return { ok: false, isNew: false };
+  const result = markSeen(game.petDex ?? emptyDexState(), speciesId, Date.now(), level);
   game.petDex = result.state;
   if (outdoors) {
     const book=game.townLife ??= readTownLife();
@@ -781,12 +832,18 @@ export function claimDexMilestone(milestoneId: string): {
   const game = readGame();
   const claimed = claimMilestone(game.petDex ?? emptyDexState(), milestoneId);
   if (!claimed) return { ok: false, reason: '里程碑不存在、未达成或已领取' };
+  const { itemId, itemCount } = claimed.reward;
+  if (itemId && itemCount && countItem(game.inventory, itemId) + itemCount > ITEM_STACK_MAX) {
+    return { ok: false, reason: fullStackMessage(itemId) + '整理后可再领取。' };
+  }
+  const overflow = rewardOverflow(game.cores + claimed.reward.cores, game.xp);
+  if (overflow) return { ok: false, reason: overflow };
   game.petDex = claimed.state;
   game.cores += claimed.reward.cores;
   let grantedItem: string | undefined;
-  if (claimed.reward.itemId && claimed.reward.itemCount) {
-    game.inventory = addItem(game.inventory, claimed.reward.itemId, claimed.reward.itemCount);
-    grantedItem = itemById(claimed.reward.itemId)?.name;
+  if (itemId && itemCount) {
+    game.inventory = addItem(game.inventory, itemId, itemCount);
+    grantedItem = itemById(itemId)?.name;
   }
   writeGame(game);
   return { ok: true, coresGained: claimed.reward.cores, grantedItem };
@@ -806,6 +863,62 @@ export function finishHabitatVisit(request: VisitRequest, answers: readonly numb
   game.xp += 20;
   writeGame(game);
   return reward;
+}
+
+/** One seal per island. Check the latest save before paying, including on
+ * return from a restored checkpoint or a second visit via a waypoint. */
+export function discoverSkyIsland(stamp:number) {
+  if (!Number.isInteger(stamp) || stamp<=0 || stamp>64 || (stamp & (stamp-1))) return;
+  const game=readGame();
+  if (((game.skyStamps ?? 0) & stamp) !== 0) return;
+  game.skyStamps=(game.skyStamps ?? 0) | stamp;
+  const complete=game.skyStamps===127;
+  const xp=complete?90:15, cores=complete?65:5;
+  game.xp+=xp;
+  game.cores+=cores;
+  writeGame(game);
+  return {xp,cores,complete};
+}
+
+const discoveryGift = {
+  prism: 'frostbud', beacon: 'emberroot', trail: 'sunberry',
+  garden: 'mistleaf', chime: 'starcap', pond: 'tidesalt',
+} as const;
+
+export type DiscoveryReceipt = {
+  first: boolean;
+  regionComplete: boolean;
+  allComplete: boolean;
+  text: string;
+};
+export function finishDiscovery(id: string): DiscoveryReceipt {
+  // Validate against the catalogue and the latest persistent record. A replay
+  // is always allowed, but cannot double-pay even on a stale dialog callback.
+  const site = discoverySites.get(id);
+  const game = readGame();
+  const visited = game.secrets ?? [];
+  const reject = (text: string) => ({ first:false, regionComplete:false, allComplete:false, text });
+  if (!site) return reject('这里的线索已随风散去。');
+  if (visited.includes(id)) return reject(site.name + ' · 已收录，随时可以再来。');
+  const next = [...visited, id];
+  const regionComplete = SECRET_SITES.every(p => p.region !== site.region || next.includes(p.id));
+  const allComplete = next.length === SECRET_SITES.length;
+  const xp = 18 + (regionComplete ? 42 : 0) + (allComplete ? 160 : 0);
+  const item = discoveryGift[site.kind];
+  const stacks = countItem(game.inventory,item);
+  const extra = stacks >= ITEM_STACK_MAX ? 4 : 0;
+  const cores = 6 + extra + (regionComplete ? 30 : 0) + (allComplete ? 120 : 0);
+  game.xp += xp;
+  game.cores += cores;
+  game.secrets = next;
+  if (!extra) game.inventory = addItem(game.inventory,item,1);
+  settleProgress(game);
+  const overflow = rewardOverflow(game.cores,game.xp);
+  if (overflow) return reject(overflow);
+  writeGame(game);
+  const note = allComplete ? '集齐全部奇遇' : regionComplete ? '此地六枚印章集齐' : site.name;
+  const gift = extra ? '材料已满，折合 4 枚计入晶核' : itemById(item)!.name + ' ×1';
+  return { first:true, regionComplete, allComplete, text:note+' · 经验 +'+xp+' · 晶核 +'+cores+' · '+gift };
 }
 
 export function sampleWind(action:WindAction) {

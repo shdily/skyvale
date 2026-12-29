@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { disposeSubtree } from '@/scene3d/shared/studioKit';
 import { sampleContinentHeight } from '@/world/render/macroTerrain';
+import type { HeightAt } from '@/world/render/renderedGround';
 import { FIELD_TRIALS, type FieldTrialDefinition, type FieldTrialRun } from '@/world/rpg/fieldTrials';
 import { companionById } from '@/world/rpg/modelCompanions';
 import { SEED_MELODY, WILD_HABITATS, type WildHabitat } from '@/world/rpg/wildHabitats';
@@ -92,7 +93,7 @@ function buildTrial(trial: FieldTrialDefinition) {
   return { root, trial, gateway, lantern, endY, completed: false };
 }
 
-function buildHabitat(habitat: WildHabitat) {
+function buildHabitat(habitat: WildHabitat, ground: HeightAt) {
   const root = new THREE.Group();
   root.name = habitat.id;
   root.position.set(habitat.x, sampleContinentHeight(habitat.x, habitat.z), habitat.z);
@@ -129,18 +130,25 @@ function buildHabitat(habitat: WildHabitat) {
   }
   const pet = new ModelCompanion();
   pet.setSpecies(companionById(habitat.petId));
+  // A positive response lifts the body, while the paws and their shadow
+  // still use the visible terrain beneath the jump.
+  const footing = {
+    lift: 0,
+    sampleVisualGround: (x: number, z: number): number => ground(x, z) + footing.lift,
+  };
+  if (!pet.body.hover) pet.hd?.setGroundSampler(ground);
   const animal = new THREE.Group();
   animal.position.set(-0.9, -0.32, 0.35);
   animal.add(pet.group);
   root.add(animal, prop);
-  return { root, habitat, pet, animal, prop, bells, rain, melodyStep: -2, owned: false };
+  return { root, habitat, pet, animal, footing, prop, bells, rain, melodyStep: -2, owned: false };
 }
 
-/** Only the local site's geometry is drawn. No lights, render targets, particles or per-frame terrain queries. */
+/** Only the local site's geometry and grounded animal need live updates. */
 export class CompanionFieldSites {
   readonly group = new THREE.Group();
   private readonly trials = FIELD_TRIALS.map(buildTrial);
-  private readonly habitats = WILD_HABITATS.map(buildHabitat);
+  private readonly habitats;
   private run: FieldTrialRun | null = null;
   private captureId: string | null = null;
   private progress = 0;
@@ -150,7 +158,8 @@ export class CompanionFieldSites {
   private umbrellaX = 0;
   private elapsed = 0;
 
-  constructor() {
+  constructor(ground: HeightAt = sampleContinentHeight) {
+    this.habitats = WILD_HABITATS.map(habitat => buildHabitat(habitat, ground));
     this.group.name = 'companion-field-sites';
     for (const site of [...this.trials, ...this.habitats]) {
       site.root.visible = false;
@@ -216,8 +225,6 @@ export class CompanionFieldSites {
       const progress = observing ? this.progress : 0;
       const play = observing ? this.practice : null;
       const hop = !play || reducedMotion ? 0 : Math.sin(this.gestureTime/.48*Math.PI);
-      site.pet.update(dt, false, reducedMotion);
-      if (observing) site.pet.group.scale.multiplyScalar(1.74);
       // An approached animal stays where it can be studied; befriended ones continue to inhabit the clearing.
       site.animal.position.z = 0.35 + (observing ? progress * 0.5 : beat * (site.owned ? 0.10 : 0.24));
       site.animal.rotation.y = observing ? 0.18 : beat * 0.30;
@@ -257,7 +264,16 @@ export class CompanionFieldSites {
         site.prop.rotation.z = beat * (0.025 + progress * 0.045);
         site.animal.position.y = -.32;
       }
-      if (play && play.feedback>0) site.animal.position.y += .32*hop;
+      const lift = play && play.feedback > 0 ? .32 * hop : 0;
+      if (site.pet.body.hover) {
+        site.animal.position.y += lift;
+      } else {
+        // The offsets above place a hovering torso. Ground rigs are authored
+        // from their feet, at the final world XZ of the current frame.
+        site.animal.position.y = 0;
+        site.footing.lift = lift;
+      }
+      site.pet.update(dt, false, reducedMotion, false, undefined, 0, site.footing);
     }
   }
 

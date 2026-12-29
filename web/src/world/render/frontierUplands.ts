@@ -1,5 +1,7 @@
 import { ledge, type Stop } from './frontierCraft';
-import { gardenBranch, gardenCrown } from './painterly/gardenTrees';
+import { sunsetMaple } from './painterly/sunsetMaple';
+import { gardenBranch } from './painterly/gardenTrees';
+import { ridgeSpray } from './painterly/ridgeBoughs';
 import { type Craft, type Point, cream, ink, lamp, oak, slate, teal, trim, vermilion,
   FABRIC, LAMP, WOOD } from './marketCraft';
 
@@ -14,34 +16,49 @@ function lantern(c:Craft,x:number,y:number,z:number,scale:number){
 }
 
 // The cedar leans over the trail, with its lower roots following the slope.
-export function cedarPass(stop:Stop){
+function finish(steps:Generator<void>) {
+  while (!steps.next().done) { /* synchronous callers */ }
+}
+
+export function cedarPass(stop:Stop) { finish(cedarPassSteps(stop)); }
+
+export function* cedarPassSteps(stop:Stop){
   const c=stop.craft,x=2.89,z=-7.53,y=stop.foot(x,z,1.64,7.9,[2.55,4.74]);
   const fork:Point=[x+.21,y+2.42,z+.16], elbow:Point=[x-.66,y+4.72,z-.12];
+  yield;
   gardenBranch(c,oak,[x,y-.73,z],fork,.85,.63);
+  yield;
   gardenBranch(c,oak,fork,elbow,.63,.33);
+  yield;
   gardenBranch(c,oak,elbow,[x-1.64,y+7.21,z],.33);
   for(let j=0;j<8;j++){
+    yield;
     const a=j*2.4,dx=Math.cos(a),dz=Math.sin(a);
     const u=x+1.46*dx,v=z+1.46*dz;
     gardenBranch(c,oak,[x,y+1.33,z],[u,stop.ground(u,v)-.12,v],.32,.086);
   }
   for(let j=0;j<10;j++){
+    yield;
     const a=j*2.4,h=3.49+.384*j,r=2.73-.253*j;
     const dx=Math.cos(a),dz=Math.sin(a);
     const root:Point=[x+.21-j*.18,y+h-.63,z];
     const end:Point=[root[0]+r*dx,y+h,z+r*dz];
     gardenBranch(c,oak,root,end,.28-.016*j);
     for(const side of c.compact?[0]:[-1,1]){
+      yield;
       const u=end[0]+.45*dz*side,v=end[2]-.45*dx*side;
       const w=1.41-.064*j;
-      gardenCrown(c,j%2?'#25846b':'#176169',u,y+h,v,w,.5,w*.89);
-      gardenCrown(c,j%2?'#69ae5b':'#469752',u+dx*w*.26,y+h+.26,v+dz*w*.26,w*.8,.413,w*.68);
+      ridgeSpray(c,j%2?'#25846b':'#176169',u,y+h,v,w,.5,w*.89,a,true);
+      yield;
+      ridgeSpray(c,j%2?'#69ae5b':'#469752',u+dx*w*.26,y+h+.26,v+dz*w*.26,w*.8,.413,w*.68,a,true);
     }
   }
+  yield;
   const a=6.24,b=-4.35,u=stop.foot(a,b,.58,3.72,[2.48,1.34]);
   ledge(c,a,u,b,.57,.66,[slate,'#7c989f']);
   c.box(ink,a,u+1.89,b,.26,3.64,.26,WOOD);
   for(const [j,h] of [3.14,2.57].entries()){
+    yield;
     const sign=j===0?1:-1,cy=u+h;
     c.box(j?teal:vermilion,a,cy,b+.2,1.88,.48,.12,WOOD);
     c.panel(trim,0,[a+.94*sign,cy-.24,b+.2],[a+.94*sign,cy+.24,b+.2],[a+1.29*sign,cy,b+.2]);
@@ -50,6 +67,7 @@ export function cedarPass(stop:Stop){
   // Keep the flag tips above a rider and tie the far end to the main bough.
   const cord=(t:number):Point=>[a+t*(x-.19-a),u+3.51-.18*Math.sin(t*pi),b+t*(z+.04-b)];
   for(let j=0;j<6;j++){
+    yield;
     c.beam(ink,cord(j/6),cord((j+1)/6),.037);
     if(j>0) {
       const [u,h,v]=cord(j/6);
@@ -58,44 +76,19 @@ export function cedarPass(stop:Stop){
   }
 }
 
-export function maple(stop:Stop) {
-  const c=stop.craft,x=-3.67,z=-6.56,y=stop.foot(x,z,1.54,9.18,[3.98,4.53]);
-  const root:Point=[x-.22,y+1.36,z+.12],fork:Point=[x+.18,y+2.82,z-.12];
-  c.beam('#482737',[x,y-.61,z],root,.72);
-  c.beam(ink,root,fork,.56);
-  const leafColors=['#bc3234','#e84128','#f36324','#ff932a','#ffbc3f'];
-  const leaf=(u:number,h:number,v:number,r:number,angle:number,index:number)=>{
-    const point=(a:number,t:number):Point=>[u+Math.cos(a)*r*t,h+t*r*.62,v+Math.sin(a)*r*t];
-    for(let j=-1;j<=1;j++){
-      const a=angle+.92*j;
-      c.panel(leafColors[index%5],0,point(a-.68,.46),[u,h,v],point(a+.68,.46),point(a,j===0?1.13:.85));
-    }
-  };
-  for(let j=0;j<9;j++){
-    const a=j*2.4,dx=Math.cos(a),dz=Math.sin(a),r=2.67-.26*j;
-    const u=x+r*dx+.24,v=z+r*dz,h=y+5.91+.27*j+.32*Math.sin(3*a);
-    const twig:Point=[u-dx*.73,h-1.15,v-dz*.73];
-    c.beam(ink,j%4?fork:root,twig,.25);
-    c.beam(oak,twig,[u,h,v],.163);
-    if(j===0||j===3||j===5)lantern(c,u,h-.39,v,1.13);
-    c.jewel(leafColors[j%2],u,h-.18,v,1.53,.89,1.42);
-    c.jewel(leafColors[2+j%3],u+.4*dz,h+.27,v-.4*dx,1.27,.65,1.18);
-    for(let i=0;i<(c.compact?9:26);i++){
-      const angle=i*2.4+a,b=Math.sin(i*4+j);
-      const l=1.39-.51*b*b;
-      leaf(u+l*Math.cos(angle),h+.7*b-.14,v+l*Math.sin(angle),.29,angle,i+j);
-    }
-  }
-  for(let j=0;j<(c.compact?30:90);j++){
-    const a=j*2.4,r=.74+3.42*((j*.7234)%1);
-    const u=x+r*Math.cos(a),v=z+r*Math.sin(a);
-    leaf(u,stop.ground(u,v)+.01,v,.12,a,j);
-  }
+export function maple(stop:Stop) { finish(mapleSteps(stop)); }
+
+export function* mapleSteps(stop:Stop) {
+  const x=-3.67,z=-6.56,y=stop.foot(x,z,1.54,9.18,[3.98,4.53]);
+  yield* sunsetMaple(stop,x,y,z,lantern);
 }
 
-export function skyKites(stop:Stop) {
+export function skyKites(stop:Stop) { finish(skyKitesSteps(stop)); }
+
+export function* skyKitesSteps(stop:Stop) {
   const c=stop.craft;
   for(const [j,[x,z,h,w]] of [[-.82,-8.94,6.13,1.22],[3.4,-7.64,5.69,1.06],[6.24,-9.43,6.68,.74]].entries()){
+    yield;
     const y=stop.foot(x,z,.88,h+w+.25,[2.44,w+1.32]);
     ledge(c,x,y,z,.94,.46,[slate,'#8cb9a6']);
     c.column(ink,x,y+.97,z,.14,1.85,WOOD);
@@ -109,6 +102,7 @@ export function skyKites(stop:Stop) {
     const tip=local(0,1),keel=local(0,-1.29),ridge=local(0,0,.23);
     const tints=[['#d83441','#f7ae39'],['#1167ad','#5fd7bd'],['#9e418d','#f07083']][j];
     for(const sign of [-1,1]){
+      yield;
       const wing=local(1.13*sign,.27);
       c.panel(tints[0],FABRIC,ridge,wing,tip);
       c.panel(tints[1],FABRIC,ridge,wing,keel);
@@ -120,6 +114,7 @@ export function skyKites(stop:Stop) {
     c.beam(ink,ridge,keel,.041);
     let tail=keel;
     for(let i=1;i<=8;i++){
+      if ((i & 3)===0) yield;
       const q=local(-.39*Math.sin(i*.72)-.13*i,-1.29-i*.164,.17*Math.sin(i*.5));
       c.beam(cream,tail,q,.024);
       for(const s of [-1,1])c.pennant(tints[i%2],q,[q[0]+s*.173,q[1]+.038,q[2]],
@@ -150,20 +145,25 @@ function blossom(c:Craft,x:number,y:number,z:number,h:number,r:number,a:number,p
   c.jewel(poppy?'#451624':'#924819',...tip,.43*r,.43*r,.35*r);
 }
 
-export function harvest(stop:Stop){
+export function harvest(stop:Stop) { finish(harvestSteps(stop)); }
+
+export function* harvestSteps(stop:Stop){
   const c=stop.craft;
   for(const [x,z,r] of [[-5.51,-5.76,2.14],[-1.78,-8.42,2.08],[-7.49,-8.92,1.62]]){
+    yield;
     const y=stop.foot(x,z,r,4.31);
     // A bound sheaf of grain, with individual heads curling out of the tie.
     c.taper('#c57b21',x,y+.6,z,.59,1.59);
     c.column('#85613e',x,y+1.11,z,.45,.15,WOOD);
     for(let k=0;k<(c.compact?13:25);k++){
+      yield;
       const a=k*2.4,l=.45+.38*Math.sin(3.55*k),h=1.27+.53*(1-l)+.31*Math.cos(a);
       const u=x+l*Math.cos(a),v=z+l*Math.sin(a);
       c.beam('#e59928',[x,y+1,z],[u,y+h,v],.045,0);
       c.panel(k%2?trim:'#ffe18d',0,[u-.11,y+h+.24,v],[u,y+h,v],[u+.12,y+h+.24,v],[u,y+h+.68,v]);
     }
     for(let k=0;k<6;k++){
+      yield;
       const a=k*2.4+x,w=.59*r;
       const u=x+Math.cos(a)*w,v=z+Math.sin(a)*w;
       const h=2.52+.98*Math.sin(a*3)-.37*Math.sin(a);
@@ -174,10 +174,13 @@ export function harvest(stop:Stop){
 
 // Four independent feet follow the terrain. The open bays, including the
 // diagonal across the centre, intentionally have no floor step or rails.
-export function cloudPavilion(stop:Stop){
+export function cloudPavilion(stop:Stop) { finish(cloudPavilionSteps(stop)); }
+
+export function* cloudPavilionSteps(stop:Stop){
   const c=stop.craft,x=-3.12,z=-7.41;
   const eave=4.38, half=1.91,overhang=3.45;
   for(const u of [-1,1])for(const v of [-1,1]){
+    yield;
     const a=x+u*half,b=z+v*half;
     const y=stop.foot(a,b,.55,7.41-stop.ground(a,b),[3.32-stop.ground(a,b),2.8]);
     c.column(slate,a,y-.04,b,.56,1.26);
@@ -194,9 +197,11 @@ export function cloudPavilion(stop:Stop){
       z+distance*(Math.cos(a)-Math.sin(a)*t)];
   };
   for(let side=0;side<4;side++){
+    yield;
     const a=pi*.5*side;
     const n=c.compact?6:12;
     for(let i=0;i<n;i++){
+      yield;
       const t=2*i/n-1,u=t+2/n;
       for(let j=0;j<4;j++){
         const v=1-(j+1)*.25,w=1-j*.25;
@@ -211,14 +216,18 @@ export function cloudPavilion(stop:Stop){
   c.jewel(trim,x,eave+2.54,z,.26,.46,.26);
 }
 
-export function poppies(stop:Stop) {
+export function poppies(stop:Stop) { finish(poppiesSteps(stop)); }
+
+export function* poppiesSteps(stop:Stop) {
   const c=stop.craft;
   for(const [x,z,h] of [[-4.69,-8.75,3.42],[4.94,-6.89,3.06]]){
+    yield;
     const y=stop.foot(x,z,1.57,h+2.2);
     ledge(c,x,y,z,1.55,.93,['#34253b','#77443d','#a85433']);
     c.taper('#732d35',x,y+h/2,z,.63,h);
     for(const r of [.79,1,1.31])c.column(r===1?trim:ink,x,y+h+r-.98,z,r,.26);
     for(let j=0;j<9;j++){
+      yield;
       const a=j*2*pi/9;
       const flame=(t:number,b:number):Point=>[x+Math.cos(a+b+t)*(.94-.71*t)+.28*t*t,
         y+h+.42+t*(1.27+.43*Math.sin(a*3)),z+Math.sin(a+b+t)*(.94-.71*t)];
@@ -227,6 +236,7 @@ export function poppies(stop:Stop) {
     }
     c.jewel('#ffec87',x,y+h+.96,z,.53,.78,.53,LAMP);
     for(let k=0;k<(c.compact?10:17);k++){
+      yield;
       const a=k*2.4,r=1.24+.31*Math.cos(a*3);
       const u=x+r*Math.cos(a),v=z+r*Math.sin(a);
       blossom(c,u,stop.ground(u,v),v,1.03+.28*Math.sin(a),.31,a,true);

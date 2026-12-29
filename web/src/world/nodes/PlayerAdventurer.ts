@@ -155,7 +155,10 @@ export class PlayerAdventurer {
   private classic?: AdventurerRig;
   private hero?: HdTraveller;
   private appearance: TravellerAppearance;
-  private readonly partner = new PartnerPose();
+  private readonly partner = new PartnerPose(() => {
+    if (this.hero) this.hero.refreshPartner();
+    else if (this.traveller.id === 'alder') this.poseBow();
+  });
   private readonly lastGround = new THREE.Vector3();
   private lastEpoch?: number;
   private readonly gaze = new THREE.Vector3();
@@ -513,7 +516,7 @@ export class PlayerAdventurer {
     if (!this.group.visible) return;
     const step = Number.isFinite(dt) ? THREE.MathUtils.clamp(dt, 0, .12) : 0;
     this.cloth.step(step, groundPosition, playerYaw, telemetry, this.reduceMotion || arena);
-    this.partner.step(step,this.group,this.reduceMotion);
+    this.partner.step(step,this.group,this.reduceMotion,!carried && !riding && immersion < .54);
     if (this.hero) {
       let speed = telemetry.speed;
       // A render frame may straddle several fixed physics steps, or none.

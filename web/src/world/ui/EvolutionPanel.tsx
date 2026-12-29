@@ -4,6 +4,10 @@ import { SpeciesPortrait } from './SpeciesPortrait';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, Dialog } from '@/ui/components';
 import type { PetInstance } from '../rpg/petBreeding';
+import type { TimeSlotId } from '../rpg/wildEncounter';
+import {
+  adventureEvolutionContext, requestExchange, type EvolutionExchange, type EvolutionSite,
+} from '../rpg/evolutionAdventure';
 import {
   contextFor,
   evaluatePetEvolution,
@@ -24,7 +28,7 @@ import {
   EVOLUTION_ANIMATION_TOTAL_MS,
   type EvolutionFlowState,
 } from '../rpg/evolutionFlow';
-import { getRuleById } from '../rpg/evolutionData';
+import { CONDITION_KIND_LABELS, getRuleById } from '../rpg/evolutionData';
 import { expandedSpeciesById } from '../rpg/petStats';
 import './evolution.css';
 
@@ -43,15 +47,13 @@ export interface EvolutionPanelProps {
   inventory?: Readonly<Record<string, number>>;
   /** 亲密度查询（0–100）；缺省时取当前个体的亲密度。 */
   affectionOf?: (petUid: string) => number;
-  /** 当前地点 id（地点进化条件用）。 */
-  locationId?: string;
-  /** 是否处于交换进化场景。 */
-  trading?: boolean;
+  time?: TimeSlotId;
+  site?: EvolutionSite;
   /**
    * 执行进化：调用方负责替换宠物、扣除道具并落存档；
    * 返回值用于面板展示结果（performEvolution 的产物）。
    */
-  onEvolve: (pet: PetInstance, ruleId: string) => PerformResult;
+  onEvolve: (pet: PetInstance, ruleId: string, exchange?: EvolutionExchange) => PerformResult;
   onClose: () => void;
 }
 
@@ -69,15 +71,17 @@ export function EvolutionPanel({
   pets,
   inventory,
   affectionOf,
-  locationId,
-  trading = false,
+  time = 'day',
+  site,
   onEvolve,
   onClose,
 }: EvolutionPanelProps) {
   const [flow, setFlow] = useState<EvolutionFlowState>(idleFlow);
   const [result, setResult] = useState<ResultBanner | null>(null);
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
-  const pendingRef = useRef<{ pet: PetInstance; ruleId: string } | null>(null);
+  const [exchange, setExchange] = useState<EvolutionExchange>();
+  const pendingRef = useRef<{ pet: PetInstance; ruleId: string; exchange?: EvolutionExchange } | null>(null);
+  const confirmRef = useRef<HTMLElement>(null);
   const settledRef = useRef(false);
   const emittedStep = useRef(-1);
   const [animationTime, setAnimationTime] = useState(0);
@@ -87,16 +91,23 @@ export function EvolutionPanel({
     () => pets.map((pet) => evaluatePetEvolution(pet, contextFor(pet, {
       inventory,
       affection: affectionOf?.(pet.uid),
-      locationId,
-      trading,
+      ...adventureEvolutionContext(time, site, pet.uid, exchange),
     }))),
-    [pets, inventory, affectionOf, locationId, trading],
+    [pets, inventory, affectionOf, time, site, exchange],
   );
 
   const flowPet = useMemo(() => {
     const uid = petUidOf(flow);
     return uid ? pets.find((pet) => pet.uid === uid) ?? null : null;
   }, [pets, flow]);
+  const activeRule = selectedRuleId ? getRuleById(selectedRuleId) : undefined;
+  const activeEvaluation = evaluations.find((item) => item.petUid === petUidOf(flow));
+  const activeBranch = activeEvaluation?.branches.find((branch) => branch.rule.id === selectedRuleId);
+
+  // 从长列表末尾提出进化时，让键盘和触屏玩家都能直接看到确认区。
+  useEffect(() => {
+    if (flow.phase === 'confirming') confirmRef.current?.focus();
+  }, [flow.phase]);
 
   // Tick the progress bar even when the stage itself has not changed.
   useEffect(() => {
@@ -123,7 +134,8 @@ export function EvolutionPanel({
     const pending = pendingRef.current;
     if (!pending) return;
     settledRef.current = true;
-    const outcome = onEvolve(pending.pet, pending.ruleId);
+    const outcome = onEvolve(pending.pet, pending.ruleId, pending.exchange);
+    setExchange(undefined);
     setResult({ ok: outcome.ok, message: outcome.message });
     pendingRef.current = null;
   }, [flow, onEvolve]);
@@ -131,8 +143,8 @@ export function EvolutionPanel({
   const startEvolution = () => {
     const uid = petUidOf(flow);
     const pet = uid ? pets.find((item) => item.uid === uid) : undefined;
-    if (!pet || !selectedRuleId) return;
-    pendingRef.current = { pet, ruleId: selectedRuleId };
+    if (!pet || !selectedRuleId || flow.phase !== 'confirming' || !activeBranch?.ready) return;
+    pendingRef.current = { pet, ruleId: selectedRuleId, exchange };
     settledRef.current = false;
     setResult(null);
     emittedStep.current = -1;
@@ -143,6 +155,10 @@ export function EvolutionPanel({
   };
 
   const handleOffer = (pet: PetInstance, branch: BranchEvaluation) => {
+    const proposed = requestExchange(site, pet, branch.rule, inventory);
+    if (!branch.ready && !proposed) return;
+    setResult(null);
+    setExchange(proposed);
     const branchIds = evaluations
       .find((item) => item.petUid === pet.uid)
       ?.branches.map((item) => item.rule.id) ?? [];
@@ -151,24 +167,25 @@ export function EvolutionPanel({
     setSelectedRuleId(branch.rule.id);
   };
 
-  const handleBranchPick = (ruleId: string) => {
+  const handleBranchPick = (pet: PetInstance, branch: BranchEvaluation) => {
+    const ruleId = branch.rule.id;
+    setExchange(requestExchange(site, pet, branch.rule, inventory));
     setFlow(chooseBranch(flow, ruleId));
     setSelectedRuleId(ruleId);
   };
 
   const handleCancel = () => {
+    setExchange(undefined);
+    setSelectedRuleId(null);
     const next = cancelFlow(flow);
-    setFlow(next);
     if (next.phase === 'cancelled') {
-      setResult({ ok: false, message: '你收起了进化道具，伙伴安静地等待着下一次契机。' });
+      setFlow(idleFlow());
+      setResult({ ok: false, message: exchange ? '已取消交换，信物还在背包里。' : '伙伴安静地等待着下一次契机。' });
     }
   };
 
   const progress = animationProgress(flow, animationTime);
   const busy = flow.phase === 'animating';
-  const activeRule = selectedRuleId ? getRuleById(selectedRuleId) : undefined;
-  const activeEvaluation = evaluations.find((item) => item.petUid === petUidOf(flow));
-  const activeBranch = activeEvaluation?.branches.find((branch) => branch.rule.id === selectedRuleId);
 
   return (
     <Dialog
@@ -227,8 +244,8 @@ export function EvolutionPanel({
           </div>
         ) : (
           <>
-            {activeRule && activeBranch && flowPet && (
-              <section className="evo-confirm" aria-label="进化确认">
+            {flow.phase === 'confirming' && activeRule && activeBranch && flowPet && (
+              <section ref={confirmRef} tabIndex={-1} className="evo-confirm" aria-label="进化确认">
                 <header className="evo-confirm__head">
                   <span className="evo-confirm__dot" style={{ background: activeBranch.toAccent }} aria-hidden="true" />
                   <div>
@@ -244,11 +261,11 @@ export function EvolutionPanel({
                         key={branch.rule.id}
                         className={`evo-chip ${branch.rule.id === selectedRuleId ? 'evo-chip--on' : ''}`}
                         aria-pressed={branch.rule.id === selectedRuleId}
-                        onClick={() => handleBranchPick(branch.rule.id)}
+                        onClick={() => handleBranchPick(flowPet, branch)}
                       >
                         <i style={{ background: branch.toAccent }} aria-hidden="true" />
-                        {branch.toName}
-                        <em>{branch.ready ? '可进化' : '条件不足'}</em>
+                        {branch.toName} · {branch.rule.conditions.map(c => CONDITION_KIND_LABELS[c.kind]).join('与')}
+                        <em>{branch.ready ? '可进化' : requestExchange(site, flowPet, branch.rule, inventory) ? '向蓝靛提出交换' : '条件不足'}</em>
                       </button>
                     ))}
                   </div>
@@ -262,12 +279,15 @@ export function EvolutionPanel({
                     </li>
                   ))}
                 </ul>
+                {exchange && (
+                  <p className="evo-confirm__reward">蓝靛说：“交给我一滴海神之泪，我就用潮汐染出新纹样。你的伙伴会换上新模样，继续陪着你。”</p>
+                )}
                 {activeRule.reward?.note && (
                   <p className="evo-confirm__reward">进化奖励：{activeRule.reward.note}</p>
                 )}
                 <footer className="evo-confirm__actions">
                   <Button variant="primary" onClick={startEvolution} disabled={!activeBranch.ready}>
-                    开始进化
+                    {exchange ? '交付信物并进化' : '开始进化'}
                   </Button>
                   <Button variant="ghost" onClick={handleCancel}>再等等</Button>
                 </footer>
@@ -300,21 +320,24 @@ export function EvolutionPanel({
                         <p className="evo-card__none">已是最终形态，没有更高的进化路线。</p>
                       ) : (
                         <div className="evo-branches">
-                          {report.branches.map((branch) => (
-                            <div
+                          {report.branches.map((branch) => {
+                            const canOffer = branch.ready || !!requestExchange(site, pet, branch.rule, inventory);
+                            const trade = branch.rule.conditions.some(c => c.kind === 'trade');
+                            return <div
                               className={`evo-branch ${branch.ready ? 'evo-branch--ready' : ''}`}
                               key={branch.rule.id}
+                              data-evolution-rule={branch.rule.id}
                             >
                               <div className="evo-branch__head">
                                 <span className="evo-branch__to" style={{ color: branch.toAccent }}>{branch.toName}</span>
                                 <span className="evo-branch__route">{branch.rule.description}</span>
                                 <Button
                                   size="sm"
-                                  variant={branch.ready ? 'primary' : 'ghost'}
-                                  disabled={!branch.ready || flow.phase !== 'idle'}
+                                  variant={canOffer ? 'primary' : 'ghost'}
+                                  disabled={flow.phase !== 'idle' || !canOffer}
                                   onClick={() => handleOffer(pet, branch)}
                                 >
-                                  {branch.ready ? '进化' : '条件不足'}
+                                  {trade ? '向蓝靛提出交换' : branch.ready ? '进化' : '条件不足'}
                                 </Button>
                               </div>
                               <ul className="evo-checks">
@@ -330,8 +353,8 @@ export function EvolutionPanel({
                               {branch.rule.reward?.note && (
                                 <p className="evo-branch__reward">奖励：{branch.rule.reward.note}</p>
                               )}
-                            </div>
-                          ))}
+                            </div>;
+                          })}
                         </div>
                       )}
                     </li>

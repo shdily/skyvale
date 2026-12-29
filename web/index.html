@@ -17,12 +17,18 @@
     <title>Skyvale · 苍岚之境｜御风群岛与灵契纪行</title>
     <script>
       (function () {
-        var game = /^#\/world(?:\?|$)/.test(location.hash);
-        if (!location.hash || location.hash === '#/') {
-          game = true;
-          try { game = JSON.parse(localStorage.getItem('mtlab.settings') || '{}').state?.gameMode !== 'study'; }
-          catch (_) {}
-        }
+        // Match router.ts and settings.ts before the React handoff.
+        var path = location.hash.replace(/^#/, '').split('?', 1)[0].replace(/\/+$/, '');
+        var settings = {};
+        try {
+          var record = JSON.parse(localStorage.getItem('mtlab.settings') || 'null');
+          if (record && (record.version === undefined || record.version === 1) &&
+              record.state && typeof record.state === 'object' && !Array.isArray(record.state)) {
+            settings = record.state;
+          }
+        } catch (_) {}
+        var optional = /^\/(?:chapter\/[\w.-]+|atlas(?:\/[\w.-]+)?|lab|code|first|pipeline)$/.test(path) || location.hash.indexOf('#exp=') === 0;
+        var game = path === '/world' || ((!path || optional) && settings.gameMode !== 'study');
         document.documentElement.dataset.surface = game ? 'game' : 'web';
         // Keep the same shuffled order across the HTML shell and the React
         // handoff. Keep these illustrations small enough for mobile too.
@@ -50,21 +56,10 @@
         document.head.appendChild(poster);
         document.documentElement.style.setProperty('--first-light', 'url("' + poster.href + '")');
         document.documentElement.style.setProperty('--poster-focus', portrait ? '50%' : '69%');
-        var fallback = game ? 'dark' : 'light';
-        try {
-          var raw = localStorage.getItem('mtlab.settings');
-          var parsed = raw ? JSON.parse(raw) : null;
-          var stored = parsed && parsed.state && parsed.state.theme ? parsed.state.theme : fallback;
-          var resolved = stored;
-          if (!stored || stored === 'system') {
-            resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-          }
-          document.documentElement.dataset.theme = resolved;
-          var motion = parsed && parsed.state ? parsed.state.motion : 'system';
-          if (motion === 'reduced') document.documentElement.dataset.motion = 'reduced';
-        } catch (e) {
-          document.documentElement.dataset.theme = fallback;
-        }
+        var theme = settings.theme;
+        if (theme === 'system') theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme === 'light' || theme === 'dark' ? theme : game ? 'dark' : 'light';
+        if (settings.motion === 'reduced') document.documentElement.dataset.motion = 'reduced';
       })();
     </script>
     <style>

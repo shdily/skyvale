@@ -109,24 +109,87 @@ function roof(a:CourtBuilder,x:number,z:number,r:number,y:number,rise:number,tin
     [r*.04,r*.43],[.04,r*.63]],gold,2,12);
 }
 
-function village(a:CourtBuilder) {
-  // Roof pitches form a continuous lower town along the east-facing rim.
+export function cloudVillage(a:CourtBuilder) {
+  // Across the bay a house may occupy just sixteen pixels. Alternate the
+  // actual ridge direction and carry the glazed eaves around all four sides.
+  const pigments=[indigo,'#b73544',rose,sapphire,'#ce4c36'];
   for(let i=-6;i<=6;i++){
-    const t=i*.204,s=Math.sin(t),c=Math.cos(t),height=4.5+2.2*Math.sin(i*1.71+.24);
-    const p=(u:number,r:number,v:number):Point=>[s*r+c*u,52+v,c*r-s*u];
-    const w=4.07,r=47.68,foot=-2.5;
-    a.quad(p(-w,r,foot),p(w,r,foot),p(w,r,height),p(-w,r,height),ivory,0);
-    a.quad(p(w,r-8,foot),p(-w,r-8,foot),p(-w,r-8,height),p(w,r-8,height),stone,0);
-    for(const side of [-1,1]){
-      const x=w*side;
-      a.quad(p(x,r-4+4*side,foot),p(x,r-4-4*side,foot),
-        p(x,r-4-4*side,height),p(x,r-4+4*side,height),stone,0);
-      a.quad(p(-w*side,r-4+4.6*side,height),p(w*side,r-4+4.6*side,height),
-        p(w*side,r-4,height+3.68),p(-w*side,r-4,height+3.68),i%3?rose:indigo,3);
-      a.quad(p(x,r-4+4*side,height),p(x,r-4-4*side,height),p(x,r-4-.17*side,height+3.56),
-        p(x,r-4+.17*side,height+3.56),stone,0);
-      a.quad(p(side*2.03-.56,r+.06,1),p(side*2.03+.56,r+.06,1),
-        p(side*2.03+.56,r+.06,height-.38),p(side*2.03-.56,r+.06,height-.38),amber,6);
+    const t=i*.204,s=Math.sin(t),c=Math.cos(t),r=43.86+.19*Math.sin(3.4*i);
+    const end=i%3===0 || Math.abs(i)===2;
+    const h=4.66+1.82*Math.sin(i*1.71+.24)+(i===0?1:0);
+    const rise=(end?4.55:3.31)+.34*Math.cos(i*2.21);
+    const w=3.65+.072*Math.sin(i*5), d=3.63, toe=-2.5;
+    const tile=pigments[(i+10)%5], frame='#67405a';
+    const p=(u:number,v:number,y:number):Point=>[s*(r+v)+c*u,52+y,c*(r+v)-s*u];
+    const q=end?(u:number,v:number,y:number)=>p(-v,u,y):p;
+    const wall=end?ivory:'#f5d9b8';
+    for(const k of [-1,1]){
+      a.quad(p(-k*w,k*d,toe),p(k*w,k*d,toe),p(k*w,k*d,h),p(-k*w,k*d,h),wall,0,0,0,w*2,h-toe);
+      a.quad(p(k*w,k*d,toe),p(k*w,-k*d,toe),p(k*w,-k*d,h),p(k*w,k*d,h),stone,0,0,0,d*2,h-toe);
+      // Tall narrow lights on the returns, exposed from the coastal flight.
+      for(const v of [-1.56,1.56]){
+        const x=k*(w+.039), b=h*.36;
+        a.quad(p(x,v+k*.57,b),p(x,v-k*.57,b),p(x,v-k*.44,h-.61),p(x,v+k*.44,h-.61),indigo,6);
+      }
+    }
+
+    const span=end?d:w, width=end?w:d;
+    const e=width+.341, lip=span+.306, knee=width*.607;
+    const turn=h+.244*rise, peak=h+rise, cap=.136;
+    for(const k of [-1,1]){
+      const x=k*span;
+      a.quad(q(x,k*e,h),q(x,-k*e,h),q(x,-k*knee,turn),q(x,k*knee,turn),wall,0);
+      a.quad(q(x,k*knee,turn),q(x,-k*knee,turn),q(x,-k*cap,peak),q(x,k*cap,peak),wall,0);
+      for(const [near,far,bottom,top] of [[e,knee,h,turn],[knee,cap,turn,peak]]){
+        const z=k*near, v=k*far;
+        a.quad(q(-k*lip,z,bottom),q(k*lip,z,bottom),q(k*lip,v,top),q(-k*lip,v,top),
+          tile,3,0,bottom-h,2*lip,top-bottom);
+        for(const side of [-1,1]){
+          const u=side*lip;
+          const t=side===k?z:v, b=side===k?bottom:top;
+          const f=side===k?v:z, y=side===k?top:bottom;
+          a.quad(q(u,t,b-.26),q(u,f,y-.26),q(u,f,y),q(u,t,b),gold,2);
+          a.quad(q(u,t,b-.26),q(side*span,t,b-.26),q(side*span,f,y-.26),q(u,f,y-.26),frame,5);
+        }
+      }
+      a.quad(q(-k*lip,k*e,h-.29),q(k*lip,k*e,h-.29),q(k*lip,k*e,h),q(-k*lip,k*e,h),frame,5);
+      a.quad(q(-k*lip,k*e,h-.29),q(-k*lip,k*width,h-.29),q(k*lip,k*width,h-.29),q(k*lip,k*e,h-.29),frame,5);
+      a.quad(q(-k*lip,k*cap,peak),q(k*lip,k*cap,peak),q(k*lip,0,peak+.15),
+        q(-k*lip,0,peak+.15),gold,2);
+    }
+
+    // A peaked stone reveal keeps each lit opening distinct in the haze.
+    const panel=(x:number,y:number,z:number,w:number,b:number,tone:string,kind:number)=>{
+      a.quad(p(x-w,z,y),p(x+w,z,y),p(x+w,z,b),p(x-w,z,b),tone,kind);
+    };
+    const sill=h*.226, arch=h*.712;
+    for(const k of [-1,1]){
+      const u=k*2.146;
+      panel(u,sill-.19,d+.055,.915,arch,indigo,0);
+      panel(u,sill,d+.094,.661,arch,amber,6);
+      a.quad(p(u-.915,d+.055,arch),p(u+.915,d+.055,arch),p(u+.17,d+.055,h-.39),p(u-.17,d+.055,h-.39),indigo,0);
+      panel(u,sill-.23,d+.142,1.021,sill,gold,2);
+    }
+    const door=Math.min(h*.68,2.61);
+    panel(0,-.24,d+.04,.874,door,frame,5);
+    panel(0,door,d+.076,1.127,door+.269,gold,2);
+    if(end){
+      for(const [radius,z,tone,kind] of [[1.005,d+.09,indigo,0],[.631,d+.15,amber,6]] as const){
+        const y=h+1.395;
+        a.quad(p(-radius,z,y),p(0,z,y-radius),p(radius,z,y),p(0,z,y+radius),tone,kind);
+      }
+      panel(0,h-.345,d+.083,w,h,frame,5);
+    } else {
+      // Capped flues emerge through the far pitch, in silhouette over the road.
+      const u=i%2?2.1:-1.88, y=peak+.924;
+      for(const k of [-1,1]){
+        const f=(x:number,z:number,b:number)=>p(u+x,z-1.34,b);
+        a.quad(f(-k*.48,k*.48,h),f(k*.48,k*.48,h),f(k*.48,k*.48,y),f(-k*.48,k*.48,y),stone,0);
+        a.quad(f(k*.48,k*.48,h),f(k*.48,-k*.48,h),f(k*.48,-k*.48,y),f(k*.48,k*.48,y),ivory,0);
+        a.quad(f(-k*.64,k*.64,y-.31),f(k*.64,k*.64,y-.31),f(k*.64,k*.64,y),f(-k*.64,k*.64,y),frame,5);
+        a.quad(f(k*.64,k*.64,y-.31),f(k*.64,-k*.64,y-.31),f(k*.64,-k*.64,y),f(k*.64,k*.64,y),frame,5);
+      }
+      a.quad(p(u-.64,-.70,y),p(u+.64,-.70,y),p(u+.64,-1.98,y),p(u-.64,-1.98,y),gold,2);
     }
   }
 }
@@ -136,7 +199,7 @@ function village(a:CourtBuilder) {
 export function cloudPalace(a:CourtBuilder,compact:boolean) {
   const n=compact?24:32;
   plateau(a,83,52,n);
-  village(a);
+  cloudVillage(a);
   a.lathe(0,0,0,[[39.7,51.48],[39.7,66.31],[40.7,68.1],[40.7,69.3],[.001,69.3]],stone,0,n);
   outlook(a,0,0,39.7,54.19,10.88,n);
   a.lathe(0,0,0,[[39,65.78],[41,66.25],[41,67.11],[39.27,67.45]],gold,2,n);

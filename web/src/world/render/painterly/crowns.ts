@@ -3,13 +3,41 @@
 // four vertices share each dab centre in a reusable indexed tree geometry.
 import * as THREE from 'three';
 import { AIR, painterlyAir } from './air';
+import { WIND_FIELD } from './meadowPlacement';
 import { shadowed } from './paint';
 import { spruceAxis } from './branches';
+import { needleSpray, spruceSkirt } from './spruceSprays';
+
+/** Synchronous callers use the same sequence and packed buffers as startup. */
+export function finishFoliage<T>(steps:Generator<void,T>):T {
+  let result=steps.next();
+  while (!result.done) result=steps.next();
+  return result.value;
+}
 
 export function createDabs(seed: number) {
-  const positions: number[] = [], normals: number[] = [], corners: number[] = [];
-  const variations: number[] = [];
-  const brushes: number[] = [], sizes: number[] = [], pigments: number[] = [], indices: number[] = [];
+  // Write directly into shader precision. An oak carries thousands of cards,
+  // and growing seven arrays of JS numbers used to copy all of them mid-lobe.
+  let positions=new Float32Array(0), normals=new Float32Array(0);
+  let brushes=new Float32Array(0), sizes=new Float32Array(0);
+  let corners=new Int8Array(0), variations=new Int16Array(0), pigments=new Uint16Array(0);
+  let count=0;
+  const indices:number[]=[];
+  function reserve(cards:number) {
+    if (cards*12<=positions.length) return;
+    const capacity=Math.max(256,cards,count*2);
+    function grow<T extends Float32Array|Int8Array|Int16Array|Uint16Array>(from:T,to:T):T {
+      to.set(from);
+      return to;
+    }
+    positions=grow(positions,new Float32Array(capacity*12));
+    normals=grow(normals,new Float32Array(capacity*12));
+    brushes=grow(brushes,new Float32Array(capacity*16));
+    sizes=grow(sizes,new Float32Array(capacity*8));
+    corners=grow(corners,new Int8Array(capacity*8));
+    variations=grow(variations,new Int16Array(capacity*16));
+    pigments=grow(pigments,new Uint16Array(capacity*16));
+  }
   const cornersXY = [[-1,-1], [1,-1], [1,1], [-1,1]];
   let padding = 0, movement = 0;
   function random() {
@@ -20,44 +48,79 @@ export function createDabs(seed: number) {
     normal: THREE.Vector3; w: number; h?: number; turn: number; kind: number;
     inner: number; seed: number; colour: THREE.Color; sway: number; variation?: readonly number[];
   }) {
-    const index = positions.length / 3;
-    for (const [u, v] of cornersXY) {
-      positions.push(x, y, z);
-      normals.push(normal.x, normal.y, normal.z);
-      corners.push(u, v);
-      sizes.push(w, h);
-      for (let k=0; k<4; k++) variations.push(Math.round(32767 * (variation?.[k] ?? 0)));
-      brushes.push(turn, Math.min(seed, 0.999), kind, sway);
-      pigments.push(Math.round(65535*colour.r),Math.round(65535*colour.g),
-        Math.round(65535*colour.b),Math.round(65535*THREE.MathUtils.clamp(inner,0,1)));
+    reserve(count+1);
+    const index = count++*4;
+    const vr = Math.round(32767 * (variation?.[0] ?? 0));
+    const vg = Math.round(32767 * (variation?.[1] ?? 0));
+    const vb = Math.round(32767 * (variation?.[2] ?? 0));
+    const va = Math.round(32767 * (variation?.[3] ?? 0));
+    const r=Math.round(65535*colour.r), g=Math.round(65535*colour.g), b=Math.round(65535*colour.b);
+    const opacity=Math.round(65535*THREE.MathUtils.clamp(inner,0,1));
+    for (let corner=0;corner<4;corner++) {
+      const vertex=index+corner, i=2*vertex, j=3*vertex, k=4*vertex;
+      positions[j]=x; positions[j+1]=y; positions[j+2]=z;
+      normals[j]=normal.x; normals[j+1]=normal.y; normals[j+2]=normal.z;
+      corners[i]=cornersXY[corner][0]; corners[i+1]=cornersXY[corner][1];
+      sizes[i]=w; sizes[i+1]=h;
+      variations[k]=vr; variations[k+1]=vg; variations[k+2]=vb; variations[k+3]=va;
+      brushes[k]=turn; brushes[k+1]=Math.min(seed,0.999); brushes[k+2]=kind; brushes[k+3]=sway;
+      pigments[k]=r; pigments[k+1]=g; pigments[k+2]=b; pigments[k+3]=opacity;
     }
     indices.push(index, index+1, index+2, index, index+2, index+3);
     padding = Math.max(padding, Math.hypot(w,h));
     movement = Math.max(movement, sway * Math.hypot(.66,.06));
   }
-  function build() {
+  function* buildSteps(snow = false):Generator<void,THREE.BufferGeometry> {
     const geometry = new THREE.BufferGeometry();
-    for (const [name, values, size] of [
-      ['position',positions,3], ['normal',normals,3], ['brush',brushes,4], ['dabSize',sizes,2],
-    ] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
-    // Colours are linear unit values. Normalized integers retain the public
-    // setXYZ/getY API used by winter deposits and the golden landmark tree.
-    geometry.setAttribute('dabCorner',new THREE.Int8BufferAttribute(corners,2));
-    geometry.setAttribute('dabVariation',new THREE.Int16BufferAttribute(variations,4,true));
-    geometry.setAttribute('dabColour',new THREE.Uint16BufferAttribute(pigments,4,true));
-    geometry.setIndex(indices);
-    geometry.computeBoundingSphere();
-    geometry.boundingSphere!.radius += padding + movement + .012;
-    return geometry;
+    let complete = false;
+    try {
+      for (const [name, values, size] of [
+        ['position',positions,3], ['normal',normals,3], ['brush',brushes,4], ['dabSize',sizes,2],
+      ] as const) {
+        yield;
+        geometry.setAttribute(name, new THREE.Float32BufferAttribute(values.subarray(0,4*count*size), size));
+      }
+      // Colours are linear unit values. Normalized integers retain the public
+      // setXYZ/getY API used by winter deposits and the golden landmark tree.
+      yield;
+      geometry.setAttribute('dabCorner',new THREE.Int8BufferAttribute(corners.subarray(0,count*8),2));
+      yield;
+      geometry.setAttribute('dabVariation',new THREE.Int16BufferAttribute(variations.subarray(0,count*16),4,true));
+      yield;
+      geometry.setAttribute('dabColour',new THREE.Uint16BufferAttribute(pigments.subarray(0,count*16),4,true));
+      yield;
+      geometry.setIndex(indices);
+      // Use the same AABB centre and maximum squared distance as Three.
+      // Each set of four vertices stores the same Float32 dab centre.
+      const p=geometry.attributes.position, box=new THREE.Box3(), point=new THREE.Vector3();
+      for(let i=0;i<p.count;i+=4) {
+        if((i&1023)===0)yield;
+        box.expandByPoint(point.fromBufferAttribute(p,i));
+      }
+      const sphere=new THREE.Sphere();
+      box.getCenter(sphere.center);
+      let max=0;
+      for(let i=0;i<p.count;i+=4) {
+        if((i&1023)===0)yield;
+        max=Math.max(max,point.fromBufferAttribute(p,i).distanceToSquared(sphere.center));
+      }
+      sphere.radius=Math.sqrt(max)+(padding+movement+.012);
+      geometry.boundingSphere=sphere;
+      if(snow) yield* winterCanopy(geometry);
+      complete=true;
+      return geometry;
+    } finally {
+      if(!complete)geometry.dispose();
+    }
   }
-  return { add, build, random };
+  return { add, build:()=>finishFoliage(buildSteps()), buildSteps, random, reserve };
 }
 
 const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const GREEN = ['#186977','#26866f','#52ad5e','#9cd755','#e5ef85'].map(hex => new THREE.Color(hex));
-const PINE = ['#175465','#1d7368','#349162','#6cba56','#bbda61'].map(hex => new THREE.Color(hex));
+const PINE = ['#20565d','#227463','#36905c','#6fb556','#b7d967'].map(hex => new THREE.Color(hex));
 
 function ramp(out: THREE.Color, stops: THREE.Color[], tone: number) {
   const f = THREE.MathUtils.clamp(tone, 0, .99999) * (stops.length - 1), k = Math.floor(f);
@@ -68,6 +131,10 @@ function ramp(out: THREE.Color, stops: THREE.Color[], tone: number) {
  * whole-crown spheres contribute at different scales. Carry their blended
  * outward normal and the local inverse radius into the projected brush. */
 export function broadleafCrown(tips: THREE.Vector3[], compact: boolean) {
+  return finishFoliage(broadleafCrownSteps(tips,compact));
+}
+
+export function* broadleafCrownSteps(tips: THREE.Vector3[], compact: boolean) {
   const dabs = createDabs(4201), random = dabs.random;
   const mid = tips[0], colour = new THREE.Color();
   const normal = new THREE.Vector3(), local = new THREE.Vector3(), radial = new THREE.Vector3();
@@ -89,9 +156,11 @@ export function broadleafCrown(tips: THREE.Vector3[], compact: boolean) {
       lobes.push({centre, size:span*(.46 + .116*random()), shoulder, span, count:part});
     }
   }
+  dabs.reserve(lobes.reduce((total,lobe)=>total+1+lobe.count,0));
   const low = Math.min(...lobes.map(b=>b.centre.y - b.size * .78));
   const high = Math.max(...lobes.map(b=>b.centre.y + b.size * .78));
   for (const [id, lobe] of lobes.entries()) {
+    yield;
     const {centre, shoulder, span, size, count} = lobe;
     const phase = random() * TAU;
     const mass = centre === shoulder;
@@ -110,6 +179,7 @@ export function broadleafCrown(tips: THREE.Vector3[], compact: boolean) {
     const neighbours = lobes.filter(other=>other !== lobe &&
       centre.distanceToSquared(other.centre) < (1.12*size + other.size)**2);
     for (let j=0; j<count; j++) {
+      if ((j&31)===0) yield;
       const u = (j+.5)/count*2-1, a = j*GOLDEN + phase + (random()-.5)*.27;
       const circle = Math.sqrt(1-u*u);
       local.set(circle*Math.cos(a),u,circle*Math.sin(a));
@@ -140,18 +210,19 @@ export function broadleafCrown(tips: THREE.Vector3[], compact: boolean) {
       });
     }
   }
-  return dabs.build();
+  return yield* dabs.buildSteps();
 }
 
 // Local snow interception for a generated spruce. Sample the highest
 // spray above the centre and shoulders of each bough, in tree metres.
 // Reuse the two spare pine variation channels. No extra attribute or draw.
-function winterCanopy(geometry: THREE.BufferGeometry) {
+function* winterCanopy(geometry: THREE.BufferGeometry) {
   const { position: p, dabSize: size, dabVariation: paint } = geometry.attributes;
   const n = 112, step = 8;
   const top = new Float32Array(n*n);
   const index = (a:number) => Math.max(0,Math.min(n-1,Math.round(a*step+n/2)));
   for (let i=0; i<p.count; i+=4) {
+    if((i&127)===0)yield;
     const x = p.getX(i), z = p.getZ(i), y = p.getY(i);
     const r = size.getX(i)*.79;
     for (let row=index(z-r);row<=index(z+r);row++) {
@@ -163,63 +234,82 @@ function winterCanopy(geometry: THREE.BufferGeometry) {
     }
   }
   for (let i=0; i<p.count; i+=4) {
+    if((i&255)===0)yield;
     const x=p.getX(i), z=p.getZ(i), y=p.getY(i), r=size.getX(i)*.72;
     const exposed=(dx:number,dz:number) =>
       1-THREE.MathUtils.smoothstep(top[index(z+dz)*n+index(x+dx)]-y,.30,1.64);
     const openness = (2*exposed(0,0)+exposed(r,0)+exposed(-r,0)+exposed(0,r)+exposed(0,-r))/6;
     for (let j=i;j<i+4;j++) paint.setZ(j,openness);
   }
-  return geometry;
 }
 
 /** Every LOD samples the same bough axes, including their terminal sprays.
  * The lower fan bends down while the upper fan lifts into the sunlight. */
 export function spruceCrown(compact: boolean, distant: boolean) {
+  return finishFoliage(spruceCrownSteps(compact,distant));
+}
+
+export function* spruceCrownSteps(compact: boolean, distant: boolean) {
   const dabs = createDabs(961), random = dabs.random, colour = new THREE.Color();
   const far = compact || distant;
+  // Fourteen fans, eight arms, at most seven / twenty segments per arm,
+  // plus the shaded backing on every far segment or every other near one.
+  dabs.reserve(14*8*(far?14:30));
   const n = new THREE.Vector3(), shade = new THREE.Vector3();
   for (let k=0; k<14; k++) {
     const t = k/13, y = 3 + 12*t;
     const foot = spruceAxis(y);
     const reach = 4.5*(1-t)**.85 + .5;
     for (let j=0; j<8; j++) {
+      yield;
       const phase = j*5.413 + k*13.837;
       const a = j*TAU/8 + k*GOLDEN + Math.sin(phase)*.19;
       const dx = Math.cos(a), dz = Math.sin(a);
       const len = reach*(.94+.147*Math.cos(phase*1.73));
       const steps = Math.max(3,Math.round(len/(far?.84:.269)));
+      // Every level uses the same continuous shoot. Leave the endpoints,
+      // segment count, card sizes and wind weights at their authored values.
+      const bow = .21*(1.-.68*t)*Math.sin(1.39*phase);
+      const roll = .19*Math.cos(phase*1.61);
       for(let s=1; s<=steps; s++) {
-        const u = s/steps, out = len*u;
+        const station = s/steps;
+        const u = station + .138*station*(1-station)*Math.sin(phase+station*8.1);
+        const out = len*u;
         const droop = len*(-.314*Math.sin(2.4*u)+.109*u*u);
         const grade = -.7536*Math.cos(2.4*u) + .218*u;
         const slope = 1/Math.sqrt(1+grade*grade);
         const wing = .108 * Math.sin(u*5 + phase);
         const x = foot.x + dx*out - dz*wing;
         const z = foot.z + dz*out + dx*wing;
-        const h = y + droop + .14*Math.sin(phase);
-        const size = (far ? .93 : .466)*(1.13-.48*u)*(.9+.2*random());
-        const sway = .27+.53*u;
-        const side = .25*Math.sin(phase+u*7.28);
-        const lift = .34 + .28*t + .31*Math.cos(phase+4.5*u);
+        const h = y + droop + .14*Math.sin(phase) + bow*4*u*(1-u);
+        const size = (far ? .93 : .466)*(1.13-.48*station)*(.9+.2*random());
+        const sway = .27+.53*station;
+        const ripple = Math.sin(phase+u*6.25);
+        const side = .2*ripple;
+        const lift = .35 + .28*t + .22*Math.cos(phase+4.5*u);
         n.set(dx*.77-dz*side,lift,dz*.77+dx*side).normalize();
-        shade.set(dx*.91-dz*side,-.58+.47*u+.12*t,dz*.91+dx*side).normalize();
+        shade.set(dx*.84-dz*side,.55*lift-.385+.18*u,dz*.84+dx*side).normalize();
+        // A sunlit spray and its underside turn and change pigment together.
+        // Preserve a cool shadow on the whole bough, including warm larches.
+        const turn = roll + .16*ripple;
+        const light = .116+.361*t+.324*u+.101*n.y+.052*Math.sin(.75*phase+3*u);
         if (s%2 === 1 || far) {
           dabs.add(x-.057*dx,h-.115,z-.057*dz,{
-            w:size*1.24, h:size*.56, turn:(random()-.5)*.32, seed:random(), kind:3,
-            colour:ramp(colour,PINE,.017+.218*u+.161*t), normal:shade,
-            variation:[0,grade,0,slope], inner:.61+.34*u, sway,
+            w:size*1.24, h:size*.56, turn:.58*turn+(random()-.5)*.17, seed:random(), kind:3,
+            colour:ramp(colour,PINE,.73*light-.056), normal:shade,
+            variation:[0,grade,0,slope], inner:.59+.33*u, sway,
           });
         }
-        const level = .117+.385*t+.347*u+.115*n.y+.074*(random()-.5);
+        const level = light+.032*(random()-.5);
         dabs.add(x,h,z,{
-          w:size,h:size*1.12,turn:(random()-.5)*.82,seed:random(),kind:1,
-          colour:ramp(colour,PINE,level),normal:n,inner:.59+.41*u,sway,
+          w:size,h:size*1.12,turn:turn+(random()-.5)*.41,seed:random(),kind:1,
+          colour:ramp(colour,PINE,level),normal:n,inner:.62+.38*u,sway,
           variation:[0,grade,0,slope],
         });
       }
     }
   }
-  return winterCanopy(dabs.build());
+  return yield* dabs.buildSteps(true);
 }
 
 const shape = /* glsl */ `
@@ -245,23 +335,7 @@ const shape = /* glsl */ `
     dTone = (dR == tip ? .29 : dR == tail ? -.38 : dR == left ? .12 : -.06) + .14*s;
     dTone += .107 * (1.-smoothstep(.02,.135,dR));
   } else if (dK < 1.5) {
-    // Solve each pair of side shoots in twig coordinates. Their shared
-    // taper joins the stem. A broken silhouette survives even at low LOD.
-    float side = sign(dP.x);
-    float width = abs(dP.x);
-    float rise = dP.y + width*(.48 + .15*dSeed) + .18*width*width;
-    float row = (rise + .87)*5.6 + dSeed*.86 + side*.24;
-    float tuft = floor(row);
-    float seed = fract(tuft*.618 + dSeed*13.71 + side*.21);
-    float f = fract(row) - .5;
-    float lengthX = (.50+.36*seed)*(1.-.61*smoothstep(.12,.97,rise));
-    float spread = max(.02,lengthX);
-    float t = width / spread;
-    float extent = abs(rise-.015) / .88;
-    float spine = max(abs(dP.y)/.91, width/(.061-.024*dP.y));
-    float blade = abs(f+.13*(seed-.5))/(.59-.48*min(t,1.));
-    dR = min(spine,max(max(t,extent),blade));
-    dTone = .65*seed + .82*min(t,1.) - .66;
+    ${needleSpray}
     if (vDab.w > .001) {
       // Small mounds connected by a loaded twig, with interrupted drips
       // under the lip. In the shadow pass use the identical contour.
@@ -279,15 +353,7 @@ const shape = /* glsl */ `
       dR = min(dR,mantle+1.-smoothstep(.14,.63,vDab.w));
     }
   } else if (dK > 2.5) {
-    // The shadowed underside is a drooping, serrated bough. Its outline
-    // used to be a horizontal oval even when the supporting wood rose.
-    float x = dP.x;
-    float ledge = dP.y+.48*x*x-.094*sin(9.*x+17.*dSeed);
-    float teeth = abs(fract(6.*x+dSeed+.31*ledge)-.5);
-    float b = ledge < 0. ? .53+.58*teeth : .55+.14*teeth;
-    dR = length(vec2(x*1.08,ledge/b));
-    crest = ledge;
-    dTone = .32*ledge - .67*teeth;
+    ${spruceSkirt}
   } else {
     // a soft ragged mass
     float ang = atan(dP.y, dP.x);
@@ -311,7 +377,7 @@ float leafStroke(vec2 p, float width, float height, float bend) {
 }
 `;
 
-const crownAttributes = varyings + `
+const crownAttributes = varyings + WIND_FIELD + `
       attribute vec2 dabCorner;
       attribute vec4 brush;
       attribute vec2 dabSize;
@@ -342,7 +408,7 @@ const crownVertex = /* glsl */ `
       vec3 offset = vCentre;
       float dSeed = brush.y;
       float force = uWind.z * uHighland;
-      float dGust = aNoise(offset.xz * 0.05 - uWind.xy * uNow * 0.85);
+      float dGust = aNoise(windField(offset.xz));
       vCentre.xz += uWind.xy * force * brush.w * (0.05 + 0.28 * dGust * dGust) * (0.6 + 0.4 * sin(uNow * 1.3 + offset.y * 0.7 + dSeed * 6.0));
       vCentre.y += brush.w * 0.03 * sin(uNow * 2.1 + dSeed * 40.0) * force;
 `;
@@ -359,7 +425,7 @@ const crownProject = /* glsl */ `
       if (brush.z > .5 && dabVariation.w > .5) {
         vec3 arm = vCrown - treeRotation[1]*dot(vCrown,treeRotation[1]);
         float bearing = (viewMatrix * vec4(arm,0.)).x;
-        if (brush.z < 1.5) a -= 1.97 * bearing;
+        if (brush.z < 1.5) a -= (1.87-.63*dabVariation.y) * bearing;
         else if (brush.z > 2.5) a += 1.06 * dabVariation.y * bearing;
       }
       vec2 o = dabCorner * dabSize * vec2(length(treeWorld[0].xyz), length(treeWorld[1].xyz));

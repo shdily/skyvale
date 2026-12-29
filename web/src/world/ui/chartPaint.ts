@@ -26,6 +26,7 @@ export const chartY = (z: number) => (z-north)/chartDepth*100;
 // increment from its actual size.
 const density = Math.min(2, Math.sqrt(3_500_000/(chartWidth*chartDepth)));
 export const W = Math.round(chartWidth*density), H = Math.round(chartDepth*density);
+export const CHART_BAND_ROWS = 48;
 export const chartPosition = (u:number,v:number) => ({x:west+u*chartWidth,z:north+v*chartDepth});
 export const u = (x: number) => chartX(x)*W/100;
 export const v = (z: number) => chartY(z)*H/100;
@@ -57,7 +58,10 @@ type Pen=CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 // octaves once, rather than evaluating several noises at every map pixel.
 function* paperNoise(roll:()=>number){
   const grain=new Float32Array(256*256);
-  for(let i=0;i<grain.length;i++)grain[i]=roll()-.5;
+  for(let i=0;i<grain.length;i++){
+    if(i%8192===0)yield;
+    grain[i]=roll()-.5;
+  }
   const value=(x:number,y:number,mask:number)=>{
     const i=x|0,j=y|0,u=smooth(x-i),v=smooth(y-j);
     const a=(j&mask)<<8,b=((j+1)&mask)<<8,l=i&mask,r=(i+1)&mask;
@@ -67,7 +71,7 @@ function* paperNoise(roll:()=>number){
   // the previous octave has displaced its sample points.
   const texture=new Float32Array(512*512);
   for(let y=0;y<512;y++){
-    if(y%16===0)yield;
+    if(y%4===0)yield;
     for(let x=0;x<512;x++){
       const a=value(x/2,y/2,255);
       const b=value((x+1024+a*2)/8,(y+1024+a*2)/8,63);
@@ -79,14 +83,17 @@ function* paperNoise(roll:()=>number){
   return texture;
 }
 
-// The worker can run to completion. On browsers without OffscreenCanvas
-// the same deterministic paint can yield between scan lines.
+// Both the worker and the fallback stop at the same brush boundaries.
+// Never change the order of calls to roll() when splitting a stage.
 export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, water}: ReliefInput) {
   let seed=92;
   function roll() { seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296; }
   const texture=yield* paperNoise(roll);
   const heights=new Float32Array(cols*rows);
-  for(let i=0;i<heights.length;i++) heights[i]=(256*data[4*i]+data[4*i+1])*185/65535-10-water;
+  for(let i=0;i<heights.length;i++) {
+    if(i%16384===0)yield;
+    heights[i]=(256*data[4*i]+data[4*i+1])*185/65535-10-water;
+  }
   const dx=(cols-1)/width, dz=(rows-1)/depth;
   const startX=(west-origin+width/2)*dx,startZ=(north+depth/2)*dz;
   const stepX=chartWidth*dx/W, stepZ=chartDepth*dz/H;
@@ -94,23 +101,31 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
   // where valleys meet. Build them at the source resolution. Interpolate
   // the light as well as the height to avoid the texture's cell boundaries.
   const light=new Float32Array(heights.length);
-  const horizon=new Float32Array(heights.length);
+  // Only the western and northwestern neighbours can cast this shadow.
+  // Keep two rows with exactly the same Float32 rounding as the full grid.
+  const horizon=new Float32Array(2*cols);
   for(let y=2;y<rows-2;y++){
-    if(y%64===0)yield;
+    if(y%16===0)yield;
+    const now=(y&1)*cols, previous=cols-now;
     for(let x=2;x<cols-2;x++){
       const p=y*cols+x,h=heights[p];
       const a=heights[p-1],b=heights[p+1],c=heights[p-cols],d=heights[p+cols];
       const sun=(b-a)*dx*.57+(d-c)*dz*.38;
       const crest=4*h-a-b-c-d;
-      horizon[p]=Math.max(h,horizon[p-cols-1]-3.7,horizon[p-1]-4.6);
+      horizon[now+x]=Math.max(h,horizon[previous+x-1]-3.7,horizon[now+x-1]-4.6);
       light[p]=sun/(1.1+Math.abs(sun))*.88+Math.min(.15,Math.max(-.22,crest*.043))
-        -clamp((horizon[p]-h)*.09)*.31;
+        -clamp((horizon[now+x]-h)*.09)*.31;
     }
   }
-  const relief=ctx.createImageData(W,H);
-  const rgba=relief.data;
-  for(let py=0,k=0;py<H;py++) {
-    if (py % 6 === 0) yield;
+  // Reuse one strip. A full-size ImageData would add another 14 MB and
+  // require one uninterruptible putImageData on the fallback UI thread.
+  let relief=ctx.createImageData(W,CHART_BAND_ROWS);
+  for(let py=0;py<H;py++) {
+    if (py % 4 === 0) yield;
+    const bandY=py%CHART_BAND_ROWS;
+    if (!bandY && H-py<CHART_BAND_ROWS) relief=ctx.createImageData(W,H-py);
+    const rgba=relief.data;
+    let k=bandY*W*4;
     const z=startZ+py*stepZ,j=z|0,g=z-j,row=j*cols,grainRow=(py&511)<<9;
     const northern=clamp((-310-north-py*chartDepth/H)/194);
     for(let px=0;px<W;px++,k+=4) {
@@ -142,8 +157,11 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
       }
       rgba[k]=red+salt;rgba[k+1]=green+salt;rgba[k+2]=blue+salt;rgba[k+3]=255;
     }
+    if (bandY+1===relief.height) {
+      yield;
+      ctx.putImageData(relief,0,py-bandY);
+    }
   }
-  ctx.putImageData(relief,0,0);
   ctx.lineJoin=ctx.lineCap='round';
   const draw=(path:string,fill:string,stroke='',line=1)=>{
     const p=new Path2D(path);
@@ -164,7 +182,7 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
   // Paint in small, irregular groves with breaks of meadow between them.
   // The mountain ranges themselves come from the terrain, not symbols.
   for(let n=0;n<8500;n++){
-    if(n%240===0)yield;
+    if(n%8===0)yield;
     const x=roll()*W,y=roll()*H;
     const height=heights[Math.round(startZ+y*stepZ)*cols+Math.round(startX+x*stepX)];
     const wet=texture[((y&511)<<9)+(x&511)];
@@ -209,10 +227,12 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
     ctx.fillRect(minX,minZ,maxX-minX,maxZ-minZ);
     // Fine flecks pick up the paper grain in the surrounding wilderness.
     for(let i=0;i<2300;i++){
+      if(i%192===0)yield;
       ctx.fillStyle=i%3?'#ffe3a437':'#6348321f';
       ctx.fillRect(minX+roll()*(maxX-minX),minZ+roll()*(maxZ-minZ),.8+roll()*3,.5+roll()*2);
     }
     for (const [road,w] of town?marketStreets:courtStreets) {
+      yield;
       draw(road,'','#6c644582',w+2);
       draw(road,'','#e1bb7e',w+.5);
       draw(road,'','#ffebb4',w-1.25);
@@ -263,7 +283,9 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
     disc(0,plaza,2.6,'#ffe6a8','#fff8d5');
     // Keep the footprint fixed. The sloping faces, eaves and short cast
     // shadow all take their light from the same northwest sky.
+    let roofs=0;
     for(const {x,z,w,d,tile} of town?marketRoofs:courtRoofs) {
+      if(roofs++%4===0)yield;
       const l=x-w/2,t=z-d/2;
       const inset=Math.min(w*.28,d*.37),far=d*.18;
       ctx.fillStyle='#41312857';ctx.fillRect(l+w*.09,t+far*1.46,w,d);
@@ -298,7 +320,9 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
       }
       ctx.restore();
     }
+    let trees=0;
     for(const [x,z,kind] of town?FRUIT_TREES:CITY_TREES) {
+      if(trees++%16===0)yield;
       crown(x,z,4,town||kind==='gold');
       if(kind==='coral'||kind==='iris')disc(x-.6,z-1,3,kind==='coral'?'#e99b86':'#a28baf','#ffdda6');
       if(town)disc(x+1,z-.6,.9,'#fcad50','#ffe095');

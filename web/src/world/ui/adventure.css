@@ -254,16 +254,58 @@
   margin-top: 5px;
 }
 
+.world__capture-slider::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 3px) 0 auto;
+  height: 6px;
+  border-radius: 4px;
+  background: #051f29;
+  box-shadow: inset 0 1px 1px #040d16c9, 0 1px #ffecae61;
+}
 .world__capture-zone {
   position: absolute;
-  inset-block: 3px;
-  background: #bd9055a6;
-  border: 1px solid #e1bb7b;
-  border-radius: 5px;
+  inset-block: calc(50% - 11px);
+  background: linear-gradient(90deg,#af7738bb,#ffe79bb8,#af7738bb);
+  border: 1px solid #ffe4a8;
+  border-radius: 11px;
   pointer-events: none;
 }
-
-.world__capture input { position: relative; width: 100%; height: 30px; margin: 0; accent-color: #f0ce94; }
+.world__capture[data-resonant=true] .world__capture-zone {
+  background: #44d6abba;
+  border-color: #b7ffe7;
+  box-shadow: 0 0 11px #51f0c670;
+}
+.world__capture input {
+  display: block;
+  position: relative;
+  appearance: none;
+  width: 100%;
+  height: 46px;
+  margin: 0;
+  background: transparent;
+  accent-color: #f0ce94;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.world__capture input::-webkit-slider-thumb {
+  appearance: none;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  border: 2px solid #ffebad;
+  background: radial-gradient(circle at 40% 32%,#fff9e5 5%,#ffc168 38%,#a24f25 82%);
+  box-shadow: 0 2px 4px #21130db8,0 0 9px #ffe09e9e;
+}
+.world__capture input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #ffebad;
+  background: radial-gradient(circle at 40% 32%,#fff9e5 5%,#ffc168 38%,#a24f25 82%);
+  box-shadow: 0 2px 4px #21130db8,0 0 9px #ffe09e9e;
+}
+.world__capture input:focus-visible { outline: 2px solid #ffd889; outline-offset: 1px; border-radius: 5px; }
 .world__capture button,
 .world__companion-actions button { min-height: 44px; }
 .world__companion-ability { touch-action: manipulation; }
@@ -285,6 +327,8 @@
 }
 
 .world__capture button {
+  min-width: 46px;
+  min-height: 46px;
   padding: 3px 10px;
   color: inherit;
   background: transparent;
@@ -385,8 +429,7 @@
 }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .world__target-actions .btn,
-  .world__capture input { min-height: 44px; }
+  .world__target-actions .btn { min-height: 44px; }
 }
 
 /* Give the shorter landscape viewport to the scene, with controls at its edges. */

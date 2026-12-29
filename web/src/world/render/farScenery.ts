@@ -7,7 +7,7 @@ import { patchPainterlyAir } from './painterly/globalAir';
 export type FarSite = (typeof FAR_SITES)[number];
 type Body = { x:number; z:number; radius:number; top:number; coping?:{ y:number;radius:number };
   footing?:{halfX:number; halfZ:number} };
-type Animate = (time:number, height:number)=>void;
+type Animate = (time:number, height:number, viewer?:Readonly<THREE.Vector3>)=>void;
 export const pi=Math.PI, tau=2*pi;
 export const brass='#e9af51', midnight='#142d56', litGold='#ffca68', ivory='#fff1d4';
 export const circle=(x:number,y:number,z:number,r:number,a:number):Point=>[x+r*Math.sin(a),y,z+r*Math.cos(a)];
@@ -77,9 +77,9 @@ export class ScenicBatch {
   }
   animate(tick:Animate) { this.motion.push(tick); }
   onDispose(release: () => void) { this.cleanup.push(release); }
-  update(dt:number,playerY:number) {
+  update(dt:number,playerY:number,viewer?:Readonly<THREE.Vector3>) {
     this.time+=dt;
-    for(const tick of this.motion)tick(this.time,playerY-this.plan.site.y);
+    for(const tick of this.motion)tick(this.time,playerY-this.plan.site.y,viewer);
   }
   dispose(){
     for(const release of this.cleanup) release();

@@ -64,6 +64,11 @@ export class ModelCompanion {
     return !this.disposed && !!this.id && this.response.begin(action, player, this.actor);
   }
 
+  cancelInteraction() {
+    if (this.response.active) this.actor?.resumeAfterGesture();
+    this.response.reset();
+  }
+
   playAction(action: PetAction, seconds?: number) {
     this.response.play(action, seconds);
   }
@@ -71,6 +76,19 @@ export class ModelCompanion {
   private time = 0;
   private stage = 0;
   private formScale = 1;
+  // All four extents are metres. Measure the neutral sculpt exactly once.
+  // Animated wings, breathing and ornament halos must never drive resizing.
+  readonly body = {radius:.42, front:.48, back:.52, height:.68, hover:true};
+  private readonly rest = {radius:.42, front:.48, back:.52, height:.68};
+  private updateBody() {
+    const {rest, body, formScale} = this;
+    body.radius = rest.radius * formScale;
+    body.front = rest.front * formScale;
+    body.back = rest.back * formScale;
+    body.height = rest.height * formScale;
+    body.hover = !this.actor?.grounded;
+    this.group.scale.setScalar(formScale);
+  }
   private formSpread = 1;
 
   constructor() {
@@ -90,10 +108,12 @@ export class ModelCompanion {
     if (this.actor && form && this.id === pet?.id) {
       this.stage = form.stage;
       this.formScale = 1 + this.stage * .06;
+      this.updateBody();
       setHdPetForm(this.actor.handle, form);
       return;
     }
     // Detach pooled meshes before a traversal can dispose their shared GPU data.
+    this.response.bindRigid();
     this.actor?.handle.release();
     this.actor = undefined;
     this.id = pet?.id;
@@ -107,8 +127,10 @@ export class ModelCompanion {
     this.group.clear();
     this.face.clear();
     this.face.scale.setScalar(1);
+    this.face.rotation.set(0,0,0);
     this.previousHeading = NaN;
     this.bank = 0;
+    this.airborne = this.speedBlend = 0;
     this.wings.length = this.eyes.length = 0;
     this.tail = undefined;
     this.roam.reset();
@@ -121,6 +143,14 @@ export class ModelCompanion {
     this.formSpread = 1 + this.stage * .12;
     this.actor = HdPet.acquire(kind, this.group);
     if (this.actor) {
+      // The pack contract specifies metres at rest. Use a conservative
+      // swept footprint until the mesh is resident. Never resize by device.
+      const height = this.actor.model.heightM;
+      this.rest.height = height;
+      this.rest.radius = height * (this.actor.grounded ? .54 : .82);
+      this.rest.front = height * .9;
+      this.rest.back = height * 1.1;
+      this.updateBody();
       if (form) setHdPetForm(this.actor.handle, form);
       return;
     }
@@ -160,7 +190,9 @@ export class ModelCompanion {
     // Eye sockets and limb pivots are exported with the matching sculpt in millimetres.
     const [ex,ey,ez,rx,ry,yaw,slant] = rig.eye;
     this.eyeHeight = ry*.001;
-    this.face.add(new THREE.Mesh(unpackMesh(pets[kind]),this.markings));
+    const mask = new THREE.Mesh(unpackMesh(pets[kind]),this.markings);
+    mask.name = 'familiar-mask';
+    this.face.add(mask);
     this.group.add(this.face);
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(eyeGeometry, this.markings);
@@ -192,14 +224,29 @@ export class ModelCompanion {
     const [wx,wy,wz,beat] = rig.wing;
     for (const side of [-1,1]) {
       const wing = new THREE.Mesh(feather,this.featherMat);
+      wing.name = side < 0 ? 'familiar-left-wing' : 'familiar-right-wing';
       wing.position.set(side*wx*.001,wy*.001,wz*.001);
       wing.scale.x=side;
+      if (side > 0) this.response.bindRigid({mask, wing});
       this.wings.push({mesh:wing,side,beat});
       this.group.add(wing);
     }
     this.tail = new THREE.Mesh(unpackMesh(pets[`${kind}Tail`]),this.featherMat);
     this.tail.position.set(0,rig.tail[0]*.001,rig.tail[1]*.001);
     this.group.add(this.tail);
+    // Public vertices and the rig offsets above were authored in metres
+    // and millimetres respectively. Ignore the sprite and floating jewellery.
+    const bounds = new THREE.Box3();
+    for (const mesh of [torso,mask,this.tail,...this.wings.map(wing=>wing.mesh)]) {
+      mesh.updateMatrix();
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      bounds.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix));
+    }
+    this.rest.radius = Math.max(-bounds.min.x,bounds.max.x);
+    this.rest.front = Math.max(0,bounds.max.z);
+    this.rest.back = Math.max(0,-bounds.min.z);
+    this.rest.height = bounds.max.y-bounds.min.y;
+    this.updateBody();
     const aura = new THREE.Sprite(new THREE.SpriteMaterial({
       map: getGlowOrbTexture(),
       color: glow,
@@ -241,12 +288,17 @@ export class ModelCompanion {
   }
 
   update(dt: number, flying: boolean, reducedMotion: boolean, phoneEscort = false,
-    range?: CompanionRange, speed = 0, surface?: Surface): void {
+    range?: CompanionRange, speed = 0, surface?: Surface, immersion = 0, held?: {x:number;z:number}): void {
     if (this.disposed || !this.group.visible) {this.roam.reset(); this.response.reset(); return;}
-    const smooth = reducedMotion || !dt ? 1 : 1-Math.exp(-dt*11);
-    this.airborne = THREE.MathUtils.lerp(this.airborne, flying ? 1 : 0,smooth);
+    this.response.restore();
+    // Formation changes still need travel time with ornamental motion off.
+    // A zero-time call explicitly places the initial pose for portraits.
+    const smooth = !dt ? 1 : 1-Math.exp(-dt*11);
+    const stride = Math.min(dt,.05) / .30;
+    this.airborne = !dt ? Number(flying) :
+      THREE.MathUtils.clamp(this.airborne + (flying ? stride : -stride),0,1);
     this.speedBlend = THREE.MathUtils.lerp(this.speedBlend, THREE.MathUtils.smoothstep(speed,.3,8),smooth);
-    const air = this.airborne;
+    const air = THREE.MathUtils.smoothstep(this.airborne,0,1);
     const [frequency,lift,tilt,fan] = this.profile;
     if (!reducedMotion) {
       this.time += dt;
@@ -256,16 +308,19 @@ export class ModelCompanion {
     const t = reducedMotion ? 0 : this.time;
     const orbit = Math.sin(t*.63);
     const hover = reducedMotion ? 0 : lift*Math.sin(this.wingPhase-.57);
-    this.group.position.set(THREE.MathUtils.lerp((phoneEscort ? .95 : .76) + orbit*.12, 1.72 + orbit*.058, air),
+    const side = Math.max(1.12, .88 + this.body.radius, .86 + .73*this.body.front);
+    const following = side + (phoneEscort ? .12 : 0) + orbit*.085;
+    this.group.position.set(THREE.MathUtils.lerp(following, Math.max(1.84,side+.34) + orbit*.058, air),
       1.64+air*.70+hover, THREE.MathUtils.lerp(-.48+orbit*.15, -.62+orbit*.06, air));
     // Combat and trials stop exploration, but the follower still has feet.
     // Keep supporting callers that provide one controller for both purposes.
-    const ground = this.actor?.grounded && !flying
+    const footing = this.actor?.grounded
       ? surface ?? (range && 'sampleVisualGround' in range ? range as CompanionRange & Surface : undefined)
       : undefined;
+    const ground = !flying && footing;
     if (ground) this.group.position.y = 0;
     this.roam.step(this.group.parent,this.group.position,
-      flying || reducedMotion || this.response.active ? undefined : range,dt,speed,!ground);
+      flying || reducedMotion || this.response.active ? undefined : range,dt,speed,!ground,this.body);
     const lean = reducedMotion ? 0 : this.speedBlend*.19 + .034*Math.sin(t*2.25);
     const sway = reducedMotion ? 0 : .074*Math.sin(t*1.64)*(1-air);
     const heading = (this.group.parent?.rotation.y ?? 0) + this.roam.turning;
@@ -278,18 +333,30 @@ export class ModelCompanion {
     const glance = reducedMotion ? 0 : Math.sin(t*.94*frequency)*Math.cos(t*1.59)*(1-air);
     this.face.rotation.set(this.roam.bow*.29 - lean*.45 + .42*tilt*glance,
       glance*.225 + .058*this.bank,glance*tilt + .037*this.bank,'YXZ');
-    this.group.scale.setScalar(THREE.MathUtils.lerp(phoneEscort ? 1.13 : .65,1.55,air)*this.formScale);
+    this.group.scale.setScalar(this.formScale);
     const halfHeight = this.actor ? this.actor.model.heightM * this.group.scale.y * .5 : 0;
-    if (!ground) this.group.position.y -= halfHeight;
+    // Apply water support before publishing the contact surface. Otherwise
+    // the solved palm stays behind as the scene raises the companion.
+    const waterLift = .58 * immersion;
+    const airborneY = 1.64+air*.70+hover-halfHeight;
+    if (!ground) this.group.position.y = (footing ? air*airborneY : this.group.position.y-halfHeight) + waterLift;
     this.response.place(dt, reducedMotion, !!ground, flying, halfHeight);
-    if (!flying && this.group.parent) guideLodgeCompanion(this.group.parent,this.group.position);
+    if (!flying && this.group.parent) {
+      guideLodgeCompanion(this.group.parent,this.group.position);
+      if (held) { this.group.position.x = held.x; this.group.position.z = held.z; }
+      else if (!this.response.active) range?.fitCompanionSlot?.(this.group.parent,this.group.position,
+        this.group.rotation.y,this.body);
+    }
     if (this.actor) {
       // Public familiars are centred on their torso. HD rigs have a foot origin.
       if (ground) {
         this.group.rotation.x = this.group.rotation.z = 0;
         this.actor.settle(this.group, ground);
+        this.group.position.y = THREE.MathUtils.lerp(this.group.position.y,airborneY,air) + waterLift;
       }
+      if (this.response.active) this.actor.resumeAfterGesture();
       this.response.pose(this.actor, dt, reducedMotion, this.roam, speed, flying);
+      this.response.finish(this.actor, !!ground);
       return;
     }
     this.face.rotation.x += .36 * this.response.bow;
@@ -311,12 +378,14 @@ export class ModelCompanion {
       wing.mesh.quaternion.setFromAxisAngle(WING_HINGE_AXIS, wing.side*beat*wing.beat);
     }
     this.haloRing.rotation.y = t*.9;
+    this.response.finish();
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.response.reset();
+    this.response.bindRigid();
     this.actor?.handle.release();
     this.actor = undefined;
     disposeSubtree(this.group);

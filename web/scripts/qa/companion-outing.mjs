@@ -12,6 +12,7 @@ const load = file=>vite.ssrLoadModule('/world/'+file+'.ts');
 const result={contacts:[],flights:[],outings:[],blocked:[],exhaustion:[]};
 try {
   const {bridgeFloor}=await load('render/rainBridge');
+  const {PLATFORMS,windDeck}=await load('graph/windReach');
   const {GroundTravelController}=await load('render/GroundTravelController');
   const {CompanionRoam}=await load('nodes/CompanionRoam');
   const {MacroContinentTerrain,sampleContinentHeight}=await load('render/macroTerrain');
@@ -107,9 +108,14 @@ try {
       }
       assert.ok(rider.restoreGroundPosition(save.x,save.z,0),'dry restore '+name);
     }
+    // Step south off the open apron between the bend's rim and the first
+    // rail post. A mid-span start would be relocated inside the guardrail.
+    const {bend}=PLATFORMS;
+    const lipX=bend.x+bend.r-.9, lipZ=bend.z+1.5;
     for(const launch of [true,false]) {
-      const from=put(195,-218);
-      rider.setMoveInput(-1,0);
+      const from=put(lipX,lipZ);
+      assert.ok(Math.hypot(from.x-lipX,from.z-lipZ)<.001 && from.y===bend.y,'ledge spawn');
+      rider.setMoveInput(0,-1);
       if(launch)assert.ok(rider.jump() && !rider.jump());
       let peak=from.y,air=0;
       run(1.45,p=>{
@@ -121,6 +127,7 @@ try {
       const to=rider.getPlayerPosition();
       console.log('ledge',compact,launch,from.toArray(),to.toArray(),air);
       assert.ok(!rider.jumping && to.y<from.y-15 && air>.4);
+      assert.ok(windDeck(to.x,to.z)===undefined && Math.abs(to.y-visibleGround(to.x,to.z))<.001,'valley floor');
       if(launch)assert.ok(peak>from.y+1);
       result.contacts.push({name:launch?'jump':'walk-off',compact,from,to,peak,air});
     }

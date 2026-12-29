@@ -89,9 +89,12 @@ try{
       assert(Math.abs(p.y-a.floor)<.14,'floor '+p.y+' expected '+a.floor);
       const action=page.locator('.world__interact-prompt');
       await action.waitFor();
+      assert.ok((await action.innerText()).includes(a.name),a.id+' must open this lodge');
       await press(action);
-      const panel=page.locator(({forge:'[role=dialog][aria-label="行旅风物工坊"]',routes:'#travel-log',companions:mobile?'.album-roll button':'.companion-roster__card'})[a.use]).first();
+      const panel=page.locator(({forge:'[role=dialog][aria-label="行装工坊"]',routes:'#travel-log',companions:mobile?'.album-roll button':'.companion-roster__card'})[a.use]).first();
       await panel.waitFor();
+      if(a.use==='forge')await panel.getByRole('button',{name:'关闭行装工坊',exact:true}).waitFor();
+      if(a.use==='routes')assert.equal(await panel.getAttribute('data-tab'),'chart');
       await shot('opened');
       await page.keyboard.press('Escape');
       await panel.waitFor({state:'hidden'});

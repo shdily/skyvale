@@ -41,7 +41,8 @@
   color:inherit;
   text-shadow:inherit;
   border-radius:12px;
-  background:radial-gradient(ellipse,#0e2b434d,transparent 72%);
+  /* Preserve the soft nameplate edge without a first-use gradient shader. */
+  background:url('./art/encounter-halo.png') center / 100% 100% no-repeat;
 }
 .world .wild-meet-hud button:focus-visible { outline:2px solid var(--glow); }
 .world .wild-meet-hud button[aria-pressed="true"] { color:var(--glow); }

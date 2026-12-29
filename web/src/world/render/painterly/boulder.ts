@@ -34,15 +34,17 @@ function rng(seed: number) {
 
 const n3 = (x: number, y: number, z: number, s: number) => 0.6 * noise(x + s, y + z * 0.71) + 0.6 * noise(z - s * 1.3, x * 0.83 - y * 0.57 + 5);
 /** Kneads a piece out of true: `amount` in or out, in lumps `grain` to the unit, and `dents` thumb presses of about `press` across. */
-function knead(g: THREE.BufferGeometry, amount = 0.02, grain = 1.6, seed = 1, dents = 0, press = 0.3) {
+function* knead(g: THREE.BufferGeometry, amount = 0.02, grain = 1.6, seed = 1, dents = 0, press = 0.3) {
   const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
+    if ((i & 31) === 0) yield;
     v.fromBufferAttribute(p, i);
     const k = amount * n3(v.x * grain, v.y * grain, v.z * grain, seed);
     p.setXYZ(i, v.x + n.getX(i) * k, v.y + n.getY(i) * k, v.z + n.getZ(i) * k);
   }
   const rand = rng(seed * 7 + 3);
   for (let k = 0; k < dents; k++) {
+    yield;
     const j = Math.floor(rand() * p.count), r = press * (0.6 + 0.8 * rand());
     c.fromBufferAttribute(p, j); d.fromBufferAttribute(n, j);
     for (let i = 0; i < p.count; i++) {
@@ -50,6 +52,7 @@ function knead(g: THREE.BufferGeometry, amount = 0.02, grain = 1.6, seed = 1, de
       if (far < r) { const push = r * 0.2 * (1 - (far / r) ** 2) ** 2; p.setXYZ(i, v.x - d.x * push, v.y - d.y * push, v.z - d.z * push); }
     }
   }
+  yield;
   g.computeVertexNormals();
   return g;
 }
@@ -96,6 +99,15 @@ export function createShoreSlab(radius: number, seed: number) {
 /** Water-rounded erratic. A superellipsoid preserves broad shoulders and
  * softens the turn into the side wall. The closed rings share every normal. */
 export function createBoulder(radius: number, seed: number) {
+  const steps = createBoulderSteps(radius, seed);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+/** Split shoreline assembly between the seed outline, noise and individual
+ * dents. The intermediate normal buffer remains the same for every dent. */
+export function* createBoulderSteps(radius: number, seed: number) {
   const rand = rng(seed);
   const positions:number[] = [], indices:number[] = [];
   const sx = radius * (.86 + .29*rand());
@@ -109,14 +121,21 @@ export function createBoulder(radius: number, seed: number) {
     positions.push(sx*(signed(x,exponent)*r+tilt*y),
       sy*(signed(y,.769)+tilt*z+.052*x),sz*signed(z,exponent)*r);
   },indices);
+  yield;
   const rock = new THREE.BufferGeometry();
-  rock.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  rock.setIndex(indices);
-  rock.computeVertexNormals();
-  knead(rock,radius*.085,1.19/radius,seed,4,radius*.63);
-  rock.userData.boulderRadius = radius;
-  rock.userData.boulderTint = tones[Math.floor(rand() * tones.length)];
-  return rock;
+  let complete = false;
+  try {
+    rock.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    rock.setIndex(indices);
+    rock.computeVertexNormals();
+    yield* knead(rock,radius*.085,1.19/radius,seed,4,radius*.63);
+    rock.userData.boulderRadius = radius;
+    rock.userData.boulderTint = tones[Math.floor(rand() * tones.length)];
+    complete = true;
+    return rock;
+  } finally {
+    if (!complete) rock.dispose();
+  }
 }
 
 /** Uses the same position/normal/tint/kind layout as the shoreline slabs.

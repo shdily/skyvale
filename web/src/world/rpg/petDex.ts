@@ -1,16 +1,16 @@
 import {
-  EXPANDED_SPECIES, expandedSpeciesById, movesOf, speciesChain,
+  EXPANDED_SPECIES, LEVEL_CAP, expandedSpeciesById, movesOf, speciesChains,
   type Element, type ExpandedSpecies, type MoveDef,
 } from './petStats';
 import { IV_TOTAL_MAX, RARITY_ORDER, recordedIVTotal, type Rarity } from './petIV';
-import { ENCOUNTER_REGIONS, speciesRegion } from './wildEncounter';
+import { FIELD_REGIONS, speciesRegion } from './wildEncounter';
 import { ROSTER_BOX_CAP } from './petBreeding';
 import type { ItemId } from '@/world/state/items';
 
 /**
  * 苍岚之境 · 灵契博物志系统（纯函数 + 不可变状态）。
  *
- * - 记录已遇到（seen）/ 已捕获（caught）的野外精灵（petSpeciesExpanded.json 51 种）。
+ * - 记录物种表中已遇到（seen）/ 已捕获（caught）的野外精灵。
  * - 收集进度支持按属性（风/潮/岩）、按稀有度、按地区（wildEncounter 区域）三个维度。
  * - 详情视图：种族值、招式、进化链、遭遇/捕获记录。
  * - 里程碑奖励：收集到特定数量解锁回响碎片/道具（claimMilestone 只标记已领取
@@ -22,7 +22,7 @@ import type { ItemId } from '@/world/state/items';
  * 依赖方向：petDex → wildEncounter → petStats → petIV，无环。
  */
 
-export const DEX_VERSION = 1;
+export const DEX_VERSION = 2;
 
 /* ---------------- 状态结构 ---------------- */
 
@@ -51,6 +51,8 @@ export interface DexState {
   entries: Record<string, DexEntry>;
   /** 已领取的里程碑 id。 */
   claimed: string[];
+  /** 旧版图鉴扩充前已经集齐、尚未领取的奖励。新档无需此字段。 */
+  legacyEarned?: string[];
 }
 
 export function emptyDexState(): DexState {
@@ -67,7 +69,7 @@ export function readDexState(raw: unknown, roster?: unknown): DexState {
   const source = raw as Record<string, unknown>;
   if (Array.isArray(source.claimed)) {
     const valid = new Set(DEX_MILESTONES.map(m => m.id));
-    state.claimed = source.claimed.filter((id): id is string => typeof id === 'string' && valid.has(id));
+    state.claimed = [...new Set(source.claimed.filter((id): id is string => typeof id === 'string' && valid.has(id)))];
   }
   if (source.entries && typeof source.entries === 'object') {
     for (const [id, value] of Object.entries(source.entries as Record<string, unknown>)) {
@@ -81,8 +83,18 @@ export function readDexState(raw: unknown, roster?: unknown): DexState {
         sightings: num(entry.sightings, 0),
         captures: num(entry.captures, 0),
         bestIvTotal: Math.min(IV_TOTAL_MAX, num(entry.bestIvTotal, 0)),
-        maxLevel: Math.min(50, num(entry.maxLevel, 0)),
+        maxLevel: Math.min(LEVEL_CAP, num(entry.maxLevel, 0)),
       };
+    }
+  }
+  // Only the first migration can earn an old threshold. Later reads must
+  // verify both its saved receipt and the actual original species set.
+  const oldEdition = source.version == null || source.version === 0 || source.version === 1;
+  const receipts = Array.isArray(source.legacyEarned) ? source.legacyEarned : [];
+  for (const [id, species] of ORIGINAL_COLLECTIONS) {
+    if (state.claimed.includes(id) || (!oldEdition && !receipts.includes(id))) continue;
+    if (species.length && species.every(s => state.entries[s.id]?.caught)) {
+      (state.legacyEarned ??= []).push(id);
     }
   }
   // Older saves capped the dex total at 186 even after each trait switched
@@ -123,7 +135,7 @@ function ensureEntry(state: DexState, speciesId: string): DexEntry {
 }
 
 /** 记录一次遭遇（图鉴点亮「已遇到」并累计次数）。物种未知时原样返回。 */
-export function markSeen(state: DexState, speciesId: string, now = Date.now()): DexEvent {
+export function markSeen(state: DexState, speciesId: string, now = Date.now(), level?: number): DexEvent {
   if (!expandedSpeciesById(speciesId)) return { state, isNew: false };
   const prev = ensureEntry(state, speciesId);
   const isNew = !prev.seen;
@@ -132,11 +144,14 @@ export function markSeen(state: DexState, speciesId: string, now = Date.now()): 
     seen: true,
     seenAt: prev.seenAt > 0 ? prev.seenAt : now,
     sightings: prev.sightings + 1,
+    maxLevel: Math.max(prev.maxLevel, Math.min(LEVEL_CAP, num(level, 0))),
   };
   return { state: { ...state, entries: { ...state.entries, [speciesId]: entry } }, isNew };
 }
 
 export interface CatchMeta {
+  /** 本次相遇已由野外或寻迹入口计数。历史见过同种伙伴不算。 */
+  alreadySeen?: boolean;
   /** 捕获个体等级（用于刷新最高等级记录）。 */
   level?: number;
   /** 捕获个体六维总和（用于刷新最佳个体记录）。 */
@@ -148,16 +163,17 @@ export function markCaught(state: DexState, speciesId: string, meta: CatchMeta =
   if (!expandedSpeciesById(speciesId)) return { state, isNew: false };
   const prev = ensureEntry(state, speciesId);
   const isNew = !prev.caught;
+  const counted = meta.alreadySeen === true && prev.seen && prev.sightings > prev.captures;
   const entry: DexEntry = {
     ...prev,
     seen: true,
     caught: true,
     seenAt: prev.seenAt > 0 ? prev.seenAt : now,
     caughtAt: prev.caughtAt > 0 ? prev.caughtAt : now,
-    sightings: prev.sightings + 1,
+    sightings: prev.sightings + (counted ? 0 : 1),
     captures: prev.captures + 1,
     bestIvTotal: Math.max(prev.bestIvTotal, Math.min(IV_TOTAL_MAX, num(meta.ivTotal, 0))),
-    maxLevel: Math.max(prev.maxLevel, Math.min(50, num(meta.level, 0))),
+    maxLevel: Math.max(prev.maxLevel, Math.min(LEVEL_CAP, num(meta.level, 0))),
   };
   return { state: { ...state, entries: { ...state.entries, [speciesId]: entry } }, isNew };
 }
@@ -195,7 +211,7 @@ export function dexProgress(state: DexState): DexProgress {
     common: emptyGroup(), rare: emptyGroup(), epic: emptyGroup(), legendary: emptyGroup(),
   };
   const byRegion: Record<string, GroupProgress> = {};
-  for (const region of ENCOUNTER_REGIONS) byRegion[region.id] = emptyGroup();
+  for (const region of FIELD_REGIONS) byRegion[region.id] = emptyGroup();
 
   let seen = 0;
   let caught = 0;
@@ -251,7 +267,7 @@ export interface DexEntryView {
 /** 全部条目视图（按 dex 编号排序），UI 网格直接消费。 */
 export function dexEntries(state: DexState): DexEntryView[] {
   return EXPANDED_SPECIES.map(species => {
-    const entry = state.entries[species.id] ?? null;
+    const entry = state.entries[species.id]?.seen ? state.entries[species.id] : null;
     return {
       species,
       entry,
@@ -268,6 +284,8 @@ export interface DexDetail {
   regionId: string | null;
   /** 进化链（根 → 最终形态物种 id）。 */
   chain: readonly string[];
+  /** 有多个初始形态时，保留各自的进化等级和前置形态。 */
+  chains: readonly (readonly string[])[];
   moves: readonly MoveDef[];
 }
 
@@ -275,11 +293,13 @@ export interface DexDetail {
 export function dexDetail(state: DexState, speciesId: string): DexDetail | null {
   const species = expandedSpeciesById(speciesId);
   if (!species) return null;
+  const chains = speciesChains(speciesId);
   return {
     species,
-    entry: state.entries[speciesId] ?? null,
+    entry: state.entries[speciesId]?.seen ? state.entries[speciesId] : null,
     regionId: speciesRegion(speciesId),
-    chain: speciesChain(speciesId),
+    chain: chains[0] ?? [speciesId],
+    chains,
     moves: movesOf(speciesId),
   };
 }
@@ -308,7 +328,13 @@ export interface DexMilestone {
   reward: DexMilestoneReward;
 }
 
-const ELEMENT_TOTALS: Record<Element, number> = { 风: 18, 潮: 18, 岩: 15 };
+function elementMilestone(id: string, element: Element, itemId: ItemId): DexMilestone {
+  const count = EXPANDED_SPECIES.filter(species => species.element === element).length;
+  return {
+    id, label: `${element}之低语者`, desc: `捕获全部 ${count} 种${element}系伙伴`,
+    kind: 'element', value: element, count, reward: { cores: 60, itemId, itemCount: 1 },
+  };
+}
 
 /** 传说物种总数（里程碑校验用）。 */
 export const LEGENDARY_SPECIES_TOTAL = EXPANDED_SPECIES.filter(s => s.rarity === 'legendary').length;
@@ -318,14 +344,22 @@ export const DEX_MILESTONES: readonly DexMilestone[] = [
   { id: 'first-catch', label: '初次结伴', desc: '捕获第一只野生伙伴', kind: 'caught', count: 1, reward: { cores: 20 } },
   { id: 'dex-5', label: '五位同行', desc: '捕获 5 种伙伴', kind: 'caught', count: 5, reward: { cores: 40, itemId: 'bell-resonance', itemCount: 1 } },
   { id: 'dex-12', label: '小队成形', desc: '捕获 12 种伙伴', kind: 'caught', count: 12, reward: { cores: 80 } },
-  { id: 'wind-all', label: '风之低语者', desc: '捕获全部 18 种风系伙伴', kind: 'element', value: '风', count: ELEMENT_TOTALS.风, reward: { cores: 60, itemId: 'pattern-wind', itemCount: 1 } },
-  { id: 'tide-all', label: '潮之低语者', desc: '捕获全部 18 种潮系伙伴', kind: 'element', value: '潮', count: ELEMENT_TOTALS.潮, reward: { cores: 60, itemId: 'pattern-tide', itemCount: 1 } },
-  { id: 'rock-all', label: '岩之低语者', desc: '捕获全部 15 种岩系伙伴', kind: 'element', value: '岩', count: ELEMENT_TOTALS.岩, reward: { cores: 60, itemId: 'pattern-rock', itemCount: 1 } },
+  elementMilestone('wind-all', '风', 'pattern-wind'),
+  elementMilestone('tide-all', '潮', 'pattern-tide'),
+  elementMilestone('rock-all', '岩', 'pattern-rock'),
   { id: 'dex-25', label: '图鉴收藏家', desc: '捕获 25 种伙伴', kind: 'caught', count: 25, reward: { cores: 120, itemId: 'bell-strong', itemCount: 1 } },
-  { id: 'legend-3', label: '传说目击者', desc: '捕获 3 只传说伙伴', kind: 'rarity', value: 'legendary', count: 3, reward: { cores: 150 } },
+  { id: 'legend-3', label: '传说目击者', desc: '捕获 3 种传说伙伴', kind: 'rarity', value: 'legendary', count: 3, reward: { cores: 150 } },
   { id: 'dex-40', label: '群岛贤者', desc: '捕获 40 种伙伴', kind: 'caught', count: 40, reward: { cores: 200 } },
   { id: 'dex-complete', label: '灵契博物志完成', desc: `捕获全部 ${EXPANDED_SPECIES.length} 种伙伴`, kind: 'caught', count: EXPANDED_SPECIES.length, reward: { cores: 500, itemId: 'seal-boss', itemCount: 1 } },
 ];
+
+// Version 1 covered No.014–064. A new species or duplicate capture cannot
+// fill a gap on a historical checklist, even when the raw count matches.
+const original = EXPANDED_SPECIES.filter(species => species.dex >= 14 && species.dex <= 64);
+const ORIGINAL_COLLECTIONS = new Map<string, readonly ExpandedSpecies[]>(
+  DEX_MILESTONES.filter(m => m.kind === 'element' || m.id === 'dex-complete')
+    .map(m => [m.id, m.kind === 'element' ? original.filter(s => s.element === m.value) : original]),
+);
 
 export interface MilestoneStatus {
   milestone: DexMilestone;
@@ -353,11 +387,12 @@ export function milestoneStatuses(state: DexState): MilestoneStatus[] {
     } else if (milestone.kind === 'rarity' && typeof milestone.value === 'string') {
       current = caughtByRarity[milestone.value as Rarity];
     }
+    const claimed = state.claimed.includes(milestone.id);
     return {
       milestone,
       current,
-      reached: current >= milestone.count,
-      claimed: state.claimed.includes(milestone.id),
+      reached: claimed || current >= milestone.count || state.legacyEarned?.includes(milestone.id) === true,
+      claimed,
     };
   });
 }
@@ -374,10 +409,12 @@ export function claimMilestone(
   if (!milestone || state.claimed.includes(milestoneId)) return null;
   const status = milestoneStatuses(state).find(entry => entry.milestone.id === milestoneId);
   if (!status?.reached) return null;
-  return {
-    state: { ...state, claimed: [...state.claimed, milestoneId] },
-    reward: milestone.reward,
-  };
+  const next = { ...state, claimed: [...state.claimed, milestoneId] };
+  if (next.legacyEarned?.includes(milestoneId)) {
+    next.legacyEarned = next.legacyEarned.filter(id => id !== milestoneId);
+    if (!next.legacyEarned.length) delete next.legacyEarned;
+  }
+  return { state: next, reward: milestone.reward };
 }
 
 /** 稀有度排序辅助（UI 图例用）。 */

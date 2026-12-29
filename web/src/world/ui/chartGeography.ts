@@ -1,4 +1,6 @@
 import { EXPEDITION_PLACES } from '../graph/expeditionLayout';
+import { SKY_STOPS } from '../graph/skyTrail';
+import { CITY_WARP } from '../graph/windReach';
 import { FRONTIER_SITES, INNER_BOUNDS } from '../graph/outerRanges';
 import { WORLD_SECTORS } from '../graph/worldContent';
 import { weatherAt } from '../render/regionalSky';
@@ -11,6 +13,11 @@ const ridge = RIDGE_HIKE[RIDGE_HIKE.length - 1];
 /** Use the landmark's world position, never the label position or its safe approach. */
 export function chartRegion(site: { id: string; sectorId: string; x: number; z: number }): string {
   const { id, sectorId, x, z } = site;
+  // Overlapping x/z footprints have different weather and travel rules.
+  // Use the island's altitude before consulting ground climate.
+  const sky = SKY_STOPS.find(stop => stop.id === id);
+  if (sky) return '高空群岛 · '+sky.y+' 米';
+  if (id === CITY_WARP.id) return '银叶林海 · 地表风桥';
   if (westIsles.has(id)) return '西海群岛';
   if (southTrail.has(id)) return '南境步道';
   if (RIDGE_HIKE.some(stop => stop !== ridge && stop.x === x && stop.z === z)) return ridge.name;

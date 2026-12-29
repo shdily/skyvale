@@ -3,24 +3,28 @@ import { chromium,webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-const [host,out,engine='webkit',size='932',option='restore']=process.argv.slice(2);
+// Append "weak" after "932 restore" to delay same-origin asset requests,
+// including any recovery-time refetches, on WebKit as well as Chromium.
+const [host,out,engine='webkit',size='932',option='restore',network='normal']=process.argv.slice(2);
 const url=new URL(host);
+assert(['chrome','webkit'].includes(engine));
+assert(['normal','weak'].includes(network));
 assert(['localhost','127.0.0.1'].includes(url.hostname));
 url.searchParams.set('playtest','1');
 url.hash='/world';
 await mkdir(out,{recursive:true});
 const viewport={width:+size,height:Math.round(+size*430/932)};
 const mobile={viewport,screen:viewport,hasTouch:true,isMobile:true,deviceScaleFactor:3};
-const b=engine==='webkit'?await webkit.launch():await chromium.launch({channel:'chrome'});
+const b=engine==='webkit'?await webkit.launch({executablePath:process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH}):await chromium.launch({channel:'chrome'});
 const page=await b.newPage(mobile);
-const result={engine,viewport,events:[],errors:[],steps:[],starts:0};
+const result={engine,viewport,network,assetDelayMs:network==='weak'?250:0,delayed:0,events:[],errors:[],steps:[],starts:0};
 const file=join(out,'recovery.json');
 const save=()=>writeFile(file,JSON.stringify(result,null,2));
 page.on('pageerror',e=>{result.errors.push(e.message.slice(0,500));console.log('error',e.message.slice(0,175))});
 page.on('console',m=>{
   if(m.type()==='error'||/GL_INVALID|Shader Error|context lost|context restored/i.test(m.text())){
     const text=m.text().slice(0,750);
-    if(m.type()==='error'||/GL_INVALID|Shader Error/.test(text))result.errors.push(text);
+    if(m.type()==='error'||/GL_INVALID|Shader Error/i.test(text))result.errors.push(text);
     if(result.events.length<12){result.events.push(text);console.log(text.slice(0,180))}
   }
 });
@@ -39,7 +43,7 @@ const read=()=>page.evaluate(()=>{
 });
 const shot=async name=>{
   const state=await read();
-  result.steps.push({name,...state});
+  result.steps.push({name,delayed:result.delayed,...state});
   console.log(name,...[state.now,state.frames,state.worlds,state.x,state.z,state.lost,state.restored]);
   await save();await page.screenshot({path:join(out,name+'.png'),scale:'css'});
   return state;
@@ -70,11 +74,21 @@ await page.addInitScript(()=>{
     };
   });
 });
-const waitPlaying=()=>page.waitForFunction(()=>window.probe?.draws>4&&window.__worldPerf?.active>0&&!document.querySelector('.world__loading'),null,{timeout:95000});
+const waitPlaying=()=>page.waitForFunction(()=>window.probe?.draws>4&&window.__worldShaderWarmupDone&&window.__worldPerf?.active>0&&
+  document.querySelector('.world[data-playtest="true"][data-game-mode="adventure"]')&&!document.querySelector('.world__loading'),null,{timeout:95000});
 try{
+  if(network==='weak'){
+    await page.route(asset=>asset.origin===url.origin&&/\.(bin|glb|ktx2|json|webp|png|jpg|avif)$/i.test(asset.pathname),async route=>{
+      result.delayed++;
+      await new Promise(resolve=>setTimeout(resolve,result.assetDelayMs));
+      await route.continue();
+    });
+  }
   await page.goto(url.href,{waitUntil:'commit'});
   await waitPlaying();
   const first=await shot('entry');
+  if(network==='weak')assert(result.delayed>0,'Weak network must exercise real asset requests');
+  assert(first.same&&first.worlds===1&&first.passages>0);
   // 3x is the display density. The HDR surface has its own memory budget.
   const memory=await page.evaluate(()=>navigator.deviceMemory);
   const limit=memory<=2?1280*720:memory<=4?1600*900:1920*1080;
@@ -87,12 +101,15 @@ try{
   await page.setViewportSize({width:viewport.height,height:viewport.width});
   await page.waitForFunction(()=>document.querySelector('.turn-phone[open]'));
   await page.waitForTimeout(430);
-  await shot('turned');
+  const turned=await shot('turned');
+  assert.ok(turned.same&&turned.curtain);
+  assert.equal((await read()).frames,turned.frames);
   await page.setViewportSize(viewport);
   await page.waitForFunction(()=>!document.querySelector('.turn-phone[open]'));
   await page.waitForTimeout(780);
   const back=await shot('resumed');
   assert.ok(back.frames>walked.frames&&back.same);
+  assert.ok(back.frames>turned.frames&&!back.curtain);
   assert.deepEqual(back.dims,first.dims);
   if(option==='restore'){
     const available=await page.evaluate(()=>{
@@ -104,6 +121,7 @@ try{
     await page.waitForFunction(()=>window.probe.lost===1);
     await page.waitForTimeout(360);
     const lost=await shot('lost');
+    assert.ok(lost.same&&lost.warnings&&!lost.loading);
     await page.evaluate(()=>window.probe.ext.restoreContext());
     await page.waitForFunction(n=>window.probe.restored===1&&window.probe.draws>n+4,lost.frames,{timeout:70000});
     await page.waitForTimeout(500);
@@ -135,6 +153,34 @@ try{
     assert.ok(await close.isVisible());
     await close.tap();
     await page.waitForFunction(n=>window.probe.draws>n+4,paused.frames);
+
+    // Synthetic page lifecycle events exercise the app's background handlers
+    // without navigating or replacing the document. The GL loss itself is real.
+    const transition=type=>page.evaluate(type=>{
+      const event=new Event(type);
+      Object.defineProperty(event,'persisted',{value:true});
+      window.dispatchEvent(event);
+    },type);
+    await transition('pagehide');
+    const hidden=await read();
+    await page.evaluate(()=>{
+      const p=window.probe;
+      p.ext=p.canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+      p.ext.loseContext();
+    });
+    await page.waitForFunction(()=>window.probe.lost===3&&document.querySelector('.world__context-note'));
+    await page.evaluate(()=>window.probe.ext.restoreContext());
+    await page.waitForFunction(()=>window.probe.restored===3,null,{timeout:70000});
+    await page.waitForTimeout(360);
+    const waiting=await read();
+    result.steps.push({name:'background-waiting',delayed:result.delayed,...waiting});
+    assert.ok(waiting.same&&waiting.warnings&&waiting.frames===hidden.frames);
+    await transition('pageshow');
+    await page.waitForFunction(n=>window.probe.draws>n+4&&!document.querySelector('.world__context-note'),hidden.frames,{timeout:70000});
+    const foreground=await shot('foreground-restored');
+    assert.deepEqual(foreground.dims,first.dims);
+    assert.equal(foreground.passages,first.passages);
+    assert.ok(foreground.same&&foreground.worlds===1&&!foreground.loading&&Math.hypot(hidden.x-foreground.x,hidden.z-foreground.z)<.07);
   }
   await page.locator('.field-bearing').first().tap();
   await page.locator('.travel-chart canvas[data-painted=true]').first().waitFor({timeout:32000});
@@ -146,6 +192,9 @@ try{
   await page.waitForTimeout(840);
   const end=await shot('arrival');
   assert.ok(end.same&&end.worlds===1&&!end.loading);
+  assert.equal(end.passages,first.passages);
+  assert.equal(end.lost,option==='restore'?3:0);
+  assert.equal(end.restored,end.lost);
   assert.equal(result.starts,1);assert.equal(result.errors.length,0);
   result.passed=true;
 }catch(e){

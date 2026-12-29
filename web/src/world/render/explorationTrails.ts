@@ -9,11 +9,16 @@ type Region = 'harbor'|'falls'|'orchard'|'dunes'|'whale'|'shore'|'crown';
 // details take these detours around a foundation, a lodge, or a narrow door.
 export const WALKING_APPROACHES: typeof approaches = {
   ...approaches,
-  'hall-harbor': [approaches['hall-harbor'][0],[-28.2,41],...approaches['hall-harbor'].slice(1)],
+  // Round the south edge of the lodge courtyard before turning down the quay.
+  'hall-harbor': [
+    approaches['hall-harbor'][0],[-28.2,41],approaches['hall-harbor'][1],
+    [-41,43.6],[-48.8,43.2],...approaches['hall-harbor'].slice(2),
+  ],
   '1.5': [...approaches['1.5'].slice(0,3),[-30.5,29.2],...approaches['1.5'].slice(3)],
   'hall-orrery': [
     [193.65,35.3],[194.9,29.1],[201.3,21.6],[204,18.6],
-    ...approaches['hall-orrery'].slice(2,9),[299,-48],[294.9,-62.4],...approaches['hall-orrery'].slice(12),
+    ...approaches['hall-orrery'].slice(2,4),[238.4,10],[245,-9],[248.8,-22],
+    ...approaches['hall-orrery'].slice(7,9),[299,-48],[294.9,-62.4],...approaches['hall-orrery'].slice(12),
   ],
   'sky-windward': [
     ...approaches['sky-windward'].slice(0,4),[176.1,-29.4],...approaches['sky-windward'].slice(4,7),
@@ -22,10 +27,13 @@ export const WALKING_APPROACHES: typeof approaches = {
   'hall-summit-east': approaches['hall-summit-east'].map(([x,z])=>x===-19&&z===-13?[-21,z]:[x,z]),
   'hall-tempest': [approaches['hall-tempest'][0],[413.5,7],...approaches['hall-tempest'].slice(4)],
   'sanctuary-waterfall-grotto': [
-    [262,-26],[245,-9],[231,8],[222,13],[200,17],[194.7,29.3],[194,37],
-    ...approaches['sanctuary-waterfall-grotto'].slice(5),
+    [262,-26],[245,-9],[238.4,10],[222,13],[200,17],[194.7,29.3],[194,37],
+    ...approaches['sanctuary-waterfall-grotto'].slice(5,7),[191,113.5],...approaches['sanctuary-waterfall-grotto'].slice(7),
   ],
-  'gate-1': approaches['gate-1'].map(([x,z])=>x===212?[x,33]:[x,z]),
+  'gate-1': [
+    ...approaches['gate-1'].slice(0,5),[191,113.5],...approaches['gate-1'].slice(5,8),
+    [212,33],...approaches['gate-1'].slice(9,14),[292.2,-5.2],...approaches['gate-1'].slice(14),
+  ],
 };
 
 export const RIDGE_APPROACHES: readonly Path[] = FRONTIER_TRAILS.map((trail,index)=>{
@@ -48,7 +56,7 @@ const expeditions=EXPEDITION_PLACES.map((place,index)=>{
   if(index===0)return [...samples.slice(0,37),[-33,86],[-34,108],...samples.slice(76)];
   if(index===1)return [...samples.slice(0,135),[190.5,184.7],...samples.slice(157)];
   return [
-    ...samples.slice(0,41),[427.8,85.3],[429.5,91],[429.6,93.1],[427.2,102.2],
+    ...samples.slice(0,41),[422.9,84.3],[429.5,91],[429.6,93.1],[427.2,102.2],
     ...samples.slice(84,113),[443.4,153.5],...samples.slice(132,138),[451.5,184.9],...samples.slice(166),
   ];
 });

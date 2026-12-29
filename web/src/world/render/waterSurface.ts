@@ -77,20 +77,27 @@ export const WATER_SURFACE_GLSL = /* glsl */ `
     return deep + (shallow - deep) * transmission;
   }
 
-  float waterSunGlitter(vec3 normal, vec3 view, vec3 light, float rain) {
+  float waterNormalVariance(vec3 normal) {
+    vec3 dx = dFdx(normal);
+    vec3 dy = dFdy(normal);
+    return min(0.12, (dot(dx, dx) + dot(dy, dy)) * 0.25);
+  }
+
+  float waterSunGlitter(vec3 normal, vec3 view, vec3 light, float rain, float variance) {
     vec3 halfway = normalize(view + light);
     float nv = max(dot(normal, view), 0.001);
     float nl = max(dot(normal, light), 0.0);
     float nh = max(dot(normal, halfway), 0.0);
-    vec3 dx = dFdx(normal);
-    vec3 dy = dFdy(normal);
-    float variance = min(0.12, (dot(dx, dx) + dot(dy, dy)) * 0.25);
     float a2 = mix(0.0028, 0.038, rain) + variance;
     float denom = nh * nh * (a2 - 1.0) + 1.0;
     float distribution = a2 / (3.14159 * denom * denom);
     float k = 0.13 + rain * 0.08;
     float masking = nv / (nv * (1.0 - k) + k) * nl / (nl * (1.0 - k) + k);
     return min(3.2, distribution * masking * waterFresnel(dot(view, halfway)) / (4.0 * nv));
+  }
+
+  float waterSunGlitter(vec3 normal, vec3 view, vec3 light, float rain) {
+    return waterSunGlitter(normal,view,light,rain,waterNormalVariance(normal));
   }
 `;
 

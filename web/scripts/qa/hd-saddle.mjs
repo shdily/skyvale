@@ -67,7 +67,7 @@ const stubs = new Map([
   ['@/app/settings', 'export const useSettings={getState:()=>({}),subscribe:()=>()=>{}};'],
   ['@/scene3d/manager/FrameStream', 'export function streamFor(){throw Error("Unexpected renderer call");}'],
   ['@/scene3d/shared/studioKit', 'export function disposeSubtree(){}'],
-  ['../render/lodgeSites', 'export function guideLodgeCompanion(){}'],
+  ['../render/lodgeSites', 'export function guideLodgeCompanion(){} export function nearLodge(){}'],
   ['./coarseFoundation', 'export default class Coarse {constructor(){throw Error("Coarse fallback");}}'],
   ['./coarseStarterPortrait', 'export function starterPortrait(){throw Error("Coarse fallback");}'],
   ['../rpg/evolution', 'export const evolutionStageView=(_,stage)=>({stage,formAccent:"#ffffff"});'],
@@ -118,7 +118,7 @@ const report = {
   pass: false, frames: 0, scenarios: [], peakContactM: 0, peakSlipM: 0, peakSeatM: 0,
   peakProxyM: 0, minSwingM: Infinity, peakStretch: 0, minKneeM: Infinity, peakCenterM: 0,
   stance: 0, swing: 0, lods: [], overlapFrames: 0, peakSkinM: 0, peakSkinSlipM: 0,
-  peakStepM: 0, peakSlope: 0, peakLiftM: 0, peakDismountM: 0, minSwingSkinM: Infinity,
+  peakStepM: 0, peakSlope: 0, peakLiftM: 0, peakDismountM: 0, minSwingSkinM: Infinity, coastingFrames: 0,
 };
 const issues = new Map();
 function check(ok, label, value) {
@@ -282,6 +282,23 @@ function run(name, frames, speed=0, turn=0, dt=1/60) {
   check(report.stance>stance && (!speed || report.swing>swing), 'incomplete stance or swing', name);
 }
 
+// GroundTravelController eases into movement and decays the remaining
+// speed exponentially after key-up. Speed can pass below the idle cutoff
+// several frames before the last small translation stops.
+function throttle(fps) {
+  const dt = 1 / fps;
+  report.scenarios.push(scenario = 'accelerate-and-release-' + fps);
+  const start = report.coastingFrames;
+  for (let frame = 1; frame <= Math.ceil(fps * 1.5); frame++) {
+    const ratio = frame <= fps ? 1 - Math.exp(-16 * frame * dt) : Math.exp(-24 * (frame - fps) * dt);
+    const speed = 15.6 * ratio * dt > .0001 ? 15.6 * ratio : 0;
+    if (speed > 0 && speed <= .08) report.coastingFrames++;
+    far = frame >= fps * .45 && frame < fps * .85 || frame >= fps * 1.2;
+    step(dt, speed, frame < fps && fps === 30 ? 1.5 : 0);
+  }
+  assert(report.coastingFrames > start, 'missed the moving-to-idle transition');
+}
+
 try {
   run('follower',8);
   riding = true;
@@ -318,6 +335,13 @@ try {
   riding = false;
   run('dismount-at-speed',16,3.3);
   run('halt',10);
+  riding = true;
+  reduced = false;
+  run('remount-before-acceleration',8);
+  throttle(60);
+  throttle(30);
+  riding = false;
+  run('final-dismount',10);
   report.lods = [...lods];
   assert(gaits.size===2 && lods.size===2 && report.overlapFrames>0 && report.stance && report.swing);
   check(report.peakSlope>.25 && report.peakLiftM>.08, 'insufficient slope or lift', report.peakSlope);

@@ -1,11 +1,13 @@
-import { Craft, LAMP, STONE, TILE, WOOD, type Point } from './marketCraft';
-import { brass, circle, fireflies, ivory, lantern, litGold, midnight, pi, tau, type ScenicPlan } from './farScenery';
+import { Craft, LAMP, WOOD, type Point } from './marketCraft';
+import { circle, fireflies, ivory, lantern, tau, type ScenicPlan } from './farScenery';
 import { WATER_LEVEL } from './waterSurface';
 import { islandPlum } from './painterly/islandTrees';
+import { silkCherry } from './painterly/silkCherry';
+import { paintPagoda } from './silkPagoda';
 import { PAGODA_OFFSET } from '../graph/outerRanges';
 export { redSails } from './redSails';
 
-const jade='#15746c',wine='#952539',ink='#382647';
+const ink='#382647';
 const caps=['#8246ac','#df4d66','#1b9da9','#ef7845'];
 const fringes=['#ffc5ff','#ffc373','#99ffeb','#ffe69e'];
 
@@ -98,89 +100,8 @@ function floweringPlum(plan:ScenicPlan,x:number,z:number,phase:number,size:numbe
 export function pagoda(plan:ScenicPlan) {
   const z=-PAGODA_OFFSET,y=plan.foot(0,z,8.9,35,[3.3,10.4]);
   for(const [x,v,a,size] of [[-12,-7,2,.97],[11,-12,4,1.11],[-9,-21,1,1.28],
-    [12,-30,3,1.41],[16,-42,5,1.03],[-16,-39,6,1.47]])floweringPlum(plan,x,v,a,size);
-  plan.paint.push(scene=>{
-    const c=scene.fixed;
-    for(let j=0;j<3;j++) {
-      c.column(j===1?ink:'#eee4d6',0,y-.46+j*.67,z,8.9-.43*j,1.32,STONE);
-      c.column(brass,0,y+.22+j*.67,z,8.96-.43*j,.16);
-    }
-    const turn=pi/4;
-    for(let level=0;level<5;level++){
-      const h=y+1.62+level*5.44, r=6.58-.744*level;
-      c.column(wine,0,h+2.08,z,r,4.22,WOOD);
-      c.column(midnight,0,h+.06,z,r+.35,.47,TILE);
-      c.column(brass,0,h+.3,z,r+.42,.11);
-      for(let i=0;i<8;i++){
-        const a=i*turn,s=Math.sin(a),v=Math.cos(a);
-        const radial=(d:number,u:number,up:number):Point=>[s*d+v*u,h+up,z+v*d-s*u];
-        const wall=r*.935;
-        const box=(color:string,d:number,u:number,up:number,w:number,b:number,t:number,k=WOOD)=>
-          c.box(color,...radial(d,u,up),w,b,t,k,0,a);
-        const w=r*.53;
-        const entry=i===0 && level===0;
-        box('#532239',wall+.08,0,2.04,w+.33,3.48,.26);
-        box(entry?'#7d2131':'#ffa951',wall+.23,0,2.08,w,3.05,.11,entry?WOOD:LAMP);
-        for(const off of [-.45,0,.45])box(ink,wall+.31,off*w,2,.116,3.15,.1);
-        for(const b of [.67,2.94,3.47])box(brass,wall+.37,0,b,w+.27,.098,.116,0);
-        if(entry)for(const off of [-.43,.43])c.ring(brass,off,h+2,z+wall+.52,.22);
-        const post=r*Math.sin(pi/8);
-        c.column('#d42d30',...radial(wall,-post,2.12),.25,4.31,WOOD);
-        c.column(brass,...radial(wall,-post,3.56),.34,.42);
-        if(!entry) {
-          box('#f65136',wall+.62,0,.89,r*.86,.129,.14);
-          if(!c.compact || level<2)
-            for(const off of [-.34,0,.34])box('#bd3942',wall+.61,off*r,.63,.105,.58,.105);
-        }
-        // Swept eaves. Sample each face between the corner rafters so that
-        // the centre gutter stays low while the tips curl upwards.
-        const edge=(j:number,t:number):Point=>{
-          const d=(r+3.28-t*(3.95-.07*level))*Math.cos(pi/8);
-          const side=j*.5-1;
-          return radial(d,side*d*Math.tan(pi/8),3.92+1.33*(1-t)*side**4+2.48*t*t);
-        };
-        for(let j=0;j<4;j++) {
-          c.panel(ink,WOOD,radial(wall,-post+j*post/2,3.62),radial(wall,-post+(j+1)*post/2,3.62),edge(j+1,0),edge(j,0));
-          for(let k=0;k<2;k++){
-            const p=k*.5;
-            c.panel(k?'#153460':'#13526a',TILE,edge(j,p),edge(j+1,p),edge(j+1,p+.5),edge(j,p+.5));
-            if(!c.compact||j===0)c.beam(j===0?brass:jade,edge(j,p),edge(j,p+.5),j===0?.16:.068,0);
-          }
-          c.beam(brass,edge(j,0),edge(j+1,0),.145,0);
-        }
-        const tip=edge(0,0);
-        c.jewel(brass,tip[0],tip[1]+.27,tip[2],.18,.57,.18);
-        c.beam(ink,tip,[tip[0],tip[1]-1.18,tip[2]],.048);
-        lantern(c,tip[0],tip[1]-1.46,tip[2],.436,'#ff5637');
-      }
-    }
-    const high=y+29.67;
-    c.cone('#16485e',0,high,z,3.97,3.88,TILE);
-    c.column(ink,0,high+2.41,z,.22,5.65);
-    for(let j=0;j<5;j++)c.column(brass,0,high+1.36+j*.47,z,.98-.14*j,.23);
-    c.jewel(litGold,0,high+4.74,z,.38,.83,.38,LAMP);
-  });
-  for(const side of [-1,1]) for(let j=0;j<6;j++){
-    const x=side*(6.2-.4*j),v=1-5.88*j;
-    const b=plan.foot(x,v,.61,3.98);
-    if(j>0)plan.rail(x+.2*side,v+2.94,.275,2.94,1.26);
-    plan.paint.push(({fixed:c})=>{
-      c.column(ink,x,b+.23,v,.63,.77,STONE);
-      c.column('#b9282f',x,b+1.94,v,.142,3.11,WOOD);
-      c.column(brass,x,b+2.36,v,.34,.1);
-      lantern(c,x,b+2.98,v,.49,'#ff7630');
-      c.cone(ink,x,b+3.69,v,.76,.51,TILE);
-      if(j>0) {
-        const previous=x+.4*side,w=v+5.88;
-        const h=plan.ground(previous,w);
-        for(const offset of [.49,1.18])c.beam(wine,[x,b+offset,v],[previous,h+offset,w],.16);
-        for(let i=1;i<6;i++){
-          const u=x+.4*side*.1667*i, t=v+.98*i;
-          c.box('#e04d37',u,b+.81,t,.12,.64,.12,WOOD);
-        }
-      }
-    });
-  }
+    [12,-30,3,1.41],[16,-42,5,1.03],[-16,-39,6,1.47]])silkCherry(plan,x,v,a,size);
+  paintPagoda(plan,z,y);
 }
 
 function lotus(c:Craft,x:number,y:number,z:number,r:number,angle:number,pink:boolean){

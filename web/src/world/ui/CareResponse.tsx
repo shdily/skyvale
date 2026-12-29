@@ -1,8 +1,60 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { PARTNER_ACTION_SECONDS, type PartnerAction } from '../nodes/partnerActions';
+import { petLabel, type PetInstance } from '../rpg/petBreeding';
+import { expandedSpeciesById } from '../rpg/petStats';
+import { Button } from '@/ui/components';
 import './care-response.css';
 
-export type CareProps = { onCareAction?: (petId: string, action: PartnerAction) => void };
+export type VisitPet = (uid: string) => string | undefined;
+export type CareProps = {
+  onCareAction?: (petId: string, action: PartnerAction, uid?: string) => void;
+  onCareCheck?: (petId: string, action: PartnerAction, uid?: string) => string | undefined;
+  onVisitPet?: VisitPet;
+};
+
+/** Ordinals distinguish twins without putting storage identifiers in the DOM. */
+export function individualLabel(pet: PetInstance, pets: readonly PetInstance[]) {
+  const peers = pets.filter(other => other.speciesId === pet.speciesId);
+  const species = pet.nickname && expandedSpeciesById(pet.speciesId)?.name;
+  const ordinal = peers.findIndex(other => other.uid === pet.uid);
+  return petLabel(pet) + (species ? ' · ' + species : '')
+    + (peers.length > 1 && ordinal >= 0 ? ` · 第 ${ordinal + 1} 只` : '');
+}
+
+/** A visit is independent of the consumable care actions and their daily limits. */
+export function VisitControl({ pets, onVisitPet }: { pets: readonly PetInstance[]; onVisitPet?: VisitPet }) {
+  const [chosen, setChosen] = useState<string>();
+  const [failure, setFailure] = useState<{ uid: string; message: string }>();
+  const index = Math.max(0, pets.findIndex(pet => pet.uid === chosen));
+  const pet = pets[index];
+  if (!onVisitPet || !pet) return null;
+  const invite = () => {
+    const message = onVisitPet(pet.uid);
+    setFailure(message ? { uid: pet.uid, message } : undefined);
+  };
+  return (
+    <section className="pet-visit" aria-label="近身互动">
+      <div className="pet-visit__target">
+        {pets.length > 1 ? (
+          <select aria-label="选择近身互动的野外伙伴" value={index}
+            onChange={event => {
+              setChosen(pets[event.currentTarget.selectedIndex]?.uid);
+              setFailure(undefined);
+            }}>
+            {pets.map((other, n) => (
+              <option key={other.uid} value={n}>
+                {individualLabel(other, pets)} · Lv.{other.level} · 亲密度 {other.affection ?? 0}
+              </option>
+            ))}
+          </select>
+        ) : <strong>{individualLabel(pet, pets)} · Lv.{pet.level}</strong>}
+        <small>近身互动免费，不限次数。去水边还能一起玩水。</small>
+      </div>
+      <Button type="button" variant="primary" data-visit-pet="" onClick={invite}>唤到身边</Button>
+      {failure?.uid === pet.uid && <span role="alert" className="pet-visit__reason">{failure.message}</span>}
+    </section>
+  );
+}
 
 const gestures = {
   pet: 'pet', wash: 'pet', nap: 'pet', feed: 'feed', gift: 'cheer', cheer: 'cheer',
@@ -14,14 +66,22 @@ type Receipt = {
 };
 
 /** Domain mutations stay in click handlers. Rendering, replay and animation end never award anything. */
-export function useCareResponse(petId: string, onCareAction?: CareProps['onCareAction'], owner = petId) {
+export function useCareResponse(petId: string, onCareAction?: CareProps['onCareAction'], uid?: string,
+  onCareCheck?: CareProps['onCareCheck']) {
+  const owner = uid ?? petId;
   const [last, setLast] = useState<Receipt>();
   function respond(result: { ok: boolean; message: string }, gesture?: CareGesture, section = '') {
     const accepted = result.ok && petId ? gesture : undefined;
     setLast(prev => ({ owner, serial: (prev?.serial ?? 0) + 1, message: result.message, gesture: accepted, section }));
-    if (accepted) onCareAction?.(petId, gestures[accepted]);
+    if (accepted) onCareAction?.(petId, gestures[accepted], uid);
   }
-  return { response: last?.owner === owner ? last : undefined, respond, clear: () => setLast(undefined) };
+  function check(gesture: CareGesture, section: string) {
+    const message = onCareCheck?.(petId, gestures[gesture], uid);
+    if (!message) return true;
+    respond({ ok: false, message }, undefined, section);
+    return false;
+  }
+  return { response: last?.owner === owner ? last : undefined, respond, check, clear: () => setLast(undefined) };
 }
 
 function Prop({ gesture }: { gesture: CareGesture }) {

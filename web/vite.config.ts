@@ -27,16 +27,41 @@ export default defineConfig({
           // them inside a backend chunk would eagerly pull that backend in.
           if (id.includes('commonjsHelpers')) return 'module-helpers';
           if (id.includes('/node_modules/three/build/')) return 'three';
+          // The icon catalogue changes independently from the world simulation.
+          // Share React with the entry without pulling these illustrations into it.
+          if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react';
+          if (/\/src\/world\/ui\/(?:VoyageIcon|AtlasMark|SpeciesPortrait|ItemArt)\.tsx$/.test(id)) return 'field-art';
           if (id.includes('/node_modules/@tensorflow/tfjs-core/')) return 'tf-core';
           if (id.includes('/node_modules/@tensorflow/tfjs-backend-webgl/')) return 'tf-webgl';
           if (id.includes('/node_modules/@tensorflow/tfjs-backend-cpu/')) return 'tf-cpu';
           if (id.includes('/node_modules/@tensorflow/')) return 'tf-learning';
           const name = /\/(boss|pets|familiars)\.mesh\.json/.exec(id)?.[1];
           if (name) return 'art-' + name;
-          // Scene controllers and district builders sit above the terrain
-          // and materials. Keep them with the route that instantiates them.
-          if (/\/src\/world\/render\/(?:RoyalCity|HighCastle|MarketTown|Settlements|districtCache|districtPacket|royal[A-Z]|town[A-Z]|CrownHorizon|AdventureCommons|GroundTravelController|GrandWorldLandmarks|SanctuaryStage|FrontierLandmarks|waysideWonders|explorationTrails)/.test(id)) return;
-          if (/\/src\/world\/render\//.test(id) && !id.includes('.worker')) return 'landscape';
+          // Pin shared dependencies before moving their consumers. Otherwise
+          // Rollup can assign them to whichever manual chunk it visits first.
+          if (id.endsWith('/three/examples/jsm/utils/BufferGeometryUtils.js')) return 'landscape';
+          if (/\/src\/(?:scene3d\/shared\/studioKit|world\/nodes\/ruinCraft)\.ts$/.test(id)) return 'landscape';
+          if (/\/src\/world\/graph\/(?:worldContent|outerRanges|riverGorges|cityGuide|forageSites|skyCapital|gorgeHydraulics|expeditionLayout|windReach)\.ts$/.test(id)) return 'landscape';
+          const file = id.split('/src/world/render/')[1];
+          if (!file || file.includes('.worker')) return;
+          // Terrain sampling uses the same parcel plans and surfaces as the city.
+          if (/^(?:townPlan|townSolids|royalParcels|royalClearance|royalSurface)\.ts$/.test(file)) return 'landscape';
+          if (/^(?:RoyalCity|HighCastle|MarketTown|MerchantStalls|royal[A-Z]|townhouseCraft|town[A-Z]|springTrail)/.test(file)) return 'city-art';
+          // Reuse the existing WorldPage art request for the route's scenery.
+          // Landscape owns the shared terrain and shaders and never imports it.
+          if (/^(?:GrandWorldLandmarks|AdventureCommons|CrownHorizon|FrontierLandmarks|waysideWonders|explorationTrails|trailStops|trailVisits|trailVignettes|frontier(?:Craft|Crags|Roofs|Tide|Uplands))\.ts$/.test(file)) return 'city-art';
+          if (/^(?:SkyCapital|skyCapital|skyHall|WindCity|WindSkyline|lodge(?:Room|Joinery)|castleTrim|citadelHeraldry|strongholdHalls|crown(?:Fireworks|Architecture))/.test(file)) return 'city-art';
+          if (/^(?:StreetMargins|street(?:Crowd|Figures)|villageTrades|market(?:Architecture|Clock|Houses|Joinery|Ornament|Stalls)|parkCraft|hillsideCraft)/.test(file)) return 'city-art';
+          if (/^(?:Gorge|RiverCascades|RiparianDetails|lake|harbor(?:Ranges|Timber)|grotto|tide|dawn|ExpeditionVistas|sunlitEscarpment|ForageWorld)/.test(file)) return 'city-art';
+          if (/^(?:caveSeams|campSurfaceProfiles|HallSignals|campGarden|mountainRidge|CampPaving|galleonHull|treeSanctuary|gardenQuarters|FarRanges|mirrorBasin|watersideLife|cosmos|scifiEnvironment|environment)/.test(file)) return 'city-art';
+          if (/^painterly\/(?:city(?:Lindens|Planters)|camp|lodge|rose|brazierFire|cherry|rainOak|seaSwifts|windStone)/.test(file)) return 'city-art';
+          // These scenes share the landscape shaders and belong with the
+          // ranges assembled on the main thread.
+          if (/^(?:portalStone|glacierIce|polarReach|southernCays|silkPagoda|CliffFlocks|cliffRoutes|cavernStone|SanctuaryPortals|SecretWorld|SecretCelebration)\.ts$/.test(file)) return 'city-art';
+          if (/^painterly\/(?:cliffBirds|silkCherry|sunsetMaple|islandTrees|polarFirPaint)\.ts$/.test(file)) return 'city-art';
+          // Controllers depend on application state and stay with the route.
+          if (/^(?:Settlements|districtCache|districtPacket|GroundTravelController|SanctuaryStage|frontier[A-Z])/.test(file)) return;
+          return 'landscape';
         },
       },
     },

@@ -29,10 +29,13 @@ try {
       if (!renderer.isWebGLRenderer) return;
       const draw = renderer.render;
       renderer.render = function(scene, camera) {
-        if (scene.isScene && camera.isPerspectiveCamera && scene.getObjectByName('player-adventurer')) {
-          if (!window.echoProbe || camera === window.echoProbe.camera || !renderer.getRenderTarget()) {
-            window.echoProbe = { scene, camera, renderer };
-          }
+        // The first perspective camera is often the inverse view of the water.
+        // Follow only the full size scene pass, never a mirror or a warmup.
+        const target=renderer.getRenderTarget();
+        if (scene.isScene && camera.isPerspectiveCamera && target?.depthTexture &&
+            target.texture.type===1016 && target.width===renderer.domElement.width &&
+            scene.getObjectByName('player-adventurer')) {
+          window.echoProbe = { scene, camera, renderer };
         }
         return draw.call(this, scene, camera);
       };
@@ -43,7 +46,7 @@ try {
     if (msg.type() === 'error') report.errors.push(msg.text());
   });
   await page.goto(base + '#/world', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__worldPerf?.active > 0 && window.echoProbe, null, { timeout: 65000 });
+  await page.waitForFunction(() => window.__worldPerf?.active > 0 && window.__worldShaderWarmupDone && window.echoProbe, null, { timeout: 65000 });
   if (mode !== 'water' && !glints) for (const shot of cases) {
     await page.evaluate(({ x, z, yaw, tilt, zoom }) => window.__worldPlacePlayer(x, z, yaw, tilt, zoom), shot);
     await page.waitForFunction(({ x, z }) => Math.hypot(window.__worldPerf.x - x, window.__worldPerf.z - z) < 0.2, shot);
@@ -74,6 +77,8 @@ try {
         }),
       };
     }, shot);
+    const {eye}=report.cases[shot.name];
+    assert.ok(Math.hypot(eye[0]-shot.x,eye[2]-shot.z)<shot.zoom+5,shot.name+' primary camera must follow the player');
   }
   if (mode !== 'rock') {
     await page.evaluate(() => window.__worldEnterSanctuary('mirror-illusion', true));
@@ -133,7 +138,7 @@ try {
       }
       report.cases['mirror-glints'].variants = variants;
     }
-    if (!glints) report.cases['mirror-illusion'] = await page.evaluate(async ({ inspectMaterials, verify }) => {
+    if (!glints) report.cases['mirror-illusion'] = await page.evaluate(async ({ inspectMaterials, verify, stressSize }) => {
       const { scene, renderer } = window.echoProbe;
       const model = scene.getObjectByName('player-adventurer');
       const counts = (omit) => {
@@ -164,6 +169,18 @@ try {
       const standard = await counts(false);
       const additionalFrames = [];
       if (verify) for (let i = 0; i < 7; i++) additionalFrames.push(await counts(false));
+      // Verify the default target first. Also stress exactly the two legacy
+      // target sizes, separately, without changing the runtime defaults.
+      const stress=[];
+      if(verify) {
+        const target=scene.getObjectByName('sanctuary-stage-mirror-illusion')
+          .getObjectsByProperty('isReflector',true)[0].getRenderTarget();
+        const {width,height}=target;
+        try {
+          target.setSize(...stressSize);
+          for(let i=0;i<8;i++)stress.push(await counts(false));
+        } finally { target.setSize(width,height); }
+      }
       const withoutPlayer = await counts(true);
       model.visible = true;
       const materials = [];
@@ -178,8 +195,8 @@ try {
         }
         for (const mesh of meshes) mesh.visible = true;
       }
-      return { standard, additionalFrames, withoutPlayer, materials };
-    }, { inspectMaterials: mode === 'materials', verify: mode === 'verify' });
+      return { standard, additionalFrames, stress, withoutPlayer, materials };
+    }, { inspectMaterials: mode === 'materials', verify: mode === 'verify', stressSize:native?[2048,1152]:[1024,1024] });
   }
   assert.deepEqual(report.errors, []);
   if (mode === 'verify') {
@@ -189,7 +206,13 @@ try {
       }
     }
     const reflection = report.cases['mirror-illusion'];
-    for (const sample of [reflection.standard, ...reflection.additionalFrames]) {
+    assert.equal(reflection.stress.length,8);
+    for(const sample of [reflection.standard,...reflection.additionalFrames]){
+      assert.deepEqual(sample.size,native?[1024,576]:[768,432]);
+      assert.equal(sample.nonFinite,0,'Default mirror must produce finite color');
+      assert.ok(sample.pureBlack<sample.size[0]*sample.size[1]/2,'Default mirror must contain scene color');
+    }
+    for (const sample of reflection.stress) {
       assert.deepEqual(sample.size, native ? [2048, 1152] : [1024, 1024]);
       assert.equal(sample.nonFinite, 0, 'Reflected adventurer must produce finite color');
       assert.ok(sample.pureBlack < sample.size[0] * sample.size[1] / 2, 'Reflection target must contain scene color');

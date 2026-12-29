@@ -1,6 +1,6 @@
 // Small Magic v2.2.1 meadow/world.js:318–350. MIT, Copyright (c) 2026 Patch.
-// Clear weather uses a single layer of sculpted cumulus. The upper wisps
-// and moving lower deck build up as the weather changes.
+// Towering cumulus, distant banks and cirrus share the world's wind integral.
+// Lower clouds form as fronts move in. All layers transmit light to the sky mask.
 import * as THREE from 'three';
 import { painterlyAir } from './air';
 import { cloudAtlas } from './cumulus';
@@ -113,10 +113,28 @@ float lowerDeck(vec3 d, vec2 drift) {
   float billow = n2(p * 5.6 + vec2(mass * 1.6, 4.1));
   return mass + 0.19 * billow;
 }
+// The column density is the chord through the cloud, with entrained air
+// near the edge. No fixed opacity floor. Alpha also drives the sun mask.
+float cloudAbsorption(float column) {
+  float water = max(0.,column);
+  return 1.-exp2(-10.4*water*sqrt(water));
+}
 vec3 cloudPaint(float light, float under) {
-  vec3 cc = mix(uCloudShade, uCloudMid, smoothstep(0.15, 0.5, light));
-  cc = mix(cc, uCloud, smoothstep(0.5, 0.85, light));
-  return mix(cc, uCloudShade * 0.9, under * 0.5);
+  float l = clamp(light,0.,1.);
+  vec3 cc = mix(uCloudShade,uCloudMid, l*(2.-l));
+  cc = mix(cc, uCloud, l*l);
+  return mix(cc, uCloudShade * .91, under * .51);
+}
+// The shadow side receives light from the sky even after the low sun
+// vanishes behind a fold. Keep its blue separate from warm direct light.
+vec3 eveningCloud(float irradiance, float warmth, float sky) {
+  // Silver-blue skylight fills sheltered folds. Exposed shoulders see
+  // the low peach band too. Keep the blue-rich return on the shadow
+  // side so that a lit curl receives warm bounce over neutral light.
+  vec3 ambient = mix(vec3(.029,.182,.354),vec3(.477,.429,.371),sky);
+  vec3 bounce = mix(vec3(.655,.213,.11),vec3(.806,.343,.181),warmth);
+  vec3 scatter = mix(vec3(1.128,.635,.415),vec3(1.367,.965,.681),warmth);
+  return ambient + bounce*sky*(.08+.92*sky) + scatter*irradiance;
 }
 // Ice crystals are pulled along a wind direction. A wide plume, broken
 // brush strokes and the finest sunlit filaments share the same curved spine.
@@ -140,8 +158,14 @@ vec2 maresTails(float heading, float up, float footprint) {
   float field = plume+.47*tuft+.26*barb+.20*knot;
   float body = smoothstep(.12,.615,field+.19*silk+.082*tip);
   float strand = smoothstep(.023,.44,.48*barb+.57*silk+.47*tip+.24*knot);
+  // Fine fallstreaks detach below the upper plume. Their flow follows
+  // the bowed ice layer, not the much slower water cloud underneath.
+  float sweep = .54*tuft-.46*barb+.33*knot;
+  float wisps = smoothstep(.015,.384,sweep)*smoothstep(-.124,.406,silk+.37*tip);
+  float iceThread = smoothstep(-.15,.36,plume+.66*barb)*smoothstep(.06,.375,knot-.49*silk+.29*tip);
   float feather = smoothstep(.08,.46,field+.18*tip)*strand;
-  return vec2(body,feather);
+  float silkTip = .76*smoothstep(.121,.691,.72*wisps+.24*iceThread);
+  return vec2(body,max(feather,silkTip));
 }
 // A fixed great circle stays continuous through the azimuth seam. Its colour
 // and dust are evaluated on the sphere. Clouds keep their own drift and
@@ -186,6 +210,23 @@ vec3 moonVault(vec3 d,float up,float sun,float wet,float snow,float px){
   }
   return colour;
 }
+// Inverse-project a moving water column at a finite distance. Along the
+// wind a bank changes elevation, across the wind it crosses the view. This
+// avoids the opposite wind direction on the far side of a rotating dome.
+vec2 cloudParallax(vec3 ray, vec2 travel) {
+  vec2 q = ray.xz - travel;
+  vec2 side = vec2(-ray.z,ray.x);
+  float angle = atan(dot(side,q),dot(ray.xz,q))*.159154943;
+  float rise = ray.y*(inversesqrt(dot(q,q)+ray.y*ray.y)-1.);
+  return vec2(angle,rise);
+}
+vec4 driftingBank(vec2 a,vec2 b,vec2 gx,vec2 gy,float weight) {
+  // Interpolate optical mass before shading. An old billow thins out
+  // while the next grows in, without double edges in the transmitted sun.
+  vec4 first = textureGrad(uCloudAtlas,a,gx,gy);
+  vec4 second = textureGrad(uCloudAtlas,b,gx,gy);
+  return mix(second,first,weight);
+}
 void main() {
   vec3 d = normalize(vDir);
   float up = clamp(d.y, 0.0, 1.0), toSun = clamp(dot(d, uSunDir), 0.0, 1.0);
@@ -209,32 +250,47 @@ void main() {
   col = mix(col, mix(vec3(.248,.428,.605),vec3(.018,.057,.139),smoothstep(.05,.76,up)),rain*.72);
   // The cool side remains blue when the low sun backlights the opposite bank.
   float towards = pow(toSun,4.);
-  vec3 gold = mix(vec3(.941,.303,.374),vec3(1.72,.775,.316),towards);
+  vec3 gold = mix(vec3(.965,.538,.382),vec3(1.68,.901,.479),towards);
+  // The long amber path is close to the horizon. A clear interval of
+  // blue air separates the lit condensate from the background sky.
+  float aureoleWidth = towards*(.094+.906*towards*towards*towards);
   vec3 evening = mix(uHorizon,gold,smoothstep(0.,.093,up));
-  evening = mix(evening,mix(vec3(.224,.125,.423),vec3(.985,.248,.325),towards),smoothstep(.06,.268,up));
-  evening = mix(evening,vec3(.051,.085,.353),smoothstep(.191,.483,up));
-  evening = mix(evening,vec3(.016,.037,.164),smoothstep(.418,.81,up));
+  evening = mix(evening,mix(vec3(.084,.298,.507),vec3(1.112,.566,.388),aureoleWidth),smoothstep(.064,.252,up));
+  evening = mix(evening,vec3(.061,.181,.407),smoothstep(.191,.483,up));
+  evening = mix(evening,vec3(.02,.063,.193),smoothstep(.418,.81,up));
   col = mix(col,evening,sunset);
   float disk = max(0.,1.-overcast);
   float mie = miePhase(dot(d,uSunDir))*disk*(1.-uMoonlight);
-  vec3 silverBeam = mix(vec3(1.,.986,.95),vec3(1.37,.79,.395),sunset)*mie;
+  vec3 silverBeam = mix(vec3(1.,.986,.95),vec3(1.251,.92,.830),sunset)*mie;
   // A low sun has a distinct amber limb. Keep its disc separate from
   // forward-scattered light so it can pass behind the moving cloud decks.
   float limb = max(1e-5, fwidth(toSun));
   float orb = smoothstep(.99954-limb,.99966+limb,toSun);
   vec3 dusk = mix(col,vec3(1.,.49,.235),pow(toSun,6.)*.103);
-  dusk += vec3(1.,.598,.283)*(.62*pow(toSun,52.)+1.06*pow(toSun,645.));
+  dusk += vec3(1.,.598,.366)*(.62*pow(toSun,52.)+1.06*pow(toSun,645.));
   dusk += vec3(5.2,3.97,2.05)*orb;
   col = mix(col, vec3(1.0, 0.93, 0.8), pow(toSun, 8.0) * 0.14 * disk);
   float noonDisc = smoothstep(.99962-limb,.99971+limb,toSun);
   col += vec3(1.0, 0.94, 0.8) * (6.2*noonDisc + 1.22*pow(toSun,830.) + .49*pow(toSun,60.)) * disk;
   col = mix(col,dusk,sunset)+.32*silverBeam;
+  // The rising sun warms the eastern air first. Retain a faint pink belt
+  // above the blue horizon opposite it as the light clears the ridges.
+  float sunrise = smoothstep(.12,.76,uSunDir.x)*smoothstep(0.,.23,sunset)*disk;
+  col *= mix(vec3(1.),vec3(.706,.945,1.17),sunrise*(1.-towards)*(1.-smoothstep(.06,.20,up)));
+  col += sunrise*towards*smoothstep(.036,.15,up)*vec3(.266,.085,0.);
   vec3 daylight=col;
   // High ice rides a faster current. The heading is periodic and the
   // strokes break up at both ends, with a clear gap above the lower deck.
   float azimuth = atan(d.z,d.x+.000001)*.159154943 + .5;
-  float spin = dot(uCloudDrift,vec2(.86,.5))*.00316;
-  float heading = fract(azimuth + spin*.314);
+  // Two staggered lifetimes. A parcel respawns only at zero density and
+  // zero density derivative. Its excursion stays bounded after hours of play.
+  float metres = dot(uCloudDrift,vec2(.86782,.49688));
+  vec2 flow = uCloudDrift/max(metres,.001);
+  float phase = fract(metres/92.);
+  vec2 parcelA = flow*(92.*(fract(phase+.5)-.5));
+  vec2 parcelB = flow*(92.*(phase-.5));
+  float grown = smoothstep(.0,1.,abs(phase*2.-1.));
+  float spin = metres*.00316;
   float footprint = max(length(dFdx(d)),length(dFdy(d)));
   // Keep the spaces between fair-weather towers clear. Blend in all
   // secondary decks continuously when crossing a regional weather boundary.
@@ -244,16 +300,21 @@ void main() {
   float transmission = 1.;
   float highCover = smoothstep(.163+.066*clearDay,.388+.073*clearDay,up)*(1.-smoothstep(.715,.939,up));
   if (highCover > 0.) {
-    vec2 plume = maresTails(heading,up,footprint)*highCover*(1.-.27*clearDay);
-    vec3 vapour = mix(mix(uCloudMid,uCloud,.23),mix(vec3(.377,.088,.373),vec3(.923,.179,.31),towards),sunset);
-    vec3 silver = mix(vec3(1.04,1.07,1.22),mix(vec3(1.13,.191,.349),vec3(1.95,.597,.31),towards),sunset);
-    float veilBody = plume.x*(.07+.16*clearDay+.135*sunset+.16*snow);
-    float veilTip = plume.y*(.36+.15*clearDay)*disk;
+    float jet = .0049+.0021*up;
+    vec2 iceA = cloudParallax(d,parcelA*jet);
+    vec2 iceB = cloudParallax(d,parcelB*jet);
+    vec2 plume = mix(maresTails(fract(azimuth+iceB.x),up+iceB.y,footprint),
+                     maresTails(fract(azimuth+iceA.x),up+iceA.y,footprint),grown)
+        *highCover*(1.-.27*clearDay);
+    vec3 vapour = mix(mix(uCloudMid,uCloud,.23),mix(vec3(.324,.441,.551),vec3(.983,.703,.537),towards),sunset);
+    vec3 silver = mix(vec3(1.04,1.07,1.22),mix(vec3(.976,.691,.544),vec3(1.52,1.089,.756),towards),sunset);
+    float veilBody = plume.x*(.07+.16*clearDay+.114*sunset+.16*snow);
+    float veilTip = plume.y*(.425+.15*clearDay)*disk;
     col = mix(col,vapour,veilBody);
     col = mix(col,silver+.36*silverBeam,veilTip);
     transmission *= (1.-veilBody)*(1.-veilTip);
   }
-  // clouds, painted in three tones: lit where they face the sun, rose in their bodies, blue underneath
+  // Sheet clouds. Density affects both direct sunlight and the view path.
   float massMain = veil > 0. ? cloud(d) : 0.;
   vec2 gust = d.xz/(up+.2)*1.35 - uCloudDrift*.0065;
   float face = massMain;
@@ -261,160 +322,174 @@ void main() {
   // Leave openings between the high cloud field and the lower towers.
   float floorLift = (.079+.027*smoothstep(.3,.68,up))*(1.-overcast)*(1.-.33*sunset);
   floorLift+=.036*clearDay;
-  float coverageWidth = min(.016, .5*fwidth(face));
-  float c = smoothstep(.609-coverageWidth,.668+coverageWidth,face-floorLift) * smoothstep(.0,.076,up);
+  float wetness = face-floorLift;
+  float middle = max(0.,(wetness-.574)*3.83);
+  float c = cloudAbsorption(middle)*smoothstep(0.,.076,up);
   c *= veil*mix(.14+.81*smoothstep(.28,.76,up),1.,overcast)*(1.-.38*clearDay);
-  vec3 rimLight = mix(uCloud,mix(vec3(1.4,.22,.239),vec3(2.3,.997,.34),towards),sunset);
   if (c > 0.) {
     float facing = cloud(normalize(d + toS * .041));
     float base = cloud(normalize(d - vec3(0., .056, 0.)));
     float slope = face-facing;
-    float depth = smoothstep(.629,.853,massMain);
-    float belly = smoothstep(-.046,.092,base-massMain+.065*depth);
-    float light = .64 + slope*3.3 - .21*depth - .28*belly;
-    float tier = .10 + .44*smoothstep(.20,.42,light) + .41*smoothstep(.48,.71,light);
-    vec3 cc = cloudPaint(tier,belly*.69);
-    vec3 shade = mix(vec3(.142,.074,.247),uCloudShade,.28);
-    cc = mix(cc,shade,sunset*(1.-smoothstep(.16,.49,light))*.78);
-    cc = mix(cc,vec3(.97,.245,.305),.46*sunset*smoothstep(.17,.42,light)*(1.-smoothstep(.43,.67,light)));
-    float edge = smoothstep(.014,.095,slope)*(1.-smoothstep(.65,.789,massMain));
-    cc = mix(cc,rimLight,edge*(.97-.51*overcast));
-    float lip = (1.-smoothstep(.65,.683,face))*smoothstep(-.012,.073,slope);
-    cc = mix(cc,rimLight*1.4,lip*(1.-.65*overcast));
-    float split = smoothstep(.28,.71,light+.45*(massMain-.66));
-    cc = mix(cc,vec3(.094,.059,.29),sunset*(1.-tier)*.68);
-    cc = mix(cc,vec3(1.47,.298,.31),sunset*split*(1.-edge)*.44);
-    cc = mix(cc,mix(vec3(.152,.244,.463),vec3(.812,.877,1.02),tier),snow*.82);
-    cc = mix(cc,mix(vec3(.041,.098,.204),vec3(.41,.588,.735),tier),rain*.58);
-    cc += silverBeam*(.72*edge+1.1*lip);
-    col = mix(col,cc,c*.975);
-    transmission *= 1.-.975*c;
+    float depth = smoothstep(.617,.857,massMain);
+    float belly = smoothstep(-.065,.106,base-massMain+.065*depth);
+    float lit = clamp(.63+slope*2.67-.178*depth-.254*belly,.0,1.);
+    float skylight = .864-.49*belly-.18*depth;
+    vec3 cc = cloudPaint(lit,belly*.69);
+    cc = mix(cc,eveningCloud(lit*(.67+.21*towards),towards,skylight),sunset);
+    cc = mix(cc,mix(vec3(.152,.244,.463),vec3(.812,.877,1.02),lit),snow*.82);
+    cc = mix(cc,mix(vec3(.041,.098,.204),vec3(.41,.588,.735),lit),rain*.58);
+    float glow = (.37+.63*smoothstep(-.045,.123,slope))*exp2(-2.9*middle);
+    cc += silverBeam*glow*1.43;
+    col = mix(col,cc,c);
+    transmission *= 1.-c;
   }
-  // The azimuth wraps once. Warping follows the same rotation as the
-  // bank, so curls meet across the seam and follow their parent tower.
+  // The azimuth wraps once. Warping is periodic across the seam and
+  // small curls evolve in the same wind field as the lower strata.
   float cloudCover = 0.;
   if (up > .02 && up < .82) {
-    // Changing the wind multiplier on the *elapsed* clock used to move
-    // whole banks across the sky on entering a rain belt late in a session.
-    // Open on the sunward shoulder of the second tower. As the bank
-    // drifts past the sun, its translucent curls break up the light.
-    float angle = fract(azimuth + .020 + spin*.159154943);
+    float angle = fract(azimuth + .020);
     // Elevation is measured in the world sky, not relative to the camera's
     // pitch or altitude. Keep a blue opening above the distant ridgelines.
     // The sunset atlas is already lifted, and wet decks stay a little lower.
     float baseLift = .115*clearDay + .046*overcast + .018*sunset;
     float elevation = up - baseLift;
-    vec2 band = vec2(angle,elevation);
-    float curl = bankNoise(band*vec2(37.,10.)+2.4,37.);
+    // Shear by height, with a bounded offset so the bank cannot stretch
+    // away after a long session. Wind drift also freezes for reduced motion.
+    float shear = .0027*sin(4.7*spin+7.2*elevation);
+    vec2 band = vec2(angle+shear,elevation);
+    vec2 eddy = d.xz/(up+.34)-uCloudDrift*.0046;
+    float billows = n2(eddy*8.4)-.5;
+    float curl = .64*bankNoise(band*vec2(37.,10.)+2.4,37.)+.56*billows;
     vec2 brush = band*vec2(113.,28.)+vec2(1.46,-1.11)*curl;
+    brush.y -= .42*sin(15.5*spin+8.3*elevation);
     float chip = bankNoise(brush,113.);
-    float h = elevation*(1.42 + .48*rain - .16*storm) - .118*sunset;
+    float stretch = 1.42 + .48*rain - .16*storm;
+    float h = elevation*stretch - .118*sunset;
+    // Faster upper air shears the sunlit crown across its lower base.
+    // Both parcels reset only at zero weight, including in a reflection.
+    float liftWind = smoothstep(.166,.651,elevation);
+    vec2 velocity = vec2(1.,stretch)*(.87+.36*elevation);
+    velocity *= vec2(1.+.49*liftWind,1.-.23*liftWind);
+    vec2 driftA = cloudParallax(d,parcelA*.00316)*velocity;
+    vec2 driftB = cloudParallax(d,parcelB*.00316)*velocity;
     float flake = bankNoise(brush*2.+chip,226.);
     float warp = .007*flake+.002*bankNoise(brush*5.+chip,565.);
-    vec2 ripple = vec2(.005*curl+.002*chip+.25*warp,.033*curl+.015*chip+warp);
-    vec2 offset = vec2(.012*elevation,h-.012) + ripple*(1.-.115*clearDay);
+    vec2 ripple = vec2(.0049*curl+.0017*chip+.21*warp,.029*curl+.013*chip+warp);
+    vec2 offset = vec2(.012*elevation+shear,h-.012) + ripple*(1.-.115*clearDay);
     vec2 uv = vec2(angle,0.) + offset;
+    vec2 uvA = uv+driftA;
+    vec2 uvB = uv+driftB;
     // Differentiate the local tangent, never the wrapped azimuth. A jump
     // from one to zero otherwise selects the coarsest mip for a whole seam.
     vec2 az = vec2(-d.z,d.x)*(.159154943/dot(d.xz,d.xz));
     vec2 gradX = vec2(dot(az,dFdx(d.xz)),0.) + dFdx(offset);
     vec2 gradY = vec2(dot(az,dFdy(d.xz)),0.) + dFdy(offset);
+    vec3 side = normalize(vec3(-d.z,0.,d.x));
+    vec3 rise = cross(side,d);
+    vec2 sun = vec2(dot(side,uSunDir),dot(rise,uSunDir));
     // Reproject the existing thickness atlas along a distant, low bank.
     // A second winding and a different shear break up repeated outlines
     // while the first bank still hides the sun in the same direction.
-    if(clearDay>.001 && up<.4){
-      vec2 farUV = vec2(2.*angle+.19,3.1*(up-.046)) + ripple;
-      vec2 scale = vec2(2.,2.18);
-      vec4 distant = textureGrad(uCloudAtlas,farUV,gradX*scale,gradY*scale);
-      float silver = smoothstep(.14,.79,distant.b+.09*chip-.21*distant.a);
+    if(clearDay+sunset>.001 && up<.4){
+      // A low island of towers can climb above the ridge. Its angular
+      // speed is lower than the nearer bank, even at the same elevation.
+      float range = bankNoise(vec2(angle*7.,.9*up+spin*.24),7.);
+      float scaleY = 2.68+.65*range;
+      vec2 farUV = vec2(2.*angle+.208,scaleY*(up-.052)) + ripple;
+      vec2 scale = vec2(2.,scaleY/stretch);
+      vec4 distant = driftingBank(farUV+.92*driftA,farUV+.92*driftB,gradX*scale,gradY*scale,grown);
+      vec2 faceNormal = distant.gb*2.-1.;
+      float silver = clamp(.089+.94*distant.b+.16*dot(faceNormal,sun)+.11*chip-.3*distant.a,0.,1.);
+      float path = max(0.,distant.r+(.074*chip+.044*flake)*smoothstep(0.,.19,distant.r));
       vec3 colour = mix(vec3(.397,.669,1.024),vec3(1.33,1.30,1.25),silver);
-      colour += .72*silverBeam*silver*(1.-smoothstep(.14,.41,distant.r));
-      float opacity = .72*clearDay*smoothstep(.065,.33,distant.r)*(1.-smoothstep(.33,.4,up));
+      colour = mix(colour,eveningCloud(.63*silver,towards,silver),sunset);
+      colour += .72*silverBeam*silver*exp2(-4.1*path);
+      float haze = .218+.41*(1.-smoothstep(.077,.275,up));
+      colour = mix(colour,mix(uHorizon,evening,sunset),haze);
+      float opacity = (.77*clearDay+.49*sunset)*cloudAbsorption(path)
+        * (1.-.56*towards*sunset)
+        *(1.-smoothstep(.33,.4,up));
       col = mix(col,colour,opacity);
       transmission *= 1.-opacity;
     }
-    vec4 bank = textureGrad(uCloudAtlas,uv,gradX,gradY);
+    vec4 bank = driftingBank(uvA,uvB,gradX,gradY,grown);
     float fibres = bankNoise(brush*vec2(3.,3.8)+chip,339.);
     float stroke = bankNoise(brush*vec2(6.,8.6)+vec2(chip,flake)*1.7,678.);
-    float detail = .12*chip + .066*fibres + .045*flake + .028*stroke;
-    float optical = bank.r + detail*smoothstep(.012,.126,bank.r);
-    float feather = clamp(.56*fwidth(optical),.031,.079);
-    cloudCover = smoothstep(.113-feather,.113+feather,optical)*smoothstep(.02,.118,elevation)
+    float detail = .085*chip + .052*fibres + .038*flake + .021*stroke
+      + .12*billows*(1.-smoothstep(.14,.54,bank.r));
+    float optical = max(0.,bank.r + detail*smoothstep(0.,.165,bank.r));
+    // Sharpen the transition where clear air meets a condensed core,
+    // without a cutout or an opacity floor at the frayed edge.
+    float condensed = smoothstep(.038,.38,optical);
+    optical *= 1.+(clearDay+sunset)*.18*(condensed-.52);
+    cloudCover = cloudAbsorption(optical)*smoothstep(.02,.118,elevation)
       *(1.-smoothstep(.70,.82,up));
     if (cloudCover > 0.) {
-      vec3 side = normalize(vec3(-d.z,0.,d.x));
-      vec3 rise = cross(side,d);
-      vec2 sun = vec2(dot(side,uSunDir),dot(rise,uSunDir));
       vec2 normal = bank.gb*2.-1.;
-      // The atlas stores the projected normal of the nearest surface. Its
-      // third component points back towards the eye. A thick backlit dome
-      // should turn away from direct light even if its projected slope is 0.
+      // Project the volume's cross section into the tangent frame. The
+      // observer-facing surface receives diffuse light when the sun is
+      // behind the viewer, never the bright forward-scattering rim.
+      float mu = dot(d,uSunDir);
       float front = sqrt(max(0.,1.-dot(normal,normal)));
-      float facing = dot(normal,sun) - .38*front*dot(d,uSunDir);
-      // Follow the solar tangent across the density map. A high lobe
-      // shadows the next fold; a thin shoulder can still transmit light.
-      // The upward term represents skylight even along the solar axis.
-      vec2 stepToLight = (sun + vec2(0.,.26))*vec2(.0087,.065);
-      float ahead = textureGrad(uCloudAtlas,uv+stepToLight,gradX,gradY).r;
-      // Beer transmission across the visible lobe and the lobe sunward of
-      // it. The eye path below is separate from this directional light path.
-      float beam = exp2(-3.6*max(.0,mix(ahead,optical,.44)));
-      float recess = smoothstep(.035,.41,ahead-bank.r);
-      float crown = smoothstep(.068,.43,bank.r-ahead);
-      float body = smoothstep(.09,.83,bank.r);
-      float shelf = smoothstep(.10,.61,-normal.y);
-      float occlusion = clamp(bank.a*(.59+.23*body)+.36*recess+.16*shelf,0.,1.);
-      float turn = .35*fibres+.52*chip+.21*stroke;
-      float bounce = smoothstep(-.29,.38,normal.y+.45*chip+.31*curl+.08*fibres);
-      float light = .467+.38*facing+.168*crown-.347*occlusion-.11*body+.17*turn+.067*flake+.143*bounce+.124*beam;
-      // Cut the illumination into shadow, bounced blue, pearl and sunlight.
-      // A single broken transition on each shoulder keeps adjacent lobes
-      // distinct without tracing a dark outline around every small curl.
-      float reflected = smoothstep(.025,.206,light);
-      float pearl = smoothstep(.174,.324,light);
-      float direct = smoothstep(.384,.614,light);
-      float cut = .08+.26*reflected+.31*pearl+.31*direct;
-      vec3 ink = cloudPaint(cut,.56*occlusion);
-      // Skylight wraps around each dome, even opposite the sun. The broad
-      // planes stay pearl white after the HDR output transform, with cool
-      // reflected light confined to the underside and the deeper folds.
-      float lowBounce = .061*(1.-smoothstep(.137,.348,elevation));
-      float roundness = .575 + lowBounce + .43*normal.y + .25*facing
-        + .18*crown - .435*occlusion - .14*recess + .17*turn + .092*beam;
-      vec3 bounceBlue = mix(vec3(.294,.471,.837),vec3(.744,.938,1.18),
-        smoothstep(-.193,.354,roundness));
-      vec3 shell = mix(vec3(1.16,1.18,1.23),vec3(1.59,1.51,1.36),
-        smoothstep(.545,1.13,roundness));
-      vec3 noon = mix(bounceBlue,shell,smoothstep(.247,.565,roundness));
+      float facing = dot(normal,sun) - front*.45*mu;
+      vec2 stepToLight = sun*vec2(.0105,.079);
+      // Integrate along the sun ray. Use a short step before the wider
+      // ones to retain small overlapping folds at a tower's shoulder.
+      float nearD = driftingBank(uvA+stepToLight*.22,uvB+stepToLight*.22,gradX,gradY,grown).r;
+      float midD = driftingBank(uvA+stepToLight*.56,uvB+stepToLight*.56,gradX,gradY,grown).r;
+      // A tall bank intercepts sunlight from neighbouring towers. Keep
+      // the short footprint at a thin, backlit curl.
+      vec2 farStep = stepToLight*(1.+.71*sunset*smoothstep(.18,.78,optical));
+      float farD = driftingBank(uvA+farStep,uvB+farStep,gradX,gradY,grown).r;
+      float above = .24*nearD+.39*midD+.37*farD;
+      float recess = max(0.,above-optical);
+      float crown = max(0.,optical-above);
+      float shadow = max(.0,above-.69*optical) + .49*recess;
+      // View and solar paths are independent. Suppress direct irradiance
+      // inside a thick backlit tower while keeping its outer curls bright.
+      float beam = exp2(-4.42*shadow-2.24*optical*toSun);
+      float body = optical/(.38+optical);
+      float shelf = max(0.,-normal.y);
+      float occ = clamp(.68*bank.a+.52*recess+.26*shelf,0.,1.);
+      // Small convective rolls interrupt otherwise uniform patches of
+      // inscattered light. Vary the path toward the sun, not the silhouette.
+      float folds = .51*(nearD-midD)+.36*(midD-farD)+.27*(optical-nearD);
+      float turning = .27*chip+.178*fibres+.12*flake+.085*stroke+.142*billows+.44*folds;
+      float diffuse = clamp(.442+.68*facing+.45*crown+turning,0.,1.);
+      float skylight = clamp(.87+.423*normal.y-.483*occ-.192*body+.86*turning,0.,1.);
+      float direct = diffuse*(.31+.69*beam)*(1.-.54*occ);
+      float illumination = .64*direct+.36*skylight;
+      vec3 ink = cloudPaint(illumination,.61*occ);
+      // Multiple scattering returns cool sky light to the underbelly.
+      // Preserve a continuous value gradient over the sunlit upper dome.
+      vec3 shade = mix(vec3(.216,.348,.63),vec3(1.13,1.22,1.305),skylight);
+      vec3 noon = shade+vec3(.678,.515,.304)*direct;
       ink = mix(ink,noon,clearDay);
-      vec3 violet = mix(vec3(.099,.065,.225),vec3(.398,.132,.315),reflected);
-      vec3 blush = mix(vec3(.752,.183,.357),vec3(1.25,.387,.311),towards);
-      vec3 honey = mix(vec3(1.43,.458,.267),vec3(2.09,.974,.409),towards);
-      vec3 amber = mix(violet,mix(blush,honey,direct),pearl);
-      ink = mix(ink,amber,.91*sunset);
-      ink = mix(ink,vec3(.137,.192,.314),rain*occlusion*.34);
+      // Broad transmitted light in thin, open folds. This shares the
+      // sunward path with the diffuse light and never traces the alpha edge.
+      float wrap = beam*(.062+.225*towards)*(.56+.44*crown)*(1.-.48*occ);
+      // Thin curls have a shorter return path for sky bounce than the
+      // thick centre. This leaves room for silver light at the rim.
+      float scatterDepth = min(1.,.41+.885*body);
+      float openSky = clamp(.81*skylight+.19*(1.-occ)+.5*folds+.56*body*turning,0.,1.);
+      openSky = mix(openSky,smoothstep(.025,.98,openSky),.51*body)*scatterDepth;
+      vec3 rose = eveningCloud(direct*scatterDepth*(.93+.25*openSky-.17*direct)+wrap,towards,openSky);
+      ink = mix(ink,rose,sunset);
+      ink = mix(ink,vec3(.137,.192,.314),rain*occ*.34);
       ink = mix(ink,noon,snow*.42);
-      // Narrow rims on the outer silhouette and the upper shoulder of
-      // overlapping lobes. Keep the underside cool under thick towers.
-      float transmissionEdge = 1.-smoothstep(.105,.35,optical);
-      float outer = transmissionEdge * smoothstep(-.13,.37,facing+.21*toSun);
-      float lip = smoothstep(.13,.36,light)*(1.-smoothstep(.36,.57,light));
-      float shoulder = lip*crown*smoothstep(.073,.273,normal.y+.35*turn);
-      float broken = smoothstep(.1,.69,.56+.32*curl+.39*turn+.17*flake);
-      float edge = max(outer*(1.-.92*shelf),.62*shoulder)*(.46+.54*broken);
-      vec3 rim = mix(rimLight,vec3(1.82,1.80,1.76),clearDay*(.2+.8*towards));
-      ink = mix(ink,rim*(1.12+.16*toSun),edge*(1.-.65*overcast));
-      float glint = (1.-smoothstep(.14,.224,optical))*smoothstep(.019,.33,facing+.10*towards);
-      ink = mix(ink,mix(vec3(2.06,1.97,1.89),vec3(2.62,1.40,.608),sunset),glint*disk);
-      // Forward scattering lights the translucent edge even directly in
-      // front of the disc, where the projected solar tangent disappears.
-      float gauze = transmissionEdge*(.61+.39*broken)*(1.-.65*shelf);
-      ink += silverBeam * (1.72*gauze+.53*shoulder) * (.34+.66*beam);
-      ink = mix(ink, uHorizon, .24*(1.-smoothstep(.03,.20,up)));
-      float scatter = 1.-exp2(-11.*max(0.,optical));
-      float opacity = cloudCover*mix(.46+.535*scatter-.35*overcast,.28+.72*scatter,clearDay);
-      transmission *= 1.-opacity;
-      col = mix(col,ink,opacity);
+      // Only the forward phase lobe makes silver linings. Their optical
+      // path fades into both clear air and the opaque core through alpha.
+      // The longer dusk path spreads forward light into the next
+      // fold. Keep the peak near the sun and widen its falloff in depth.
+      float grazing = exp2((-4.55+2.35*sunset)*optical-3.12*shadow)
+        * (1.-sunset*(.642-.205*mie));
+      float forward = smoothstep(.53,.945,toSun)*disk*(1.-uMoonlight);
+      vec3 aureole = mix(vec3(1.,.991,.96),vec3(1.26,.978,.855),sunset);
+      ink += (2.21*silverBeam+.56*forward*aureole)*grazing*(.83+.17*skylight);
+      float airPath = .215*(1.-smoothstep(.047,.285,up));
+      ink = mix(ink,mix(uHorizon,evening,sunset),airPath);
+      transmission *= 1.-cloudCover;
+      col = mix(col,ink,cloudCover);
     }
   }
   if (up > 0.0 && veil > 0.) {
@@ -423,7 +498,8 @@ void main() {
     float edge = .862 - .102*overcast + .046*sunset + .068*clearDay - dot(uLayers, vec4(0.053, 0.29, 0.31, 0.38));
     float billow = mass;
     if(mass>edge-.06) billow += fringe(d.xz/(up+.31) + drift);
-    float cover = veil * smoothstep(edge, edge + .029 + .02 * overcast, billow) * smoothstep(0.01, 0.11, up);
+    float thickness = max(0.,billow-edge+.026);
+    float cover = veil*cloudAbsorption(thickness*(6.6+1.9*overcast))*smoothstep(.01,.11,up);
     if (cover > 0.0) {
       float towardSun = lowerDeck(normalize(d + 0.045 * toS), drift);
       float below = lowerDeck(normalize(d - vec3(0.0, 0.05, 0.0)), drift);
@@ -431,14 +507,10 @@ void main() {
       float rim = smoothstep(0.012, 0.09, billow - towardSun);
       float belly = clamp(0.22 + depth * 0.71 + 3.1 * (below - mass), 0.0, 1.0);
       float direct = clamp(0.56 + (billow - towardSun) * 2.65 - belly * 0.32, 0.0, 1.0);
-      float carved = .13 + .36*smoothstep(.26,.365,direct) + .45*smoothstep(.53,.655,direct);
-      vec3 lower = cloudPaint(mix(carved,direct,.31*overcast), belly);
-      lower = mix(lower,vec3(.163,.082,.196),sunset*belly*.47);
+      float carved = .08+.84*direct;
+      vec3 lower = cloudPaint(carved,belly);
+      lower = mix(lower,eveningCloud(.67*direct,towards,.75-.49*belly),sunset);
       lower = mix(lower,vec3(.41,.544,.733),snow*.22*rim);
-      lower = mix(lower, rimLight, rim * (1.0 - depth) * (0.88 - 0.47 * overcast));
-      float lip = (1.-smoothstep(edge+.028,edge+.067,billow))*rim;
-      lower = mix(lower, rimLight*1.34, lip*(1.-.65*overcast)*(1.-.68*belly));
-      lower = mix(lower, vec3(.122,.053,.289), sunset*(1.-carved)*(1.-rim)*.61);
       // Short rain breaks show the lighter upper sheet. Layered snow picks
       // up sky blue in the folds and warm white where crystals face the sun.
       float turn = smoothstep(.03,.21,towardSun-below);
@@ -451,7 +523,7 @@ void main() {
       vec3 shelf = mix(vec3(.012,.009,.039),vec3(.089,.062,.187),carved);
       shelf += vec3(.125,.066,.119)*glancing;
       lower = mix(lower,shelf,storm*.58);
-      lower += silverBeam*rim*(1.-depth);
+      lower += silverBeam*(.4+.78*rim)*exp2(-18.*thickness);
       float opacity = cover * (.87+.10*storm);
       transmission *= 1.-opacity;
       col = mix(col,lower,opacity);
@@ -461,7 +533,8 @@ void main() {
     float charge = 0.09 + 0.62 * pow(proximity, 5.0) + 1.4 * pow(proximity, 38.0);
     col += vec3(0.44, 0.48, 1.0) * (uLightningFlash * charge) * (0.12 + 0.52 * cover + 0.36 * max(c,cloudCover));
   }
-  // Distant cloud banks meet the air colour seen on the ridges.
+  // The amber haze fades above the distant ridges. Preserve the
+  // horizon and the air colour at water level as the blue vault opens.
   vec3 mist = mix(uHorizon, uCloudMid, 0.22);
   mist = mix(mist, vec3(.23,.389,.63), .47*rain);
   mist = mix(mist, vec3(.55,.691,.85), .76*snow);
@@ -470,7 +543,7 @@ void main() {
   mist = mix(mist, vec3(.128,.166,.317), storm);
   mist += vec3(.63,.29,.09) * breakLight;
   col += vec3(.29,.105,.025) * breakLight * (.42 + .58 * c);
-  col = mix(col, mist, (1.0 - smoothstep(0.0, 0.40, up)) * (0.68 * overcast + 0.22 * sunset));
+  col = mix(col, mist, (1.0 - smoothstep(0.0, 0.40, up)) * (0.68 * overcast + (.22-.167*lift) * sunset));
   if(uMoonlight>.001){
     vec3 vault=moonVault(d,up,toSun,overcast,snow,footprint);
     // Reuse the actual cloud radiance and transmission from the three

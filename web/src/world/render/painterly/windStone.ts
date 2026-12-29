@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { painterlyAir } from './air';
+import { CLOTH_WIND } from './meadowPlacement';
 import { shadowed } from './paint';
+import { courses, districtPaint, palaceGlaze } from '../royalSurface';
+import { marketPaving } from './marketPaving';
+import { royalPaving } from './royalPaving';
 
 // Kiln stone, mosaic, hammered brass, glazed roof, wind-cut shale,
 // taut sailcloth and coloured glass share one batch. UV length is in metres.
@@ -10,20 +14,25 @@ const attributes = `
   flat varying float vFinish;
 `;
 export function windStone() {
-  return shadowed(painterlyAir(), {
+  return districtPaint(shadowed(painterlyAir(), {
     key:'windward-cloister-v2',
-    vertexPars: attributes+'attribute vec3 tint; attribute float aBrush;',
+    vertexPars: attributes+CLOTH_WIND+'attribute vec3 tint; attribute float aBrush;',
     vertex:`
       #include <begin_vertex>
-      if(aBrush>6.5 && aBrush<7.5){
-        float breeze=sin(uNow*.085+position.y*.083);
-        transformed.x+=1.7*breeze;
-        transformed.z+=.55*cos(uNow*.12+position.x*.038);
-      }else if(aBrush>7.5 && aBrush<8.5){
-        float fold=uNow*2.7+position.x*1.13+position.y*3.7;
-        float tail=uv.y*uv.y;
-        transformed.x+=tail*(.42+.23*sin(fold));
-        transformed.z+=tail*(.14+.34*cos(fold*.89));
+      if(aBrush>6.5 && aBrush<8.5){
+        vec3 site=(modelMatrix*vec4(position,1.)).xyz;
+        float front=windPhase(windField(site.xz));
+        // The cloud banks stay below the bridges. Keep both the banks
+        // and the hanging standards within their original swept radii.
+        float drive=smoothstep(0.,.86,uWind.z*uHighland);
+        vec2 bend;
+        if(aBrush<7.5){
+          bend=vec2(1.7*sin(.083*site.y-.26*front),.55*cos(.37*front));
+        }else{
+          float fold=3.7*site.y-8.31*front;
+          bend=uv.y*uv.y*vec2(.46+.23*sin(fold),.31*cos(.89*fold));
+        }
+        transformed+=clothOffset(bend*drive);
       }else if(aBrush>8.5){
         transformed.x+=uv.y*.039*sin(uNow*2.+position.z+position.y);
       }
@@ -31,7 +40,7 @@ export function windStone() {
       vFacet=mat3(modelMatrix)*normal;
       vBand=uv; vGlaze=tint; vFinish=aBrush;
     `,
-    fragmentPars:attributes+`
+    fragmentPars:attributes+courses+marketPaving+royalPaving+`
       float vein(float coordinate,float width) {
         float footprint=max(.0001,fwidth(coordinate));
         return (1.-smoothstep(max(0.,width-.4*footprint),width+.52*footprint,abs(coordinate)))*
@@ -66,6 +75,8 @@ export function windStone() {
       float grain=aNoise(st*vec2(2.8,14.)+rough*.38);
       float edge=1.-clamp(dot(stoneN,viewRay),0.,1.);
       float sheen=0.;
+      vec3 pavingSpec=vec3(0.);
+      float daylight=smoothstep(-.12,.62,dot(stoneN,uSun))*sunReach();
       if(vFinish<.5){
         float bed=st.y/.68;
         float crossJoint=st.x/1.37+.5*mod(floor(bed),2.);
@@ -73,22 +84,39 @@ export function windStone() {
         float glaze=vein(repeatBand(bed-.055),.024);
         pigment*=.93+.12*rough+.09*(grain-.5)-.39*joint+.105*glaze;
       }else if(vFinish<1.5){
-        vec2 tile=mat2(.7071,-.7071,.7071,.7071)*vCourt.xz*.72;
-        float seam=max(vein(repeatBand(tile.x),.012),vein(repeatBand(tile.y),.012));
-        float inset=max(vein(repeatBand(tile.x-.047),.012),vein(repeatBand(tile.y-.047),.012));
-        pigment*=.85+.08*rough+.11*grain+.048*mod(dot(floor(tile),vec2(1.)),2.)-.41*seam+.11*inset;
+        if(stoneN.y>.94&&royalCourt(vCourt)){
+          float pixel=max(.0001,length(fwidth(vCourt.xz)));
+          pigment=royalPavedGround(pigment,vCourt,pixel,rough,daylight,pavingSpec);
+        }else{
+          vec2 tile=mat2(.7071,-.7071,.7071,.7071)*vCourt.xz*.72;
+          float seam=max(vein(repeatBand(tile.x),.012),vein(repeatBand(tile.y),.012));
+          float inset=max(vein(repeatBand(tile.x-.047),.012),vein(repeatBand(tile.y-.047),.012));
+          pigment*=.85+.08*rough+.11*grain+.048*mod(dot(floor(tile),vec2(1.)),2.)-.41*seam+.11*inset;
+        }
       }else if(vFinish<2.5){
         sheen=.11*edge*edge+.49*pow(clamp(dot(reflect(-viewRay,stoneN),uSun),0.,1.),26.);
         // Hammered metal catches a thin strip of sky along the parapet.
         pigment*=.91+.13*grain;
         sheen+=.21*smoothstep(.55,.82,edge)*(.57+.43*rough);
+#ifdef DISTRICT_BATCH
+        // The two real metal bevels have different pigments and normals.
+        // A narrow reflected sky band leaves the bronze seat in shadow.
+        if(vGlaze.r>vGlaze.g*1.28 && vGlaze.g>vGlaze.b*1.5) {
+          float band=reflect(-viewRay,stoneN).y;
+          float sky=smoothstep(.02,.44,band)*(1.-smoothstep(.53,.94,band));
+          pigment*=.78+.31*sky+.14*daylight;
+          sheen+=.19*sky;
+        }
+#endif
       }else if(vFinish<3.5){
+        ${palaceGlaze}
         float row=st.y/.46;
         float flute=st.x/.44+.5*floor(row);
         float lap=repeatBand(row-.095*cos(flute*6.28318));
         pigment*=.76+.19*grain+.18*rough+.16*fract(row)-
                  .45*max(vein(lap,.042),vein(repeatBand(flute),.025));
         sheen=.07*edge*edge;
+#endif
       }else if(vFinish<4.5){
         float strata=vCourt.y*.44+vCourt.x*.093+vCourt.z*.047+rough*.34;
         float chips=aNoise(vCourt.xz*2.+vCourt.y*.5);
@@ -115,10 +143,9 @@ export function windStone() {
       }else{
         sheen=.1+.25*edge;
       }
-      float daylight=smoothstep(-.12,.62,dot(stoneN,uSun))*sunReach();
       vec3 skyFill=mix(vec3(.24,.18,.27),cloudSky(),.38+.34*stoneN.y);
       vec3 light=skyFill+cloudSun()*daylight+stormLight(vCourt,stoneN);
-      vec3 ceramic=pigment*light+sheen*mix(pigment,vec3(1.,.87,.60),.35);
+      vec3 ceramic=pigment*light+sheen*mix(pigment,vec3(1.,.87,.60),.35)+pavingSpec;
       if(vFinish>5.5 && vFinish<6.5) {
         float pane=vein(repeatBand(st.y*2.6),.023);
         float cloud=smoothstep(.31,.75,rough+.28*stoneN.y);
@@ -127,7 +154,7 @@ export function windStone() {
       }
       gl_FragColor=vec4(air(ceramic,vCourt),1.);
     `,
-  });
+  }));
 }
 
 type Point = readonly [number,number,number];

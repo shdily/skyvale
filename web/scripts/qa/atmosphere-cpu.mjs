@@ -150,13 +150,36 @@ for (const weight of [0,.15,.5,.99,1]) {
     close(mirror+(surface-mirror)*shade*(1-f)+haze*(1-weight)*f,split);
   }
 }
-const fog = (d,y) => {
+// Compare the old all-weather extinction ramp with the current dry-air
+// profile. Use the analytic path average on both sides of the water plane.
+const airCode=EVENING.slice(EVENING.indexOf('vec2 airColumn('),EVENING.indexOf('float airDistance('));
+assert.match(airCode,/smoothstep\(32\.,116\.,distanceM\)/);
+assert.match(airCode,/\.19\*smoothstep\(132\.,620\.,distanceM\)/);
+assert.match(airCode,/smoothstep\(450\.,1000\.,distanceM\)/);
+assert.doesNotMatch(airCode,/uNow|uWind|uCloudDrift/);
+assert.match(EVENING,/vec2 path = airColumn\(d,world\.y\);/);
+const airPath = (d,y,eye=y,legacy=false) => {
+  const mean=(b,s)=>Math.abs(y-eye)<.5
+    ? smooth(b,b+s,WATER_LEVEL+Math.abs((y+eye)*.5-WATER_LEVEL))
+    : THREE.MathUtils.clamp((integral(y,b,s)-integral(eye,b,s))/(y-eye),0,1);
+  const upper=mean(15,58), floor=mean(2,23);
   const low = .24+.21*smooth(8,88,d);
-  const clear = 1 + u.uClearDay.value*(low-1)*(1-smooth(82,308,d));
-  const high = 1-.54*smooth(15,73,y)*smooth(0,200,d);
-  const valley = u.uValleyMist.value.x*(1-smooth(2,25,y))*smooth(5,60,d);
-  return .97*(1-Math.exp(-u.uAirK.value*d*(high*clear+valley)));
+  const day=u.uClearDay.value, dusk=u.uDusk.value;
+  const dry=Math.max(.001,day+dusk);
+  const noon=legacy ? 0 : day*(1-smooth(.04*dry,.23*dry,dusk))*(1-smooth(450,1000,d));
+  const open=smooth(32,116,d);
+  const clear=(low*(1-.16*open)+.19*smooth(132,620,d))*(1-.15*upper*open);
+  const ambient=low+(1-low)*smooth(82,308,d);
+  const density=1-day+(day-noon)*ambient+noon*clear;
+  const high = 1-.54*upper*smooth(0,200,d);
+  const valley = u.uValleyMist.value.x*(1-floor)*smooth(5,60,d);
+  const column=u.uHighland.value ? high*density+valley : 1;
+  const before=d*column, remaining=Math.max(0,before-32);
+  const sunset=legacy||!u.uHighland.value ? 0 : smooth(.26,.91,dusk)*(1-smooth(450,1000,d));
+  const optical=before-sunset*.90*remaining*(remaining/(30+remaining));
+  return {T:.03+.97*Math.exp(-u.uAirK.value*optical),blue:noon*open*(.72+.28*upper)};
 };
+const fog=(d,y)=>1-airPath(d,y).T;
 const samples = [];
 for (const [weather,time] of [
   ['clear','day'],['sunset','day'],['rain','day'],['snow','day'],
@@ -168,9 +191,20 @@ for (const [weather,time] of [
   close(sky.uniforms.uSunDir.value.distanceTo(u.uSun.value),0);
   for (const y of [0,13,30,50,73,120]) {
     let previous = 0;
-    for (let d=1; d<=512; ++d) {
+    for (let d=1; d<=1100; ++d) {
       const next = fog(d,y);
       assert.ok(next > previous && next < 1);
+      const former=1-airPath(d,y,y,true).T;
+      if (weather==='sunset' && d<1000) {
+        assert.ok(next<=former+1e-9);
+        if (d <= 15) close(next,former);
+        if (d===250 && y<16) assert.ok(former-next>.25);
+        if (d===200 && y===0) assert.ok(next>.19 && next<.33, 'sunset harbour visibility '+next);
+        if (d===245 && y===73) {
+          const ridge = 1-airPath(d,y,4).T;
+          assert.ok(ridge>next && ridge<.32,'sunset ridge visibility '+ridge);
+        }
+      } else if (weather!=='clear'||time!=='day'||d<=32||d>=1000) close(next,former);
       previous = next;
     }
   }
@@ -199,8 +233,59 @@ for (const time of ['dawn','day','dusk','night']) {
     close(sky.uniforms.uMoonlight.value,Number(time === 'night'));
     assert.ok(sky.uniforms.uLayers.value.equals(state.cloudLayers));
     assert.ok(fog(200,0) > fog(200,73) && fog(200,0) < .97);
+    for (const d of [20,90,200,320,450,1000]) {
+      const folded=2*WATER_LEVEL-18;
+      close(airPath(d,WATER_LEVEL,18).T,airPath(d,WATER_LEVEL,folded).T);
+      close(airPath(d,WATER_LEVEL-1e-5,18).T,airPath(d,WATER_LEVEL+1e-5,18).T,1e-6);
+      if (time!=='day') {
+        const before=airPath(d,18,18,true).T, now=airPath(d,18).T;
+        if (u.uDusk.value<=.26 || d<=20 || d>=1000) close(now,before);
+        else assert.ok(now>=before-1e-9);
+      }
+    }
     ++clockCases;
   }
+}
+
+// Use world-space lines of sight from the meadow and high city. Check
+// contrast in linear light before bloom and display conversion.
+air.applyLook(look('clear','day'));
+const round=n=>+n.toFixed(5);
+const transmission=[20,50,100,150,200,250,320,450].map(d=>{
+  const t=[0,100].flatMap(y=>[true,false].map(old=>airPath(d,y,y,old).T));
+  assert.ok(t[1]>=t[0]-1e-9 && t[3]>=t[2]-1e-9);
+  if (d===450) assert.ok(t[1]<.5 && t[3]<.8);
+  return [d,...t.map(round)];
+});
+const scatter=(mu,blue)=>{
+  const haze=u.uHaze.value, rim=u.uHazeSun.value, f=.6*mu**3;
+  const cool=haze.clone().multiply(new THREE.Color(.64,.73,.89));
+  const warm=rim.clone().multiply(new THREE.Color(1,.87,.74));
+  return haze.clone().lerp(rim,f).lerp(cool.lerp(warm,f*mu*mu),blue);
+};
+const luma=c=>.2126*c.r+.7152*c.g+.0722*c.b;
+const lines=[];
+for (const [name,a,b] of [
+  ['city',[804,169,119],[741,74,-98]],
+  ['meadow',[-52,7.3,-16],[-200.2,62.8,-197.1]],
+  ['ridge',[-52,7.3,-16],[-361,69.1,-268.5]],
+]) {
+  const ray=new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
+  const d=ray.length(), mu=Math.max(0,ray.normalize().dot(u.uSun.value));
+  const pair=[true,false].map(old=>{
+    const {T,blue}=airPath(d,b[1],a[1],old);
+    const veil=luma(scatter(mu,blue))*(1-T);
+    const contrast=(.6-.04)*T/((.6+.04)*T+2*veil);
+    return {T:round(T),veil:round(veil),contrast:round(contrast)};
+  });
+  assert.ok(pair[1].T-pair[0].T>.12 && pair[1].veil<pair[0].veil*.62);
+  assert.ok(pair[1].contrast>pair[0].contrast*1.25);
+  lines.push({name,d:round(d),before:pair[0],after:pair[1]});
+}
+for (const blue of [0,.5,1]) {
+  const cold=scatter(0,blue), warm=scatter(1,blue);
+  assert.ok(cold.b>cold.g && cold.g>cold.r && warm.r>cold.r && warm.b<cold.b);
+  for (let i=0;i<=64;i++) assert.ok(scatter(i/64,blue).toArray().every(v=>v>=0 && v<=1));
 }
 
 // Inspect just the water shader. Roads use their own material elsewhere.
@@ -213,6 +298,7 @@ assert.match(water,/scatterHarborAir\(col,/);
 assert.doesNotMatch(water,/hFog|uFogDensity|uFogColor/);
 
 // A real stop is distinct from a reversal or a long paused frame.
+air.applyLook(look('storm','night'));
 const drift = u.uCloudDrift.value, before = drift.clone();
 setWorldWind(-1,0,1.8,.7);
 air.tick(0);
@@ -299,4 +385,5 @@ try {
 }
 
 sky.dispose();
-console.log(JSON.stringify({filled,lips,core,up,down,worst,fogAt200m:samples,clockCases,bindings:bindings.length}));
+console.log(JSON.stringify({filled,lips,core,up,down,worst,fogAt200m:samples,clockCases,bindings:bindings.length,
+  transmissionColumns:['distanceM','seaBefore','seaAfter','ridgeBefore','ridgeAfter'],transmission,lines}));

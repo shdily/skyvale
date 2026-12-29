@@ -13,7 +13,7 @@ function foliage(mesh) {
   let triangles=0;
   for(let i=0;i<index.count;i+=3) {
     const kind=pigment.array[4*index.array[i]+3];
-    if(kind>=9 && kind<=11)triangles++;
+    if(kind>=9 && kind<=13)triangles++;
   }
   return triangles;
 }

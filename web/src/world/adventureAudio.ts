@@ -2,6 +2,30 @@ import type { WeatherPreset } from './render/look';
 import type { GroundTelemetry } from './render/GroundTravelController';
 import { TravelAudio } from './travelAudio';
 
+// Some versions of lib.dom only declare setSinkId on HTMLMediaElement.
+type RoutableContext = AudioContext & {
+  readonly sinkId: string | { type: 'none' };
+  setSinkId(sink: ''): Promise<void>;
+};
+const disconnected: AudioContextOptions & { sinkId: { type: 'none' } } = { sinkId: { type: 'none' } };
+type OutputPolicy = { allowsFeature(name: string): boolean };
+
+function canPrimeOutput(): boolean {
+  try {
+    if (!globalThis.isSecureContext || !('sinkId' in AudioContext.prototype) ||
+        typeof (AudioContext.prototype as RoutableContext).setSinkId !== 'function') return false;
+    const doc = document as Document & { permissionsPolicy?: OutputPolicy; featurePolicy?: OutputPolicy };
+    const policy = doc.permissionsPolicy ?? doc.featurePolicy;
+    return !policy || policy.allowsFeature('speaker-selection');
+  } catch {
+    return false;
+  }
+}
+
+function closeOutput(context: AudioContext | null): void {
+  if (context && context.state !== 'closed') void context.close().catch(() => undefined);
+}
+
 export type WorldSound = 'ui' | 'strike' | 'hit' | 'dodge' | 'ability' | 'learn' | 'evolve' | 'thunder' | 'drip';
 export type WorldVolumes = { master: number; music: number; effects: number };
 
@@ -17,6 +41,8 @@ export class AdventureAudio {
   private movement?: TravelAudio;
   private audio: AudioContext | null = null;
   private pending: AudioContext | null = null;
+  private routing: { context: RoutableContext; timer: ReturnType<typeof setTimeout> } | null = null;
+  private triedOutput = false;
   private ambienceBuffer: AudioBuffer | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
@@ -29,28 +55,90 @@ export class AdventureAudio {
   private beat = 0;
   private volumes: WorldVolumes = { master: 0.62, music: 0.42, effects: 0.70 };
 
-  // The first device query is synchronous. Overlap it with shader linking,
-  // leaving the graph disconnected until a real pointer or keyboard event.
+  // Overlap default output setup with shader linking. Only begin() builds a
+  // graph, in the existing pointer or keyboard handler.
   prepareOutput(): void {
-    if (this.audio || this.pending || typeof AudioContext === 'undefined' || document.hidden) return;
+    if (this.triedOutput || typeof AudioContext === 'undefined' || document.hidden) return;
+    this.triedOutput = true;
+    if (canPrimeOutput()) {
+      try {
+        const context = new AudioContext(disconnected) as RoutableContext;
+        // Never retain a stalled device request through an idle session.
+        const timer = setTimeout(() => this.cancelRouting(context), 3000);
+        this.routing = { context, timer };
+        void this.routeDefault(context);
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError')) return;
+        // A browser may expose setSinkId but reject the constructor option.
+      }
+    }
+    this.prepareNative();
+  }
+
+  private prepareNative(): void {
     try {
-      this.pending = new AudioContext();
-      if (this.pending.state === 'running') void this.pending.suspend().catch(() => undefined);
+      // Only a fresh default context gets a graph. The disconnected device
+      // may have a different sample rate from the user's actual output.
+      const native = new AudioContext();
+      this.pending = native;
+      if (native.state === 'running') void native.suspend().catch(() => {
+        if (this.pending === native) this.releasePending();
+      });
       // Generate the weather loop while the shaders link, before the first gesture.
-      this.ambienceBuffer = this.makeAmbience(this.pending);
+      this.ambienceBuffer = this.makeAmbience(native);
     } catch {
       // Some browsers only allow construction in the activation handler.
+      this.releasePending();
     }
+  }
+
+  private async routeDefault(context: RoutableContext): Promise<void> {
+    try {
+      if (context.state === 'running') await context.suspend();
+      if (this.routing?.context !== context || document.hidden || context.state === 'closed') return;
+      const sink = context.sinkId;
+      // A browser that ignored the constructor option already opened a
+      // device. Never request a specific device or play through this context.
+      if (typeof sink !== 'string' && sink?.type === 'none') await context.setSinkId('');
+    } catch {
+      // A denied switch still permits the ordinary default-output path.
+    } finally {
+      if (this.routing?.context === context) {
+        this.cancelRouting(context);
+        if (!document.hidden) this.prepareNative();
+      }
+    }
+  }
+
+  private cancelRouting(context = this.routing?.context): void {
+    if (!context || this.routing?.context !== context) return;
+    clearTimeout(this.routing.timer);
+    this.routing = null;
+    closeOutput(context);
+  }
+
+  private releasePending(): void {
+    closeOutput(this.pending);
+    this.pending = null;
+    this.ambienceBuffer = null;
   }
 
   async begin(): Promise<void> {
     if (typeof AudioContext === 'undefined') return;
+    // Never await routing across the activation boundary. Retire an unfinished
+    // context and use the original synchronous fallback in this same gesture.
+    this.triedOutput = true;
+    this.cancelRouting();
+    if (this.pending?.state === 'closed') this.releasePending();
     const prepared = this.pending;
     if (!this.audio) {
-      this.build(prepared && prepared.state !== 'closed' ? prepared : new AudioContext());
+      this.build(prepared ?? new AudioContext());
       this.pending = null;
     }
-    if (this.audio && (prepared || this.audio.state === 'suspended')) await this.audio.resume().catch(() => undefined);
+    const active = this.audio;
+    if (active && (prepared || active.state === 'suspended')) await active.resume().catch(() => undefined);
+    if (active !== this.audio) return;
     if (!this.scoreTimer && this.audio?.state === 'running') {
       this.scoreTimer = setInterval(this.playScore, 1500);
       this.playScore();
@@ -115,21 +203,24 @@ export class AdventureAudio {
   }
 
   setHidden(hidden: boolean): void {
-    if (hidden) this.movement?.cancel();
+    if (hidden) {
+      this.cancelRouting();
+      this.movement?.cancel();
+    }
     if (!this.audio || !this.master) return;
     this.master.gain.setTargetAtTime(hidden ? 0 : this.volumes.master ** 2, this.audio.currentTime, 0.10);
   }
 
   dispose(): void {
+    this.cancelRouting();
+    this.triedOutput = false;
     this.movement?.dispose();
     this.movement = undefined;
     if (this.scoreTimer) clearInterval(this.scoreTimer);
     this.scoreTimer = null;
-    if (this.audio && this.audio.state !== 'closed') void this.audio.close().catch(() => undefined);
+    closeOutput(this.audio);
     this.audio = null;
-    if (this.pending && this.pending.state !== 'closed') void this.pending.close().catch(() => undefined);
-    this.pending = null;
-    this.ambienceBuffer = null;
+    this.releasePending();
   }
 
   private makeAmbience(audio: AudioContext): AudioBuffer {

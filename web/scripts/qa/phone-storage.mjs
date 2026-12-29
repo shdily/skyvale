@@ -52,8 +52,12 @@ try{
       if(!r.isWebGLRenderer)return;
       const render=r.render;
       r.render=function(scene,camera){
+        if(!r.domElement.matches('.world__canvas canvas'))return render.apply(this,arguments);
         const t=r.getRenderTarget();
-        if(t?.depthTexture&&t.texture.type===1016&&camera.isPerspectiveCamera&&t.width===r.domElement.width){root=scene;renderer=r}
+        if(t?.depthTexture&&t.texture.type===1016&&camera.isPerspectiveCamera&&t.width===r.domElement.width){
+          if(t.height!==r.domElement.height)throw Error('World HDR height mismatch');
+          root=scene;renderer=r;
+        }
         const v=render.apply(this,arguments);
         if(!t&&scene.children[0]?.material?.uniforms?.tDrawn){
           pulse.issued=Math.round(performance.now());

@@ -8,12 +8,14 @@
 
 import * as THREE from 'three';
 import { clearPaths, growMeadow, type FieldSource } from './meadowField';
-import { WATER_LEVEL } from '../waterSurface';
+import { meadowCanopies, type MeadowCanopy } from './meadowFlowers';
+import { WATER_LEVEL } from '../waterLevel';
 import { meadowMargins, MEADOW_GRID, MARGIN_ROWS } from '../terrainAtlas';
 import { ALPINE_SNOW, type PainterlyAir } from './air';
 import { shadowed } from './paint';
 import { GrowthMask, meadowBlocks, ROOT_LOOKUP, ROOT_PARS } from './meadowBlocks';
-import { groupRoots, LEAN, MEADOW_WIND, PROJECT_ROOT, VISIBLE_ROOT } from './meadowPlacement';
+import { MeadowWarmup, type MeadowView } from './meadowWarmup';
+import { groupRoots, LEAN, MEADOW_WIND, PROJECT_ROOT, ROOT_FIELD, ROOT_POSITION } from './meadowPlacement';
 import { MEADOW_SURFACE, meadowSurface } from './meadowSurface';
 import { PLANT_LIGHT, PLANT_VARYINGS } from './meadowTurf';
 import { worldUniforms } from './worldUniforms';
@@ -22,6 +24,7 @@ import { createButterflies } from './butterflies';
 import { createMeadowDetails } from './meadowDetails';
 
 interface GroundCoverage {
+  canopies?: readonly MeadowCanopy[];
   /** 可见地面的高度。 */
   heightAt: (x: number, z: number) => number;
   /** 不长草的圆：建筑、站点、岩石。 */
@@ -31,8 +34,15 @@ interface GroundCoverage {
 }
 
 const BLADE = /* glsl */ `
-  float growth = smoothstep(0.3, 0.7, gGround.g * gIn) * gKeep;
   float height = uSize.y * (0.5 + 0.8 * seed.w * seed.w + 0.25 * seed.z);
+  // growth <= gKeep even on fully green ground. Skip the field texture
+  // and stream profile only if the final cutoff is already guaranteed.
+  if (gIn == 0.0 || height * gKeep * 1.36 < .05) {
+    gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+  ${ROOT_FIELD}
+  float growth = smoothstep(0.3, 0.7, gGround.g * gIn) * gKeep;
   // Below 5 cm the width is zero at every vertex. Even the strongest
   // possible noise (1.35) cannot open this ribbon. Keep a rounding margin.
   if (height * growth * 1.36 < .05) {
@@ -56,8 +66,27 @@ const BLADE = /* glsl */ `
   vec2 offset = gAcross * position.x * gWd * pow(1.0 - gT, 0.7);
   vec3 transformed = meadowBase(vec3(gW.x,gGround.r,gW.y),offset,gT,vMeadowNormal);
   transformedNormal = normalMatrix * normalize(vMeadowNormal);
+  vec3 base = transformed;
   transformed.xz += gLean * gT * gT * gH;
   transformed.y += gH * gT * (1.0 - 0.3 * gLL * gLL * gT);
+  // A small ground visitor brushes the blades outwards. Keep the full
+  // ribbon, root edge and fade. Longer blades reach the animal from
+  // further away. Use the existing terrain triangle to follow the slope.
+  if (uWildFoot.w > 0. && gT > 0.) {
+    vec2 away = gW - uWildFoot.xz;
+    float reach = min(2.5, .23 + 3.2*gH);
+    if (dot(away,away) < reach*reach) {
+      float touch = uWildFoot.w * (1.-smoothstep(.13,.68,abs(gGround.r-uWildFoot.y)));
+      touch *= 1.-smoothstep(.21,reach,length(away));
+      away += .028*gOwn;
+      away *= inversesqrt(max(1e-8,dot(away,away)));
+      vec4 bed = meadowCell.heights;
+      vec2 rise = dot(meadowCell.uv,vec2(1.)) > 1. ? bed.ww-bed.zy : bed.yz-bed.xx;
+      float slope = dot(rise/meadowCell.span,away);
+      vec3 bent = normalize(vec3(away.x,slope+.15-.078*gT,away.y));
+      transformed = mix(transformed,base + bent*(gH*gT),touch);
+    }
+  }
   // Individual yellow tips gather on moving crests and catch the backlight.
   float rim = smoothstep(.22,.86,dot(gFace,uSun.xz)+.22*gGust);
   float gold = smoothstep(.80,1.,seed.z+.14*gGust+.06*rim);
@@ -170,11 +199,12 @@ function createLayer(
   // Bound the maximum horizontal displacement in BLADE, including the
   // longest possible bend plus the full width at the outer fade radius.
   const reach = 1.5 * size[1] * 1.55 * 1.35 + size[0] * 1.3 * (1 + (fade[1] + fade[2] * .5) * size[2]) + .01;
-  const blocks = meadowBlocks(groupRoots(seeds(count, seed)), tile, ground.userData.growthMask, fade, reach);
+  const blocks = meadowBlocks(groupRoots(seeds(count, seed)), tile, ground.userData.growthMask, fade, reach, size);
   geometry.addEventListener('dispose', blocks.dispose);
   const own = {
     ...blocks.uniforms,
     ...ground.userData.surfaceUniforms,
+    uWildFoot: { value: ground.userData.wildFoot },
     uTile: { value: new THREE.Vector2(tile, 0) },
     uFade: { value: new THREE.Vector4(fade[0], fade[1], fade[2], fade[3]) },
     uSize: { value: new THREE.Vector3(size[0], size[1], size[2]) },
@@ -185,8 +215,8 @@ function createLayer(
     key: 'painterly-grass',
     side: THREE.DoubleSide,
     vertexPars: ALPINE_SNOW + MEADOW_SURFACE + MEADOW_WIND + ROOT_PARS + PLANT_VARYINGS
-      + 'uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying vec2 vAccent;',
-    vertex: ROOT_LOOKUP + VISIBLE_ROOT + BLADE,
+      + 'uniform vec4 uWildFoot; uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; uniform vec4 uMap; uniform sampler2D tGround; varying vec2 vAccent;',
+    vertex: ROOT_LOOKUP + ROOT_POSITION + BLADE,
     fragmentPars: PLANT_LIGHT + 'varying vec2 vAccent;',
     fragment: BLADE_FRAGMENT,
   });
@@ -201,10 +231,12 @@ function createLayer(
 }
 
 /** 两层草：近层细密，远处更宽更稀。草只接收阴影，不投射。 */
-export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heightAt:GroundCoverage['heightAt']) {
+export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heightAt:GroundCoverage['heightAt'],
+                                      view?: MeadowView) {
   const bounds = findTerrainBounds(land);
   const terrain = findTerrainMesh(land);
-  if (!bounds || !terrain) return {pending:()=>false,cancel:()=>{},bake:(_c:GroundCoverage)=>{}};
+  const wildFoot = new THREE.Vector4(0,0,0,0);
+  if (!bounds || !terrain) return {wildFoot,pending:()=>false,cancel:()=>{},bake:(_c:GroundCoverage)=>{}};
   const group = new THREE.Group();
   group.name = 'painterly-grass';
   const size = Math.max(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0);
@@ -215,7 +247,9 @@ export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heig
   const field=startField(terrain.geometry,map,margins,heightAt);
   const N = MEADOW_GRID;
   const data = new Float32Array(N * N * 4);
+  let hasCanopies = false;
   const texture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.FloatType);
+  texture.userData.wildFoot = wildFoot;
   // WebGL2 filters RGBA16F without OES_texture_float_linear. Upload the
   // existing float array directly and let GL convert it once. The exact
   // terrain triangles still use unfiltered RGBA32F via meadowHeight().
@@ -224,11 +258,13 @@ export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heig
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   const terrainMaterial = terrain.material;
   const surface = meadowSurface(terrain.geometry);
-  const growthMask = new GrowthMask(map,N,surface.heightRange);
+  const warmup = view ? new MeadowWarmup(view) : undefined;
+  const growthMask = new GrowthMask(map,N,surface.heightRange,warmup);
   texture.userData.growthMask = growthMask;
   const {uGroundOrigin,uGroundMotion,uWetnessAmount} = worldUniforms();
   texture.userData.surfaceUniforms = {...surface.uniforms,uGroundOrigin,uGroundMotion,uWetnessAmount};
   texture.addEventListener('dispose', surface.dispose);
+  if (warmup) texture.addEventListener('dispose', () => warmup.dispose());
   const single = Array.isArray(terrainMaterial) ? terrainMaterial[0] : terrainMaterial;
   if (single) {
     single.userData.painterlyGround = { texture, map };
@@ -246,13 +282,17 @@ export function preparePainterlyGrass(air: PainterlyAir, land: THREE.Group, heig
   // Queue the final material programs now. Fill the same backing array once
   // the roads, rocks and buildings are known, before uploading or drawing it.
   return {
-    cancel:()=>field?.cancel(),
+    wildFoot,
+    cancel:()=>{ field?.cancel(); warmup?.dispose(); },
     pending:()=>field?.pending() ?? false,
-    bake({exclusions = [], paving = []}: GroundCoverage) {
+    bake({exclusions = [], paving = [], canopies = []}: GroundCoverage) {
       const cooked=field?.take();
       if(cooked) data.set(cooked);
       else growMeadow(map,data,heightAt,margins,WATER_LEVEL);
       clearPaths(map,data,exclusions,paving);
+      // The initial field and fresh worker output both have zero alpha.
+      meadowCanopies(map,data,canopies,hasCanopies && !cooked);
+      hasCanopies = canopies.length > 0;
       growthMask.bake(data);
       texture.needsUpdate = true;
     }

@@ -51,7 +51,7 @@ class ProgramPage extends THREE.Scene {
  * Restore the target before yielding control back to a live render loop. */
 export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camera, world: THREE.Scene,
                               target: THREE.WebGLRenderTarget | null, root: THREE.Object3D = world,
-                              onDrawable?: (node: THREE.Object3D) => void) {
+                              onDrawable?: (node: THREE.Object3D, visible: boolean) => void) {
   const page = new ProgramPage();
   page.fog = world.fog;
   page.background = world.background;
@@ -62,6 +62,7 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
   const meshes: THREE.Object3D[] = [];
   const stack: THREE.Object3D[] = [];
   const visible: boolean[] = [];
+  let crown: THREE.Mesh | undefined;
   let visits = 0;
   function* collect(start: THREE.Object3D, gatherMeshes: boolean) {
     stack.push(start);
@@ -73,8 +74,14 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
       if (gatherMeshes && (node instanceof THREE.Mesh || node instanceof THREE.Line ||
           node instanceof THREE.Points || node instanceof THREE.Sprite)) {
         // Materials may be shared across thousands of independent geometries.
-        onDrawable?.(node);
+        onDrawable?.(node,lit);
         if (include(node, seen)) meshes.push(node);
+        // The elder trees use ordinary meshes, unlike the instanced grove
+        // casters prepared by prepareShadows. Keep just one real owner so
+        // the tiny PCF draw can find its linked program by material identity.
+        if (!crown && root === world && node.castShadow && node.constructor === THREE.Mesh &&
+            node.customDepthMaterial instanceof THREE.MeshDepthMaterial &&
+            node.customDepthMaterial.customProgramCacheKey() === 'painterly-crown-depth') crown = node;
       }
       if (lit || gatherMeshes) {
         for (let j = node.children.length - 1; j >= 0; j--) {
@@ -85,9 +92,30 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
       if (++visits % 96 === 0) yield;
     }
   }
+  function compile(batch: ProgramPage) {
+    const previous = renderer.getRenderTarget();
+    const face = renderer.getActiveCubeFace?.() ?? 0;
+    const mip = renderer.getActiveMipmapLevel?.() ?? 0;
+    try {
+      renderer.setRenderTarget(target);
+      renderer.compile(batch, camera);
+    } finally {
+      batch.drawables.length = 0;
+      renderer.setRenderTarget(previous,face,mip);
+    }
+  }
   yield* collect(world, world === root);
   if (root !== world) yield* collect(root, true);
   else if (renderer.shadowMap?.enabled && page.lights.some(light => light.castShadow && camera.layers.test(light.layers))) {
+    if (crown?.customDepthMaterial && renderer.shadowMap.type === THREE.PCFShadowMap) {
+      // ShadowMap passes a null scene. Use the same lights without carrying
+      // over HDR fog or environment. The world keeps both resource lifetimes.
+      const shadow = new ProgramPage();
+      shadow.lights.push(...page.lights);
+      shadow.drawables.push(new THREE.Mesh(crown.geometry,crown.customDepthMaterial));
+      compile(shadow);
+      yield;
+    }
     // r170 keeps WebGLLights per target scene. The first PCF pass runs
     // before setupLights(), so warming detached pages alone leaves zero
     // light counts in the real world's depth-program keys. Prime just
@@ -97,18 +125,9 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
     yield;
   }
   for (let i = 0; i < meshes.length;) {
-    const previous = renderer.getRenderTarget();
-    const face = renderer.getActiveCubeFace?.() ?? 0;
-    const mip = renderer.getActiveMipmapLevel?.() ?? 0;
-    try {
-      renderer.setRenderTarget(target);
-      const end = Math.min(i + 3, meshes.length);
-      while (i < end) page.drawables.push(meshes[i++]);
-      renderer.compile(page, camera);
-    } finally {
-      page.drawables.length = 0;
-      renderer.setRenderTarget(previous,face,mip);
-    }
+    const end = Math.min(i + 3, meshes.length);
+    while (i < end) page.drawables.push(meshes[i++]);
+    compile(page);
     yield;
   }
 }

@@ -117,15 +117,21 @@ try {
       await open();
       await execute('wild');
     }else{
-      for(const [label,count] of [['远行',50],['遗迹',21],['栖地',3],['试炼',3]]){
+      const ids=new Set();
+      for(const [label,count] of [['远行',51],['远足',4],['遗迹',21],['栖地',3],['试炼',3]]){
         await press(tools.getByText(label));
         const pins=log.locator('[data-site]');
         assert.equal(await pins.count(),count);
+        for(const id of await pins.evaluateAll(elements=>elements.map(el=>el.dataset.site))) {
+          assert.ok(id && !ids.has(id),'duplicate or missing destination '+id);
+          ids.add(id);
+        }
         const names=[];
         for(const pin of await pins.all()) names.push(await select(pin));
         report.visits.push({mode,label,names});
         await snap(mode+'-'+count+'-'+(label==='试炼'?'trial':'pins'));
       }
+      assert.equal(ids.size,82);
       await press(item('放大地图'));
       await press(item('定位当前区域'));
       await snap(mode+'-zoom');

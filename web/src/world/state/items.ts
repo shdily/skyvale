@@ -6,17 +6,26 @@
  * 货币统一为回响碎片（cores），价格表见 shopContent.json。
  */
 
-/** 异常状态：中毒 / 冰冻 / 混乱（战斗系统接入后由战斗侧维护实例状态）。 */
-export type StatusId = 'poison' | 'freeze' | 'confusion';
+import type { Status } from '../combat/statusEffects';
+
+/** 清除异常时保留有益的再生效果。 */
+export type StatusId = Exclude<Status, 'regen'>;
 
 export const STATUS_LABELS: Record<StatusId, string> = {
   poison: '中毒',
   freeze: '冰冻',
   confusion: '混乱',
+  burn: '灼烧',
+  paralysis: '麻痹',
+  silence: '沉默',
+  badPoison: '剧毒',
+  sleep: '睡眠',
+  curse: '诅咒',
+  charm: '魅惑',
 };
 
 /** 道具大类（UI 分组用）。 */
-export type ItemType = 'heal' | 'cure' | 'capture' | 'boost' | 'evolution';
+export type ItemType = 'heal' | 'cure' | 'capture' | 'boost' | 'evolution' | 'material';
 
 export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   heal: '回复',
@@ -24,21 +33,23 @@ export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   capture: '收服',
   boost: '强化',
   evolution: '进化',
+  material: '材料',
 };
 
 /** 道具效果判别联合；战斗/收服/进化系统按 kind 分派。 */
 export type ItemEffect =
+  | { kind: 'material' }
   /** 按最大体力比例回复（初级/高级回复露）。 */
   | { kind: 'heal'; ratio: number }
   /** 全恢复并解除所有异常（全复灵露）。 */
   | { kind: 'revive-full' }
   /** 解除异常；'all' 为全解，否则按列表单解。 */
   | { kind: 'cleanse'; statuses: readonly StatusId[] | 'all' }
-  /** 收服铃铛/印记：tier 决定适用对象，rateBonus 为收服率加成。 */
+  /** 收服铃铛/印记：tier 为道具档次，rateBonus 乘在共鸣铃铛的基础概率上。 */
   | { kind: 'capture'; tier: 'normal' | 'strong' | 'boss'; rateBonus: number }
-  /** 临时强化：倍率作用于攻击或防御，持续 turns 个回合。 */
+  /** 旧档使用 turns 字段存储强化单位。实时战斗每单位持续 1 秒。 */
   | { kind: 'boost'; stat: 'attack' | 'defense'; multiplier: number; turns: number }
-  /** 经验星尘：增加训练值（训练经济接入点，由训练系统兑现）。 */
+  /** 经验星尘：增加一项努力值。 */
   | { kind: 'training'; amount: number }
   /** 进化纹路：对应元素（风/潮/岩）的进化耗材。 */
   | { kind: 'evolution'; element: '风' | '潮' | '岩' };
@@ -61,6 +72,10 @@ const CATALOG = {
   'heal-low': {
     name: '初级回复露', desc: '凝聚晨岚的回复露，回复 30% 体力。',
     type: 'heal', price: 15, battleUsable: true, effect: { kind: 'heal', ratio: 0.3 },
+  },
+  'heal-mid': {
+    name: '凝香药剂', desc: '露凝叶与阳蜜果合熬，回复 55% 体力。',
+    type: 'heal', price: 27, battleUsable: true, effect: { kind: 'heal', ratio: 0.55 },
   },
   'heal-high': {
     name: '高级回复露', desc: '深层回响熬制的回复露，回复 80% 体力。',
@@ -87,39 +102,47 @@ const CATALOG = {
     type: 'cure', price: 12, battleUsable: true, effect: { kind: 'cleanse', statuses: ['confusion'] as readonly StatusId[] },
   },
   'bell-resonance': {
-    name: '共鸣铃铛', desc: '与野生伙伴共鸣的铃铛，用于普通收服。',
+    name: '共鸣铃铛', desc: '比徒手更容易收服野外伙伴。收服成功才消耗。',
     type: 'capture', price: 25, battleUsable: false, effect: { kind: 'capture', tier: 'normal', rateBonus: 0 },
   },
   'bell-strong': {
-    name: '强效铃铛', desc: '强化共鸣频率，显著提高收服成功率。',
+    name: '强效铃铛', desc: '收服概率为共鸣铃铛基础值的 1.25 倍，上限 95%。成功才消耗。',
     type: 'capture', price: 60, battleUsable: false, effect: { kind: 'capture', tier: 'strong', rateBonus: 0.25 },
   },
   'seal-boss': {
-    name: '首领印记', desc: '刻有群岛古纹的印记，唯有它能让首领停下脚步。',
+    name: '首领印记', desc: '适用于所有野外伙伴。收服概率为共鸣铃铛基础值的 1.4 倍，上限 95%。成功才消耗。',
     type: 'capture', price: 150, battleUsable: false, effect: { kind: 'capture', tier: 'boss', rateBonus: 0.4 },
   },
   'chip-knowledge': {
-    name: '锋芒结晶', desc: '让星芒附着在爪牙与羽翼上，攻击提升 40%，持续 3 回合。',
+    name: '锋芒结晶', desc: '让星芒附着在爪牙与羽翼上，攻击提升 40%，持续 3 秒。',
     type: 'boost', price: 35, battleUsable: true, effect: { kind: 'boost', stat: 'attack', multiplier: 1.4, turns: 3 },
   },
+  'power-tonic': {
+    name: '赤曜药剂', desc: '赤芯根的余热沿爪尖散开，攻击提升 30%，持续 3 秒。',
+    type: 'boost', price: 29, battleUsable: true, effect: { kind: 'boost', stat: 'attack', multiplier: 1.3, turns: 3 },
+  },
+  'ward-tonic': {
+    name: '云壁药剂', desc: '冰苞和潮晶盐凝成薄霜护甲，防御提升 35%，持续 3 秒。',
+    type: 'boost', price: 29, battleUsable: true, effect: { kind: 'boost', stat: 'defense', multiplier: 1.35, turns: 3 },
+  },
   'crystal-guard': {
-    name: '护势结晶', desc: '凝实护势的结晶，战斗中提升防御 50%，持续 3 回合。',
+    name: '护势结晶', desc: '凝实护势的结晶，战斗中提升防御 50%，持续 3 秒。',
     type: 'boost', price: 35, battleUsable: true, effect: { kind: 'boost', stat: 'defense', multiplier: 1.5, turns: 3 },
   },
   'dust-exp': {
-    name: '经验星尘', desc: '坠落的星屑，为伙伴注入 20 点训练值。',
+    name: '经验星尘', desc: '在「灵能研习」中为野外伙伴自选一项努力值 +20，不消耗训练体力。',
     type: 'boost', price: 20, battleUsable: false, effect: { kind: 'training', amount: 20 },
   },
   'pattern-wind': {
-    name: '进化纹路·风', desc: '风之纹路残页，引导风系伙伴沿风路进化。',
+    name: '进化纹路·风', desc: '在「灵能研习」中让风系野外伙伴最多升 2 级，止于下一进化等级。形态由你决定。',
     type: 'evolution', price: 120, battleUsable: false, effect: { kind: 'evolution', element: '风' },
   },
   'pattern-tide': {
-    name: '进化纹路·潮', desc: '潮之纹路残页，引导潮系伙伴随暮潮进化。',
+    name: '进化纹路·潮', desc: '在「灵能研习」中让潮系野外伙伴最多升 2 级，止于下一进化等级。形态由你决定。',
     type: 'evolution', price: 120, battleUsable: false, effect: { kind: 'evolution', element: '潮' },
   },
   'pattern-rock': {
-    name: '进化纹路·岩', desc: '岩之纹路残页，引导岩系伙伴如磐岸进化。',
+    name: '进化纹路·岩', desc: '在「灵能研习」中让岩系野外伙伴最多升 2 级，止于下一进化等级。形态由你决定。',
     type: 'evolution', price: 120, battleUsable: false, effect: { kind: 'evolution', element: '岩' },
   },
   // ── 技能系统材料（skillTree.ts / skillUpgrade.ts 的 SKILL_TREE_MATERIALS）──
@@ -131,16 +154,40 @@ const CATALOG = {
   },
   // ── 进化道具（petSpeciesExpanded.json meta.items / evolutionData.EXTRA_EVOLUTION_RULES）──
   'sky-plume': {
-    name: '苍穹之羽', desc: '引导风系伙伴沿风路提前进化。',
+    name: '苍穹之羽', desc: '让逐岚隼提前进化为穹霄神隼。',
     type: 'evolution', price: 0, battleUsable: false, effect: { kind: 'evolution', element: '风' },
   },
   'sea-tear': {
-    name: '海神之泪', desc: '引导潮系伙伴提前进化，亦是交换进化的信物。',
+    name: '海神之泪', desc: '让碧涟蛙提前进化为沧溟古蟾，也可用于浮璃水母的交换进化。',
     type: 'evolution', price: 0, battleUsable: false, effect: { kind: 'evolution', element: '潮' },
   },
   'dragon-scale': {
-    name: '化龙鳞', desc: '引导岩系伙伴如龙磐般进化。',
-    type: 'evolution', price: 0, battleUsable: false, effect: { kind: 'evolution', element: '岩' },
+    name: '化龙鳞', desc: '让流锦鲤提前进化为跃渊苍鲤。',
+    type: 'evolution', price: 0, battleUsable: false, effect: { kind: 'evolution', element: '潮' },
+  },
+  mistleaf: {
+    name: '露凝叶', desc: '叶心藏着一滴清露。药师用它调配回复露和凝香药剂。',
+    type: 'material', price: 4, battleUsable: false, effect: { kind: 'material' },
+  },
+  sunberry: {
+    name: '阳蜜果', desc: '果皮晒透后泛着蜜色，适合熬回复露，也能调和赤芯根的辛味。',
+    type: 'material', price: 5, battleUsable: false, effect: { kind: 'material' },
+  },
+  tidesalt: {
+    name: '潮晶盐', desc: '细小晶簇相碰时有清越的响声，是制作铃铛的材料。',
+    type: 'material', price: 6, battleUsable: false, effect: { kind: 'material' },
+  },
+  frostbud: {
+    name: '冰苞', desc: '包着霜花的嫩芽，离枝后仍带寒意，可用来调制云壁药剂。',
+    type: 'material', price: 8, battleUsable: false, effect: { kind: 'material' },
+  },
+  emberroot: {
+    name: '赤芯根', desc: '拨开硬皮就能看见火红的根芯。可调制赤曜药剂。',
+    type: 'material', price: 8, battleUsable: false, effect: { kind: 'material' },
+  },
+  starcap: {
+    name: '星伞菇', desc: '菌盖背面布满星点，可制成清心露或全复灵露。',
+    type: 'material', price: 9, battleUsable: false, effect: { kind: 'material' },
   },
 } as const satisfies Record<string, ItemDef>;
 
@@ -211,7 +258,7 @@ export function readInventory(value: unknown): Inventory {
   const out: Inventory = {};
   if (value && typeof value === 'object') {
     for (const [key, count] of Object.entries(value)) {
-      if (isItemId(key) && Number.isFinite(count) && (count as number) > 0) {
+      if (isItemId(key) && Number.isFinite(count) && (count as number) >= 1) {
         out[key] = Math.min(ITEM_STACK_MAX, Math.floor(count as number));
       }
     }
@@ -278,18 +325,21 @@ export function resolveItemUse(
   if (countItem(inv, itemId) < 1) return fail(`${def.name} 已用完`);
   const maxHp = Number.isFinite(target.maxHp) && target.maxHp > 0 ? target.maxHp : 0;
   const hp = Number.isFinite(target.hp) ? Math.max(0, Math.min(target.hp, maxHp)) : 0;
-  const statuses = (target.statuses ?? []).filter(status => Object.hasOwn(STATUS_LABELS, status));
+  if (hp <= 0) return fail('伙伴已倒下，无法使用这件道具。');
+  const statuses = [...new Set((target.statuses ?? []).filter(status => Object.hasOwn(STATUS_LABELS, status)))];
   const name = def.name;
   let effect: ItemUseEffect;
   let text: string;
   switch (def.effect.kind) {
     case 'heal': {
       const amount = Math.min(maxHp - hp, Math.round(maxHp * def.effect.ratio));
+      if (amount <= 0) return fail('伙伴体力无需回复。');
       effect = { kind: 'heal', amount };
-      text = amount > 0 ? `${name}回复了 ${amount} 点体力。` : '体力已满，没有变化的样子。';
+      text = `${name}回复了 ${amount} 点体力。`;
       break;
     }
     case 'revive-full': {
+      if (hp >= maxHp && !statuses.length) return fail('伙伴体力已满，也没有需要解除的异常。');
       effect = { kind: 'revive-full', amount: maxHp - hp, cleared: [...statuses] };
       text = `体力完全回复，${statuses.length ? '异常状态也被净化了。' : '状态极佳。'}`;
       break;
@@ -304,7 +354,7 @@ export function resolveItemUse(
     }
     case 'boost': {
       effect = { kind: 'boost', stat: def.effect.stat, multiplier: def.effect.multiplier, turns: def.effect.turns };
-      text = `${def.effect.stat === 'attack' ? '攻击' : '防御'}提升了，持续 ${def.effect.turns} 回合。`;
+      text = `${def.effect.stat === 'attack' ? '攻击' : '防御'}提升了，持续 ${def.effect.turns} 秒。`;
       break;
     }
     default:

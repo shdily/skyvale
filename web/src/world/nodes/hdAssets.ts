@@ -89,11 +89,15 @@ export class HdAssets {
   readonly meshopt = new MeshDecoder();
   private readonly queue: VoidFunction[] = [];
   private active = 0;
-  private closed = false;
+  // A single actor or canvas can leave while another still needs the same pair.
+  // Only closing this pool ends the shared requests.
+  private readonly transfers = new AbortController();
 
   async limited<T>(run: () => Promise<T>): Promise<T> {
-    if (this.active >= this.budget.workers) await new Promise<void>(resolve => this.queue.push(resolve));
-    if (this.closed) throw new Error('HD asset session closed');
+    if (!this.transfers.signal.aborted && this.active >= this.budget.workers) {
+      await new Promise<void>(resolve => this.queue.push(resolve));
+    }
+    if (this.transfers.signal.aborted) throw new Error('HD asset session closed');
     ++this.active;
     try { return await run(); }
     finally { --this.active; this.queue.shift()?.(); }
@@ -111,11 +115,14 @@ export class HdAssets {
     // cannot be evicted and requested again by a second renderer.
     const loading = this.pending.get(model);
     if (loading) return loading;
-    const bytes = this.limited<Bytes>(() => Promise.all([fetchHdModel(model, 'lod0'), fetchHdModel(model, 'lod1')]));
+    const { signal } = this.transfers;
+    const bytes = this.limited<Bytes>(() => Promise.all([
+      fetchHdModel(model, 'lod0', signal), fetchHdModel(model, 'lod1', signal),
+    ]));
     this.pending.set(model, bytes);
     bytes.then(() => {
       this.pending.delete(model);
-      if (this.closed) return;
+      if (signal.aborted) return;
       this.files.set(model, bytes);
       let size = 0;
       for (const key of this.files.keys()) size += key.lod0.bytes + key.lod1.bytes;
@@ -129,7 +136,7 @@ export class HdAssets {
   }
 
   dispose(): void {
-    this.closed = true;
+    this.transfers.abort();
     this.meshopt.dispose();
     this.files.clear();
     this.pending.clear();
@@ -137,11 +144,118 @@ export class HdAssets {
   }
 }
 
-function basisLoader(view: HdView, workers: number): KTX2Loader {
+type HdBasis = KTX2Loader & {
+  readonly failure?: Error;
+  beginRead(): VoidFunction;
+  retire(): void;
+};
+
+function basisLoader(view: HdView, workers: number): HdBasis {
+  /** r170's worker pool only settles a job on a message. A failed worker or
+   * blocked WASM bootstrap must also settle every GLTFLoader waiting on it. */
+  class GuardedBasis extends KTX2Loader {
+    private boot?: Promise<void>;
+    private readonly waiting = new Set<(error: Error) => void>();
+    private readers = 0;
+    private retiring = false;
+    failure?: Error;
+
+    // GLTFLoader owns its embedded blob URLs until its texture callbacks
+    // succeed. A dismissed portrait must not kill their decoder mid-read.
+    beginRead() {
+      ++this.readers;
+      return () => {
+        if (--this.readers === 0 && this.retiring) this.dispose();
+      };
+    }
+
+    retire() {
+      this.retiring = true;
+      if (!this.readers) this.dispose();
+    }
+
+    override load(url: string, onLoad: (texture: THREE.CompressedTexture) => void,
+      onProgress?: (event: ProgressEvent) => void, onError?: (error: unknown) => void) {
+      // A mesh failure may reject parseAsync while sibling images still load.
+      const finish = this.beginRead();
+      const fail = (error: unknown) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        this.stop(new Error('HD Basis texture request failed', { cause: error }));
+        finish();
+        onError?.(error);
+      };
+      try {
+        super.load(url, texture => { finish(); onLoad(texture); }, onProgress, fail);
+      } catch (error) { fail(error); }
+    }
+
+    override init(): Promise<void> {
+      if (this.failure) return Promise.reject(this.failure);
+      if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
+        return Promise.reject(new Error('HD Basis requires workers and WebAssembly'));
+      }
+      return this.boot ??= super.init().then(() => {
+        // A late FileLoader response can create the worker URL after dispose().
+        if (this.failure) {
+          if (this.workerSourceURL) URL.revokeObjectURL(this.workerSourceURL);
+          this.workerSourceURL = '';
+          this.transcoderBinary = null;
+          throw this.failure;
+        }
+        const pool = this.workerPool;
+        const create = pool.workerCreator.bind(pool);
+        pool.setWorkerCreator(() => {
+          if (this.failure) throw this.failure;
+          const worker = create();
+          worker.addEventListener('error', () => this.stop(new Error('HD Basis worker failed')));
+          worker.addEventListener('messageerror', () => this.stop(new Error('HD Basis message failed')));
+          return worker;
+        });
+      });
+    }
+
+    override parse(buffer: ArrayBuffer, onLoad?: (texture: THREE.CompressedTexture) => void,
+      onError?: (error: unknown) => void) {
+      if (this.failure) { onError?.(this.failure); return; }
+      // Includes local JS/WASM fetch, worker startup, the queue and transcoding.
+      const timer = setTimeout(() => this.stop(new Error('HD Basis transcode timed out')), 30000);
+      const reject = (error: Error) => { clearTimeout(timer); this.waiting.delete(reject); onError?.(error); };
+      this.waiting.add(reject);
+      const failed = (cause: unknown) => this.stop(new Error('HD Basis texture decode failed', { cause }));
+      try {
+        super.parse(buffer, texture => {
+          clearTimeout(timer);
+          if (this.waiting.delete(reject)) onLoad?.(texture);
+          else texture.dispose();
+        }, failed);
+      } catch (error) { failed(error); }
+    }
+
+    private stop(reason: Error) {
+      if (this.failure) return;
+      this.failure = reason;
+      // Only init() increments Three's active loader count. WebP never starts it.
+      if (this.transcoderPending) super.dispose();
+      this.workerSourceURL = '';
+      this.transcoderBinary = null;
+      for (const reject of this.waiting) reject(reason);
+    }
+
+    override dispose() { this.stop(new Error('HD Basis decoding cancelled')); return this; }
+  }
+
   const manager = new THREE.LoadingManager();
   manager.setURLModifier(url => url === 'basis_transcoder.js' ? basisJs :
     url === 'basis_transcoder.wasm' ? basisWasm : url);
-  return new KTX2Loader(manager).setWorkerLimit(workers).detectSupport(view.renderer);
+  const loader = new GuardedBasis(manager).setWorkerLimit(workers).detectSupport(view.renderer);
+  // Only select formats that can upload both linear data and sRGB paint.
+  // Three's ETC1 upload uses ETC2 enums, and PVRTC has no sRGB path here.
+  // The built-in RGBA32 transcode preserves full detail on limited devices.
+  const config = loader.workerConfig;
+  config.etc1Supported = false;
+  config.pvrtcSupported = false;
+  config.dxtSupported &&= view.renderer.extensions.has('WEBGL_compressed_texture_s3tc_srgb');
+  return loader;
 }
 
 function freeImage(texture: THREE.Texture) {
@@ -201,33 +315,44 @@ export class HdPair {
     const { assets, view } = this.context;
     const data = await assets.read(this.model);
     for (const buffer of data) {
+      if (this.disposed) return;
       await assets.limited(async () => {
         if (this.disposed) return;
         let failed = false;
         const manager = new THREE.LoadingManager();
-        manager.onError = () => { failed = true; };
+        manager.onError = url => {
+          failed = true;
+          if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        };
         const loader = new GLTFLoader(manager).setMeshoptDecoder(assets.meshopt.api);
-        if (view.renderer.extensions) loader.setKTX2Loader(this.context.basis);
-        const { scene, animations } = await hdStep(view, () => loader.parseAsync(buffer, ''));
-        this.levels.push({ scene, animations });
-        let skinned = 0;
-        scene.traverse(node => {
-          if (!(node instanceof THREE.Mesh)) return;
-          if (node instanceof THREE.SkinnedMesh) skinned++;
-          this.geometry.add(node.geometry);
-          for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
-            this.materials.add(mat);
-            if (mat instanceof THREE.MeshStandardMaterial) surfaceTextures(mat, this.textures);
+        const basis = view.renderer.extensions ? this.context.basis : undefined;
+        if (basis) loader.setKTX2Loader(basis);
+        const finish = basis?.beginRead();
+        try {
+          const asset = await hdStep(view, () => this.disposed ? undefined : loader.parseAsync(buffer, ''));
+          if (!asset) return;
+          const { scene, animations } = asset;
+          this.levels.push({ scene, animations });
+          let skinned = 0;
+          scene.traverse(node => {
+            if (!(node instanceof THREE.Mesh)) return;
+            if (node instanceof THREE.SkinnedMesh) skinned++;
+            this.geometry.add(node.geometry);
+            for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+              this.materials.add(mat);
+              if (mat instanceof THREE.MeshStandardMaterial) surfaceTextures(mat, this.textures);
+            }
+          });
+          if (basis?.failure) throw basis.failure;
+          if (failed || !skinned) throw new Error('HD scene or image failed to decode: ' + this.model.entityId);
+          for (const name of this.model.clips) {
+            const clip = animations.find(a => a.name === name);
+            if (!clip?.tracks.length || !(clip.duration > 0) || !Number.isFinite(clip.duration)) {
+              throw new Error('Missing HD motion: ' + name);
+            }
           }
-        });
-        if (failed || !skinned) throw new Error('HD scene or image failed to decode: ' + this.model.entityId);
-        for (const name of this.model.clips) {
-          const clip = animations.find(a => a.name === name);
-          if (!clip?.tracks.length || !(clip.duration > 0) || !Number.isFinite(clip.duration)) {
-            throw new Error('Missing HD motion: ' + name);
-          }
-        }
-        for (const mat of this.materials) checkedSurface(mat);
+          for (const mat of this.materials) checkedSurface(mat);
+        } finally { finish?.(); }
       });
     }
     if (this.disposed) return;
@@ -237,6 +362,7 @@ export class HdPair {
       if (this.disposed) return;
       await hdStep(view, () => { if (!this.disposed) view.renderer.initTexture(texture); });
     }
+    if (this.disposed) return;
     const staged: Promise<void>[] = [];
     for (const geometry of this.geometry) {
       const upload = view.output?.().stageVertices(geometry);
@@ -273,7 +399,7 @@ export class HdPair {
 /** Separate transcode formats and GPU ownership per renderer. Never evict a live actor. */
 export class HdContext {
   private readonly pairs = new Map<HdModel, HdPair>();
-  private transcoder?: KTX2Loader;
+  private transcoder?: HdBasis;
   constructor(readonly assets: HdAssets, readonly view: HdView) {}
   get basis() { return this.transcoder ??= basisLoader(this.view, this.assets.budget.workers); }
 
@@ -313,15 +439,8 @@ export class HdContext {
   }
 
   dispose() {
-    const tasks: Promise<void>[] = [];
-    for (const pair of this.pairs.values()) {
-      pair.dispose();
-      tasks.push(pair.ready);
-    }
+    for (const pair of this.pairs.values()) pair.dispose();
     this.pairs.clear();
-    const loader = this.transcoder;
-    if (loader) void Promise.allSettled(tasks).then(() => {
-      if (loader.transcoderPending) loader.dispose();
-    });
+    this.transcoder?.retire();
   }
 }

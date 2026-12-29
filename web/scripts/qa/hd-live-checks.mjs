@@ -1,4 +1,21 @@
 import { readFile } from 'node:fs/promises';
+import {LinearMipmapLinearFilter,NoColorSpace,RGBAFormat,SRGBColorSpace,UnsignedByteType,
+  RGBA_ASTC_4x4_Format,RGBA_BPTC_Format,RGBA_S3TC_DXT1_Format,RGBA_S3TC_DXT5_Format,
+  RGB_ETC1_Format,RGB_ETC2_Format,RGBA_ETC2_EAC_Format,RGB_PVRTC_4BPPV1_Format,
+  RGBA_PVRTC_4BPPV1_Format} from 'three';
+
+// A fresh Lv.1 journey at clear dawn. The natural pool rebalance supersedes
+// replay 3118. field-frequencies.mjs checks the actual shore flag, roll and
+// actor at each address on both terrain tiers. The suffix is a habitat clue.
+// Each sweep gets untouched spots so returning after 52 s cannot reroll one.
+export const fieldReplay={seed:24529,weather:'clear',clock:'dawn'};
+const fieldRoutes=new Map([
+  ['dew-snail',['lotus-bay:lily-sprite','silk-pagoda:mist-fox']],
+  ['mist-fox',['white-comb:pebble-dumpling','snow-lanterns:mist-fox']],
+  ['chime-bud',['glow-cap:prism-butterfly','violet-shelf:prism-butterfly']],
+  ['fluff-sparrow',['red-sails:sand-crab','cloud-dial:moss-golem']],
+  ['mist-butterfly',['polar-orbit:glint-mouse','ice-arch:cloud-fox']],
+]);
 
 // Resolve public gameplay coordinates from the same checkout as the build.
 // Never import a private mapping, read a GLB or inject a synthetic save.
@@ -16,9 +33,10 @@ export async function fieldPlan(models) {
   const catalog=await text('render/roamingCatalog.ts');
   for (const m of catalog.matchAll(/haunt\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)/g)) {
     const [,site,id,across,along]=m, s=sites.get(site);
-    if (s && !spots.has(id)) {
+    if (s) {
       const cos=Math.cos(s.yaw), sin=Math.sin(s.yaw);
-      spots.set(id,{x:s.x+across*cos+along*sin,z:s.z+along*cos-across*sin,yaw:s.yaw});
+      const spotId=site+':'+id;
+      spots.set(spotId,{spotId,x:s.x+across*cos+along*sin,z:s.z+along*cos-across*sin,yaw:s.yaw});
     }
   }
   const plan={heroes:[],mount:null,companions:[],trips:[],unmapped:[]};
@@ -28,7 +46,11 @@ export async function fieldPlan(models) {
     else if (pets[id]?.shape==='foundation') plan.mount=id;
     else if (Object.hasOwn(pets,id)) plan.companions.push(id);
     else if (npc) plan.trips.push({id,kind:'npc',x:npc.position[0],z:npc.position[2],yaw:0});
-    else if (spots.has(id)) plan.trips.push({id,kind:'roaming',...spots.get(id)});
+    else if (fieldRoutes.has(id)) {
+      const [first,detail]=fieldRoutes.get(id).map(key=>spots.get(key));
+      if (!first || !detail || first===detail) plan.unmapped.push(id);
+      else plan.trips.push({id,kind:'roaming',...first,detail});
+    }
     else if (foe) plan.trips.push({id,kind,x:foe.patrolCenter[0],z:foe.patrolCenter[2],yaw:0});
     else if (kind==='sky' && sites.has('whale-fjord')) plan.trips.push({id,kind,...sites.get('whale-fjord')});
     else plan.unmapped.push(id);
@@ -130,6 +152,73 @@ export function summarizeMotion(label,frames) {
     seatDeltaM:riding ? end?.seatDeltaM : undefined};
 }
 
+// Match the LDR outputs of three r170 KTX2Loader to the WebGL2 storage
+// chosen by WebGLUtils. A Basis fallback has RGBAFormat and explicit mips,
+// unlike a WebP bitmap with mip generation on the GPU.
+const formats=new Map([
+  // Three format -> [name, linear internal format, sRGB internal format, bytes per 4x4 block]
+  [RGBA_ASTC_4x4_Format,['ASTC-4x4',0x93b0,0x93d0,16]],
+  [RGBA_BPTC_Format,['BC7',0x8e8c,0x8e8d,16]],
+  [RGBA_S3TC_DXT1_Format,['BC1',0x83f1,0x8c4d,8]],
+  [RGBA_S3TC_DXT5_Format,['BC3',0x83f3,0x8c4f,16]],
+  [RGB_ETC1_Format,['ETC1-in-ETC2',0x9274,0x9275,8]],
+  [RGB_ETC2_Format,['ETC2-RGB',0x9274,0x9275,8]],
+  [RGBA_ETC2_EAC_Format,['ETC2-RGBA',0x9278,0x9279,16]],
+  [RGB_PVRTC_4BPPV1_Format,['PVRTC-RGB',0x8c00,0x8c00,8]],
+  [RGBA_PVRTC_4BPPV1_Format,['PVRTC-RGBA',0x8c02,0x8c02,8]],
+  [RGBAFormat,['RGBA8',0x8058,0x8c43,0]],
+]);
+const slots=['map','normalMap','roughnessMap','metalnessMap','aoMap'];
+const positive=n=>Number.isSafeInteger(n) && n>0;
+export function textureIssues(textures) {
+  if (textures?.length!==slots.length) return ['missing PBR maps'];
+  const issues=[];
+  for (const key of slots) {
+    const t=textures.find(t=>t?.key===key);
+    const gpu=t?.transfer,fmt=formats.get(t?.format);
+    const srgb=key==='map',ktx=t?.mime==='image/ktx2';
+    const check=(ok,why)=>{if (!ok) issues.push(key+' '+why);};
+    if (!t || !gpu || !fmt || !positive(t.width) || !positive(t.height)) {
+      check(false,'missing upload, invalid dimensions or unknown GPU format');
+      continue;
+    }
+    const [name,linear,gamma,bytes]=fmt;
+    const levels=1+Math.floor(Math.log2(Math.max(t.width,t.height)));
+    check(t.mapped && t.uploaded && Number.isSafeInteger(t.source) && t.source>=0 &&
+      positive(gpu.handle),'unbound source or shader uniform');
+    check(t.colorSpace===(srgb?SRGBColorSpace:NoColorSpace) && t.type===UnsignedByteType &&
+      t.minFilter===LinearMipmapLinearFilter,'color space, texel type or mip filter');
+    check(gpu.internal===(srgb?gamma:linear) && gpu.width===t.width && gpu.height===t.height &&
+      gpu.levels===levels,'wrong storage layout');
+    if (ktx) {
+      check(t.extension==='KHR_texture_basisu' && t.compressed && t.generate===false &&
+        gpu.generated===false && t.mipCount===levels,'invalid Basis mip chain');
+    } else {
+      check(t.mime==='image/webp' && t.extension==='EXT_texture_webp' && !t.compressed &&
+        t.format===RGBAFormat && t.mipCount===0 && t.generate && gpu.generated,'invalid WebP upload');
+    }
+    const count=ktx?levels:1;
+    if (gpu.mips?.length!==count) {check(false,'missing transferred levels');continue;}
+    for (let i=0;i<count;i++) {
+      const m=gpu.mips[i],w=Math.max(1,Math.floor(t.width/2**i)),h=Math.max(1,Math.floor(t.height/2**i));
+      // PVRTC1 encodes at least a 2x2 footprint of blocks even for the tail.
+      const min=name.startsWith('PVRTC')?2:1;
+      const size=bytes ? Math.max(min,Math.ceil(w/4))*Math.max(min,Math.ceil(h/4))*bytes : w*h*4;
+      check(m?.matched && m.index===i && m.width===w && m.height===h &&
+        m.block===!!bytes && m.format===(bytes?gpu.internal:0x1908) &&
+        m.type===(bytes?null:0x1401) && m.bytes===(ktx?size:null),'invalid mip '+i);
+    }
+  }
+  // The two LODs each have an independent material. Within one material
+  // occlusion, roughness and metallic sample R/G/B of the same ORM texture.
+  for (const pick of [t=>t?.source,t=>t?.transfer?.handle]) {
+    const [color,normal,rough,metal,ao]=slots.map(key=>pick(textures.find(t=>t?.key===key)));
+    if (new Set([color,normal,rough]).size!==3 || rough!==metal || metal!==ao)
+      issues.push('invalid base, normal or packed ORM binding');
+  }
+  return issues;
+}
+
 export function evaluateLive(report,models,plan) {
   const issues=[];
   const require=(ok,reason)=>{ if (!ok) issues.push(reason); };
@@ -154,6 +243,11 @@ export function evaluateLive(report,models,plan) {
   require(report.flight?.gliding && report.flight.visible && !report.flight.contact &&
     report.flight.contactWeight===0,'HD flight pose missing or still grounded');
   require(plan.companions.every(id=>visible.has(id)),'A packed companion was not visible');
+  for (const {id,spotId} of plan.trips.filter(t=>t.kind==='roaming')) {
+    const trip=report.trips.find(t=>t.id===id && t.spotId===spotId);
+    require(trip?.visible && report.first.some(r=>r.id===id && r.role==='roaming' &&
+      r.spotId===spotId && r.lastPassed>trip.start),id+' missing fresh field sighting');
+  }
   for (const role of ['npc','roaming']) {
     if (models.some(m=>m.kind===role) || plan.trips.some(t=>t.kind===role)) {
       require(roles.has(role),'No visible HD '+role);
@@ -162,10 +256,18 @@ export function evaluateLive(report,models,plan) {
   for (const id of submitted) {
     require(report.loaded[id]?.length===2,id+' incomplete LOD requests');
   }
+  const uploads=new Set(),textureFormats={};
   for (const entry of report.first) {
-    require(entry.issues.length===0 && !entry.badMatrices && !entry.pose?.tPose &&
-      entry.textures.length===5 && entry.textures.every(t=>t.uploaded && t.mime==='image/webp' && t.width>0 && t.height>0),
-      'Invalid first draw '+entry.id+' LOD'+entry.lod);
+    const reasons=textureIssues(entry.textures);
+    require(entry.issues.length===0 && !entry.badMatrices && !entry.pose?.tPose && !reasons.length,
+      'Invalid first draw '+entry.id+' LOD'+entry.lod+' '+[...entry.issues,...reasons].join(', '));
+    for(const t of entry.textures??[]) {
+      const handle=t?.transfer?.handle;
+      if (!handle || uploads.has(handle)) continue;
+      uploads.add(handle);
+      const name=t.mime+' → '+(formats.get(t.format)?.[0]??'unknown');
+      textureFormats[name]=(textureFormats[name]??0)+1;
+    }
   }
   for (const label of ['idle','walk','mounted','ride','dismounted','changed']) {
     const m=report.motion.find(m=>m.label===label);
@@ -192,6 +294,7 @@ export function evaluateLive(report,models,plan) {
     }
   }
   const coverage={declared:models.length,submitted:submitted.size,visible:visible.size,roles:[...roles],
+    distinctTextureUploads:uploads.size,textureFormats,
     firstDraws:report.first.length,firstHumanoids:report.first.filter(e=>e.pose).length,
     visibleLods:[...new Set(report.first.filter(e=>e.passed>0).map(e=>e.lod))],
     unobserved:models.filter(m=>!visible.has(m.id)).map(({id,kind})=>({id,kind})),

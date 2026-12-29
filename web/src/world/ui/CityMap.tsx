@@ -93,13 +93,34 @@ export function CityMap({spot,choose,book,feet}:{spot:CityStop;choose:(job:Commi
     left:100*(p.x-origin.x+(town?180:155))/(town?278:310)+'%',
     top:100*(p.z-origin.z+(town?95:145))/(town?190:260)+'%',
   });
+  // Project the host first. On short screens reserve half a touch target
+  // on either side of the market lanes and the palace's west stair.
+  const pin = (stop:CityStop)=>{
+    const {left,top} = project(stop.npc);
+    switch(stop.job) {
+      case 'oven': return {left:'min('+left+', 78% - 23px)',top};
+      case 'courier': return {left:'max('+left+', 78% + 23px)',top};
+      case 'guild': case 'nursery': case 'loom': case 'orchard': {
+        const west = stop.job==='nursery' || stop.job==='orchard';
+        const north = stop.job==='nursery' || stop.job==='guild';
+        return {
+          left:west ? 'min('+left+', 26.5% - 23px)' : 'max('+left+', 26.5% + 23px)',
+          top:north ? 'min('+top+', 50% - 23px)' : 'max('+top+', 50% + 23px)',
+        };
+      }
+      case 'falcon': return {left,top:'min('+top+', 100% - 115px)'};
+      case 'garden': return {left,top:'min('+top+', 74% - 23px, 100% - 69px)'};
+      case 'outpost': return {left,top:'min(100% - 23px, max('+top+', 74% + 23px))'};
+      default: return {left,top};
+    }
+  };
   return <section aria-label="街道地图" className={'city-map'+(town?'':' city-map--royal')}>
     <Paper town={town}/>
     <i className="city-map__north" aria-hidden="true">北</i>
     <span className="city-map__you" style={project(feet)} aria-label="我的位置"/>
     {CITY_VISITS.filter(p=>p.street===spot.street).map(p=>
       <button key={p.id} type="button" className="city-pin" aria-label={p.name} aria-pressed={p===spot}
-        style={project(p.npc)} onClick={()=>choose(p.job)}>
+        style={pin(p)} data-stop={p.job} onClick={()=>choose(p.job)}>
         <span><VoyageIcon name={p.mark}/>{book.seals[p.job]&&<i>✓</i>}</span>
         <b>{p.name}</b>
       </button>)}

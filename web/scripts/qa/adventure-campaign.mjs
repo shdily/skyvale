@@ -6,17 +6,21 @@
 // No world control hooks, retries that skip failures, image capture or tracing.
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { actionPanel, playAction, simulateAction } from './action-campaign.mjs';
 
 const { values: args } = parseArgs({ options: {
   'self-test': { type: 'boolean' }, url: { type: 'string' }, route: { type: 'string', default: 'full' },
-  json: { type: 'string' }, 'executable-path': { type: 'string' }, headed: { type: 'boolean' },
+  root: { type: 'string' }, 'legacy-turns': { type: 'boolean' },
+  json: { type: 'string' }, states: { type: 'string' }, 'executable-path': { type: 'string' }, headed: { type: 'boolean' },
 } });
 const route = args['self-test'] ? 'self-test' : args.route;
-const report = { ok: false, route };
+const report = { ok: false, route, combat: args['self-test']?'both':args['legacy-turns']?'turns':'action' };
 const started = Date.now();
-const root = new URL('../../src/', import.meta.url);
+assert(!args.root || args['self-test'],'--root is for isolated CPU runs only');
+const root = args.root ? pathToFileURL(resolve(args.root,'src')+sep) : new URL('../../src/', import.meta.url);
 const source = file => readFile(new URL(file, root), 'utf8');
 const data = async name => JSON.parse(await source('world/rpg/' + name + '.json'));
 const entries = rows => Object.fromEntries(rows.map(row => [row.id, row]));
@@ -139,6 +143,8 @@ async function selfTest() {
   try {
     const game = await import('@/app/gameState');
     const battle = await import('@/world/combat/petBattle');
+    const { ActionEngine } = await import('@/world/combat/actionEngine');
+    const { fieldMatch } = await import('@/world/combat/actionMatches');
     const { activeMainQuest } = await import('@/world/rpg/rpgContent');
     const { computeAdventureFlow } = await import('@/world/rpg/knowledgeFlow');
     const { ADVENTURE_GATES, ADVENTURE_CAMPS } = await import('@/world/render/adventureLocations');
@@ -197,6 +203,21 @@ async function selfTest() {
           if (lead) assert.equal(state.team[0].id, lead);
           const duel = { id: enemy.id, moves: [], wards: 0 };
           run.duels.push(duel);
+          // Same authored stats and team as the campaign, tested independently
+          // at multiple input cadences. The original turn forecast follows.
+          duel.action=[];
+          const match=fieldMatch(state,enemy);
+          assert.equal(match.foes[0].id,enemy.id);
+          assert.equal(match.foes[0].hp,enemy.maxHp);
+          for(const [index,interval] of [1/16,1/10,1/6].entries()) {
+            const live=simulateAction(new ActionEngine({...match,seed:1103+index}),{interval});
+            assert.equal(live.outcome,'won','Real-time fight '+enemy.id);
+            assert(live.damage>=enemy.maxHp && live.movement>0);
+            if(enemy.isBoss)assert(live.moves.includes('signature') && live.dodges>0 && live.breaks>0);
+            duel.action.push({interval,seconds:live.seconds,damage:live.damage,combo:live.bestCombo,
+              dodges:live.dodges,perfect:live.perfect,breaks:live.breaks,skills:[...new Set(live.moves)]});
+          }
+          assert.equal(state.foe.hp,enemy.maxHp,'Real-time engine changed the historical input');
           while (state.result !== 'won' && duel.moves.length < 60) {
             assert.notEqual(state.result, 'lost', id);
             const actor = state.team[state.active];
@@ -241,36 +262,6 @@ async function selfTest() {
   } finally { hooks.deregister(); }
 }
 
-// Read committed records, including the outdoor checkpoint, without creating or
-// upgrading a database. A rendered reward badge alone is not proof of a save.
-async function committed() {
-  if (!(await indexedDB.databases()).some(db => db.name === 'echo-isles')) return null;
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('echo-isles');
-    open.onerror = () => reject(open.error);
-    open.onupgradeneeded = () => open.transaction.abort();
-    open.onsuccess = () => {
-      const db = open.result;
-      if (!db.objectStoreNames.contains('saveSlots')) {
-        db.close();
-        reject(Error('Missing saveSlots store'));
-        return;
-      }
-      const tx = db.transaction('saveSlots', 'readonly');
-      const slot = tx.objectStore('saveSlots').get('main');
-      tx.onabort = () => { db.close(); reject(tx.error); };
-      tx.oncomplete = () => {
-        db.close();
-        const envelope = slot.result?.envelope;
-        const payload = envelope?.payload;
-        resolve(payload && {
-          revision: envelope.revision, schema: envelope.schemaVersion,
-          game: payload.game ?? {}, checkpoint: payload.checkpoint,
-        });
-      };
-    };
-  });
-}
 
 async function browserCampaign() {
   assert.ok(args.url, 'Provide --url pointing to the ordinary adventure entry, or use --self-test');
@@ -279,8 +270,16 @@ async function browserCampaign() {
   assert.ok(!url.searchParams.getAll('playtest').some(v => v !== '0'), 'No playtest flags');
   assert.ok(!url.hash || /^#\/(?:world)?$/.test(url.hash), 'Use the default adventure entry');
   const short = route === 'fixture';
+  if (args.states) {
+    // Export only a fresh local adventure run, never imported or external state.
+    assert.ok(!short && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
+    await mkdir(args.states, {recursive:true});
+  }
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch({ headless: !args.headed, executablePath: args['executable-path'] });
+  const browser = await chromium.launch({
+    headless: !args.headed,
+    executablePath: args['executable-path'] || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  });
   let page;
   try {
     const context = await browser.newContext({
@@ -305,6 +304,7 @@ async function browserCampaign() {
 }
 
 async function play(page, url, short) {
+  const { committed } = await import('./adventure-save.mjs');
   const el = selector => page.locator(selector);
   const world = el('.world.world--adventure[data-game-mode=adventure]');
   const mission = el('.world__mission');
@@ -444,6 +444,53 @@ async function play(page, url, short) {
   }
 
   async function duel(id) {
+    if(args['legacy-turns'])return legacyDuel(id);
+    const room=rooms[id],enemy=room?.eliteEnemy??foes[id];
+    const panel=el(actionPanel);
+    const settled=game=>room?!!game.sanctuaries?.[id]?.cleared:!!game.defeatedEnemies?.[id];
+    let before;
+    const live=await playAction(page,{enemyId:enemy.id,
+      async onLive(s) {
+        const foe=s.foe.team[s.foe.active];
+        assert.deepEqual([foe.name,foe.hp,foe.max],[enemy.name,enemy.maxHp,enemy.maxHp]);
+        await panel.locator('.ah-vitals[data-side=foe]').filter({hasText:enemy.name}).waitFor();
+        await panel.locator('[data-read=foecount]').filter({hasText:enemy.maxHp+'/'+enemy.maxHp}).waitFor();
+        if(enemy.isBoss) {
+          assert(s.foe.maxPoise>0 && s.foe.poise===s.foe.maxPoise);
+          await panel.locator('[data-read=poise]').waitFor();
+        }
+        await until(id=>{
+          const p=window.__worldPerf;
+          return p.partnerId===id && p.travellerVisible && p.companionVisible;
+        },s.activeId,4000);
+        assert.equal(await panel.locator('.ah-vitals[data-side=player]>div:first-child b').innerText(),
+          s.player.team[s.active].name);
+        assert.doesNotMatch(await panel.innerText(),/合体/);
+        before=await saved();
+        assert(!settled(before.game),'Already defeated '+id);
+      },
+      async beforeFinish(row) {
+        assert(row.damage>=enemy.maxHp && row.movement>0);
+        if(enemy.isBoss)assert(row.moves.includes('signature') && row.dodges>0 && row.breaks>0,
+          'Missing boss skill, dodge or poise break');
+        await page.waitForTimeout(650);
+        const pending=(await saved()).game;
+        assert(!settled(pending),'Reward recorded before confirmation');
+        assert.deepEqual([pending.xp,pending.cores],[before.game.xp,before.game.cores]);
+      },
+    });
+    const row={...live,id:enemy.id,initialHp:enemy.maxHp,confirmed:false};
+    report.duels.push(row);
+    const after=await saved(settled);
+    assert(after.revision>before.revision);
+    checkReward(before.game,after.game,room?.firstClearXp??enemy.rewardXp,
+      room?.firstClearShards??enemy.rewardCores);
+    row.confirmed=true;
+    row.revision=after.revision;
+    if(room)checkRoom(after.game,room);
+    if(enemy.isBoss)report.bossWins.push(enemy.id);
+  }
+  async function legacyDuel(id) {
     const room = rooms[id];
     const enemy = room?.eliteEnemy ?? foes[id];
     const panel = el('.story-duel[role=dialog][aria-label="精灵对战"]');
@@ -622,6 +669,17 @@ async function play(page, url, short) {
     steps.cleared = true;
   }
 
+  const snapshot = async name => {
+    if (!args.states) return;
+    const state = await page.context().storageState({indexedDB:true});
+    const origin = state.origins.find(entry => entry.origin === url.origin);
+    assert.ok(origin?.indexedDB?.some(db => db.name === 'echo-isles' &&
+      db.stores.some(store => store.name === 'saveSlots' &&
+        store.records.some(r => r.value.key === 'main' && r.value.envelope?.payload?.game))));
+    assert.equal(state.origins.length, 1);
+    assert.deepEqual(state.cookies, []);
+    await writeFile(join(args.states, name + '.json'), JSON.stringify(state), {flag:'wx'});
+  };
   report.current = 'adventure entry';
   await open(false);
   const first = await saved(game => !short || game.defeatedEnemies?.['mob-noise-slime']);
@@ -631,7 +689,13 @@ async function play(page, url, short) {
   for (const action of plan(short)) {
     const { step, kind, id } = action;
     report.current = [step, kind, id].join('/');
+    console.log('[campaign]', report.current, 'clicks', report.clicks);
     if (kind === 'gate') await el('.world[data-land=' + gates[id - 1].from + ']').waitFor();
+    if (args.states && step === 14 && kind === 'fight' && id === bosses.at(-1)) {
+      await saved(game => bosses.slice(0,-1).every(key => game.defeatedEnemies?.[key]) &&
+        !game.defeatedEnemies?.[id] && gateReady(game, 2));
+      await snapshot('before-final-boss');
+    }
     await objective(action);
     if (kind === 'npc') await guide(id);
     else if (kind === 'upgrade') await forge();
@@ -651,9 +715,28 @@ async function play(page, url, short) {
   assert.deepEqual(report.sanctuaries.filter(s => s.cleared && s.abilities === 2).map(s => s.id), short ? [] : seals);
   const complete = await saved(game => game.defeatedEnemies?.[bosses.at(-1)]);
   checkComplete(complete.game);
-  assert.ok(report.duels.some(row => row.actions.some(turn => turn.skill === 'fusion')));
+  if(args['legacy-turns'])assert.ok(report.duels.some(row => row.actions.some(turn => turn.skill === 'fusion')));
+  else assert(report.duels.some(row=>row.moves.includes('resonance')),'No real-time finisher');
   report.campaignComplete = true;
-  await hit(button(ending, '继续探索'));
+  const explore = button(ending, '继续探索');
+  // The last objective can outlive the mission rail. Verify its whole tap
+  // area against the actual hit-test tree before using it and after reload.
+  const checkExplore = async () => {
+    const metrics = await explore.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const blocked = [];
+      for (const u of [.15, .5, .85]) for (const v of [.2, .5, .8]) {
+        const hit = document.elementFromPoint(x + u * width, y + v * height);
+        if (!button.contains(hit)) blocked.push(hit?.className ?? 'outside');
+      }
+      return { viewport: [innerWidth, innerHeight], x, y, width, height, blocked };
+    });
+    (report.explore ??= []).push(metrics);
+    assert.ok(metrics.width >= 44 && metrics.height >= 44, JSON.stringify(metrics));
+    assert.deepEqual(metrics.blocked, [], JSON.stringify(metrics));
+  };
+  await checkExplore();
+  await hit(explore);
   await ending.waitFor({ state: 'hidden' });
   report.current = 'reload committed campaign';
   await open(true);
@@ -666,7 +749,17 @@ async function play(page, url, short) {
   assert.deepEqual(progress(restored.game), progress(complete.game));
   report.save = { before: complete.revision, after: restored.revision, schema: restored.schema,
     quests: quests.length, lit: Object.values(restored.game.litRuins).filter(Boolean).length };
+  await snapshot('after-ending');
   report.persisted = true;
+  if (short) {
+    for (const [width, height] of [[1280, 720], [932, 430], [667, 320], [390, 844], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await checkExplore();
+    }
+    await hit(explore);
+    await ending.waitFor({ state: 'hidden' });
+  }
 }
 
 try {

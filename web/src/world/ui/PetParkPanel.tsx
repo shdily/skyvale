@@ -4,7 +4,8 @@ import { toast } from '@/app/toast';
 import { refreshGameState, useGameState } from '@/app/gameState';
 import { cx } from '@/shared/utils';
 import { PartnerMark } from './PartnerMark';
-import { CareFeedback, CarePose, useCareResponse, type CareGesture, type CareProps } from './CareResponse';
+import { CareFeedback, CarePose, useCareResponse, VisitControl, type CareGesture, type CareProps } from './CareResponse';
+import type { PetInstance } from '../rpg/petBreeding';
 import { companionById, MODEL_COMPANIONS, type CompanionId } from '../rpg/modelCompanions';
 import {
   BOND_MAX,
@@ -55,7 +56,9 @@ const LANE_LABELS = ['左道', '中道', '右道'] as const;
 const LANE_ICONS = ['←', '↑', '→'] as const;
 const FOOD_STOCK_CAP = 9;
 
-export function PetParkPanel({ onClose, onCareAction }: CareProps & { onClose: () => void }) {
+export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, pets = [] }: CareProps & {
+  onClose: () => void; pets?: readonly PetInstance[];
+}) {
   const game = useGameState();
   const [chosen, setChosen] = useState<CompanionId | null>(() => companionById(game.petPark?.pendingCatch?.petId)?.id ?? null);
   /** 接球对局已提交的选道（0..2）；对局持久化在 pendingCatch，选道仅存内存。 */
@@ -67,7 +70,7 @@ export function PetParkPanel({ onClose, onCareAction }: CareProps & { onClose: (
   const pending = park.pendingCatch;
   // A resumed round belongs to the original player, even if the dialog was closed mid-game.
   const selected = companionById(pending?.petId)?.id ?? chosen;
-  const { response, respond, clear } = useCareResponse(selected ?? '', onCareAction);
+  const { response, respond, check, clear } = useCareResponse(selected ?? '', onCareAction, undefined, onCareCheck);
   const feedback = (section: string) => <CareFeedback response={response} section={section}>
     {selected && <PartnerMark id={selected}/>}
   </CareFeedback>;
@@ -89,15 +92,19 @@ export function PetParkPanel({ onClose, onCareAction }: CareProps & { onClose: (
     respond(result, gesture, section);
   };
 
-  const handleFeed = (foodId: string) => { if (selected) run(feedPet(selected, foodId), 'feed', 'food'); };
-  const handlePlay = (toyId: string) => {
-    if (selected) run(playWithPet(selected, toyId),
-      toyId === 'bounce-ball' ? 'ball' : toyId === 'breeze-kite' ? 'kite' : 'feather', 'play');
+  const handleFeed = (foodId: string) => {
+    if (selected && check('feed', 'food')) run(feedPet(selected, foodId), 'feed', 'food');
   };
-  const handleRest = () => { if (selected) run(restPet(selected), 'nap', 'rest'); };
+  const handlePlay = (toyId: string) => {
+    const gesture = toyId === 'bounce-ball' ? 'ball' : toyId === 'breeze-kite' ? 'kite' : 'feather';
+    if (selected && check(gesture, 'play')) run(playWithPet(selected, toyId), gesture, 'play');
+  };
+  const handleRest = () => {
+    if (selected && check('nap', 'rest')) run(restPet(selected), 'nap', 'rest');
+  };
 
   const handleStartCatch = () => {
-    if (!selected || pending) return;
+    if (!selected || pending || !check('ball', 'catch')) return;
     const result = startCatchGame(selected);
     run(result, undefined, 'catch');
     if (!result.ok) return;
@@ -109,6 +116,7 @@ export function PetParkPanel({ onClose, onCareAction }: CareProps & { onClose: (
     const next = [...picks, lane];
     setPeek(false);
     if (next.length === round.throws.length) {
+      if (next.some((pick, i) => pick === round.throws[i].lane) && !check('ball', 'catch')) return;
       const result = finishCatchGame(next);
       run(result, result.hits ? 'ball' : undefined, 'catch');
       setPicks([]);
@@ -172,6 +180,7 @@ export function PetParkPanel({ onClose, onCareAction }: CareProps & { onClose: (
                 })}
               </div>
               {!selected && <p className="park__hint">选择一位伙伴开始照料：喂食、玩耍、休息或玩接球小游戏。</p>}
+              {!pending && onVisitPet && pets.length > 0 && <VisitControl pets={pets} onVisitPet={onVisitPet} />}
             </section>
 
             {selected && petDef && petState && tier && (

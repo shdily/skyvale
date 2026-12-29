@@ -4,7 +4,7 @@ import { FieldRig, blush, cream, glass, gold, hide, jewel, pair, silk, tau, type
 export function shell(m:FieldRig) {
   const coat='#d38eac',deep='#734579',pink='#ffb7bc',bright=m.light;
   m.shadow=.63;
-  const lid=m.joint(0,[0,.196,-.277],(bone,t,alert)=>{
+  const lid=m.part('shell',0,[0,.196,-.277],(bone,t,alert)=>{
     const snap=Math.max(0,Math.sin(1.96*t))**11;
     bone.rotation.x=.256+snap*.786-alert*.344;
   });
@@ -43,7 +43,7 @@ export function shell(m:FieldRig) {
 export function crab(m:FieldRig){
   const deep='#843343',orange='#e37b43',metal='#a6cedd',shell=m.light;
   m.range=.54;
-  const body=m.joint(0,[0,.336,0],(bone,t,alert)=>{
+  const body=m.part('chest',0,[0,.336,0],(bone,t,alert)=>{
     bone.rotation.z=.087*Math.sin(3.375*t);
     bone.rotation.x=-alert*.196;
     bone.position.y=.336+.018*Math.sin(8.22*t);
@@ -63,7 +63,7 @@ export function crab(m:FieldRig){
     m.oval(body,orange,[s*.185,.566,.126],[.176,.182,.167]);
     m.oval(body,cream,[s*.187,.574,.167],[.154,.162,.17]);
     m.oval(body,blush,[s*.277,.401,.287],[.05,.027,.021],[0,s*.615,0]);
-    const hand=m.joint(body,[.326*s,.415,0],(bone,t,alert)=>{
+    const hand=m.part('arm',body,[.326*s,.415,0],(bone,t,alert)=>{
       bone.rotation.z=s*(.158*Math.sin(t*4.87+s)+.27*alert);
       bone.rotation.x=.15*Math.sin(t*3.67+s);
     });
@@ -71,7 +71,7 @@ export function crab(m:FieldRig){
       [s*.564,.422,.005,.086],[s*.68,.632,.084,0]]);
     m.oval(hand,m.grown?deep:orange,[s*.637,.569,.084],[.186,.211,.165],[-.26,0,-s*.21]);
     m.oval(hand,m.grown?metal:shell,[s*.642,.612,.163],[.15,.121,.106],undefined,jewel);
-    const pinch=m.joint(hand,[s*.64,.662,.08],(bone,t)=>{
+    const pinch=m.part('tip',hand,[s*.64,.662,.08],(bone,t)=>{
       bone.rotation.z=s*(.245*Math.sin(t*6.561+s)-.09);
     });
     m.tube(pinch,m.grown?metal:orange,[[s*.629,.531,.068,0],[s*.753,.653,.11,.123],
@@ -88,7 +88,7 @@ export function crab(m:FieldRig){
 export function jelly(m:FieldRig){
   const purple='#7275d9',blue='#3f4188',pink='#f8a4da';
   m.range=.697; m.shadow=.51;
-  const body=m.joint(0,[0,.19,0],(bone,t)=>{
+  const body=m.part('chest',0,[0,.19,0],(bone,t)=>{
     bone.position.y=.21+.068*Math.sin(2.98*t);
     bone.rotation.z=.119*Math.sin(t*1.7);
     bone.rotation.x=.092*Math.sin(t*1.78)-.117;
@@ -107,10 +107,10 @@ export function jelly(m:FieldRig){
   }
   for(let i=0;i<6;i++) {
     const a=tau*(i+.5)/6,x=Math.sin(a),z=Math.cos(a),high=i%3===1?.03:-.082;
-    const feeler=m.joint(body,[.351*x,.494,.293*z],(bone,t)=>{
+    const feeler=m.part('fin',body,[.351*x,.494,.293*z],(bone,t)=>{
       bone.rotation.set(.265*Math.sin(t*3.12+i),0,.266*Math.cos(t*2.785+a));
     });
-    const tip=m.joint(feeler,[x*.294,.184,z*.24],(bone,t)=>{
+    const tip=m.part('finTip',feeler,[x*.294,.184,z*.24],(bone,t)=>{
       bone.rotation.z=.262*Math.sin(t*3.11+i-1.275);
     });
     m.tube(feeler,purple,[[x*.302,.638,z*.237,0],[x*.369,.457,z*.32,.069],

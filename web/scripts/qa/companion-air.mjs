@@ -11,6 +11,28 @@ assert(['127.0.0.1','localhost'].includes(url.hostname));
 url.searchParams.set('playtest','1');
 url.hash='/world';
 const report={runs:[],errors:[]};
+function visiblePair(s) {
+  assert.equal(s.travellerVisible,true);
+  assert.equal(s.companionVisible,true);
+  assert.ok(s.pet?.visible && s.pet.ownerVisible,'starter must have a separate visible transform');
+  assert.ok(Math.abs(s.petRadius-Math.hypot(s.pet.x,s.pet.z))<1e-5);
+}
+function escortError(s) {
+  visiblePair(s);
+  assert.ok(s.gliding && !s.landing);
+  assert.equal(s.petActivity,'following');
+  assert.equal(s.partnerId,'foundation');
+  assert.equal(s.partnerAbility,'flight');
+  // The mount opens both wings beside the traveller and slightly ahead.
+  // the full breathing arc, but reject a merged or mirrored transform.
+  const error=Math.hypot(s.pet.x-3.90,s.pet.y-.83,s.pet.z-.70);
+  assert.ok(error<.12,'escort offset error '+error);
+  // X and Z are driven by the same sine. A radial test alone could
+  // accept a different orbit on the wrong side of the character.
+  assert.ok(Math.abs((s.pet.x-3.90)*.065 - (s.pet.z-.70)*.052)<.004);
+  assert.ok(Math.abs(s.petRadius-Math.hypot(s.pet.x,s.pet.z))<.004);
+  return error;
+}
 const browser=await chromium.launch({channel:'chrome'});
 await mkdir(out,{recursive:true});
 const save=()=>writeFile(join(out,'flight.json'),JSON.stringify(report,null,2));
@@ -26,10 +48,31 @@ try {
     const hit=target=>touch?target.tap():target.click();
     const react=ms=>page.waitForTimeout(ms);
     const wait=fn=>page.waitForFunction(fn,null,{timeout:18000});
-    const state=()=>page.evaluate(()=>{
-      const {x,y,z,gliding,climbing,landing,petActivity,petRadius,stamina,speed}=window.__worldPerf;
-      return {x,y,z,gliding,climbing,landing,petActivity,petRadius,stamina,speed};
+    // Read the scene through Three's observer without changing the renderer
+    // or touching gameplay state. Do not retain inactive preview scenes.
+    await page.addInitScript(()=>{
+      const scenes=[];
+      let companion;
+      const observer=window.__THREE_DEVTOOLS__??=new EventTarget();
+      observer.addEventListener('observe',({detail})=>{
+        if(detail?.isScene)scenes.push(new WeakRef(detail));
+      });
+      window.readEscort=()=>{
+        const {x,y,z,gliding,climbing,landing,petActivity,petRadius,stamina,speed,
+          partnerId,partnerAbility,travellerVisible,companionVisible}=window.__worldPerf;
+        if(!companion?.parent) {
+          for(const ref of scenes) {
+            const found=ref.deref()?.getObjectByName('foundation-companion');
+            if(found?.parent?.name==='player-adventurer') {companion=found;break;}
+          }
+        }
+        const pet=companion?.parent && {x:companion.position.x,y:companion.position.y,z:companion.position.z,
+          visible:companion.visible,ownerVisible:companion.parent.visible};
+        return {at:performance.now(),x,y,z,gliding,climbing,landing,petActivity,petRadius,stamina,speed,
+          partnerId,partnerAbility,travellerVisible,companionVisible,pet};
+      };
     });
+    const state=()=>page.evaluate(()=>window.readEscort());
     const shot=async name=>{
       const file=width+'-'+name+'.png';
       const s=await state();
@@ -52,13 +95,13 @@ try {
       await shot('start');
       await wait(()=>window.__worldPerf.petActivity==='looking');
       const idle=await shot('watch');
-      assert.ok(idle.petRadius>1.28 && idle.petRadius<3.45);
+      assert.ok(idle.petRadius>=3.54 && idle.petRadius<=3.81);
       await page.keyboard.down('w');
       await wait(()=>window.__worldPerf.petActivity==='following');
       await react(110);
       await page.keyboard.up('w');
       const recall=await shot('recall');
-      assert.ok(recall.petRadius<1.36);
+      assert.ok(Math.abs(recall.petRadius-Math.hypot(2.12,.56))<.15);
       const starter=el('.field-pet[data-member=foundation]');
       if(await starter.getAttribute('aria-pressed')!=='true'){
         await hit(starter);await react(630);
@@ -77,7 +120,8 @@ try {
       // membership, tether and grounded state here, then the actual recall
       // at liftoff. The walking recall was timed separately at the camp.
       assert.equal(await starter.getAttribute('aria-pressed'),'true');
-      assert.ok(!ground.gliding && !ground.landing && ground.petRadius<=3.45);
+      assert.ok(!ground.gliding && !ground.landing && ground.petRadius<=3.81);
+      visiblePair(ground);
       const action=el('.world__companion-actions .world__companion-ability');
       if(touch)await hit(action);else await page.keyboard.press('e');
       await wait(()=>window.__worldPerf.gliding);
@@ -104,15 +148,26 @@ try {
       await hold();
       await wait(()=>window.__worldPerf.climbing);
       const lift=await shot('lift');
-      assert.equal(lift.petActivity,'following');
-      assert.ok(lift.petRadius<.36 && lift.climbing);
+      assert.ok(lift.climbing);
+      escortError(lift);
+      await page.evaluate(()=>{
+        const frames=[];
+        let raf;
+        const tick=()=>{ frames.push(window.readEscort()); raf=requestAnimationFrame(tick); };
+        tick();
+        window.finishEscort=()=>{cancelAnimationFrame(raf);return frames;};
+      });
       await react(1350);
       const peak=await shot('high');
+      assert.ok(peak.climbing);
+      escortError(peak);
       await release();
       await wait(()=>!window.__worldPerf.climbing);
       assert.ok(peak.y>lift.y+5.5 && peak.stamina<lift.stamina && Math.hypot(peak.x-lift.x,peak.z-lift.z)<.2);
       await react(740);
       const drift=await shot('drift');
+      assert.ok(!drift.climbing);
+      escortError(drift);
       assert.ok(drift.y>peak.y-.05 && Math.hypot(peak.x-drift.x,peak.z-drift.z)>2);
       await hold();
       await wait(()=>window.__worldPerf.climbing);
@@ -120,14 +175,29 @@ try {
       await release(true);
       await wait(()=>!window.__worldPerf.climbing);
       const higher=await shot('second');
+      assert.ok(!higher.climbing);
+      escortError(higher);
+      const frames=await page.evaluate(()=>window.finishEscort());
+      const elapsedMs=frames.at(-1).at-frames[0].at;
+      row.escort={frames:frames.length,elapsedMs,maxError:Math.max(...frames.map(escortError))};
+      assert.ok(frames.length>=12 && elapsedMs>=2600,'continuous two-climb escort');
       assert.ok(higher.y>drift.y+2.7);
       if(touch)await hit(action);else await page.keyboard.press('e');
       await wait(()=>!window.__worldPerf.gliding);
       const landed=await shot('landing');
+      visiblePair(landed);
+      assert.ok(!landed.gliding && !landed.landing);
       assert.ok(!landed.climbing && landed.y<higher.y-1);
       await wait(()=>window.__worldPerf.stamina===1);
       assert.ok(!await climb.count());
-      await shot('restored');
+      const restored=await shot('restored');
+      visiblePair(restored);
+      assert.ok(!restored.gliding && !restored.climbing && !restored.landing);
+      assert.equal(restored.partnerId,null);
+      assert.equal(restored.partnerAbility,null);
+      assert.equal(restored.petActivity,'following');
+      assert.ok(Math.abs(restored.petRadius-Math.hypot(2.12,.56))<.15);
+      assert.equal(await starter.getAttribute('aria-pressed'),'true');
       row.passed=true;
     } catch(err){
       report.errors.push([width,String(err).slice(0,570)]);

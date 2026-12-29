@@ -3,7 +3,7 @@
 import { GATE_AXIS, GATE_FLOOR, HARBOR_TOWERS, KEEP, KEEP_DRUM_FOOT } from './painterly/harborFort';
 
 import { SUMMIT } from './heroSites';
-import { WATER_LEVEL } from './waterSurface';
+import { WATER_LEVEL } from './waterLevel';
 
 export type HallId = 'quay' | 'orrery' | 'tempest';
 export interface Hall {
@@ -38,6 +38,19 @@ export const STORM_HALL: Hall = {
   id:'tempest', x:468, z:-108.6, east:false, floor:COURT_Y+.84, halfW:12.1, halfD:8.9,
   height:14.1, door:3.05, spring:4.53, wall:1.36, aisles:6.63, bays:3, table:-5.1,
 };
+// The lead cap sits on a 1:1 pitch. The main slates, seams and dormers
+// use this same section for building, rider clearance and the camera arm.
+export const STORM_ROOF = {
+  half:STORM_HALL.halfW+.30, reach:STORM_HALL.halfD+.63,
+  ridge:STORM_HALL.floor+STORM_HALL.height+STORM_HALL.halfD+.73,
+  cap:.13, front:STORM_HALL.halfD-1.21,
+};
+export const STORM_DORMERS = [
+  [-7.65,1,1], [0,1,1.16], [7.65,1,1], [-4.1,-1,1], [4.1,-1,1],
+].map(([u,side,scale])=>{
+  const sill=STORM_ROOF.ridge-STORM_ROOF.front+.24;
+  return {u,side,scale,sill,peak:sill+3.61*scale};
+});
 export const HALLS = [QUAY_HALL, LAKE_HALL, STORM_HALL] as const;
 
 // Offset paired columns from the openings, including their widest plinths.
@@ -45,6 +58,7 @@ export const columnAt = (h: Hall, i:number) => (2*i+1-h.bays)*(h.halfD-h.wall)/h
 export const pedestalRadius = (h:Hall) => h.id==='orrery' ? .99 : 1.41;
 export const OCEAN_GATE = { x:-135, inner:2.46, depth:3.4, spring:GATE_FLOOR+3.15 };
 export const STORM_GATE = { z:-91.5, inner:3.62, depth:3.2, spring:COURT_Y+4.65 };
+export const STORM_MERLON = {pitch:3, count:8, halfWidth:.83, coping:12.92, halfRise:.10};
 export const STORM_TOWERS = [
   [416,-92,3.6,26], [442,-112,4.2,35], [494,-112,4.2,37], [520,-90,3.6,28], [468,-126,5.4,48],
   [442,STORM_GATE.z,3.85,24], [494,STORM_GATE.z,3.85,26],
@@ -173,6 +187,21 @@ function wallTop(x:number,z:number,m:number,spans:Spans,ground:HeightAt){
   }
   return top;
 }
+function stormPitch(u:number,v:number,m:number) {
+  const roof=STORM_ROOF;
+  if(Math.abs(u)>roof.half+m+.01 || Math.abs(v)>roof.reach+m+.01)return -Infinity;
+  // For a horizontal disk, the highest contact on the main roof is the
+  // point nearest the ridge. Allow for the raised seams and lead saddles.
+  let top=roof.ridge+Math.min(roof.cap,.48-Math.max(0,Math.abs(v)-m));
+  for(const dormer of STORM_DORMERS){
+    const {scale,side,peak}=dormer;
+    const depth=side*v, across=Math.max(0,Math.abs(u-dormer.u)-m);
+    if(across>1.65*scale || depth>roof.front+.42*scale+m ||
+      depth<roof.front-4.22*scale-m)continue;
+    top=Math.max(top,peak+Math.min(0,.15*scale-across));
+  }
+  return top+.01;
+}
 export function strongholdRoof(x:number,z:number,m:number,ground:HeightAt) {
   let top=-Infinity;
   if(x<-130 && Math.abs(z-GATE_AXIS)<25) {
@@ -180,7 +209,14 @@ export function strongholdRoof(x:number,z:number,m:number,ground:HeightAt) {
     if(Math.abs(x-OCEAN_GATE.x)<OCEAN_GATE.depth/2+m+.6 && Math.abs(z-GATE_AXIS)<12+m) top=Math.max(top,GATE_FLOOR+10);
   } else if(x>406 && x<530 && z< -83 && z> -136) {
     top=Math.max(towerTop(x,z,m,STORM_TOWERS,ground),wallTop(x,z,m,STORM_WALLS,ground));
-    if(Math.abs(z-STORM_GATE.z)<STORM_GATE.depth/2+m+.6 && Math.abs(x-468)<26+m) top=Math.max(top,COURT_Y+12);
+    const u=Math.abs(x-STORM_HALL.x), v=Math.abs(z-STORM_GATE.z);
+    if(v<STORM_GATE.depth/2+m+.6 && u<26+m) {
+      const {pitch,count,halfWidth,coping,halfRise}=STORM_MERLON;
+      const bay=Math.min(count,Math.round(u/pitch));
+      const raised=Math.abs(u-bay*pitch)<halfWidth+m+.01 && v<STORM_GATE.depth/2+m+.18;
+      top=Math.max(top,COURT_Y+(raised?coping+halfRise+.01:12));
+    }
+    top=Math.max(top,stormPitch(x-STORM_HALL.x,z-STORM_HALL.z,m));
   } else if(x>221 && x<278 && Math.abs(z-LAKE_AXIS)<17) {
     top=towerTop(x,z,m,LAKE_TOWERS,ground);
     const r = Math.hypot(x-OBSERVATORY.x,z-OBSERVATORY.z)-m;

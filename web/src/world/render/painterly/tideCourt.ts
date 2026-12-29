@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { painterlyAir } from './air';
 import { shadowed } from './paint';
 
@@ -67,34 +66,4 @@ export function tideCourtFloor(accent: string, clock: THREE.IUniform<number>) {
   return material;
 }
 
-/** Six stepped sockets with a bronze neck and two stone cornices per marker. */
-export function courtMarkers(root: THREE.Group, offset: number, stone: THREE.Material,
-  bronze: THREE.Material, crystal: THREE.Material) {
-  const batches = new Map<THREE.Material,THREE.BufferGeometry[]>();
-  for (let i=0; i<6; i++) {
-    const a = offset + i*Math.PI/3;
-    const part = (material: THREE.Material, geo: THREE.BufferGeometry, height: number, radius=26.8) => {
-      geo.rotateY(-a).translate(Math.cos(a)*radius,height,Math.sin(a)*radius);
-      if (!batches.has(material)) batches.set(material,[]);
-      batches.get(material)!.push(geo);
-    };
-    const course = (material: THREE.Material, bottom: number, top: number, lo: number, hi: number) =>
-      part(material,new THREE.CylinderGeometry(top,bottom,hi-lo,8), (hi+lo)*.5);
-    course(stone,1.54,1.47,.12,.63);
-    course(stone,1.42,1.02,.63,1.03);
-    course(bronze,1.08,1.08,1.03,1.18);
-    course(stone,1.01,.69,1.18,5.53);
-    course(bronze,.76,.84,5.53,5.7);
-    course(stone,.85,1.07,5.7,6.02);
-    course(stone,1.07,.98,6.02,6.24);
-    course(bronze,.92,.48,6.24,6.55);
-    part(crystal,new THREE.OctahedronGeometry(.56).scale(1,1.95,1),7.2);
-    part(bronze,new THREE.BoxGeometry(.38,2.93,.37),3.4,26.03);
-    part(crystal,new THREE.BoxGeometry(.16,2.55,.16),3.4,25.86);
-  }
-  for (const [material,parts] of batches) {
-    const mesh = new THREE.Mesh(mergeGeometries(parts.map(p=>p.index ? p.toNonIndexed() : p)),material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    root.add(mesh);
-  }
-}
+export { courtMarkers } from './tideMarkers';

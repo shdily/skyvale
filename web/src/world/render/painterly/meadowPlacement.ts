@@ -24,14 +24,18 @@ export function groupRoots(seeds: Float32Array) {
   return grouped;
 }
 
-const roots = /* glsl */ `
+const coordinates = /* glsl */ `
   vec2 gCell = seed.xy * uTile.x;
   vec2 gW = gCell + floor((cameraPosition.xz - gCell) / uTile.x + 0.5) * uTile.x;
   float gDist = distance(gW, cameraPosition.xz);
   vec2 gUv = (gW - uMap.xy) * uMap.z;
+`;
+export const ROOT_FIELD = /* glsl */ `
   vec4 gGround = texture2D(tGround, gUv);
   float gBank = smoothstep(-.02,.57,streamBank(gW));
-  gGround.gb *= gBank;
+  gGround.gb *= gBank * (1. - duneCover(gW, gGround.r));
+`;
+const fade = /* glsl */ `
   float gIn = step(0.0, gUv.x) * step(gUv.x, 1.0) * step(0.0, gUv.y) * step(gUv.y, 1.0);
   // The square growth field also contains two strips outside the last
   // displaced triangles. There is no surface for an anchor on those strips.
@@ -40,6 +44,10 @@ const roots = /* glsl */ `
   float gKeep = 1.0 - smoothstep(uFade.x, uFade.y, gDist + (seed.z - 0.5) * uFade.z);
   gKeep *= smoothstep(uFade.w - 2.0, uFade.w + 2.0, gDist + (seed.w - 0.5) * 3.0);
 `;
+// Blades can bound their height from the seed and distance alone. Other
+// species continue to sample their field before evaluating the fade.
+export const ROOT_POSITION = coordinates + fade;
+const roots = coordinates + ROOT_FIELD + fade;
 export const PLACE = roots + 'gGround.r = meadowHeight(gW);\n';
 
 // Only grass and rooted flowers. The cap on gLean is 1.5 and the tallest
@@ -64,13 +72,27 @@ export const PROJECT_ROOT = /* glsl */ `
     return;
   }
 `;
-export const MEADOW_WIND = GROUND_MOTION_GLSL + /* glsl */ `
-  vec2 meadowDrift() {
-    #ifdef SKYVALE_CLOUD_DRIFT
-      return uCloudDrift;
-    #else
-      return uWind.xy*(1.7*uNow*uWind.z*uHighland);
-    #endif
+// The broad gust crosses the ground and canopy in the same world coordinates.
+// Moving the sample point by the integrated travel keeps the phase continuous
+// on a turn. Never multiply elapsed time by the current heading.
+export const WIND_FIELD = /* glsl */ `
+  vec2 windField(vec2 worldXZ) {
+    return worldXZ * .055 - uCloudDrift * .36;
+  }
+  // Project the travelling field onto a fixed axis for cloth and fine
+  // ripples. One unit of phase travels at about .325 rad/s in fair weather.
+  float windPhase(vec2 fieldXZ) {
+    return dot(fieldXZ, vec2(.8660254,.5));
+  }
+`;
+export const MEADOW_WIND = GROUND_MOTION_GLSL + WIND_FIELD;
+
+// A local panel may be rotated or scaled by the building that carries it.
+// The row product cancels the view transform on both sides of a reflection.
+export const CLOTH_WIND = WIND_FIELD + /* glsl */ `
+  vec3 clothOffset(vec2 alongAcross) {
+    vec2 delta = uWind.xy * alongAcross.x + vec2(-uWind.y,uWind.x) * alongAcross.y;
+    return (mat3(viewMatrix) * vec3(delta.x,0.,delta.y)) * normalMatrix;
   }
 `;
 
@@ -80,8 +102,9 @@ export const LEAN = /* glsl */ `
   float gWind = uWind.z*uHighland;
   // Advect a wide travelling wave across adjacent tiles. The small lateral
   // flutter has a separate phase. Wind strength already includes gusts.
-  float gGust = aNoise(gW * .055 - meadowDrift() * .36); gGust *= gGust;
-  float gFlutter = sin(uNow*(2.3+seed.w*1.7)+seed.z*40.+dot(gW,vec2(.7,.31)));
+  vec2 gField = windField(gW);
+  float gGust = aNoise(gField); gGust *= gGust;
+  float gFlutter = sin(windPhase(gField)*(7.1+seed.w*5.2)+seed.z*40.);
   vec2 gLean = gFace*(.16+.26*seed.w) + uWind.xy*gWind*(.22+.95*gGust)
     + gOwn*gFlutter*(.047+.013*uWind.w)*gWind;
   // Bend from the nearest point of the recent stride. Roots never translate.

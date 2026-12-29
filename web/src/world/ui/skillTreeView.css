@@ -1,274 +1,310 @@
-/* ============================================================================
-   技能树面板（SkillTreeView）样式
-   —— 依赖 rpg-ui.css 的 .rpg-backdrop / .rpg-dialog / .rpg-kicker / .rpg-close
-   —— 触控优先：节点 64px 触控目标、画布横向滚动、底部详情面板大按钮
-   ========================================================================== */
-
-.stv {
-  width: min(720px, 100%);
-  max-height: min(90dvh, 820px);
+/* A second, independently scrolling spread above the skill book. */
+.rpg-backdrop.stv-backdrop {
+  --stv-rail: 40px;
+  --stv-row: clamp(96px, 24dvh, 126px);
+  --stv-x: max(9px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --stv-y: max(9px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  z-index: 110;
+  padding: var(--stv-y) var(--stv-x);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overscroll-behavior: contain;
 }
 
-/* ------------------------------------------------------------ 头部 */
+.stv-backdrop > .rpg-dialog.stv {
+  display: grid;
+  grid-template: "head" auto "tree" minmax(0, 1fr) / minmax(0, 1fr);
+  width: min(922px, 100%);
+  height: min(566px, 100%);
+  max-height: 100%;
+  color: var(--folio-ink, #193441);
+  background: var(--folio-paper, #f7eed9);
+  border: 1px solid var(--folio-gilt, #ffe0a1);
+  border-radius: 18px;
+  box-shadow: var(--folio-rim, 0 0 0 3px #102d40);
+}
+
+.stv-backdrop > .rpg-dialog.stv[data-detail="true"] {
+  grid-template:
+    "head head" auto
+    "tree detail" minmax(0, 1fr)
+    / minmax(0, 1fr) clamp(206px, 38%, 352px);
+}
 
 .stv__head {
+  grid-area: head;
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
+  align-items: center;
   gap: 12px;
-  flex: none;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--line, #2c4a5e);
-  background: var(--plate, #142639);
+  padding: 16px 18px 19px;
+  color: var(--folio-title, #fff5d8);
+  background: var(--folio-night, #102d40);
 }
 
 .stv__head h2 {
-  font: 700 22px/1.2 var(--font-display, system-ui);
   display: flex;
-  align-items: baseline;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  color: inherit;
+  font: 750 22px/1.2 var(--font-display, system-ui);
 }
 
+.stv__head h2 span,
 .stv__head p {
-  margin-top: 5px;
-  font-size: 12.5px;
-  color: var(--text-2, #9db8c4);
+  font: 600 13px/1.45 var(--font-sans, system-ui);
+  color: var(--folio-gilt, #ffe0a1);
 }
+
+.stv__head p { margin: 4px 0 0; }
 
 .stv__head-side {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex: none;
+  gap: 12px;
 }
 
 .stv__progress {
-  font: 600 13px var(--font-mono, monospace);
-  color: var(--accent-strong, #7fe7d2);
+  font: 600 13px/1.4 var(--font-sans, system-ui);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.stv__progress b {
-  font-size: 16px;
-  color: #fff2c7;
+.stv__progress b { font-size: 17px; color: var(--folio-gilt, #ffe0a1); }
+
+.stv .rpg-close { width: 44px; height: 44px; }
+
+.stv .rpg-close,
+.stv__action {
+  cursor: pointer;
+  touch-action: manipulation;
+  min-width: 44px;
+  min-height: 44px;
+  background: var(--folio-action, #0b5b59);
+  color: var(--folio-title, #fff5d8);
+  border: 1px solid var(--folio-copper, #b78443);
+  box-shadow: var(--folio-bevel, inset 0 -2px #041f2f36);
 }
 
-/* ------------------------------------------------------------ 主体（层级标签 + 画布） */
-
+/* The rail sticks only along X. It shares the vertical scroll origin,
+   row heights and centring of the SVG, even on short landscape screens. */
 .stv__body {
-  display: flex;
+  grid-area: tree;
+  min-width: 0;
   min-height: 0;
-  flex: 1;
+  background:
+    radial-gradient(circle, #99582125 1px, transparent 1.2px) center / 18px 18px,
+    linear-gradient(145deg, #e4d4b4, #faf3df 44%, #d7e3cd);
+}
+
+.stv__empty { margin: 20px; text-align: center; }
+
+.stv__scroll {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-inline-start: var(--stv-rail);
+  touch-action: pan-x pan-y pinch-zoom;
+  isolation: isolate;
+}
+
+.stv__map {
+  min-width: calc(var(--stv-rail) + var(--stv-columns) * 76px);
+  min-height: 100%;
+  height: calc(3 * var(--stv-row));
+  display: flex;
+  align-items: center;
 }
 
 .stv__tiers {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  padding-top: 20px;
-  border-right: 1px solid var(--line, #2c4a5e);
+  display: grid;
+  grid-auto-rows: var(--stv-row);
+  flex: 0 0 var(--stv-rail);
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--folio-night, #102d40);
+  color: var(--folio-gilt, #ffe0a1);
+  box-shadow: 2px 0 #b78443;
+  border-radius: 0 10px 10px 0;
 }
 
 .stv__tiers span {
   display: grid;
   place-items: center;
-  width: 44px;
+  font: 700 13px/1 var(--font-sans, system-ui);
   writing-mode: vertical-rl;
-  letter-spacing: 0.28em;
-  font: 700 12px var(--font-sans, system-ui);
-  color: var(--text-2, #9db8c4);
+  letter-spacing: .25em;
 }
 
-.stv__scroll {
-  min-width: 0;
-  flex: 1;
-  overflow: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x pan-y;
-}
+.stv__tiers span + span { border-top: 1px solid #ffdf9b66; }
 
 .stv__canvas {
   position: relative;
+  flex: 1;
+  height: calc(3 * var(--stv-row));
+  max-width: calc(var(--stv-columns) * 124px);
+  margin-inline: auto;
 }
-
-/* ------------------------------------------------------------ 连线 */
 
 .stv__edges {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
 .stv__edge {
   fill: none;
-  stroke: var(--line-strong, #3d6478);
+  stroke: #825838;
   stroke-width: 2;
-  stroke-dasharray: 5 5;
-  opacity: 0.65;
+  stroke-dasharray: 4 4;
 }
 
 .stv__edge.is-lit {
-  stroke: #8ff5db;
+  stroke: var(--folio-sea, #095953);
+  stroke-width: 3;
   stroke-dasharray: none;
-  opacity: 0.95;
 }
 
-/* ------------------------------------------------------------ 节点 */
-
+/* Type colours ornament the rims, never the text or its background. */
 .stv__node {
   position: absolute;
+  translate: -50% -50%;
   width: 64px;
   height: 64px;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  padding: 4px;
+  padding: 0;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--stv-color, #7fe7d2) 65%, #0b1622);
-  background:
-    radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--stv-color, #7fe7d2) 42%, transparent), transparent 62%),
-    var(--surface-2, #182c3d);
-  color: #f4fbf8;
+  border: 2px solid var(--folio-copper, #b78443);
+  background: var(--folio-lagoon, #0b484e);
+  color: var(--folio-title, #fff5d8);
   cursor: pointer;
   touch-action: manipulation;
-  transition: scale 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  scroll-margin: 8px 6px 14px;
+  box-shadow: inset 0 0 0 2px var(--stv-color), 0 2px #835025;
 }
 
 .stv__node-name {
-  font: 700 11px/1.15 var(--font-sans, system-ui);
   text-align: center;
-  text-shadow: 0 1px 3px #0009;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  font: 750 13px/1.2 var(--font-sans, system-ui);
 }
 
-/* 已点亮：实色光环 */
-.stv__node--unlocked {
-  border-color: var(--stv-color, #7fe7d2);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stv-color, #7fe7d2) 26%, transparent),
-    0 4px 14px #0006;
-}
-
-.stv__node--unlocked .stv__node-mark {
+.stv__node-mark {
   position: absolute;
-  top: -4px;
-  right: -2px;
-  font-size: 13px;
-  color: #ffe2a6;
-  text-shadow: 0 0 6px #ffce77aa;
-}
-
-/* 可点亮：呼吸提示 */
-.stv__node--available {
-  border-color: #ffe2a6;
-  animation: stv-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes stv-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 #ffde9155; }
-  50% { box-shadow: 0 0 0 7px #ffde9100; }
-}
-
-/* 未解锁：置灰 */
-.stv__node--locked {
-  opacity: 0.55;
-  filter: saturate(0.35);
-}
-
-.stv__node-lock {
-  position: absolute;
-  bottom: -7px;
+  bottom: -12px;
   left: 50%;
   translate: -50% 0;
-  padding: 1px 6px;
-  border-radius: 8px;
-  background: #0e1c2ae6;
-  border: 1px solid var(--line, #2c4a5e);
-  font: 700 9.5px var(--font-mono, monospace);
-  color: #ffce77;
+  padding: 2px 6px;
+  border: 1px solid var(--folio-gilt, #ffe0a1);
+  background: var(--folio-action, #0b5b59);
+  color: var(--folio-title, #fff5d8);
+  border-radius: 12px;
+  font: 700 12px/1.25 var(--font-sans, system-ui);
   white-space: nowrap;
 }
 
-.stv__node.is-selected {
-  scale: 1.1;
-  z-index: 2;
-  box-shadow: 0 0 0 3px #81fff2aa, 0 6px 18px #0008;
+.stv__node--available {
+  background: var(--folio-sel, #f9df9d);
+  color: var(--folio-ink, #193441);
+  border-color: var(--folio-brown, #784216);
 }
 
-.stv__node:focus-visible {
-  outline: 3px solid #81fff2;
+.stv__node--available::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  width: 22px;
+  height: 22px;
+  background: var(--folio-star, none) center / contain no-repeat;
+}
+
+.stv__node--available .stv__node-mark { background: var(--folio-brown, #784216); }
+.stv__node--locked { background: #ede8d9; color: #354854; border-color: #696452; }
+.stv__node--locked .stv__node-mark { background: #354854; }
+.stv__node.is-selected {
+  z-index: 1;
+  outline: 3px solid #094c50;
   outline-offset: 2px;
 }
 
-.stv__node:active {
-  scale: 0.96;
+.stv .stv__node:active { scale: .96; }
+.stv .stv__node:focus-visible, .stv__action:focus-visible {
+  outline: 3px solid #943421;
+  outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------ 详情面板 */
+.stv .rpg-close:focus-visible { outline: 3px solid #ffe0a1; outline-offset: 2px; }
+.stv__scroll:focus-visible, .stv__detail-info:focus-visible {
+  outline: 3px solid #943421;
+  outline-offset: -3px;
+}
 
+/* Only the description and requirements scroll. The action row stays put. */
 .stv__detail {
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 18px;
-  border-top: 1px solid var(--line-strong, #3d6478);
-  background: var(--surface-1, #101e30);
+  grid-area: detail;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  background: var(--folio-card, #fffaed);
+  border-left: 1px solid var(--folio-rule, #ae916859);
 }
 
 .stv__detail-info {
-  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
   display: grid;
-  gap: 6px;
+  gap: 14px;
   align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 20px;
+  overflow-wrap: anywhere;
+  font: 600 14px/1.55 var(--font-sans, system-ui);
 }
 
 .stv__detail-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px 10px;
   flex-wrap: wrap;
+  color: var(--folio-sea, #095953);
 }
 
 .stv__detail-title strong {
-  font: 750 17px var(--font-display, system-ui);
+  color: var(--folio-ink, #193441);
+  font: 750 20px/1.25 var(--font-display, system-ui);
 }
 
-.stv__type-badge {
-  padding: 1.5px 8px;
-  border-radius: 9px;
-  font: 700 11px var(--font-sans, system-ui);
-  color: #10202c;
-}
-
-.stv__cat {
-  font-size: 11.5px;
-  color: var(--text-2, #9db8c4);
+.stv__type-badge { display: inline-flex; align-items: center; gap: 4px; }
+.stv__type-badge i {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #493722;
+  border-radius: 50%;
 }
 
 .stv__detail-stats {
   display: flex;
-  gap: 14px;
+  gap: 4px 12px;
   flex-wrap: wrap;
-  font-size: 12.5px;
-  color: var(--text-2, #9db8c4);
+  color: var(--folio-quiet, #48575b);
+  border-block: 1px solid var(--folio-rule, #ae916859);
+  padding-block: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
-.stv__detail-stats b {
-  color: #fff2c7;
-  font-family: var(--font-mono, monospace);
-}
-
-.stv__detail-desc {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-2, #9db8c4);
-}
+.stv__detail-stats span { white-space: nowrap; }
+.stv__detail-stats b { color: var(--folio-brown, #784216); }
+.stv__detail-desc { margin: 0; font-weight: 500; }
 
 .stv__reqs {
   margin: 0;
@@ -280,79 +316,104 @@
 }
 
 .stv__reqs li {
-  padding: 2.5px 9px;
-  border-radius: 9px;
-  border: 1px solid #b3543f66;
-  background: #40201554;
-  font: 600 11.5px var(--font-sans, system-ui);
-  color: #ffb59e;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 13px;
+  color: var(--folio-danger, #962f24);
+  background: #f8dfc9;
 }
 
+.stv__reqs li::before { content: "× "; font-weight: 800; }
 .stv__reqs li.is-ok {
-  border-color: #3f8f5f66;
-  background: #14351f54;
-  color: #9fe8b8;
+  color: var(--folio-sea, #095953);
+  background: var(--folio-jade, #d4e9db);
 }
+.stv__reqs li.is-ok::before { content: "✓ "; }
 
 .stv__detail-actions {
-  flex: none;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
-  align-content: center;
-  justify-items: stretch;
-  min-width: 118px;
+  align-items: center;
+  padding: 12px;
+  background: var(--folio-paper, #f7eed9);
+  border-top: 1px solid var(--folio-rule, #ae916859);
 }
 
-.stv__detail-actions .btn {
-  min-height: 44px;
+.stv__action {
+  padding: 6px 12px;
+  border-radius: 10px;
+  font: 750 14px/1.3 var(--font-sans, system-ui);
+}
+
+.stv__action:disabled {
+  cursor: default;
+  color: #465457;
+  background: var(--folio-well, #e8dcc2);
+  border-color: #988970;
+  opacity: 1;
+  box-shadow: none;
+}
+
+.stv__collapse {
+  color: var(--folio-brown, #784216);
+  background: var(--folio-card, #fffaed);
 }
 
 .stv__unlocked-tip {
-  align-self: center;
-  font: 600 12.5px var(--font-sans, system-ui);
-  color: #8ff5db;
-  text-align: center;
+  color: var(--folio-sea, #095953);
+  font: 700 13px/1.4 var(--font-sans, system-ui);
 }
 
-/* ------------------------------------------------------------ 移动端 */
-
-@media (max-width: 560px) {
-  .stv__head {
-    padding: 12px 14px;
-  }
-
-  .stv__head h2 {
-    font-size: 18px;
-  }
-
-  .stv__head p {
-    display: none;
-  }
-
-  .stv__tiers span {
-    width: 34px;
-    font-size: 11px;
-  }
-
-  .stv__detail {
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px;
-  }
-
-  .stv__detail-actions {
-    grid-auto-flow: column;
-    min-width: 0;
-  }
+@media (hover: hover) {
+  .stv .rpg-close:hover,
+  .stv__action:enabled:hover { background: var(--folio-hover, #064748); color: var(--folio-title, #fff5d8); }
+  .stv__node:hover { border-color: #942f23; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .stv__node--available {
-    animation: none;
-    box-shadow: 0 0 0 3px #ffde9155;
-  }
+.stv .rpg-close:active,
+.stv__action:enabled:active { background: var(--folio-pressed, #08383d); color: var(--folio-title, #fff5d8); }
 
-  .stv__node {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .stv__node { transition: scale 120ms ease, border-color 120ms ease; }
+  .stv__action { transition: background-color 120ms ease; }
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+  .rpg-backdrop.stv-backdrop { --stv-rail: 32px; }
+  .stv__head { gap: 6px; padding: 5px 9px 8px; }
+  .stv__head-side { gap: 8px; }
+  .stv__head h2 { gap: 2px 6px; font-size: 16px; }
+  .stv__head p { display: none; }
+  .stv__detail-info { gap: 8px; padding: 10px 12px; font-size: 13px; }
+  .stv__detail-title strong { font-size: 17px; }
+  .stv__detail-stats { gap: 2px 10px; padding-block: 4px; }
+  .stv__detail-actions { gap: 6px; padding: 7px; }
+  .stv__action { padding-inline: 10px; }
+  .stv__reqs li { padding: 3px 6px; }
+}
+
+@media (max-width: 710px) and (orientation: portrait), (max-width: 600px) and (min-height: 495px) {
+  .stv-backdrop > .rpg-dialog.stv { height: min(810px, 100%); }
+  .stv-backdrop > .rpg-dialog.stv[data-detail="true"] {
+    grid-template:
+      "head" auto
+      "tree" minmax(0, 1fr)
+      "detail" 42%
+      / minmax(0, 1fr);
   }
+  .stv__detail { border-left: 0; border-top: 1px solid var(--folio-rule, #ae916859); }
+}
+
+@media (max-width: 390px) {
+  .stv__head h2 { font-size: 15px; }
+  .stv__head h2 span { flex-basis: 100%; }
+  .stv__progress { font-size: 12px; }
+  .stv__progress b { font-size: 14px; }
+}
+
+@media (max-height: 380px) {
+  .stv__head { padding-block: 3px 6px; }
+  .stv__detail-info { padding: 8px; gap: 6px; }
+  .stv__detail-actions { padding: 6px; }
 }

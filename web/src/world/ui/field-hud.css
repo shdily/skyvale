@@ -459,7 +459,14 @@
     & > span { font-size:10px; line-height:12px; }
   }
   &:has(.world__climb) .adventure-controls__jump { display:none; }
-  &:has(.world__interact-prompt[data-return]) .adventure-controls__actions button:nth-child(2) { display:none; }
+  /* The door has its own return prompt. Keep dodge available even when
+     the optional generic interaction button is absent. Leave the whole
+     upper row clear for returning, including the keyboard focus ring. */
+  &:has(.world__interact-prompt[data-return]) .adventure-controls__actions {
+    & .adventure-controls__interact { display:none; }
+    & .adventure-controls__sprint, & .adventure-controls__dodge,
+    & .adventure-controls__strike { grid-row:1; }
+  }
   &:has(.world__stamina) .world__interact-prompt:not([data-return]) { bottom:calc(var(--b-edge) + 162px); }
   &:has(.world__travel-toggle[aria-expanded=true],.room-nav[aria-expanded=true],.room-choice[aria-expanded=true]) {
     & .world__interact-prompt, & .world__companion-actions { visibility:hidden; }
@@ -519,6 +526,9 @@
     pointer-events: none;
     & > .world__main-objective.world__mission {
       position: fixed;
+      /* Use the whole HUD as the fixed containing block. The landscape
+         grid's track padding and row gap would add a second inset. */
+      grid-area: auto;
       inset: calc(var(--t-edge) + 54px) auto auto var(--mission-left);
       display: grid;
       grid-template-columns: 52px minmax(0,1fr) 44px;
@@ -622,6 +632,7 @@
     }
     & > .world__mission ~ .world__target-bar:not(.is-engaged,.is-broken) {
       position: fixed;
+      grid-area: auto;
       inset: calc(var(--t-edge) + 54px) var(--r-edge) auto auto;
       width: min(43vw, 304px, 50vw - var(--r-edge) - 4px);
       pointer-events: auto;
@@ -747,7 +758,9 @@
     }
   }
   &[data-panels=expanded]:has(.world__companion-actions[data-hand]) .world__radar-dock {
-    margin-bottom:calc(var(--main-action) + 8px);
+    /* Reserve the 56px companion dock and an 8px gap, accounting for
+       the bottom inset already supplied by the footer in each layout. */
+    margin-bottom:calc(var(--b-edge) + 64px - var(--landscape-bottom, var(--s-8)));
   }
   &[data-panels=expanded]:has(.world__stamina) .world__radar-dock { margin-bottom:118px; }
   &[data-panels=expanded]:not(:has(.room-guide)) .field-party {
@@ -814,7 +827,7 @@
 }
 
 :root .world.world--adventure:has(.world__stamina[data-airborne]) {
-  & .adventure-controls__actions, & .world__interact-prompt { display:none; }
+  & .world__interact-prompt, & .adventure-controls .adventure-controls__actions button:not(.adventure-controls__sprint) { display:none; }
   & .world__companion-actions[data-hand] {
     bottom:var(--b-edge);
     & .world__stamina {

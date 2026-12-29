@@ -1,0 +1,112 @@
+import { expeditionStageAt, PREVIOUS_SOUTH_EDGE } from '../graph/expeditionLayout';
+import type { RoamingSpot, WildBiome } from './roamingCatalog';
+
+// Off the guide routes these are habitat addresses, never species assignments.
+// Home pools and local biomes bias the existing seasonal, tracked encounter roll.
+const habitats = {
+  meadow: ['qinglan-meadow','harbor','岚湾草甸'],
+  field:  ['qinglan-meadow','terraces','日穗田埂'],
+  creek:  ['crescent-shoal','reef','浅水河汊'],
+  coast:  ['crescent-shoal','reef','潮间浅滩'],
+  bay:    ['deep-tide','reef','南湾沙洲'],
+  cliff:  ['wind-spires','crown','迎风海崖'],
+  ridge:  ['wind-spires','frost','冰川风口'],
+  snow:   ['frostfield','frost','霜原雪谷'],
+  wood:   ['moss-ravine','forest','苔谷林缘'],
+  pass:   ['moss-ravine','terraces','高原山径'],
+  glade:  ['secret-forest','forest','雾林深处'],
+  wall:   ['wind-spires','crown','王城外山麓'],
+  quarry: ['ember-cavern','dunes','朱砂山脊'],
+  sand:   ['ruins-desert','dunes','砾金沙坡'],
+} as const satisfies Record<string, readonly [string, WildBiome, string]>;
+
+// Sorted west to east for the proximity query. The bank, full sidestep disc,
+// approach path and simultaneous model limits are checked on both terrain grids.
+export const WILD_CLEARINGS: readonly (readonly [number,number,keyof typeof habitats])[] = [
+  [-545,316,'field'],[-544,-491,'snow'],[-544,-282,'snow'],[-544,215,'field'],
+  [-544,475,'field'],[-544,576,'glade'],[-538,-350,'snow'],[-534,-542,'snow'],
+  [-531,382,'field'],[-524,-102,'coast'],[-516,-205,'glade'],[-512,-150,'glade'],
+  [-509,545,'glade'],[-496,291,'field'],[-492,356,'field'],[-487,-37,'creek'],
+  [-487,229,'field'],[-484,-491,'snow'],[-484,-243,'snow'],[-483,452,'field'],
+  [-480,-626,'snow'],[-472,-190,'glade'],[-471,-559,'ridge'],[-466,71,'cliff'],
+  [-460,585,'coast'],[-454,-289,'snow'],[-444,-110,'coast'],[-436,268,'field'],
+  [-433,213,'meadow'],[-413,625,'creek'],[-390,448,'field'],[-385,-324,'snow'],
+  [-379,-216,'ridge'],[-378,-154,'glade'],[-368,-510,'snow'],[-366,-627,'ridge'],
+  [-337,-140,'glade'],[-335,603,'creek'],[-332,-429,'snow'],[-328,522,'glade'],
+  [-326,-572,'snow'],[-320,410,'field'],[-311,-331,'snow'],[-305,460,'field'],
+  [-295,314,'field'],[-294,-198,'glade'],[-290,-394,'snow'],[-285,-456,'snow'],
+  [-273,559,'creek'],[-264,397,'field'],[-263,482,'field'],[-254,-269,'snow'],
+  [-248,-517,'snow'],[-243,-422,'snow'],[-236,-105,'coast'],[-228,307,'field'],
+  [-219,601,'creek'],[-212,444,'field'],[-210,-614,'ridge'],[-210,-478,'snow'],
+  [-210,389,'field'],[-207,216,'field'],[-192,-128,'glade'],[-190,-365,'glade'],
+  [-188,178,'meadow'],[-180,-527,'snow'],[-175,347,'field'],[-173,526,'cliff'],
+  [-170,-302,'glade'],[-169,-436,'snow'],[-169,86,'cliff'],[-168,255,'field'],
+  [-164,-579,'snow'],[-160,-182,'glade'],[-157,-625,'ridge'],[-152,128,'meadow'],
+  [-141,477,'field'],[-141,623,'cliff'],[-136,208,'meadow'],[-125,-284,'glade'],
+  [-124,-238,'glade'],[-124,-141,'glade'],[-119,416,'field'],[-117,-457,'snow'],
+  [-111,272,'field'],[-107,-524,'snow'],[-107,-194,'glade'],[-103,459,'field'],
+  [-91,500,'cliff'],[-82,-329,'glade'],[-75,-287,'snow'],[-72,-126,'glade'],
+  [-69,116,'meadow'],[-68,-434,'snow'],[-42,248,'field'],[-28,-453,'snow'],
+  [-24,-531,'snow'],[-7,-372,'glade'],[6,-476,'snow'],[8,126,'meadow'],
+  [12,253,'field'],[12,417,'field'],[13,-118,'meadow'],[14,184,'meadow'],
+  [21,-280,'pass'],[40,-322,'pass'],[42,300,'field'],[43,-548,'ridge'],
+  [43,611,'creek'],[45,153,'meadow'],[48,-627,'snow'],[52,-446,'snow'],
+  [52,462,'glade'],[56,-156,'wood'],[59,-374,'ridge'],[60,-106,'meadow'],
+  [69,188,'glade'],[77,-288,'snow'],[81,133,'glade'],[84,-553,'ridge'],
+  [89,297,'creek'],[99,-627,'snow'],[102,-446,'snow'],[107,-215,'snow'],
+  [107,-50,'meadow'],[111,521,'creek'],[111,595,'creek'],[117,363,'creek'],
+  [120,51,'meadow'],[123,451,'creek'],[129,-594,'ridge'],[132,-502,'snow'],
+  [135,235,'creek'],[142,-337,'wood'],[167,-524,'snow'],[178,-228,'wood'],
+  [193,431,'glade'],[217,99,'wood'],[220,-144,'wood'],[229,280,'glade'],
+  [239,-196,'wood'],[251,-494,'snow'],[256,313,'glade'],[259,-276,'snow'],
+  [269,-417,'snow'],[293,-609,'ridge'],[293,-181,'wood'],[303,-243,'snow'],
+  [303,114,'wood'],[303,201,'wood'],[305,315,'creek'],[311,-469,'snow'],
+  [316,597,'coast'],[320,-117,'wood'],[321,474,'pass'],[322,-428,'snow'],
+  [331,519,'bay'],[335,-568,'ridge'],[336,-310,'snow'],[336,-50,'wood'],
+  [339,423,'creek'],[342,163,'wood'],[346,-165,'wood'],[352,-470,'snow'],
+  [355,615,'bay'],[357,237,'creek'],[359,75,'wood'],[366,-217,'wood'],
+  [369,-263,'snow'],[371,-380,'snow'],[374,-118,'wood'],[375,558,'cliff'],
+  [387,313,'sand'],[389,-602,'ridge'],[396,522,'cliff'],[397,270,'sand'],
+  [398,441,'sand'],[406,-451,'snow'],[407,-298,'snow'],[419,234,'sand'],
+  [423,-169,'wood'],[432,569,'cliff'],[437,-531,'snow'],[438,-390,'snow'],
+  [439,-254,'snow'],[450,-585,'snow'],[450,-317,'snow'],[452,446,'sand'],
+  [466,262,'sand'],[471,-475,'snow'],[472,394,'sand'],[472,504,'cliff'],
+  [484,-422,'snow'],[487,-244,'snow'],[491,-539,'snow'],[493,613,'bay'],
+  [500,-183,'sand'],[504,-370,'snow'],[509,-306,'snow'],[511,547,'bay'],
+  [514,267,'sand'],[518,384,'sand'],[520,-468,'snow'],[528,-627,'snow'],
+  [534,-249,'snow'],[536,442,'sand'],[542,-202,'wood'],[546,-553,'ridge'],
+  [546,-73,'sand'],[548,190,'sand'],[554,486,'sand'],[554,625,'cliff'],
+  [566,252,'sand'],[569,153,'sand'],[570,318,'sand'],[579,-313,'snow'],
+  [584,-54,'sand'],[584,0,'sand'],[585,-624,'snow'],[592,100,'sand'],
+  [601,-384,'snow'],[603,-245,'snow'],[608,-585,'ridge'],[610,32,'wall'],
+  [614,-541,'snow'],[618,197,'sand'],[625,-332,'snow'],[628,256,'sand'],
+  [633,-448,'snow'],[646,324,'sand'],[648,433,'sand'],[657,-387,'snow'],
+  [664,194,'quarry'],[666,-556,'snow'],[666,383,'sand'],[680,-515,'snow'],
+  [681,-428,'snow'],[688,-299,'snow'],[695,430,'sand'],[699,332,'quarry'],
+  [702,160,'wall'],[704,485,'sand'],[707,226,'quarry'],[714,530,'coast'],
+  [720,374,'quarry'],[726,-245,'ridge'],[737,-355,'ridge'],[741,593,'cliff'],
+  [744,268,'quarry'],[759,-491,'ridge'],[762,-298,'ridge'],[765,344,'quarry'],
+  [768,490,'cliff'],[773,424,'quarry'],[776,-419,'ridge'],[783,293,'quarry'],
+  [786,-606,'ridge'],[793,575,'bay'],[803,-512,'ridge'],[805,-458,'ridge'],
+  [807,-240,'ridge'],[816,462,'quarry'],[817,-357,'ridge'],[824,401,'quarry'],
+  [831,251,'quarry'],[852,-457,'ridge'],[860,142,'wall'],[868,-510,'ridge'],
+  [869,-240,'ridge'],[870,622,'cliff'],[872,-570,'ridge'],[872,426,'quarry'],
+  [878,36,'wall'],[879,545,'bay'],[884,182,'wall'],[898,-126,'wall'],
+  [902,117,'wall'],[906,-32,'wall'],[913,-304,'ridge'],[914,-522,'ridge'],
+  [914,471,'quarry'],[918,419,'quarry'],[938,-93,'wall'],[943,155,'wall'],
+  [947,-223,'ridge'],[952,-422,'ridge'],[952,94,'wall'],[952,574,'cliff'],
+  [956,-582,'ridge'],[960,302,'quarry'],[962,-525,'ridge'],[968,-54,'wall'],
+  [971,209,'wall'],[972,-164,'ridge'],[972,430,'quarry'],[972,528,'coast'],
+  [975,40,'wall'],
+];
+
+export function clearingSpot(index:number):RoamingSpot {
+  const [x,z,habitat]=WILD_CLEARINGS[index];
+  const [regionId,biome,placeName]=habitats[habitat];
+  const stage=z>PREVIOUS_SOUTH_EDGE ? expeditionStageAt(x,z) : x<110?1:x<330?2:3;
+  const sectorId=stage===1?'sector-start':stage===2?'sector-arch':'sector-deep';
+  const id='clearing:'+x+':'+z;
+  // A species is published only after a successful roll in RoamingPets.update.
+  return {id,siteId:id,x,z,facing:0,placeName,regionId,biome,sectorId,
+    speciesId:'',slots:null,skies:null,hint:placeName};
+}

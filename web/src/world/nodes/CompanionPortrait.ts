@@ -76,8 +76,7 @@ export function createPortrait(key: string, id: CompanionId, formStage: number, 
     if (!!model !== !!hd) throw new Error('Companion portrait model mismatch: ' + next);
     if (hd && model) {
       setHdPetForm(hd, form);
-      growth = 1 + level * (foundation ? .04 : .06);
-      subject.group.scale.setScalar(growth);
+      growth = subject.group.scale.y;
       if (reuse) return ready;
       return ready = hd.ready.then(() => {
         if (closed || pet !== subject) return;
@@ -140,7 +139,6 @@ export function createPortrait(key: string, id: CompanionId, formStage: number, 
       } else {
         if (pet instanceof FoundationCompanion) pet.update(dt, true, false, false, 0, reduced);
         else pet.update(dt, false, reduced);
-        pet.group.scale.setScalar(1);
         pet.group.position.set(0, 0, 0);
         pet.group.rotation.y += THREE.MathUtils.degToRad(angle);
       }

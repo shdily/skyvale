@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { WorldIslandDef } from '../graph/worldContent';
 import { sampleContinentHeight } from '../render/macroTerrain';
+import { terraceVerge } from './terraceVerge';
+import { worldUniforms } from '../render/painterly/worldUniforms';
 import {
-  RuinCraft, ruinPaint, TAU, METAL, LIGHT, LEAF, STONE, gold, brass, dark, honey, teal, pearl,
+  RuinCraft, ruinPaint, TAU, METAL, LIGHT, STONE, gold, brass, dark, honey, teal, pearl,
   point, type Point,
 } from './ruinCraft';
 
@@ -58,6 +60,26 @@ function skyDial(warm: boolean) {
 let owners = 0;
 const dials = new Map<boolean, THREE.BufferGeometry>();
 const surfaces = new Map<number, THREE.MeshLambertMaterial>();
+// The sky supplies an 8.45x day-to-night gain in ruinPaint. Keep the sleeping
+// dial legible against the sky without letting its lamps look fully lit.
+const { smoothstep } = THREE.MathUtils;
+const rise = .62, wallDelay = .19;
+const spareInlays: THREE.MeshLambertMaterial[] = [];
+
+function setInlay(paint: THREE.MeshLambertMaterial, amount: number, light: boolean) {
+  const { uDusk, uNight } = worldUniforms();
+  const night = Math.max(uDusk.value, uNight.value);
+  paint.color.r = amount;
+  paint.emissiveIntensity = (light ? .94 : 1)*(1.27-.66*night+amount*(.45+.24*night));
+}
+
+// Integral of the smooth speed change. A long frame crossing the end of the
+// ramp covers the same angle as several short ones.
+function travel(t: number) {
+  const f = Math.min(1,t/rise);
+  return .059*t+.081*(rise*f*f*f*(1-.5*f)+Math.max(0,t-rise));
+}
+
 function surface(done: boolean, light: boolean) {
   const index = Number(done)*2 + Number(light);
   let paint = surfaces.get(index);
@@ -65,12 +87,13 @@ function surface(done: boolean, light: boolean) {
     paint = ruinPaint(done,light);
     surfaces.set(index,paint);
   }
+  setInlay(paint,Number(done),light);
   return paint;
 }
 
 function terrace(c: RuinCraft, colors: SanctuaryPalette, wide: boolean,
   seed: number, floor: (x:number,z:number) => number) {
-  const r=wide?14.55:10.85, radius=wide?19.2:15.55;
+  const r=wide?14.55:10.85;
   let low=-1.2;
   for(let j=0;j<60;j++) {
     const a=j*TAU/60;
@@ -104,26 +127,7 @@ function terrace(c: RuinCraft, colors: SanctuaryPalette, wide: boolean,
     c.box(colors.base,[0,y-.095,z+.366],[4.77+j*.19,.084,.055]);
   }
 
-  const random = () => {
-    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
-    return seed/4294967296;
-  };
-  // Rubble and foliage follow the local bank. Preserve the open stairway.
-  for(let j=0;j<28;j++) {
-    const a=.29+(TAU-.58)*(j+random()*.65)/28, x=Math.sin(a),z=Math.cos(a);
-    const d=r*1.19+random()*(radius-1.44-r*1.19);
-    const y=floor(x*d,z*d);
-    const height=.32+random()*.62;
-    const shade=j%4===0?colors.wall:colors.base;
-    c.rock(shade,[x*d,y+.08,z*d],[.53+random()*.55,height,.64+random()*.44],STONE,random()*.25,a);
-    if (j%3===0) continue;
-    c.rock(j%2?colors.leaf:'#7b9d58',[x*d,y+height*.72,z*d],[.63,.29,.55],LEAF,.17,a);
-    for(let k=0;k<3;k++) {
-      const angle=a+(k-1)*.34;
-      const px=x*d+.56*Math.sin(angle), pz=z*d+.56*Math.cos(angle);
-      c.gem(k===0?'#97bb55':colors.leaf,[px,floor(px,pz)+.23,pz],.16,.45+random()*.37,.128,LEAF,(k-1)*.67);
-    }
-  }
+  terraceVerge(c,colors,wide,seed,floor);
 }
 
 /** Footprint and interaction identity are independent of the site's silhouette.
@@ -142,6 +146,7 @@ export class LandmarkNode {
   private light=false;
   private reduceMotion: boolean;
   private clock=0;
+  private waking=-1;
   private disposed=false;
 
   constructor({def,reduceMotion}: LandmarkOptions, sculpt: Carving) {
@@ -203,28 +208,62 @@ export class LandmarkNode {
   setCompleted(value: boolean) {
     if(this.done===value || this.disposed) return;
     this.done=value;
-    this.wall.material=this.dial.material=surface(value,this.light);
+    this.settle();
+    // Initial sync and imported saves have no ceremony. Only a live solve
+    // borrows two materials, with the very same shader as the steady state.
+    if (value && this.clock>0 && !this.reduceMotion) {
+      this.waking=0;
+      this.dial.material=spareInlays.pop() ?? ruinPaint(true,this.light);
+      this.wall.material=spareInlays.pop() ?? ruinPaint(true,this.light);
+      this.lightUp();
+    }
+  }
+
+  private settle() {
+    if (this.waking>=0) {
+      spareInlays.push(this.wall.material,this.dial.material);
+      this.waking=-1;
+    }
+    this.wall.material=this.dial.material=surface(this.done,this.light);
+  }
+
+  private lightUp() {
+    setInlay(this.dial.material,smoothstep(this.waking,0,rise),this.light);
+    setInlay(this.wall.material,smoothstep(this.waking,wallDelay,wallDelay+rise),this.light);
   }
 
   applyTheme(theme: 'light'|'dark') {
     if(this.light===(theme==='light') || this.disposed) return;
     this.light=theme==='light';
-    this.wall.material=this.dial.material=surface(this.done,this.light);
+    if (this.waking>=0) this.lightUp();
+    else this.settle();
   }
 
   setFocused(_focused: boolean, _anyFocus: boolean) {}
-  setReduceMotion(value: boolean) { this.reduceMotion=value; }
+  setReduceMotion(value: boolean) {
+    this.reduceMotion=value;
+    if (value && this.waking>=0 && !this.disposed) this.settle();
+  }
 
   update(dt: number) {
-    if (this.reduceMotion || this.disposed) return;
+    if (this.disposed || !Number.isFinite(dt) || dt<=0) return;
+    if (this.waking<0) setInlay(this.wall.material,Number(this.done),this.light);
+    if (this.reduceMotion) return;
     this.clock+=dt;
-    const angle=this.clock*(this.done?.14:.059);
-    this.dial.rotation.z=angle;
-    this.dial.position.y=this.hubY+.075*Math.sin(this.clock*1.23+this.phase);
+    if (this.waking>=0) {
+      this.dial.rotation.z+=travel(this.waking+dt)-travel(this.waking);
+      this.waking+=dt;
+      if (this.waking>=rise+wallDelay) this.settle();
+      else this.lightUp();
+    } else {
+      this.dial.rotation.z+=dt*(this.done?.14:.059);
+    }
+    this.dial.position.y=this.hubY+.075*Math.sin(this.clock*1.23+this.phase)*smoothstep(this.clock,0,.6);
   }
 
   dispose() {
     if(this.disposed) return;
+    if (this.waking>=0) this.settle();
     this.disposed=true;
     this.group.clear();
     this.wall.geometry.dispose();
@@ -233,6 +272,8 @@ export class LandmarkNode {
       for(const paint of surfaces.values()) paint.dispose();
       dials.clear();
       surfaces.clear();
+      for(const paint of spareInlays) paint.dispose();
+      spareInlays.length=0;
     }
   }
 }

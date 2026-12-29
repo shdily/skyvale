@@ -1,11 +1,14 @@
 // Fresh browser profile per width. Old campaign fixture only unlocks a quest,
-// the party, travel companion and all battle turns are changed through the UI.
+// the party, travel companion and all combat inputs are changed through the UI.
 import {chromium} from 'playwright';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
+import { committed } from './adventure-save.mjs';
+import {waitAction,playAction,chargeResonance,fleeAction} from './action-campaign.mjs';
 
-const [base,out,width='844',mode='open']=process.argv.slice(2);
+const turns=process.argv.includes('--legacy-turns');
+const [base,out,width='844',mode='open']=process.argv.slice(2).filter(v=>v!=='--legacy-turns');
 const flight=mode==='flight';
 const legacy=mode==='legacy'||mode==='fusion'||flight, fresh=mode==='fresh';
 const url=new URL(base);
@@ -15,7 +18,7 @@ url.hash='/world';
 const viewport={width:+width,height:({568:320,667:375,844:390,932:430,1440:900})[width]};
 const touch=viewport.width<1000;
 const species=JSON.parse(await readFile('src/world/rpg/companionSpecies.json','utf8')).species;
-const report={mode,viewport,errors:[],steps:[],passed:false};
+const report={mode,viewport,combat:turns?'turns':'action',errors:[],steps:[],passed:false};
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome'});
 const page=await browser.newPage({viewport,screen:viewport,isMobile:touch,hasTouch:touch,deviceScaleFactor:touch?2:1});
@@ -28,9 +31,8 @@ const btn=name=>page.getByRole('button',{name,exact:true});
 const ready=()=>page.waitForFunction(()=>window.__worldShaderWarmupDone&&window.__worldPerf?.active>0&&!document.querySelector('.world__loading'),null,{timeout:88000});
 const shot=async name=>{
   await page.waitForTimeout(270);
-  if(process.env.SKYVALE_SCREENSHOTS==='1') await page.screenshot({path:join(out,name+'.png')});
   const view=await page.evaluate(()=>{
-    const targets=[...document.querySelectorAll('.party__slot,.party-reset,.party-toggle,.duel__team button')].map(b=>{
+    const targets=[...document.querySelectorAll('.party__slot,.party-reset,.party-toggle,.duel__team button,.ah-team button')].map(b=>{
       const r=b.getBoundingClientRect();
       return [b.textContent,Math.round(r.width),Math.round(r.height),b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),b.scrollWidth-b.clientWidth,
         [r.left,r.top,innerWidth-r.right,innerHeight-r.bottom].every(gap=>gap>=-.5)
@@ -84,9 +86,14 @@ const interact=async id=>{
   },null,{timeout:5000});
 };
 const verifyBattlePartner=async(id,action)=>{
-  const cue=el('.duel .fusion-crest[data-partner-id="'+id+'"][data-partner-action="'+action+'"]');
-  await cue.locator('.partner-cue__hand').waitFor();
-  await cue.locator('.partner-cue__paw').waitFor();
+  if(turns) {
+    const cue=el('.duel .fusion-crest[data-partner-id="'+id+'"][data-partner-action="'+action+'"]');
+    await cue.locator('.partner-cue__hand').waitFor();
+    await cue.locator('.partner-cue__paw').waitFor();
+  }else{
+    await el('dialog.action-hud[data-active-id="'+id+'"] .ah-vitals[data-side=player]').waitFor();
+    assert.equal(await el('.ah-vitals[data-side=player]>div:first-child b').innerText(),species[id].name);
+  }
   await page.waitForFunction(id=>{
     const p=window.__worldPerf;
     return p.partnerId===id && p.travellerVisible && p.companionVisible;
@@ -95,7 +102,7 @@ const verifyBattlePartner=async(id,action)=>{
     const p=window.__worldPerf;
     return [p.travellerVisible,p.companionVisible,p.partnerId];
   }),[true,true,id]);
-  assert.doesNotMatch(await el('.duel').innerText(),/合体/);
+  assert.doesNotMatch(await el(turns?'.duel':'dialog.action-hud').innerText(),/合体/);
 };
 const team=()=>el('.party__slot').evaluateAll(list=>list.map(b=>b.dataset.pet));
 const place=async(i,id)=>{
@@ -151,7 +158,13 @@ try{
     if(flight){
       await page.keyboard.press('Escape');
       await el('.party').waitFor({state:'hidden'});
-      await hit(el('.chart-shortcut'));
+      const map=el('.field-bearing:visible,.chart-shortcut:visible').first();
+      if(await map.isVisible())await hit(map);
+      else {
+        const menu=el('.world__travel-toggle');
+        if(await menu.getAttribute('aria-expanded')!=='true')await hit(menu);
+        await hit(el('.world__log-toggle'));
+      }
       await hit(el('[data-site="vista-golden-rim"]'));
       await hit(el('.travel-chart__warp'));
       await el('#travel-log').waitFor({state:'hidden'});
@@ -170,12 +183,15 @@ try{
       if(touch){
         if (await el('.field-party[data-fold=true]').count()) await hit(el('.field-party__fold'));
         const standby=el('.field-pet[aria-pressed=false]').first();
-        const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('mtlab.game.v1')).activeCompanion);
+        // The old localStorage record is only the migration input.
+        const before=(await page.evaluate(committed))?.game.activeCompanion;
+        assert.equal(before,'kite');
         await standby.tap();
         await el('.field-tip').filter({hasText:'落地后再换伙伴'}).waitFor();
         assert.ok((await sample()).gliding);
-        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mtlab.game.v1')).activeCompanion),before);
-        report.flightGuard={before,blocked:true};
+        const after=(await page.evaluate(committed))?.game.activeCompanion;
+        assert.equal(after,before);
+        report.flightGuard={before,after,blocked:true};
         await shot('airborne-lock');
       }
       for(let i=0;i<150;i++){
@@ -191,6 +207,7 @@ try{
         s.travellerVisible===true && s.companionVisible===true));
       assert.ok(!report.flight.at(-1).gliding);
       assert.ok(report.flight.at(-1).time-arrived.time>20000);
+      assert.equal((await page.evaluate(committed))?.game.activeCompanion,'kite');
       await shot('landed');
       await page.waitForFunction(()=>window.__worldPerf.stamina===1,null,{timeout:26000});
       report.recovered=await sample();
@@ -202,46 +219,104 @@ try{
     } else if(legacy){
       await page.keyboard.press('Escape');
       await el('.party').waitFor({state:'hidden'});
-      await hit(el('.explore-fold'));
-      await hit(el('.world__mission-bearing'));
-      await hit(el('.world__mission').getByRole('button',{name:'快捷抵达'}));
-      const duel=el('.duel');
-      await duel.waitFor({timeout:23000});
-      await el('.world__crossing').waitFor({state:'hidden'});
-      await page.waitForTimeout(700);
-      await shot('battle');
-      await verifyBattlePartner('shale','cheer');
-      await hit(btn('换宠'));await shot('choices');
-      const labels=await el('.duel__team button b').allTextContents();
-      assert.deepEqual(labels.map(s=>s.split(' · ')[0]),chosen.map(id=>species[id].name));
-      await hit(el('.duel__team button').nth(4));
-      await el('.duel[data-turn="2"][aria-busy="false"]').waitFor();
-      assert.ok((await el('.duel__head').innerText()).includes(species['astral-echo'].name));
-      await shot('swapped');
-      await verifyBattlePartner('astral-echo','cheer');
-      if(mode==='fusion'){
-        for(let turn=3;turn<=5;turn++){
-          await hit(el('.duel__moves [data-skill="shelter"]'));
-          await el('.duel[data-turn="'+turn+'"][aria-busy="false"]').waitFor();
-          await verifyBattlePartner('astral-echo','guard');
-        }
-        const ultimate=el('.duel__fusion');
-        assert.match(await ultimate.innerText(),/共鸣技/);
-        assert.match(await ultimate.innerText(),/磐曜重击/);
-        if(touch) {
-          await hit(btn('推演'));
-          assert.match(await ultimate.innerText(),/敌 −60/);
-        }
-        report.fusion=await ultimate.boundingBox();
-        assert.ok(report.fusion.width>44 && report.fusion.height>=44);
-        await hit(ultimate);
-        await el('.duel[data-result="won"][aria-busy="false"]').waitFor({timeout:16000});
-        assert.match(await el('.duel__head').innerText(),/共鸣 0\/3/);
-        await hit(btn('继续净化'));
-      } else {
-        await hit(btn('撤离'));await hit(btn('撤离战斗'));
+      // On landscape phones the travelling menu owns the sidebar switch.
+      // Use the visible route controls, including the compact details toggle.
+      if(await el('.world').getAttribute('data-panels')==='folded'){
+        const menu=el('.world__travel-toggle');
+        const expand=btn('展开侧栏');
+        if(!await expand.isVisible() && await menu.isVisible() &&
+          await menu.getAttribute('aria-expanded')!=='true')await hit(menu);
+        await hit(await expand.isVisible()?expand:btn('展开旅途详情'));
+        if(await menu.isVisible() && await menu.getAttribute('aria-expanded')==='true')await hit(menu);
       }
-      await duel.waitFor({state:'hidden'});
+      await el('.world[data-panels=expanded]').waitFor();
+      const bearing=el('.world__mission-bearing');
+      await bearing.waitFor();
+      if(await bearing.getAttribute('aria-expanded')==='false')await hit(bearing);
+      await hit(el('.world__mission').getByRole('button',{name:'快捷抵达'}));
+      if(!turns){
+        const first=await waitAction(page,{enemyId:'mob-noise-slime',timeout:23000});
+        await el('.world__crossing').waitFor({state:'hidden'});
+        assert.deepEqual(first.player.team.map(p=>p.id),chosen);
+        assert.equal(first.active,0);
+        await verifyBattlePartner('shale');
+        await shot('battle');
+        const members=el('.ah-team [data-action=partner]');
+        const labels=await members.evaluateAll(items=>items.map(b=>[Number(b.dataset.index),b.title]));
+        assert.deepEqual(labels,chosen.slice(1).map((id,i)=>[i+1,species[id].name]));
+        await shot('choices');
+        await hit(el('.ah-team [data-action=partner][data-index="4"]'));
+        await verifyBattlePartner('astral-echo');
+        const swapped=await waitAction(page);
+        assert.equal(swapped.active,4);
+        assert.equal(swapped.activeId,'astral-echo');
+        assert(swapped.player.team[4].hp>0 && swapped.player.team[4].hp<=first.player.team[4].hp);
+        await page.waitForFunction(()=>{
+          const s=window.__worldPerf.actionState,p=s.player.team[s.player.active];
+          return document.querySelector('[data-read=playercount]')?.textContent===Math.ceil(p.hp)+'/'+p.max;
+        });
+        await shot('swapped');
+        if(mode==='fusion'){
+          const ultimate=el('.ah-skills [data-action=skill][data-index="3"]');
+          const art=swapped.player.team[4].skills[3];
+          assert.equal(art.id,'resonance');
+          assert.equal(art.name,'磐曜重击');
+          assert.equal(art.cost,75);
+          assert.match(await ultimate.getAttribute('aria-label'),/磐曜重击，消耗 75 能量/);
+          assert.equal(await ultimate.getAttribute('aria-disabled'),'true');
+          assert.ok(swapped.player.team[4].energy<art.cost);
+          report.fusion=await ultimate.boundingBox();
+          assert.ok(report.fusion.width>44 && report.fusion.height>=44);
+          report.arena=await playAction(page,{touch,decide:chargeResonance,beforeFinish(row){
+            const use=row.actions.find(a=>a.skill==='resonance');
+            assert.equal(use?.actor,'astral-echo');
+            assert.ok(row.moves.indexOf('shelter')>=0 && row.moves.indexOf('shelter')<row.moves.indexOf('resonance'));
+            assert.ok(row.perfect>=1 && use.energy<=100-art.cost);
+            assert.equal(use.hp,60,'Opponent took damage before resonance');
+            assert.equal(row.damage,60);
+          }});
+        }else{
+          await fleeAction(page,touch);
+        }
+      }else{
+        const duel=el('.duel');
+        await duel.waitFor({timeout:23000});
+        await el('.world__crossing').waitFor({state:'hidden'});
+        await page.waitForTimeout(700);
+        await shot('battle');
+        await verifyBattlePartner('shale','cheer');
+        await hit(btn('换宠'));await shot('choices');
+        const labels=await el('.duel__team button b').allTextContents();
+        assert.deepEqual(labels.map(s=>s.split(' · ')[0]),chosen.map(id=>species[id].name));
+        await hit(el('.duel__team button').nth(4));
+        await el('.duel[data-turn="2"][aria-busy="false"]').waitFor();
+        assert.ok((await el('.duel__head').innerText()).includes(species['astral-echo'].name));
+        await shot('swapped');
+        await verifyBattlePartner('astral-echo','cheer');
+        if(mode==='fusion'){
+          for(let turn=3;turn<=5;turn++){
+            await hit(el('.duel__moves [data-skill="shelter"]'));
+            await el('.duel[data-turn="'+turn+'"][aria-busy="false"]').waitFor();
+            await verifyBattlePartner('astral-echo','guard');
+          }
+          const ultimate=el('.duel__fusion');
+          assert.match(await ultimate.innerText(),/共鸣技/);
+          assert.match(await ultimate.innerText(),/磐曜重击/);
+          if(touch) {
+            await hit(btn('推演'));
+            assert.match(await ultimate.innerText(),/敌 −60/);
+          }
+          report.fusion=await ultimate.boundingBox();
+          assert.ok(report.fusion.width>44 && report.fusion.height>=44);
+          await hit(ultimate);
+          await el('.duel[data-result="won"][aria-busy="false"]').waitFor({timeout:16000});
+          assert.match(await el('.duel__head').innerText(),/共鸣 0\/3/);
+          await hit(btn('继续净化'));
+        } else {
+          await hit(btn('撤离'));await hit(btn('撤离战斗'));
+        }
+        await duel.waitFor({state:'hidden'});
+      }
       await page.waitForTimeout(650);
       await page.waitForFunction(()=>window.__worldPerf.partnerId===null,null,{timeout:5000});
       assert.deepEqual(await page.evaluate(()=>{

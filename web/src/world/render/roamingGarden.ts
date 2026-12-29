@@ -4,7 +4,7 @@ export function flower(m:FieldRig) {
   const wisp=m.id==='vale-wind',lily=m.id==='lily-sprite';
   m.range=.42; m.shadow=.48;
   const green=wisp?'#269b92':'#38a979',deep='#185468',pink='#ffad96',bright=m.light;
-  const body=m.joint(0,[0,0,0],(bone,t,alert)=>{
+  const body=m.part('chest',0,[0,0,0],(bone,t,alert)=>{
     bone.position.y=.21+.104*Math.sin(3*t)+alert*.12;
     bone.rotation.set(-.19*alert,.24*(1-alert)*Math.sin(2.77*t),.116*Math.sin(t*2.56));
   });
@@ -37,13 +37,13 @@ export function flower(m:FieldRig) {
       [.184,.125,.134],[.32,a,0],silk);
   }
   for(const s of pair){
-    const arm=m.joint(body,[.229*s,.465,0],(bone,t,alert)=>{
+    const arm=m.part('arm',body,[.229*s,.465,0],(bone,t,alert)=>{
       bone.rotation.z=s*(.26*Math.sin(3.92*t+s*.71)+.33*alert);
     });
     m.leaf(arm,green,[.158*s,.467,.029],[s*.361,.352,.067],[s*.62,.406,.02],.117,.103,bright);
     if(m.grown)m.leaf(arm,bright,[s*.204,.431,.01],[s*.449,.452,-.033],[s*.55,.613,-.102],.086,.063,green);
     if(wisp){
-      const stream=m.joint(arm,[s*.606,.578,-.236],(bone,t)=>{
+      const stream=m.part('tip',arm,[s*.606,.578,-.236],(bone,t)=>{
         bone.rotation.x=.28*Math.sin(t*2.54+s);
       });
       m.tube(arm,cream,[[s*.219,.46,-.16,0],[s*.517,.544,-.249,.098],
@@ -51,7 +51,7 @@ export function flower(m:FieldRig) {
         [s*.721,1.094,-.223,0]],silk);
       m.leaf(arm,green,[s*.25,.387,-.059],[s*.443,.298,-.03],[s*.817,.295,-.01],.089,.043,cream);
     }
-    const leaf=m.joint(face,[0,1.022,0],(bone,t)=>{bone.rotation.z=.167*Math.sin(t*3.16+s);});
+    const leaf=m.part('ear',face,[0,1.022,0],(bone,t)=>{bone.rotation.z=.167*Math.sin(t*3.16+s);});
     m.leaf(leaf,green,[0,.975,.005],[s*.191,1.184,.039],[s*.502,1.285,-.019],.148,.077,bright);
     m.leaf(leaf,bright,[s*.03,1.039,.086],[s*.198,1.163,.116],[s*.415,1.257,.045],.026,.011,green);
     if(lily) {
@@ -104,7 +104,7 @@ export function golem(m:FieldRig) {
   const deep=fire?'#592340':moss?'#2c5353':'#604456';
   const coat=fire?lava?'#932b38':'#c44836':moss?idol?'#476d5b':'#648950':'#af7954';
   const gem=fire?'#ffc03d':moss?'#c5e761':'#6edfc6';
-  const body=m.joint(0,[0,.197,0],(bone,t,alert)=>{
+  const body=m.part('chest',0,[0,.197,0],(bone,t,alert)=>{
     bone.position.y=.197+.026*Math.sin(2.96*t);
     bone.rotation.set(.07*Math.sin(3.24*t)-alert*.163,.22*Math.sin(1.6*t)*(1-alert),0);
   });
@@ -132,7 +132,7 @@ export function golem(m:FieldRig) {
     m.loft(0,deep,[[.208*s,0,.026,0],[.219*s,.012,.027,.174,.219],[.211*s,.16,.018,.162,.181],
       [.198*s,.25,0,.107,.125,coat],[.192*s,.34,0,0]],hide,8);
     m.gem(0,coat,[s*.207,.114,.188],[.096,.069,.057]);
-    const arm=m.joint(body,[s*.371,.539,-.02],(bone,t,alert)=>{
+    const arm=m.part('arm',body,[s*.371,.539,-.02],(bone,t,alert)=>{
       bone.rotation.x=.36*Math.sin(t*2.78+s);
       bone.rotation.z=s*(.126*Math.cos(t*2.06)+.341*alert);
     });

@@ -168,6 +168,27 @@
     width:max(100%,126dvh);min-width:2060px;min-height:0;
     &:has([data-kind=ruin]) {min-width:2450px;}
     &.is-zoomed {min-width:3150px;width:max(160%,200dvh);}
+    /* The garden and northern meadow are 23 m apart east–west.
+       Match two CSS pixels per metre on this sheet, keeping all 44 px
+       targets centred on their surveyed coordinates. */
+    &:has([data-site^="sky-high-"]) {
+      min-width:3156px;
+      &.is-zoomed {min-width:4734px;}
+    }
+  }
+  & .travel-chart__sky-link {
+    color:#554887;
+    & polyline {vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round;fill:none;}
+    & .bridge-edge {stroke:#352955;stroke-width:8px;}
+    & .bridge-gold {stroke:#ffda87;stroke-width:6px;}
+    & .bridge-walk {stroke:currentColor;stroke-width:3px;}
+    & [data-jewel] {stroke:#fff6cd;fill:currentColor;vector-effect:non-scaling-stroke;stroke-width:1.6px;}
+    &[data-near=true] {
+      color:#12667d;
+      & .bridge-edge {stroke-width:10px;}
+      & .bridge-gold {stroke:#fff2b6;stroke-width:8px;}
+      & .bridge-walk {stroke-width:4px;}
+    }
   }
   & .travel-chart__entry {
     position:absolute;z-index:4;pointer-events:none;width:13px;height:13px;
@@ -209,6 +230,10 @@
       -webkit-text-stroke:1.6px #fff9dfda;paint-order:stroke fill;
     }
     &:is([data-kind=camp],[data-kind=hall],[data-kind=sky]) > span {font-size:clamp(14px,1.22vw,18px);}
+    &[data-site^="sky-high-"] > span {
+      color:#322058;background:linear-gradient(90deg,transparent,#f6eafeef 14% 86%,transparent);
+      text-shadow:0 1px 1px #fff; -webkit-text-stroke-color:#fff5ed;
+    }
     &[aria-pressed=true],&:hover {z-index:3;}
     &:is([aria-pressed=true],:focus-visible)::before {
       content:"";inset:-2px;position:absolute;z-index:-1;border-radius:50%;
@@ -240,6 +265,9 @@
     &[data-place=bell-market] {--scene:url('/art/bell-market.webp');}
     &[data-place=cloud-crown] {--scene:url('/art/cloud-crown.webp');}
     &[data-place=sky-windward] {--scene:url('/art/sky-city.webp');}
+    &[data-place^="sky-high-"] {
+      --scene:radial-gradient(ellipse at 48% 120%,#ffebc3 4%,#a6dfee 39%,#6561a1 85%);
+    }
     &[data-place=hall-harbor] {--scene:url('/art/panels/bellwind-harbor.webp');}
     position:absolute;z-index:5;top:50%;transform:translateY(-50%);
     right:var(--rim-x);width:clamp(245px,24vw,322px);max-width:42%;

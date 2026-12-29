@@ -1,4 +1,5 @@
 import { STREAM_BANK } from '../bankStreams';
+import { DUNE_COVER } from './dunes';
 import * as THREE from 'three';
 
 // The terrain's X and Z knots are uneven, especially around the gorge
@@ -52,7 +53,8 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
     const i = (bin+offset)*4;
     return lookup[i] + Number(p >= lookup[i+2] && lookup[i+3] > lookup[i+2]);
   }
-  function heightRange(x: number, z: number, w: number, d: number, out: THREE.Vector2) {
+  function heightRange(x: number, z: number, w: number, d: number, out: THREE.Vector2, baseWidth = 0) {
+    if (baseWidth > 0) return bladeRange(x,z,w,d,out,baseWidth);
     const left = cell(x-w, transform.x, 0), right = cell(x+w, transform.x, 0);
     const top = cell(z-d, transform.y, stride), bottom = cell(z+d, transform.y, stride);
     let low = Infinity, high = -Infinity;
@@ -64,6 +66,40 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
     }
     out.set(low, high);
   }
+  // A root near a crease can share a large cell with a distant peak.
+  // Bound the two triangle planes over just the rectangle touched by this
+  // block, including both edges of every base. Extending a plane beyond
+  // its diagonal can only widen the interval. Intersect it with the three
+  // corner heights to avoid extrapolating past the actual triangle.
+  function bladeRange(x:number, z:number, w:number, d:number, out:THREE.Vector2, radius:number) {
+    const west=x-w-radius, east=x+w+radius, north=z-d-radius, south=z+d+radius;
+    // meadowBase keeps both ends on the root's own triangle.
+    const left=cell(x-w,transform.x,0), right=cell(x+w,transform.x,0);
+    const top=cell(z-d,transform.y,stride), bottom=cell(z+d,transform.y,stride);
+    let low=Infinity, high=-Infinity;
+    for (let j=top; j<=bottom; j++) {
+      const sz=zs[j+1]-zs[j];
+      const v0=Math.max(0,(north-zs[j])/sz), v1=Math.min(1,(south-zs[j])/sz);
+      for (let i=left; i<=right; i++) {
+        const sx=xs[i+1]-xs[i];
+        const u0=Math.max(0,(west-xs[i])/sx), u1=Math.min(1,(east-xs[i])/sx);
+        if (u0>u1 || v0>v1) continue;
+        const p=4*(i+j*nx);
+        const a=corners[p], b=corners[p+1], c=corners[p+2], e=corners[p+3];
+        if (u0+v0<=1.0001) {
+          const dx=b-a, dz=c-a;
+          low=Math.min(low,Math.max(Math.min(a,b,c),a+dx*(dx<0?u1:u0)+dz*(dz<0?v1:v0)));
+          high=Math.max(high,Math.min(Math.max(a,b,c),a+dx*(dx<0?u0:u1)+dz*(dz<0?v0:v1)));
+        }
+        if (u1+v1>=.9999) {
+          const dx=c-e, dz=b-e;
+          low=Math.min(low,Math.max(Math.min(b,c,e),e+dx*(1-(dx<0?u0:u1))+dz*(1-(dz<0?v0:v1))));
+          high=Math.max(high,Math.min(Math.max(b,c,e),e+dx*(1-(dx<0?u1:u0))+dz*(1-(dz<0?v1:v0))));
+        }
+      }
+    }
+    out.set(low,high);
+  }
   return {
     heightRange,
     uniforms:{tAxes:{value:axes},tCells:{value:cells},uAxisMap:{value:transform},
@@ -74,6 +110,7 @@ export function meadowSurface(plane: THREE.PlaneGeometry) {
 
 export const MEADOW_SURFACE = /* glsl */ `
   ${STREAM_BANK}
+  ${DUNE_COVER}
   uniform highp sampler2D tAxes, tCells;
   uniform vec4 uAxisMap;
   // Retain the cell for this vertex. A ribbon can seat both edges without

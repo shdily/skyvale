@@ -271,8 +271,9 @@ vec2 airPrimitive(float height) {
   vec2 t = min(z / airSpan, vec2(1.));
   return sign(y) * (airSpan*t*t*t*(1.-.5*t) + max(z-airSpan,vec2(0.)));
 }
-float airDistance(float distanceM, float endY) {
-  if (uHighland < .001) return distanceM;
+// Optical path in metres and the share of clear, blue daylight in the haze.
+vec2 airColumn(float distanceM, float endY) {
+  if (uHighland < .001) return vec2(distanceM,0.);
   float eye = cameraPosition.y;
   float dy = endY-eye;
   vec2 thin;
@@ -285,9 +286,32 @@ float airDistance(float distanceM, float endY) {
   }
   float column = 1.-.54*thin.x*smoothstep(0.,200.,distanceM);
   float lowerAir = .24 + .21*smoothstep(8.,88.,distanceM);
-  column *= mix(1.,mix(lowerAir,1.,smoothstep(82.,308.,distanceM)),uClearDay);
+  float ambient = mix(lowerAir,1.,smoothstep(82.,308.,distanceM));
+  // The low sun occupies .23 of the clear dawn sky even on a weather
+  // boundary. Normalising by the dry fraction preserves that morning layer.
+  float dry = max(.001,uClearDay + uDusk);
+  float noon = uClearDay * (1.-smoothstep(.04*dry,.23*dry,uDusk));
+  // Keep near colours and the remote horizon intact. In between, a clear
+  // air column builds extinction gradually over the foothills, with less
+  // suspended moisture on lines of sight that stay above the ridges.
+  float openAir = smoothstep(32.,116.,distanceM);
+  float clearPath = lowerAir*(1.-.16*openAir) + .19*smoothstep(132.,620.,distanceM);
+  clearPath *= 1.-.15*thin.x*openAir;
+  noon *= 1.-smoothstep(450.,1000.,distanceM);
+  column *= mix(1.,ambient,uClearDay) + noon*(clearPath-ambient);
   column += uValleyMist.x * (1.-thin.y) * smoothstep(5.,60.,distanceM);
-  return distanceM * mix(1.,column,uHighland);
+  // Settling haze pools above water at sunset. Beyond the undiluted first
+  // 32 optical metres keep the extra warm extinction in the lower air.
+  // f(t) = .10t + .90t/(1+t/30) has a strictly positive slope. The path
+  // remains ordered on high ridges and identical rays across a reflection.
+  float sunset = smoothstep(.26,.91,uDusk)*(1.-smoothstep(450.,1000.,distanceM));
+  float optical = distanceM*column;
+  float remaining = max(0.,optical-32.);
+  optical -= sunset*.90*remaining*(remaining/(30.+remaining));
+  return vec2(mix(distanceM,optical,uHighland), noon*openAir*(.72+.28*thin.x)*uHighland);
+}
+float airDistance(float distanceM, float endY) {
+  return airColumn(distanceM,endY).x;
 }
 // Project the moving penumbra along the sun, independent of eye and LOD.
 // Drift shares the sky's integrated wind. Small changes of shape follow
@@ -306,12 +330,15 @@ vec3 lowSun(vec3 beam) {
     * mix(vec3(1.),vec3(.47,.35,.33),uSquall);
 }
 vec3 eveningFill(vec3 sky) {
-  return sky * mix(vec3(1.), vec3(1.13,.80,.69), uDusk)
+  return sky * mix(vec3(1.), vec3(1.29,1.30,.63), uDusk)
     * mix(vec3(1.),vec3(.88,.84,.57),uSquall);
 }
 vec3 eveningHaze(vec3 haze, float mu) {
   float phase = mu*mu*mu;
-  vec3 colour = mix(vec3(.101,.163,.382),vec3(.82,.31,.157),phase*.89);
+  // The solar halo is a narrow cone. Keep the mountain ridges outside
+  // that cone in the blue light from the zenith, not a broad orange wash.
+  float lobe = phase*phase;
+  vec3 colour = mix(vec3(.096,.192,.344),vec3(.86,.415,.221),lobe*lobe*mu*mu*.70);
   vec3 storm = mix(vec3(.128,.166,.317),vec3(.52,.33,.24),.65*phase);
   storm *= 1.-.53*uValleyMist.y;
   return mix(mix(haze,colour,uDusk),storm,uSquall);
@@ -324,8 +351,14 @@ vec3 sharedAir(vec3 col, vec3 world, vec4 mirror, vec3 sun, vec3 haze,
   vec3 v = world - cameraPosition;
   float d = length(v);
   float mu = clamp(dot(v,sun)/max(d,1e-3),0.,1.);
-  float f = (1.-exp(-airDistance(d,world.y)*extinction))*.97;
-  vec3 scatter = eveningHaze(mix(haze,sunHaze,.6*mu*mu*mu),mu);
+  vec2 path = airColumn(d,world.y);
+  float f = (1.-exp(-path.x*extinction))*.97;
+  float forward = .6*mu*mu*mu;
+  vec3 scatter = eveningHaze(mix(haze,sunHaze,forward),mu);
+  // Skylight returns blue at altitude. A narrower warm forward lobe keeps
+  // the sunward faces luminous without bleaching the shaded masonry.
+  vec3 blueAir = mix(haze*vec3(.64,.73,.89),sunHaze*vec3(1.,.87,.74),forward*mu*mu);
+  scatter = mix(scatter,blueAir,path.y);
   vec3 pigment = cloudShadeAt(col-mirror.rgb,world,sun,now);
   return mirror.rgb + mix(pigment,scatter*(1.-clamp(mirror.a,0.,1.)),f);
 }

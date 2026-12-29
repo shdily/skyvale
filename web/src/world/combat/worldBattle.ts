@@ -33,7 +33,7 @@ import { RESONANCE_COST, resonanceArt, partnerCast, partnerEntry } from './fusio
 import { applyBattleVictory, type PetInstance } from '../rpg/petBreeding';
 import type { Rarity } from '../rpg/petIV';
 import {
-  battleExpGain, calcStats, expandedSpeciesById, moveDefById, movesOf,
+  battleExpGain, calcStats, EXPANDED_SPECIES, expandedSpeciesById, moveDefById, movesOf,
   toCombatProfile, type MoveDef,
 } from '../rpg/petStats';
 import type { RosterCombatMeta, RosterFighter } from '../rpg/rosterFighter';
@@ -86,6 +86,8 @@ export interface WildFoe {
   rarity: Rarity;
   /** 可用招式（petSpecies 招式表 id），AI 按回合确定性择招。 */
   moves: readonly string[];
+  /** Shared across this wild opponent's healing moves, independent of the player's PP. */
+  healsLeft?: number;
   afflictions: Affliction[];
   /** 兼容 PetBattle.foe.boss：野外异象恒 false（留作试炼庭/训练师战扩展位）。 */
   boss: boolean;
@@ -125,7 +127,9 @@ export function beginWorldBattle(team: readonly RosterFighter[], foe: WildFoe): 
   if (!team.length) throw new Error('[worldBattle] 队伍为空：至少需要一只野外精灵');
   const roster: Record<string, RosterCombatMeta> = {};
   for (const f of team) roster[f.id] = f.meta;
-  return { team: [...team], active: 0, turn: 1, foe, result: 'choose', expGained: 0, bonus: false, roster };
+  const canHeal = foe.moves.some(id => resolveSpeciesMove(id, foe.speciesId)?.kind === 'heal');
+  const opponent = canHeal ? { ...foe, healsLeft: 1 } : foe;
+  return { team: [...team], active: 0, turn: 1, foe: opponent, result: 'choose', expGained: 0, bonus: false, roster };
 }
 
 /**
@@ -159,6 +163,14 @@ function resolveSpeciesMove(id: string, speciesId: string | undefined): MoveDef 
   return moveDefById(id);
 }
 
+// The move's catalog entry determines recovery, even in an old loadout
+// with an ordinary heal in the signature slot or missing species metadata.
+const signatureIds = new Set(EXPANDED_SPECIES.map(species => species.signature));
+function speciesRecovery(unit: { hp: number; max: number }, move: MoveDef): number {
+  const ratio = signatureIds.has(move.id) ? .35 : .25;
+  return Math.max(0, Math.min(unit.max - unit.hp, Math.round(unit.max * ratio)));
+}
+
 const fallbackStrike = (element: Element): MoveDef =>
   ({ id: 'strike', name: '猛撞', element, kind: 'attack', power: 1, priority: 0, uses: Infinity, note: '' });
 
@@ -175,8 +187,8 @@ function resolveSlotSkill(skillId: string, meta: RosterCombatMeta | undefined): 
 }
 
 /**
- * 野外异象 AI（确定性）：残血有回复技 → 半数概率回复；有伤害技按回合轮转；
- * 无伤害技物种（仅 heal/support）受伤时回复、健康时用辅助技干扰（避免满血空回复）。
+ * Recover once per battle, at or below half health. Support specialists can
+ * still disrupt the challenger after using their one recovery.
  */
 function foePickMove(foe: WildFoe, turn: number): MoveDef {
   const defs = foe.moves
@@ -184,15 +196,12 @@ function foePickMove(foe: WildFoe, turn: number): MoveDef {
     .filter((m): m is MoveDef => Boolean(m));
   if (!defs.length) return fallbackStrike(foe.element);
   const hurts = defs.filter(m => m.kind === 'attack' || m.kind === 'swift');
-  const heals = defs.filter(m => m.kind === 'heal');
-  const supports = defs.filter(m => m.kind === 'support');
-  if (heals.length && foe.hp < foe.max * .35 && detRoll(turn, foe.hp, 'foe-heal') < .5) return heals[0];
-  if (!hurts.length) {
-    if (foe.hp < foe.max && heals.length) return heals[0];
-    if (supports.length) return supports[0];
-    return defs[0];
+  if (foe.hp > 0 && foe.hp * 2 <= foe.max && (foe.healsLeft ?? 1) > 0) {
+    const heal = defs.find(move => move.kind === 'heal');
+    if (heal) return heal;
   }
-  return hurts[turn % hurts.length];
+  if (hurts.length) return hurts[turn % hurts.length];
+  return defs.find(move => move.kind === 'support') ?? fallbackStrike(foe.element);
 }
 
 /* ---------------- BattleUnit 合成（computeDamage 用） ---------------- */
@@ -249,7 +258,8 @@ function resolveWorldSkill(s: WorldBattleState, id: string) {
   if (!isCore && !pet.slots.includes(id)) return '未装备';
   const meta = s.roster?.[pet.id];
   const expanded = isCore ? undefined : resolveSlotSkill(id, meta);
-  const speciesMove = isCore || expanded ? undefined : resolveSpeciesMove(id, meta?.speciesId);
+  const speciesMove = id === 'signature' ? resolveSpeciesMove(pet.signature, meta?.speciesId)
+    : isCore || expanded ? undefined : resolveSpeciesMove(id, meta?.speciesId);
   if (!isCore && !expanded && !speciesMove) return '未知技能';
   const attackLike = expanded ? expanded.category !== 'status'
     : speciesMove ? speciesMove.kind === 'attack' || speciesMove.kind === 'swift'
@@ -331,11 +341,13 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
       beats.push({ state: s, source: 'foe', damage: selfDmg, cast: '混乱', text: `${s.foe.name} 陷入混乱，攻击了自己 −${selfDmg}` });
       return;
     }
-    const mv = foePickMove(s.foe, s.turn);
+    // Commit to the intent shown before the player acted. A fast strike
+    // crossing the threshold must not turn a telegraphed attack into a heal.
+    const mv = foePickMove(initial.foe, initial.turn);
     // P1-4：野外异象 AI 按招式 kind 分支——heal 自回 / support 干扰 / attack·swift 伤害。
     if (mv.kind === 'heal') {
-      const amount = Math.min(s.foe.max - s.foe.hp, Math.round(s.foe.max * .25));
-      s = { ...s, foe: { ...s.foe, hp: s.foe.hp + amount } };
+      const amount = speciesRecovery(s.foe, mv);
+      if (amount > 0) s = { ...s, foe: { ...s.foe, hp: s.foe.hp + amount, healsLeft: 0 } };
       beats.push({ state: s, source: 'foe', damage: 0, cast: mv.name, text: `${s.foe.name} · ${mv.name} 回复 ${amount}` });
       return;
     }
@@ -449,19 +461,10 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
           // 回音弹：无属性积攒技，不吃相克。
           castName = '回音弹';
           damage = Math.min(s.foe.hp, Math.max(1, Math.round(p.power)));
-        } else if (skillId === 'signature') {
-          // 招牌技：优先解析物种招牌招式（威力/附加状态），叠加定位修正（petBattle 口径）。
-          const mv = resolveSpeciesMove(p.signature, meta?.speciesId);
-          castName = mv?.name ?? (p.signature || '招牌技');
-          if (mv) {
-            damage = Math.min(s.foe.hp, Math.max(1, Math.round(p.power * mv.power * factor(p.element, s.foe.element))));
-            if (mv.statusChance && detRoll(s.turn, p.hp, skillId) < mv.statusChance) {
-              applied = elementStatus[mv.element];
-              foeAfflictions = afflict(foeAfflictions, applied, 2);
-            }
-          } else {
-            damage = Math.min(s.foe.hp, Math.max(1, Math.round(p.power * (role === 'guard' ? 1.15 : 1.32) * factor(p.element, s.foe.element))));
-          }
+        } else if (skillId === 'signature' && !speciesMove) {
+          // Older partners may only have a display name for their signature.
+          castName = p.signature || '招牌技';
+          damage = Math.min(s.foe.hp, Math.max(1, Math.round(p.power * (role === 'guard' ? 1.15 : 1.32) * factor(p.element, s.foe.element))));
           if (role === 'guard') guard = .5;
         } else if (expanded) {
           // 路径 A：skillsExpanded 18 属性技能 → 命中判定 + computeDamage（相克 + STAB + 暴击 + 随机项）。
@@ -519,12 +522,15 @@ export function playWorldTurn(initial: WorldBattleState, action: WorldBattleActi
           // 路径 B：petSpecies 招式表 → 威力倍率 × 三元素相克（无 STAB，与 petBattle 手感一致）。
           const mv = speciesMove;
           castName = mv.name;
+          if (skillId === 'signature' && role === 'guard') guard = .5;
           if (mv.kind === 'heal') {
-            heal = Math.min(p.max - p.hp, Math.round(p.max * .25));
+            heal = speciesRecovery(p, mv);
           } else if (mv.kind === 'support') {
-            guard = .5;
-            // 风域类辅助：以冰冻模拟降敌速（petBattle 口径）。
-            if (mv.element === '风') foeAfflictions = afflict(foeAfflictions, 'freeze', 1);
+            // Dream Scale disrupts the foe; the remaining support moves guard.
+            if (mv.id === 'dream-scale') {
+              applied = elementStatus[mv.element];
+              foeAfflictions = afflict(foeAfflictions, applied, 2);
+            } else guard = .5;
           } else {
             damage = Math.min(s.foe.hp, Math.max(1, Math.round(p.power * mv.power * factor(p.element, s.foe.element))));
             if (mv.statusChance && detRoll(s.turn, p.hp, skillId) < mv.statusChance) {

@@ -3,7 +3,9 @@
 :root .world.world--adventure[data-panels] {
   --story-ink: #173f4f;
   --story-sea: var(--pine);
-  --story-shell: linear-gradient(130deg,#fffffffa,color-mix(in srgb,var(--mist) 45%,#f6fffb) 100%);
+  /* The recovery gauge mixes in the local mist tint. Keep that stop on
+     the same sRGB interpolation path as the airborne gauge. */
+  --story-shell: linear-gradient(130deg in srgb,#fffffffa,color-mix(in srgb,var(--mist) 45%,#f6fffb) 100%);
   --story-gold: linear-gradient(140deg,#fff4b9,#ffd972);
   --story-wave: linear-gradient(122deg,#0a978e,#006f86);
   --story-rim: 1px solid #ffffffd4;
@@ -245,15 +247,39 @@
     backdrop-filter:none;
     padding:0;
     & button {
+      position:relative;
       border:1.5px solid #ffffffba;
       border-radius:50%;
       background:#fffefad1;
-      box-shadow:var(--story-shadow);
+      /* On these 46–60px circles, sample the two story shadows (sigma 8
+         and 2) with concentric rings. Keep the original ink and offsets.
+         The combat key can mount during a sprint without a blur pass. */
+      box-shadow:
+        0 4px 0 -3px #0c354003, 0 4px 0 -1px #0c354004,
+        0 4px 0 1px #0c354004, 0 4px 0 3px #0c354004,
+        0 4px 0 5px #0c354003, 0 4px 0 7px #0c354002,
+        0 4px 0 9px #0c354002, 0 4px 0 12px #0c354002,
+        0 4px 0 15px #0c354001,
+        0 1px 0 -1px #07193404, 0 1px 0 0 #07193406,
+        0 1px 0 1px #07193404, 0 1px 0 2px #07193403,
+        0 1px 0 3px #07193402, 0 1px 0 4px #07193401;
       color:var(--story-ink);
       text-shadow:none;
       font-weight:900;
       & .voyage-icon {width:21px;height:21px;filter:none;}
-      &[aria-pressed=true], &:active {background:var(--story-gold);box-shadow:inset 0 2px #b7824d70;}
+      &[aria-pressed=true], &:active {
+        background:var(--story-gold);
+        box-shadow:none;
+        /* The uncovered crescent is the original 2px inset bevel. */
+        &::before {
+          content:"";
+          position:absolute;
+          inset:2px 0 -2px;
+          border-radius:inherit;
+          pointer-events:none;
+          box-shadow:0 -2px #b7824d70;
+        }
+      }
     }
     & .adventure-controls__jump {
       border:2px solid #ffffffeb;

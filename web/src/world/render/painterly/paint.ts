@@ -12,6 +12,21 @@ import { handheldSurface } from './handheld';
 import { AIR, AIR_FRAGMENT, LOCAL_LAMPS, type PainterlyAir } from './air';
 import { GORGE_BEDS } from './gorgeBeds';
 import { CELLS } from './cells';
+import { gorgePoolLevel, RIVER_GORGES } from '../../graph/riverGorges';
+
+// GorgeRockRims records poolLevel on spill dividers and submerged gravel.
+// Keep those lanes untouched. On the banks estimate spray height once per
+// vertex from the same five pool levels that drive the cascade.
+const mirror = RIVER_GORGES.find(g => g.id === 'mirror-falls')!;
+const mirrorBank = /* glsl */ `
+  if (poolLevel < -90. && abs(vWorld.x - ${mirror.center.toFixed(1)}) < 72.) {
+    vKind.x = 3.;
+    float edgeY = ${mirror.drops[0].crestY.toFixed(2)};
+    ${mirror.drops.map(({lip,pool},i) =>
+      `edgeY = mix(edgeY, ${gorgePoolLevel(mirror,i).toFixed(2)}, smoothstep(${(lip-1.4).toFixed(1)}, ${(pool+.6).toFixed(1)}, vWorld.z));`).join('\n    ')}
+    vImmersion = min(0.,edgeY-vWorld.y);
+  }
+`;
 
 export interface PainterlyMaterialOptions {
   key: string;
@@ -156,6 +171,7 @@ export function createPainterlySolid(air: PainterlyAir, surface?: {color: string
   ${gorge ? 'vImmersion = poolLevel - vWorld.y;' : ''}
   vTint = ${surface ? 'objectTint' : 'tint'};
   vKind = ${surface ? 'objectKind' : 'kind'};
+  ${gorge ? mirrorBank : ''}
   if (vKind.y == 0.0) vKind.y = 0.9 / max(length(solidWorld[0].xyz), 0.001) + 0.5;
   vNw = inverseTransformDirection(normalize(transformedNormal), viewMatrix);`,
     fragmentPars: `${SOLID_LIGHT}${gorge ? GORGE_BEDS + 'varying float vImmersion;' : ''}varying vec3 vRest; varying vec3 vNw; varying vec3 vTint; flat varying vec4 vKind; varying vec3 vWorld;`,
@@ -193,6 +209,23 @@ export function createPainterlySolid(air: PainterlyAir, surface?: {color: string
         float mask = (1.-lip)*min(1.,.021/width)*smoothstep(.17,.58,ledge+.16*shift);
         stone *= 1.+mask*(.35*light*(.3+.7*sunward)-.55*depth);
         rock.w *= .23+.77*lip;
+        if (rock.x > 2.5) {
+          // Finger-width seep lines on shaded granite, broader velvety
+          // cushions on shelves. Use the existing strike, not screen UV.
+          float rain = aNoise(vec2(strike.x*1.47+.52*strike.y,vWorld.y*.23+shift));
+          float spray = 1.-smoothstep(.15,3.1+rain*2.7,-vImmersion);
+          float wick = smoothstep(.39,.76,rain+.21*ledge-.23*sunward);
+          float wet = clamp(.68*spray+.43*wick+.17*uSquall,0.,1.);
+          vec3 slate = stone*mix(vec3(.95,1.04,1.06),vec3(.43,.63,.70),wet);
+          float spores = aNoise(vec2(strike.y*2.14+lift,phase*1.68));
+          float ledges = .43*lip+.23*ledge+.19*wick+.25*wet+.18*spores;
+          float moss = smoothstep(.43,.68,ledges-.15*sunward-.09*depth);
+          vec3 velvet = mix(vec3(.027,.084,.047),vec3(.34,.41,.096),
+            smoothstep(.13,.92,.55*spores+.28*lip+.32*sunward));
+          stone = mix(slate,velvet*(.73+.44*ledge),.86*moss);
+          // This replaces the generic 3D moss field on these faces.
+          rock.w = 0.;
+        }
       }
       vec3 col = paintedSolidLight(vWorld,vRest,vNw,face,stone,rock,uFrost,layered,reach);
       // Fine sand collects on the submerged apron. Match the adjoining

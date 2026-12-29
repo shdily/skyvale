@@ -112,9 +112,12 @@ class MotionPreference {
  * frame stream keeps processing shader links while the simulation is paused. */
 async function prepareActor(view: HdView, root: THREE.Group, closed: () => boolean) {
   const { renderer, camera, scene } = view;
-  type Program = { isReady(): boolean; getUniforms(): unknown; diagnostics?: { runnable: boolean } };
+  type Program = { usedTimes?: number; isReady(): boolean; getUniforms(): unknown; diagnostics?: { runnable: boolean } };
+  let deadline = 0;
   while (!closed()) {
     const programs = new Set<Program>();
+    const meshes = new Map<THREE.Mesh, THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
     const extensions = await hdStep(view, () => {
       if (closed()) return;
       if (view.output) {
@@ -130,7 +133,9 @@ async function prepareActor(view: HdView, root: THREE.Group, closed: () => boole
       }
       root.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
+        meshes.set(node,node.geometry);
         for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+          materials.add(material);
           const props = renderer.properties.get(material) as { currentProgram?: Program };
           if (props.currentProgram) programs.add(props.currentProgram);
         }
@@ -138,19 +143,33 @@ async function prepareActor(view: HdView, root: THREE.Group, closed: () => boole
       return renderer.extensions;
     });
     if (!programs.size || closed()) return;
-    const deadline = performance.now() + 12000;
+    deadline ||= performance.now() + 12000;
+    let changed = false;
     await new Promise<void>((resolve, reject) => {
       streamFor(renderer).enqueue(() => {
         // The stream resumes after Three replaces extensions and all GL handles.
         // Discard old links before polling and give a new context its own deadline.
         if (closed() || renderer.extensions !== extensions) { resolve(); return 'done'; }
+        const live = renderer.info?.programs as unknown as Program[] | undefined;
         for (const program of programs) {
-          if (!program.isReady()) {
-            if (performance.now() < deadline) return 'wait';
-            reject(new Error('HD shader link timed out'));
+          // A socket can lose its last material while its host is still
+          // loading. r170's isReady closure retains the deleted GL handle.
+          if (program.usedTimes === 0 || live && !live.includes(program)) {
+            changed = true;
+            resolve();
             return 'done';
           }
-          program.getUniforms();
+          try {
+            if (!program.isReady()) {
+              if (performance.now() < deadline) return 'wait';
+              reject(new Error('HD shader link timed out'));
+              return 'done';
+            }
+            program.getUniforms();
+          } catch (error) {
+            reject(error);
+            return 'done';
+          }
           if (program.diagnostics?.runnable === false) {
             reject(new Error('HD shader link failed'));
             return 'done';
@@ -162,7 +181,18 @@ async function prepareActor(view: HdView, root: THREE.Group, closed: () => boole
         return 'done';
       }, false, () => reject(new Error('HD shader staging cancelled')));
     });
-    if (renderer.extensions === extensions) return;
+    if (closed()) return;
+    if (renderer.extensions !== extensions) { deadline = 0; continue; }
+    // A replacement can share the old program with another actor. Check
+    // the current attachment set even when no program was destroyed.
+    if (!changed) root.traverse(node => {
+      if (!(node instanceof THREE.Mesh) || changed) return;
+      if (meshes.get(node) !== node.geometry) changed = true;
+      else if (Array.isArray(node.material)) changed = node.material.some(m => !materials.has(m));
+      else changed = !materials.has(node.material);
+    });
+    if (!changed) return;
+    if (performance.now() >= deadline) throw new Error('HD shader link timed out');
   }
 }
 

@@ -1,31 +1,35 @@
 import { BANK_STREAMS } from './bankStreams';
-import { harborRockExposure } from './coastalMask';
+import { cutDeckHeight, sampleBaseMacroHeight, terracedHeight, type DeckCut, type TerraceFootprint } from './terrainRelief';
+export { harborHeadland, riverCenterZ, sampleBaseMacroHeight } from './terrainRelief';
 export { harborRockExposure } from './coastalMask';
 import {
-  terrainHeights, terrainPigments, TERRAIN_W, TERRAIN_D, TERRAIN_CX,
+  settleTerrainAtlas, terrainHeights, terrainPigments, TERRAIN_W, TERRAIN_D, TERRAIN_CX,
   MEADOW_GRID, MARGIN_ROWS, MARGIN_SAMPLES, groveTrials, groveMask, GROVE_BYTES,
 } from './terrainAtlas';
 import { courtMarkers, tideCourtFloor } from './painterly/tideCourt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createBoulder, createShoreSlab, createMossStoneMaterial } from './painterly/boulder';
+import { createBoulderSteps, createShoreSlab, createMossStoneMaterial } from './painterly/boulder';
+import { windCrags } from './painterly/windCrags';
+import { registerWindCrags } from './windCragDraws';
 import { terrainNoise } from './terrainNoise';
-import { BRIDGE_X, BRIDGE_Z, HALF_SPAN, RAIL_OFFSET, bridgeBanks } from './rainBridge';
+import { BRIDGE_X, BRIDGE_Z, HALF_SPAN, RAIL_OFFSET } from './rainBridge';
 import { paintSolid } from './painterly/paint';
 import { AIR } from './painterly/air';
-import { createCrownDepthMaterial, createCrownMaterial } from './painterly/crowns';
+import { createCrownDepthMaterial, createCrownMaterial, spruceCrownSteps } from './painterly/crowns';
 import * as THREE from 'three';
 import { PaintedRiverbed } from './painterly/riverbed';
 import { disposeSubtree, getGlowOrbTexture, makeSeededRandom } from '@/scene3d/shared/studioKit';
 import type { WorldLook } from './look';
-import { buildKnowledgeTree, buildSummitCitadel } from './painterly/heroLandmarks';
-import { gradeCourt, LAKE_HALL, LAKE_AXIS, LAKE_BANK, LAKE_PATH, pathLength, LAKE_SPAN_START, STORM_GATE, STORM_HALL } from './strongholdSites';
-import { ECHO_TREE_GROVES, HERO_PAVING, SUMMIT } from './heroSites';
+import { buildMeadowElder, buildSummitCitadel } from './painterly/heroLandmarks';
+import { LAKE_HALL, LAKE_AXIS, LAKE_BANK, LAKE_PATH, pathLength, LAKE_SPAN_START, STORM_GATE, STORM_HALL } from './strongholdSites';
+import { ECHO_TREE_GROVES, GroveSurface, HERO_PAVING, SUMMIT } from './heroSites';
 import type { FrustumScheduler } from './FrustumScheduler';
 import { groveTiles } from './groveTiles';
-import { batchStones } from './staticBatches';
+import { fitGroveRoots, rootMaterial } from './painterly/groveRoots';
+import { batchStoneSteps } from './staticBatches';
 import { createBrushedBronzeMaterial, createWeatheredStoneMaterial } from './pbrMaterials';
 import { createAaaMaterial, syncAaaMaterialWeather } from './aaaMaterials';
-import { buildAlpineSpruceGeometry, buildBroadleafTreeGeometry, buildUnderstoryBushGeometry, createBarkMaterial, createBotanicalFoliageMaterial } from './BotanicalFoliage';
+import { alpineSpruceSteps, broadleafTreeSteps, buildUnderstoryBushGeometry, createBarkMaterial, createBotanicalFoliageMaterial } from './BotanicalFoliage';
 import { PAINTED_WATER } from './painterly/water';
 import { attachHarborReflection } from './painterly/harborReflection';
 import { worldUniforms } from './painterly/worldUniforms';
@@ -33,20 +37,21 @@ import { bayDepth, OCEAN_VERTEX, refineStormBay } from './stormSea';
 import { createStormSurf } from './stormSurf';
 import { CREEK_WATER, creekDepthMap } from './painterly/creek';
 import { sectorTerrain } from './terrainSectors';
-import { terrainPlane } from './terrainPlane';
-import { terrainSampler } from './terrainSampler';
+import { planeFromGrid, terrainPlane } from './terrainPlane';
+import { terrainMasks, validTerrainGrid, type TerrainBuffers, type TerrainRequest } from './terrainGrid';
+import { gridSampler, terrainSampler } from './terrainSampler';
 import { HARBOR_ATMOSPHERE_GLSL } from './harborAtmosphere';
 import { FALL_MOTION_GLSL, WATER_LEVEL, WATER_SURFACE_GLSL, WATER_SWELL_GLSL } from './waterSurface';
 import { paintedGround } from './painterly/ground';
 import { WORLD_ISLANDS, WORLD_ROUTES } from '@/world/graph/worldContent';
 import { FAR_SITES, RIDGE_SITES, INNER_BOUNDS, settlementAt } from '@/world/graph/outerRanges';
-import { gradeFrontier, frontierTrail } from './frontierRelief';
+import { frontierTrail } from './frontierRelief';
 import { WORLD_ENEMIES, WORLD_NPCS } from '@/world/rpg/rpgContent';
 import { ADVENTURE_CAMPS, ADVENTURE_GATES } from './adventureLocations';
 import { SANCTUARIES } from '@/world/rpg/sanctuaries';
-import { gradeWindPass, RIDGE_EDGE } from '@/world/graph/windReach';
-import { EXPEDITION_PLACES, expeditionDivide, expeditionTrailX, PREVIOUS_SOUTH_EDGE } from '@/world/graph/expeditionLayout';
-import { MIRROR_BASIN_LOOKOUT, RIVER_GORGES, gorgeRockWetness, shapeRiverGorges } from '@/world/graph/riverGorges';
+import { RIDGE_EDGE } from '@/world/graph/windReach';
+import { EXPEDITION_PLACES, expeditionTrailX, PREVIOUS_SOUTH_EDGE } from '@/world/graph/expeditionLayout';
+import { MIRROR_BASIN_LOOKOUT, RIVER_GORGES } from '@/world/graph/riverGorges';
 import { isReviewSession } from './waterVariant';
 
 /**
@@ -87,347 +92,9 @@ function terrainGridAxis(
   });
 }
 
-/* =================================================== Analytic Ridged Alpine Height */
-
-
-
-function fbmRot(x: number, z: number, octaves = 4): number {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1;
-  let px = x;
-  let pz = z;
-  for (let i = 0; i < octaves; i += 1) {
-    sum += amp * (terrainNoise(px * freq, pz * freq) * 2 - 1);
-    const rx = px * 0.8 - pz * 0.6;
-    const rz = px * 0.6 + pz * 0.8;
-    px = rx + 13.7;
-    pz = rz + 29.3;
-    freq *= 2.04;
-    amp *= 0.48;
-  }
-  return sum;
-}
-
-/** Rotated-octave Ridged Multifractal carving sharp eroded Dolomite/Alpine mountain peaks! */
-function ridgedFbm(x: number, z: number, octaves = 5): number {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1.0;
-  let weight = 1.0;
-  let px = x;
-  let pz = z;
-  for (let i = 0; i < octaves; i += 1) {
-    const n = 1.0 - Math.abs(terrainNoise(px * freq, pz * freq) * 2.0 - 1.0);
-    const ridge = n * n * weight;
-    weight = Math.min(1.0, Math.max(0.0, ridge * 1.85));
-    sum += ridge * amp;
-    const rx = px * 0.8 - pz * 0.6;
-    const rz = px * 0.6 + pz * 0.8;
-    px = rx + 17.3;
-    pz = rz + 31.9;
-    freq *= 2.08;
-    amp *= 0.48;
-  }
-  return sum;
-}
-
-export function riverCenterZ(x: number): number {
-  return 26 + Math.sin(x * 0.011 + 0.5) * 44 + Math.cos(x * 0.0055) * 22;
-}
-
-// Fault-bounded blocks on the submerged northern shelf. The low apron,
-// broken risers and ridged top all share the same sampling and waterline.
-const SEA_SPURS = [
-  // x, z, run, breadth, height, strike (dx/dz)
-  [-260, -94, 32, 21, 16, -.66],
-  [-241, -88, 18, 16, 10, -.24],
-  [-225, -98, 21, 26, 23, -.37],
-  [-214, -78, 11, 12, 9, -.51],
-] as const;
-
-function coastalSpurs(x: number, z: number, bed: number) {
-  if (x > -190 || x < -325 || z > -50 || z < -145) return bed;
-  const joint = terrainNoise(x * .088 + .026 * z, z * .043) - .5;
-  const tilt = terrainNoise(x * .031, z * .052) - .5;
-  for (const [cx, cz, length, width, rise, strike] of SEA_SPURS) {
-    const u = Math.abs((x - cx - strike * (z - cz)) / length);
-    const v = Math.abs((z - cz) / width);
-    const r = Math.max(u, v, .71*u + .68*v) + .25*joint;
-    if (r > 1.36) continue;
-    const { smoothstep } = THREE.MathUtils;
-    const profile = 1 - .34*smoothstep(r, .22, .56) - .39*smoothstep(r, .62, .85)
-      - .27*smoothstep(r, .89, 1.36);
-    const crown = WATER_LEVEL - 5 + profile*(rise + 5 + 5*tilt - 3*joint);
-    bed = Math.max(bed, crown);
-  }
-  return bed;
-}
-
-/** Exposure to salt and wind on the headland beyond the western travel limit. */
-export function harborHeadland(x: number, z: number): number {
-  if (x >= -148 || x <= -272 || z <= 42 || z >= 138) return 0;
-  return THREE.MathUtils.smoothstep(-x, 148, 164) * (1 - THREE.MathUtils.smoothstep(-x, 232, 272))
-    * THREE.MathUtils.smoothstep(z, 42, 62) * (1 - THREE.MathUtils.smoothstep(z, 108, 138));
-}
-
-export function sampleBaseMacroHeight(x: number, z: number): number {
-  const sectorClimb = THREE.MathUtils.smoothstep(x, -60, 520) * 14.5;
-
-  // Domain-warped sharp alpine ridged mountain walls ringing the horizon (up to y ~ 130!)
-  const wx = x * 0.0068 + fbmRot(x * 0.004, z * 0.004, 2) * 0.42;
-  const wz = z * 0.0068 + fbmRot(x * 0.004 + 5.1, z * 0.004 - 3.7, 2) * 0.42;
-  const alpinePeak = ridgedFbm(wx, wz, 5);
-
-  // Open wide western Dawn Sunset Ocean Horizon (z = -125..78 for x < -74) + sculpted REF 08 alpine mountain horizon height behind Mirror Lake & REF 19 volcanic sky clearance behind Tide Citadel!
-  const harborOpenZ = 1 - THREE.MathUtils.smoothstep(z, 36, 78);
-  const harborOpenNorth = THREE.MathUtils.smoothstep(z, -145, -108);
-  const bayHorizonOpen = harborOpenZ * harborOpenNorth;
-  const harborNorthCut = THREE.MathUtils.smoothstep(-x, 76, 108);
-  const mirrorHorizonRelief = THREE.MathUtils.smoothstep(x, 120, 175) * (1 - THREE.MathUtils.smoothstep(x, 355, 405));
-  const tideSkyRelief = THREE.MathUtils.smoothstep(x, 330, 385) * (1 - THREE.MathUtils.smoothstep(x, 540, 610));
-  // Multi-scale eroded Dolomite & volcanic mountain crag spurs, couloirs & sharp arête ridges (ZERO smooth paper pyramids!)
-  const medCrag = ridgedFbm(x * 0.015 - 2.3, z * 0.015 + 3.1, 4) * 22.0;
-  const fineCrest = ridgedFbm(x * 0.032 + 4.3, z * 0.032 - 2.1, 4) * 14.0
-    + ridgedFbm(x * 0.068 - 1.7, z * 0.068 + 3.8, 3) * 6.5;
-  const northScale = (1 - harborNorthCut * 0.88) * (1 - mirrorHorizonRelief * 0.86) * (1 - tideSkyRelief * 0.88);
-  const northWall = THREE.MathUtils.smoothstep(-z, 84, 250) * (26 + 74 * alpinePeak + medCrag + fineCrest) * northScale;
-  const southRim = THREE.MathUtils.smoothstep(z, 122, 290) * (18 + 48 * alpinePeak + medCrag * 0.72 + fineCrest * 0.80);
-  const westRim = THREE.MathUtils.smoothstep(-x, 96, 290) * (28 + 66 * alpinePeak + fineCrest * 0.65) * (1 - bayHorizonOpen * 0.96);
-  const eastNorthClear = THREE.MathUtils.smoothstep(-z, 75, 135) * (1 - THREE.MathUtils.smoothstep(x, 585, 650));
-  const eastRim = THREE.MathUtils.smoothstep(x, 530, 725) * (40 + 92 * alpinePeak + medCrag * 0.85) * (1 - eastNorthClear * 0.72);
-
-  // Rolling contoured valley hills + subtle sedimentary rock ledges
-  const hills = fbmRot(x * 0.009 + 1.3, z * 0.009 - 0.7, 4) * 10.5;
-  const localRidges = ridgedFbm(x * 0.013, z * 0.013, 3) * 7.2;
-
-  // Carve winding emerald-azure river gorge
-  const rDist = Math.abs(z - riverCenterZ(x));
-  const riverCut = (1 - THREE.MathUtils.smoothstep(rDist, 9, 28)) * 12.2;
-
-  // Past the navigable boundary the northeast range recedes behind the citadel.
-  // Grade both shoulders of the saddle, keeping the eroded ridges in its silhouette.
-  const distantShoulder = THREE.MathUtils.smoothstep(x, 590, 675)
-    * THREE.MathUtils.smoothstep(-z, 185, 295);
-  const outsideRim = eastRim * (1 - 0.38 * distantShoulder);
-  let h = 1.2 + sectorClimb + hills + localRidges * 0.52 + northWall + southRim + westRim + outsideRim - riverCut;
-  if (h > 14 && h < 85) {
-    h += Math.sin(h * 0.42) * 0.45;
-  }
-
-  return Math.max(-5.6, h);
-}
-
-/**
- * Carve the 3 hero scenic water basins & low grounded showcase islands AFTER terraces
- * so nearby station pads can NEVER distort water shorelines or float island architecture!
- */
-function shapeShowcaseBasins(x: number, z: number, height: number): number {
-  let h = height;
-
-  // 1. Dawn Sunset Ocean Harbor Bay (REF 00 / 03 / 11): expansive open western & northern sunset bay wrapping BOTH sides of the wooden pier!
-  if (x < -58 && x > -360 && z > -132 && z < 74) {
-    // Gently grade coastal approach road (-58..-77, z ~ 10) down to pier level so camera sits at eye-level looking straight down the pier (ZERO overhead down-pitch!)
-    const approachMask = THREE.MathUtils.smoothstep(-x, 58, 72) * (1 - THREE.MathUtils.smoothstep(-x, 76, 82))
-      * (1 - THREE.MathUtils.smoothstep(Math.abs(z - 10), 10, 26));
-    if (approachMask > 0.001) {
-      h = THREE.MathUtils.lerp(h, WATER_LEVEL + 1.62, approachMask);
-    }
-
-    const bayWest = THREE.MathUtils.smoothstep(-x, 74.5, 81.5);
-    const bayNorth = THREE.MathUtils.smoothstep(z, -126, -92);
-    const baySouth = 1 - THREE.MathUtils.smoothstep(z, 40, 68);
-    const bayMask = bayWest * bayNorth * baySouth;
-    if (bayMask > 0.001) {
-      h = THREE.MathUtils.lerp(h, -5.2, bayMask);
-      // Low grounded coastal fortress granite sea-islet right at the west end of the wooden pier (-146, 10)!
-      const fortR = Math.hypot((x + 146) / 19.5, (z - 10) / 18.5);
-      if (fortR < 1.35) {
-        const fortRise = 1 - THREE.MathUtils.smoothstep(fortR, 0.55, 1.28);
-        h = THREE.MathUtils.lerp(h, 0.58 + Math.sin(x * 0.16) * 0.15, fortRise);
-      }
-      // Subtle low pine-crowned rocky harbor headland out on the far right sunset horizon (-182, -78) matching REF 11 distant archipelago!
-      const farIsletR = Math.hypot((x + 186) / 22.0, (z + 82) / 16.0);
-      if (farIsletR < 1.35) {
-        const farRise = 1 - THREE.MathUtils.smoothstep(farIsletR, 0.45, 1.30);
-        h = THREE.MathUtils.lerp(h, 5.2 + Math.sin(x * 0.14 + z * 0.12) * 1.4, farRise);
-      }
-    }
-    // Concealed narrow walkable spine flush with the top of the 5.6m timber pier planks (WATER_LEVEL + 1.68) so hero boots stand cleanly ON TOP of the pier flanked by golden ocean!
-    if (x <= -74 && x >= -134 && Math.abs(z - 10) < 2.65) {
-      const spineMask = (1 - THREE.MathUtils.smoothstep(Math.abs(z - 10), 1.45, 2.55))
-        * THREE.MathUtils.smoothstep(-x, 74.0, 76.5) * (1 - THREE.MathUtils.smoothstep(-x, 130.5, 134.0));
-      h = THREE.MathUtils.lerp(h, WATER_LEVEL + 1.68, spineMask);
-    }
-  }
-
-  // Weather the seaward slope into shelves. A slow fold bends the strata and
-  // a second noise field breaks their edges. The tide line stays below the cut.
-  const cape = harborHeadland(x, z);
-  if (cape > 0 && h > WATER_LEVEL + 1) {
-    const strata = (h + terrainNoise(x * 0.042, z * 0.048) * 4.5) / 8;
-    const phase = strata - Math.floor(strata);
-    const bench = (THREE.MathUtils.smoothstep(phase, 0.30, 0.72) - phase) * 8;
-    const erosion = terrainNoise(x * 0.062 - 8, z * 0.058) - 0.5;
-    h += cape * THREE.MathUtils.smoothstep(h, WATER_LEVEL + 1, WATER_LEVEL + 8) * (bench + 5 * erosion);
-  }
-
-  h = coastalSpurs(x, z, h);
-  // Two gullies drain the outer plateau. Preserve the horizon at the edge
-  // of the grid and let the channels taper into the existing bay.
-  if (x < -285 && x > -470 && z < -114 && z > -222) {
-    const { smoothstep } = THREE.MathUtils;
-    const limit = smoothstep(-x,285,340) * (1-smoothstep(-x,429,470))
-      * smoothstep(-z,114,138) * (1-smoothstep(-z,196,222));
-    const axis = z - .23*(x+405) + 5*terrainNoise(x*.036,z*.024);
-    const channel = Math.max(1-smoothstep(Math.abs(axis+163),3,24),
-      .74*(1-smoothstep(Math.abs(axis+136),1,13)));
-    h *= 1 - .63 * limit * channel;
-  }
-
-  // The high northern face slopes towards the harbour. Slanted beds crop out
-  // on the cliff while gullies cut through consecutive shelves down to shore.
-  if (x < -148 && z < -101 && z > -236 && h > WATER_LEVEL + 0.8) {
-    const mask = harborRockExposure(x, z) * THREE.MathUtils.smoothstep(h, WATER_LEVEL + 0.8, 13);
-    const fold = terrainNoise(x * 0.022 + 31, z * 0.03) - 0.5;
-    const groove = terrainNoise((x + 0.42 * z) * 0.041, z * 0.012) - 0.5;
-    const stratum = (h + 7.5 * fold + 0.086 * x) / 13;
-    const t = stratum - Math.floor(stratum);
-    const ledge = (THREE.MathUtils.smoothstep(t, 0.28, 0.68) - t) * 12;
-    // Offshore the cliff faces the harbour at a diagonal. Incise the
-    // same tilted beds into spurs and gullies running down toward the bay.
-    // Keep the pier, tree island, sea stacks and walkable bounds intact.
-    const outer = THREE.MathUtils.smoothstep(-x, 184, 224)
-      * THREE.MathUtils.smoothstep(-z, 106, 132);
-    const along = (x - z * 1.32) * .61;
-    const bend = fbmRot(x*.013, z*.016, 2);
-    const strike = (along + 15*bend + .13*h)*.041;
-    const flutes = Math.abs(terrainNoise(strike, h*.014 + 3.1)*2 - 1);
-    const cleft = 1 - THREE.MathUtils.smoothstep(flutes,.03,.34);
-    const fault = fbmRot(strike*.61, h*.025, 3);
-    const cut = ledge * (1-.54*outer) + 11 * groove + 6 * fold
-      + outer * (12*fault + 5*flutes - 10*cleft);
-    h += mask * Math.max(cut, (WATER_LEVEL + 0.8 - h) * 0.78);
-    // Let the last offshore ridge run down into the sea before the grid ends.
-    h = THREE.MathUtils.lerp(h, WATER_LEVEL - 1, mask * THREE.MathUtils.smoothstep(-x, 424, 485));
-  }
-
-  // 2. Mirror Reflective Alpine Lake (REF 08 / 14) centered (224, -80) with expansive mirror water & LOW grounded Spire Island at (238, -94)
-  {
-    const lx = (x - 224) / 56;
-    const lz = (z + 80) / 38;
-    const lr = Math.hypot(lx, lz);
-    if (lr < 1.36) {
-      const lakeCut = 1 - THREE.MathUtils.smoothstep(lr, 0.74, 1.30);
-      h = THREE.MathUtils.lerp(h, -4.4, lakeCut);
-      const islR = Math.hypot((x - 238) / 17.5, (z + 94) / 15.5);
-      if (islR < 1.30) {
-        const islRise = 1 - THREE.MathUtils.smoothstep(islR, 0.50, 1.22);
-        h = THREE.MathUtils.lerp(h, 0.55 + Math.sin(x * 0.12 + z * 0.11) * 0.16, islRise);
-      }
-    }
-    // Narrow natural mossy rocky lakeside spit at (195, -52) projecting RIGHT INTO Mirror Lake so expansive reflective water fills lower-middle frame (EXACT REF 08!)
-    const shoreSpit = Math.hypot((x - 195) / 8.2, (z + 52) / 8.2);
-    if (shoreSpit < 1.35) {
-      const shoreMask = 1 - THREE.MathUtils.smoothstep(shoreSpit, 0.52, 1.26);
-      h = THREE.MathUtils.lerp(h, WATER_LEVEL + 0.62, shoreMask);
-    }
-    // Low grassy SE water's-edge overlook shore at (258, -56)
-    const shoreSE = Math.hypot((x - 258) / 11, (z + 56) / 10);
-    if (shoreSE < 1.5) {
-      const shoreMask = 1 - THREE.MathUtils.smoothstep(shoreSE, 0.55, 1.45);
-      h = THREE.MathUtils.lerp(h, 0.36, shoreMask);
-    }
-    // A low bank connects the southern approach to the lake. Grade the ground
-    // itself so the walkable mesh and all vegetation share the same shoreline.
-    const southBank = Math.hypot((x - 223) / 15, (z + 35) / 14);
-    if (southBank < 1.5) {
-      const bankHeight = 1.65 + Math.max(0, z + 41) * 0.075;
-      h = THREE.MathUtils.lerp(Math.min(h, bankHeight), h, THREE.MathUtils.smoothstep(southBank, 0.65, 1.5));
-    }
-  }
-
-  // 3. Mirror Rain Forest Creek Channel (REF 02) flowing under the curved timber arch bridge at (166, 78) all the way toward foreground shore (z = 95) for rich dark reflective rain water!
-  if (x > 142 && x < 192 && z > 52 && z < 118) {
-    const creekAxis = 166 + Math.sin((z - 78) * 0.09) * 4.8;
-    const creekDist = Math.abs(x - creekAxis);
-    const creekMask = (1 - THREE.MathUtils.smoothstep(creekDist, 5.8, 16.0))
-      * THREE.MathUtils.smoothstep(z, 54, 64) * (1 - THREE.MathUtils.smoothstep(z, 94.5, 99.0));
-    if (creekMask > 0.001) h = THREE.MathUtils.lerp(h, -3.7, creekMask);
-    h = bridgeBanks(x, z, h);
-    // Compact natural stepping bank at (166, 98.5) so hero boots stand right at the reflective water's edge framing the bridge & dark rain-rippled creek (EXACT REF 02!)
-    const bankD = Math.hypot((x - 166) / 7.5, (z - 102.5) / 7.0);
-    if (bankD < 1.55) {
-      const bankMask = 1 - THREE.MathUtils.smoothstep(bankD, 0.52, 1.48);
-      h = THREE.MathUtils.lerp(h, 0.30, bankMask);
-    }
-  }
-
-  // 4. Dawn Blizzard Alpine Snowdrift Undulation (REF 01 — natural wind-sculpted snow swells & flanking banks breaking up flat snow plane!)
-  if (x > -48 && x < 30 && z > 46 && z < 118) {
-    const edgeX = THREE.MathUtils.smoothstep(x, -48, -32) * (1 - THREE.MathUtils.smoothstep(x, 16, 30));
-    const edgeZ = THREE.MathUtils.smoothstep(z, 46, 60) * (1 - THREE.MathUtils.smoothstep(z, 104, 118));
-    const driftEnv = edgeX * edgeZ;
-    if (driftEnv > 0.001) {
-      const driftWave = Math.sin(x * 0.14 + z * 0.09) * 0.92 + Math.cos(x * 0.07 - z * 0.16) * 0.64 + Math.sin(x * 0.28 - z * 0.21) * 0.32;
-      const flankBank = THREE.MathUtils.smoothstep(Math.abs(x + 12), 7.5, 22.0) * 2.15;
-      h += (driftWave + flankBank) * driftEnv;
-    }
-  }
-
-  return h;
-}
-
-const TRAIL_START_HEIGHTS = EXPEDITION_PLACES.map((place) => sampleBaseMacroHeight(place.trailX, place.trailStart));
-
-const FORD_PROFILE = [[56, 4.2], [64, 1.8], [72, -0.60], [77, -0.28], [83, 1.32],
-  [92, 0.64], [103, -0.09], [125, -0.38], [136, -0.30], [145, 0.26]] as const;
-
-function shapeMorningFord(x: number, z: number, height: number): number {
-  if (z < 56 || z > 145 || x < -54 || x > -15) return height;
-  const xGap = Math.abs(x - expeditionTrailX(EXPEDITION_PLACES[0], z));
-  const bed = FORD_PROFILE.findIndex(([at]) => at > z);
-  if (bed < 1 || xGap > 13) return height;
-  const [z0, y0] = FORD_PROFILE[bed - 1];
-  const [z1, y1] = FORD_PROFILE[bed];
-  const grade = THREE.MathUtils.lerp(y0, y1, THREE.MathUtils.smoothstep(z, z0, z1));
-  const band = (1 - THREE.MathUtils.smoothstep(xGap, 4.5, 13))
-    * THREE.MathUtils.smoothstep(z, 56, 63) * (1 - THREE.MathUtils.smoothstep(z, 138, 145));
-  return THREE.MathUtils.lerp(height, grade, band);
-}
-
-function shapeExpeditionShelf(x: number, z: number, height: number): number {
-  if (z < EXPEDITION_PLACES[0].trailStart) return height;
-  let result = height;
-  for (const [index, place] of EXPEDITION_PLACES.entries()) {
-    if (Math.abs(x - place.x) > 77 || z < place.trailStart) continue;
-    const distance = Math.abs(x - expeditionTrailX(place, z));
-    const trail = THREE.MathUtils.smoothstep(z, place.trailStart, place.trailStart + 16)
-      * (1 - THREE.MathUtils.smoothstep(distance, 6, 22))
-      * (1 - THREE.MathUtils.smoothstep(z, place.z, place.z + 9));
-    const walkingHeight = THREE.MathUtils.lerp(TRAIL_START_HEIGHTS[index], place.shelfY,
-      THREE.MathUtils.smoothstep(z, place.trailStart, place.z));
-    const shelf = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - place.x, (z - place.z) * 1.16), 21, 43);
-    result = THREE.MathUtils.lerp(THREE.MathUtils.lerp(result, walkingHeight, trail), place.shelfY, shelf);
-  }
-  // Deep tributaries break up the southern shelves at the regional divides.
-  const divide = expeditionDivide(x,z);
-  const gorge = THREE.MathUtils.smoothstep(z, PREVIOUS_SOUTH_EDGE - 10, PREVIOUS_SOUTH_EDGE + 28)
-    * (1 - THREE.MathUtils.smoothstep(divide, 6, 24));
-  return THREE.MathUtils.lerp(result, WATER_LEVEL - 4, gorge);
-}
-
-interface TerraceFootprint {
-  x: number;
-  z: number;
-  innerR: number;
-  outerR: number;
-  targetY: number;
-}
-
 let cachedTerraces: TerraceFootprint[] | null = null;
 
-function getTerraces(): TerraceFootprint[] {
+export function getTerraces(): TerraceFootprint[] {
   if (cachedTerraces) return cachedTerraces;
   const list: TerraceFootprint[] = [];
 
@@ -477,20 +144,7 @@ function getTerraces(): TerraceFootprint[] {
 }
 
 export function sampleContinentHeight(x: number, z: number): number {
-  const shelf = shapeExpeditionShelf(x, z, shapeMorningFord(x, z, sampleBaseMacroHeight(x, z)));
-  let h = shapeRiverGorges(x, z, shelf);
-  const terraces = getTerraces();
-  for (let i = 0; i < terraces.length; i += 1) {
-    const t = terraces[i];
-    const dx = x - t.x;
-    const dz = z - t.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 >= t.outerR * t.outerR) continue;
-    const d = Math.sqrt(d2);
-    const blend = 1 - THREE.MathUtils.smoothstep(d, t.innerR, t.outerR);
-    h = h + (t.targetY - h) * blend;
-  }
-  return gradeFrontier(x,z,gradeWindPass(x,z,gradeCourt(x,z,shapeShowcaseBasins(x,z,h))));
+  return terracedHeight(x, z, getTerraces());
 }
 
 function sampleSlope(x: number, z: number): number {
@@ -581,26 +235,15 @@ function getContinentDataTexture(): THREE.DataTexture {
   return tex;
 }
 
-// Other terraces (arena, overlook, camp) can lift the earth back through
-// a previously levelled deck. Cut only the rendered ground inside the
-// station exclusion, leaving the original paths and landing heights intact.
-let deckCuts: { x:number; z:number; ceiling:number }[] | undefined;
-function visualContinentHeight(x: number, z: number): number {
-  const height = sampleContinentHeight(x, z);
-  deckCuts ??= WORLD_ISLANDS.filter(s => s.kind !== 'terrain').map(({position:[x,,z]}) => ({
+let deckCuts: DeckCut[] | undefined;
+function getDeckCuts(): DeckCut[] {
+  return deckCuts ??= WORLD_ISLANDS.filter(s => s.kind !== 'terrain').map(({position:[x,,z]}) => ({
     x, z, ceiling: sampleContinentHeight(x,z) + .32,
   }));
-  for (const deck of deckCuts) {
-    if (height <= deck.ceiling || Math.abs(x-deck.x) >= 16 || Math.abs(z-deck.z) >= 16) continue;
-    const distance = Math.hypot(x-deck.x,z-deck.z);
-    if (distance < 16) return THREE.MathUtils.lerp(deck.ceiling,height,THREE.MathUtils.smoothstep(distance,12.7,16));
-  }
-  // The walkable pier spine is higher than the rendered seabed.
-  if (x > -75.8 || x < -134 || Math.abs(z - 10) >= 3.6) return height;
-  const underPier = THREE.MathUtils.smoothstep(-x, 75.8, 78.2)
-    * (1 - THREE.MathUtils.smoothstep(-x, 131, 134))
-    * (1 - THREE.MathUtils.smoothstep(Math.abs(z - 10), 2.2, 3.6));
-  return height - underPier * 2.4;
+}
+
+function visualContinentHeight(x: number, z: number): number {
+  return cutDeckHeight(x, z, sampleContinentHeight(x, z), getDeckCuts());
 }
 
 /* =================================================== MacroContinentTerrain */
@@ -719,6 +362,96 @@ export function bakeTerrainAtlas(): Uint8Array {
   return bytes;
 }
 
+interface TerrainJob {
+  compact: boolean;
+  promise: Promise<void>;
+  stop(): void;
+}
+let terrainJob: TerrainJob | undefined;
+let preparedGrid: { compact: boolean; cols: number; rows: number; buffers: TerrainBuffers } | undefined;
+
+/** The next mount owns the transferred buffers. A cancelled mount must not
+ * retain a full grid or let a delayed atlas/worker response replace its successor. */
+export function cancelTerrainGeometry() {
+  const job = terrainJob;
+  terrainJob = undefined;
+  preparedGrid = undefined;
+  job?.stop();
+}
+
+/** Start alongside the other world imports. The normal constructor remains
+ * sufficient for development, a missing atlas, unsupported workers and errors. */
+export function primeTerrainGeometry(compact: boolean): Promise<void> {
+  if (preparedGrid?.compact === compact) return Promise.resolve();
+  if (terrainJob?.compact === compact) return terrainJob.promise;
+  cancelTerrainGeometry();
+  if (typeof Worker === 'undefined') return Promise.resolve();
+
+  let worker: Worker | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  const job: TerrainJob = {
+    compact, promise,
+    stop() {
+      clearTimeout(timer);
+      worker?.terminate();
+      worker = undefined;
+      resolve();
+    },
+  };
+  terrainJob = job;
+  function finish() {
+    if (terrainJob !== job) return;
+    terrainJob = undefined;
+    job.stop();
+  }
+  async function start() {
+    await settleTerrainAtlas();
+    if (terrainJob !== job) return;
+    const { xs, zs } = continentAxes(compact);
+    const heights = terrainHeights(compact, xs.length * zs.length);
+    if (!heights) return finish();
+    const cols = xs.length - 1, rows = zs.length - 1;
+    worker = new Worker(new URL('./terrainGeometry.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<TerrainBuffers>) => {
+      if (terrainJob !== job) return;
+      if (validTerrainGrid(data, cols, rows)) preparedGrid = { compact, cols, rows, buffers: data };
+      finish();
+    };
+    worker.onerror = event => { event.preventDefault(); finish(); };
+    worker.onmessageerror = finish;
+    timer = setTimeout(finish, 4500);
+    // Transfer this quality tier alone. The original atlas still backs the
+    // pigment map, meadow margins, grove mask and synchronous fallback.
+    const request: TerrainRequest = {
+      xs, zs, heights: heights.slice(), terraces: getTerraces(), decks: getDeckCuts(),
+    };
+    worker.postMessage(request, [request.heights.buffer]);
+  }
+  void start().catch(finish);
+  return promise;
+}
+
+function takeTerrainPlane(compact: boolean) {
+  const ready = preparedGrid?.compact === compact ? preparedGrid : undefined;
+  cancelTerrainGeometry();
+  let geo: THREE.PlaneGeometry;
+  let masks: ReturnType<typeof terrainMasks>;
+  if (ready) {
+    geo = planeFromGrid(TERRAIN_W, TERRAIN_D, ready.cols, ready.rows, ready.buffers);
+    masks = ready.buffers;
+  } else {
+    const { xs, zs } = continentAxes(compact);
+    geo = terrainPlane(TERRAIN_W, TERRAIN_D, xs, zs,
+      terrainHeights(compact, xs.length * zs.length), visualContinentHeight);
+    masks = terrainMasks(geo.attributes.position.array as Float32Array);
+  }
+  geo.setAttribute('aCoast', new THREE.BufferAttribute(masks.coast, 1, true));
+  geo.setAttribute('aGorgeWetness', new THREE.BufferAttribute(masks.wetness, 1, true));
+  return geo;
+}
+
 export class MacroContinentTerrain {
   readonly group = new THREE.Group();
   private waterMat: THREE.ShaderMaterial;
@@ -735,20 +468,7 @@ export class MacroContinentTerrain {
     this.group.name = 'macro-continent';
 
     const dataTex = getContinentDataTexture();
-    const { xs, zs } = continentAxes(compact);
-    const geo = terrainPlane(TERRAIN_W, TERRAIN_D, xs, zs,
-      terrainHeights(compact, xs.length * zs.length), visualContinentHeight);
-    const pos = geo.attributes.position;
-    const coast = new Uint8Array(pos.count);
-    const wetness = new Uint8Array(pos.count);
-    const xyz = pos.array;
-    for (let i=0; i<pos.count; i++) {
-      const x = xyz[3*i], z = xyz[3*i+2];
-      coast[i] = Math.round(255*harborRockExposure(x,z));
-      wetness[i] = Math.round(255*gorgeRockWetness(x, xyz[3*i+1], z));
-    }
-    geo.setAttribute('aCoast', new THREE.BufferAttribute(coast,1,true));
-    geo.setAttribute('aGorgeWetness', new THREE.BufferAttribute(wetness,1,true));
+    const geo = takeTerrainPlane(compact);
 
     this.riverbed = compact || softwareRendering ? null : new PaintedRiverbed();
     const terrainMesh = new THREE.Mesh(geo, paintedGround(dataTex, TERRAIN_CX, TERRAIN_W, TERRAIN_D, WATER_LEVEL));
@@ -850,6 +570,9 @@ export class MacroContinentTerrain {
         }
         vec4 riverSample(vec2 p) {
           vec2 uv = (p-vec2(${TERRAIN_CX.toFixed(1)},0.))/vec2(${TERRAIN_W.toFixed(1)},${TERRAIN_D.toFixed(1)}) + .5;
+          // The atlas samples both endpoints. Align southern shoals to texel
+          // centres, fading in past the original grid so river cuts stay fixed.
+          uv += (0.5 - uv) * (smoothstep(410.0, 490.0, p.y) / ${S.toFixed(1)});
           return texture2D(uDataTex,clamp(uv,.002,.998));
         }
         float riverHeight(vec2 rg) {
@@ -861,7 +584,7 @@ export class MacroContinentTerrain {
         ${AIR}
         ${WATER_SURFACE_GLSL}
         ${PAINTED_WATER}
-        ${compact || softwareRendering ? '' : HARBOR_ATMOSPHERE_GLSL}
+        ${softwareRendering ? '' : HARBOR_ATMOSPHERE_GLSL}
         void main() {
           vec4 d = riverSample(vWorldPos.xz);
           float bedH = riverHeight(d.rg);
@@ -884,8 +607,8 @@ export class MacroContinentTerrain {
             #include <colorspace_fragment>
             return;
           }
-          vec2 slope = waterSlope(p, uTime, ${softwareRendering ? '0.0' : compact ? '0.32' : '0.92'});
-          if (uWetnessAmount > 0.20) slope += waterRainSlope(p, uTime, uWetnessAmount) * ${compact ? '0.52' : '1.0'};
+          vec2 slope = waterSlope(p, uTime, ${softwareRendering ? '0.0' : '0.92'});
+          if (uWetnessAmount > 0.20) slope += waterRainSlope(p, uTime, uWetnessAmount);
           vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
           vec3 V = normalize(cameraPosition - vWorldPos + vec3(0.0, 0.0001, 0.0));
           float NoV = clamp(dot(N, V), 0.001, 0.9999);
@@ -931,7 +654,7 @@ export class MacroContinentTerrain {
           // the same eye-to-surface column as the adjacent banks. Retain
           // the coastal sea spray independently of the valley fog.
           col = air(col,vWorldPos);
-          ${compact || softwareRendering ? '' : 'col = scatterHarborAir(col, cameraPosition, vWorldPos, L, uSunColor, uSunGlowWarmth);'}
+          ${softwareRendering ? '' : 'col = scatterHarborAir(col, cameraPosition, vWorldPos, L, uSunColor, uSunGlowWarmth);'}
 
           float edgeAlpha = smoothstep(0.0, 0.38, depth);
           float clarity = mix(0.66, 0.95, smoothstep(0.24, 2.8, depth));
@@ -1067,6 +790,8 @@ export class RidgeWaterfalls {
       const wfMat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
+        // Draw the inner wall before the outer wall for stable alpha blending.
+        forceSinglePass: false,
         side: THREE.DoubleSide,
         uniforms: { uTime: { value: idx * 2.1 } },
         vertexShader: wfVertex,
@@ -1689,16 +1414,24 @@ export class BossCombatArenas {
 
 /* =================================================== PineAndCrystalGroves */
 
+// The atlas baker remains synchronous. It consumes exactly the same random
+// draws as the interruptible procedural fallback, including rejected sites.
+function scatterGroves(compact:boolean, visibleGround:typeof sampleContinentHeight, record?:Uint8Array) {
+  const steps = scatterGroveSteps(compact, visibleGround, record);
+  while (!steps.next().done) { /* the baker only needs the completed mask */ }
+}
+
 /** Replay the same random draws for trees, bushes, rocks and later fireflies.
  * Only static site decisions are cached. Heights, path and camera clearances,
  * matrices and geometry are still built using the current world. */
-function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHeight, record?: Uint8Array) {
+function* scatterGroveSteps(compact: boolean, visibleGround: typeof sampleContinentHeight, record?: Uint8Array) {
   const rand = makeSeededRandom(99217);
   const treePositions: { x: number; y: number; z: number; s: number; yaw: number; leanX: number; leanZ: number }[] = [];
   const boulderPositions: { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = [];
   const crystalPositions: { x: number; y: number; z: number; s: number; rot: number }[] = [];
 
   const bosses = WORLD_ENEMIES.filter((e) => e.isBoss);
+  const camps = Object.values(ADVENTURE_CAMPS);
   const isClear = (x: number, z: number, extraBossR = 0): boolean => {
     for (const isl of WORLD_ISLANDS) {
       if (Math.hypot(x - isl.position[0], z - isl.position[2]) < (isl.kind === 'terrain' ? isl.size * 0.98 : 19)) {
@@ -1711,7 +1444,7 @@ function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHe
     for (const boss of bosses) {
       if (Math.hypot(x - boss.patrolCenter[0], z - boss.patrolCenter[2]) < 36 + extraBossR) return false;
     }
-    for (const camp of Object.values(ADVENTURE_CAMPS)) {
+    for (const camp of camps) {
       if (Math.hypot(x - camp.x, z - camp.z) < 35) return false;
     }
     for (const sanc of SANCTUARIES) {
@@ -1748,6 +1481,7 @@ function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHe
 
   const trials = groveTrials(compact);
   const baked = record ? undefined : groveMask(compact);
+  const stride = baked ? 32 : 4;
   function accept(index: number, test: (x:number,z:number)=>boolean, x: number, z: number) {
     const bit = 1 << (index & 7);
     const byte = index >>> 3;
@@ -1793,6 +1527,7 @@ function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHe
 
   const maxTrees = compact ? 220 : 560;
   for (let attempt = 0; attempt < trials.trees && treePositions.length < maxTrees; attempt += 1) {
+    if (attempt % stride === 0) yield;
     const x = -135 + rand() * 725;
     const z = -175 + rand() * 340;
     if (!accept(attempt, treeSite, x, z)) continue;
@@ -1818,6 +1553,7 @@ function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHe
   // Lush dense understory ferns, alpine shrubs & wildflowers carpeting forest floors & lakeside shores (ZERO sparse bare ground!)
   const maxBushes = compact ? 120 : 480;
   for (let attempt = 0; attempt < trials.bushes && bushPositions.length < maxBushes; attempt += 1) {
+    if (attempt % stride === 0) yield;
     const x = -120 + rand() * 680;
     const z = -155 + rand() * 310;
     if (!accept(trials.trees + attempt, bushSite, x, z)) continue;
@@ -1828,6 +1564,7 @@ function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHe
 
   // Grounded mossy granite field boulders (STRICT slope < 0.19 & deeply sunk into ground -> ZERO floating UFO rocks!)
   for (let attempt = 0; attempt < trials.stones && boulderPositions.length < 90; attempt += 1) {
+    if (attempt % stride === 0) yield;
     const x = -115 + rand() * 680;
     const z = -140 + rand() * 285;
     if (!accept(trials.trees + trials.bushes + attempt, stoneSite, x, z)) continue;
@@ -1845,6 +1582,16 @@ function scatterGroves(compact: boolean, visibleGround: typeof sampleContinentHe
   return { treePositions, oakPositions, crystalPositions, boulderPositions, bushPositions, rand, isClear, showcaseKeepClear };
 }
 
+const DEFER_GROVES = Symbol('defer grove construction');
+type GroveInputs = [
+  softwareRendering?: boolean,
+  views?: readonly {position:THREE.Vector3;lookAt:THREE.Vector3}[],
+  visibleGround?: typeof sampleContinentHeight,
+  entrances?: readonly {entryX:number; entryZ:number; entryYaw:number}[],
+  screensRoom?: (x:number,z:number,scale:number)=>boolean,
+];
+type GroveResource = THREE.Material | THREE.BufferGeometry | THREE.InstancedMesh | THREE.BatchedMesh;
+
 /**
  * Instanced botanical forests of towering drooping spruces, autumn larches, gnarled broadleaf oaks,
  * deeply grounded mossy granite boulders, and volcanic crags.
@@ -1853,6 +1600,7 @@ export class PineAndCrystalGroves {
   readonly crownDepth = createCrownDepthMaterial();
   readonly group = new THREE.Group();
   private readonly crowns: { x:number; z:number; y:number; s:number }[] = [];
+  get meadowCanopies(): readonly {x:number;z:number;s:number}[] { return this.crowns; }
 
   // The entrance to a large town may have thousands of distant trees.
   // Index ground contacts once, separately from the camera's canopy sweep.
@@ -2009,24 +1757,57 @@ export class PineAndCrystalGroves {
     }
     return false;
   }
-  private fireflyMat: THREE.ShaderMaterial;
-  private readonly fireflies: THREE.Points;
+  private fireflyMat!: THREE.ShaderMaterial;
+  private fireflies!: THREE.Points;
   private readonly groveProps: { mesh: THREE.Object3D; bounds: THREE.Sphere }[] = [];
   private readonly coniferCards: THREE.BufferGeometry[] = [];
   private readonly coniferBatches: { trunk: THREE.InstancedMesh; crowns: THREE.InstancedMesh[]; bounds: THREE.Sphere }[] = [];
   private readonly weatherUniforms = { uTreeFrost: { value: 0 }, uTreeWet: { value: 0 } };
-  private readonly clonedMats: THREE.Material[] = [];
+  // Tiles share trunks, crown geometry and materials. A partial build also
+  // owns geometry with no attached mesh yet, including the unused LOD.
+  private readonly resources = new Set<GroveResource>([this.crownDepth]);
   private clock = 0;
   private reduceMotion = false;
 
-  constructor(softwareRendering = false, views: readonly {position:THREE.Vector3;lookAt:THREE.Vector3}[] = [],
-    visibleGround = sampleContinentHeight,
-    entrances: readonly {entryX:number; entryZ:number; entryYaw:number}[] = [],
-    screensRoom?: (x:number,z:number,scale:number)=>boolean) {
+  private own<T extends GroveResource>(resource:T):T {
+    this.resources.add(resource);
+    return resource;
+  }
+
+  private release(resource:GroveResource) {
+    if (this.resources.delete(resource)) resource.dispose();
+  }
+
+  constructor(...args: GroveInputs | [typeof DEFER_GROVES]) {
     this.group.name = 'macro-groves';
+    if (args[0] === DEFER_GROVES) return;
+    const steps = this.populate(...args);
+    while (!steps.next().done) { /* synchronous CPU and preview callers */ }
+  }
+
+  static *assemble(...args:GroveInputs):Generator<void,PineAndCrystalGroves> {
+    const groves = new PineAndCrystalGroves(DEFER_GROVES);
+    return yield* groves.populate(...args);
+  }
+
+  private *populate(...args:GroveInputs):Generator<void,PineAndCrystalGroves> {
+    let complete = false;
+    try {
+      yield;
+      yield* this.build(...args);
+      complete = true;
+      return this;
+    } finally {
+      if (!complete) this.dispose();
+    }
+  }
+
+  private *build(...[softwareRendering=false,views=[],visibleGround=sampleContinentHeight,
+    entrances=[],screensRoom]:GroveInputs):Generator<void> {
     const compact = softwareRendering;
     const { treePositions, oakPositions, crystalPositions, boulderPositions, bushPositions, rand,
-      isClear, showcaseKeepClear } = scatterGroves(compact, visibleGround);
+      isClear, showcaseKeepClear } = yield* scatterGroveSteps(compact, visibleGround);
+    yield;
 
     // Curated hero botanical tree groves framing EVERY showcase vista (`REF 01 / 02 / 08 / 14 / 20 / 21`!)
     const curatedSpruces: [number, number, number][] = [
@@ -2068,7 +1849,8 @@ export class PineAndCrystalGroves {
       // REF 12 / REF 21 Tide Gothic Citadel flanking conifers strictly OUTSIDE center storm bastion & lightning sightline!
       [414, -76, 1.44], [426, -86, 1.48], [510, -80, 1.48], [520, -72, 1.40], [428, -98, 1.38], [506, -96, 1.40],
     ];
-    for (const [tx, tz, sc] of curatedSpruces) {
+    for (const [i,[tx, tz, sc]] of curatedSpruces.entries()) {
+      if ((i & 15) === 0) yield;
       const ty = sampleContinentHeight(tx, tz);
       if (ty < WATER_LEVEL + 0.55) continue;
       treePositions.push({
@@ -2172,10 +1954,12 @@ export class PineAndCrystalGroves {
     // Move conflicting stems to the perimeter without reducing either tree
     // batch or changing the random sequence of the rest of the forest.
     const forest = [...treePositions,...oakPositions];
-    for (const plant of forest) {
+    for (const [i,plant] of forest.entries()) {
+      if ((i & 7) === 0) yield;
       if (overPath(plant.x,plant.z,plant.s)) {
         const fromDoor = screensDoor(plant.x,plant.z,plant.s) || screensRoom?.(plant.x,plant.z,plant.s);
         for (let n=0;n<180;n++) {
+          if ((n & 7) === 0) yield;
           const angle = plant.yaw+n*2.399963;
           const x=plant.x+Math.cos(angle)*(9+n*.24), z=plant.z+Math.sin(angle)*(9+n*.24);
           if (overPath(x,z,plant.s) || !isClear(x,z) || sampleSlope(x,z)>.37) continue;
@@ -2197,6 +1981,7 @@ export class PineAndCrystalGroves {
         const onPath = approachWidth > 6 && dz > 0 && dz < 33 && Math.abs(dx) < approachWidth;
         if (!onPath && dx*dx+dz*dz >= clear*clear) continue;
         for (let n=0;n<96;n++) {
+          if ((n & 7) === 0) yield;
           const angle = Math.atan2(dz,dx)+n*2.399963;
           const x = site.x+Math.cos(angle)*(clear+n*0.09);
           const z = site.z+Math.sin(angle)*(clear+n*0.09);
@@ -2215,9 +2000,11 @@ export class PineAndCrystalGroves {
     // the shelterbelts. A separate seed leaves every old grove untouched.
     const outerRand = makeSeededRandom(810653);
     for (const site of RIDGE_SITES) {
+      yield;
       const coast = !!site.shore;
       const count = coast ? 4 : 8;
       for (let k=0; k<count; k++) {
+        if (k > 0 && (k&1) === 0) yield;
         const flank = k%2 ? 1 : -1;
         const turn = site.yaw + flank*(.89+outerRand()*1.07);
         const distance = coast ? 9.5+outerRand()*5 : 11.5+outerRand()*10;
@@ -2260,21 +2047,51 @@ export class PineAndCrystalGroves {
     // the terraces and leave open sight lines at every gate and trail.
     for(const sign of [-1,1]) {
       for(const dx of [-118,-101,-78,-48,-14,2,36,77,91,109]) {
+        yield;
         copse(-331+dx,124+sign*(83+4*Math.sin(dx)),sign<0 && dx<0,1.14);
       }
-      for(const dz of [-64,-38,34,59])copse(-331+sign*131,124+dz,false,1.16);
+      for(const dz of [-64,-38,34,59]) {
+        yield;
+        copse(-331+sign*131,124+dz,false,1.16);
+      }
       for(const dx of [14,30,51,83,97,124,135]) {
+        yield;
         copse(747+sign*dx,-231+Math.cos(dx)*5,true,1.45);
         if(dx>27)copse(747+sign*dx,20+Math.sin(dx)*6,true,1.25);
       }
-      for(const z of [-213,-181,-143,-112,-94,-48,-12,9])copse(747+sign*144,z,true,1.23);
+      for(const z of [-213,-181,-143,-112,-94,-48,-12,9]) {
+        yield;
+        copse(747+sign*144,z,true,1.23);
+      }
     }
     // Group the new trees in small stands above the snow line and along
     // the outer coves. Reuse the instanced forest tiles and trunk index.
     // The thinning pass keeps identical first trees on compact devices.
     const farRand=makeSeededRandom(174155);
-    const stand=(cx:number,cz:number,count:number,scale:number)=>{
+    // Only the final stands test neighbouring stems. Index the already
+    // relocated positions, then add each accepted candidate in seed order.
+    const bands = new Map<number,{x:number;z:number;gap:number}[]>();
+    const indexStem = (x:number,z:number,gap:number) => {
+      const key=Math.floor(x/8);
+      const band=bands.get(key);
+      if (band) band.push({x,z,gap});
+      else bands.set(key,[{x,z,gap}]);
+    };
+    const hasNeighbour = (x:number,z:number) => {
+      const last=Math.floor((x+2.5)/8);
+      for(let key=Math.floor((x-2.5)/8);key<=last;key++){
+        const band=bands.get(key);
+        if(!band)continue;
+        for(const t of band)if(Math.abs(t.x-x)<t.gap && Math.abs(t.z-z)<t.gap)return true;
+      }
+      return false;
+    };
+    yield;
+    for(const t of treePositions)indexStem(t.x,t.z,2.1);
+    for(const t of oakPositions)indexStem(t.x,t.z,2.5);
+    function* stand(cx:number,cz:number,count:number,scale:number) {
       for(let i=0;i<count;i++){
+        if((i&3)===0)yield;
         const phase=farRand()*Math.PI*2;
         const r=2+Math.sqrt(farRand())*Math.sqrt(count)*4.4;
         const x=cx+Math.sin(phase)*r, z=cz+Math.cos(phase)*r;
@@ -2285,26 +2102,27 @@ export class PineAndCrystalGroves {
         if(y<WATER_LEVEL+1.25||y>138)continue;
         if(Math.abs(visibleGround(x+1,z)-visibleGround(x-1,z))>1.59||
            Math.abs(visibleGround(x,z+1)-visibleGround(x,z-1))>1.59)continue;
-        if(treePositions.some(t=>Math.abs(t.x-x)<2.1 && Math.abs(t.z-z)<2.1)
-          || oakPositions.some(t=>Math.abs(t.x-x)<2.5 && Math.abs(t.z-z)<2.5))continue;
+        if(hasNeighbour(x,z))continue;
+        indexStem(x,z,z<0?2.1:2.5);
         if(z<0)treePositions.push({x,z,y:y-.14,s,yaw:phase,leanX:.03*Math.cos(phase),leanZ:.041});
         else oakPositions.push({x,z,y:y-.09,s,yaw:phase});
       }
-    };
+    }
     for(const site of FAR_SITES) {
       const sign=Math.sign(site.z);
       for(const side of [-1,1]){
-        stand(site.x+side*32,site.z+sign*12,13,1.09);
-        stand(site.x+side*23,site.z-sign*29,8,.92);
-        stand(site.x+side*53,site.z-sign*71,10,.83);
+        yield* stand(site.x+side*32,site.z+sign*12,13,1.09);
+        yield* stand(site.x+side*23,site.z-sign*29,8,.92);
+        yield* stand(site.x+side*53,site.z-sign*71,10,.83);
       }
     }
     for(const [x,z] of [[-327,-553],[-265,-482],[-179,-575],[-132,-527],[284,-471],
       [756,-493],[801,-437],[-453,504],[-325,547],[-182,508],[-156,539],[20,620],
       [35,629],[138,556],[188,625],[276,598],[388,550],[527,582],[713,607],[859,572]]) {
-      stand(x,z,12,1.01);
+      yield* stand(x,z,12,1.01);
     }
     this.crowns.push(...treePositions,...oakPositions);
+    yield;
 
     // Three oblique headland ribs, with broken slabs below their exposed ends.
     // The pointed feet extend below the terrain, including at the waterline.
@@ -2335,6 +2153,16 @@ export class PineAndCrystalGroves {
       this.groveProps.push({ mesh, bounds: source.boundingSphere! });
       buckets[sector].add(mesh);
     };
+    const instances = (geometry:THREE.BufferGeometry, material:THREE.Material, count:number) =>
+      this.own(new THREE.InstancedMesh(geometry,material,count));
+    const plant = (source:THREE.InstancedMesh, side:number, distant?:THREE.BufferGeometry) => {
+      const result = groveTiles(source,side,distant);
+      if (result.tiles[0] !== source) {
+        this.release(source);
+        for (const tile of result.tiles) this.own(tile);
+      }
+      return result;
+    };
 
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -2344,19 +2172,22 @@ export class PineAndCrystalGroves {
     const tint = new THREE.Color();
 
     // AAA Botanical Towering Drooping Alpine Spruces & Autumn Larches (replaces cartoon stacked cones!)
-    const spruceGeos = buildAlpineSpruceGeometry(compact);
-    this.coniferCards.push(spruceGeos.foliage);
-    // spruceCrown uses the same seeded distant branches for both compact
-    // levels. Share that geometry instead of uploading identical buffers.
+    const spruceGeos = yield* alpineSpruceSteps(compact);
+    this.own(spruceGeos.trunk);
+    this.coniferCards.push(this.own(spruceGeos.foliage));
+    yield;
+    // The distant LOD uses the same seeded compact sprays. Its trunk is
+    // already supplied by the full mesh, so only build the cards here.
     if (!compact) {
-      const lod = buildAlpineSpruceGeometry(true);
-      lod.trunk.dispose();
-      this.coniferCards.push(lod.foliage);
+      this.coniferCards.push(this.own(yield* spruceCrownSteps(true,false)));
+      yield;
     }
-    const barkMat = createBarkMaterial();
-    const spruceLeafMat = createCrownMaterial(0xffffff, true);
+    const barkMat = this.own(rootMaterial(createBarkMaterial()));
+    // PCF skips trunks. VSM can draw the original receiver tiles as depth.
+    const barkDepth = this.own(rootMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })));
+    const spruceLeafMat = this.own(createCrownMaterial(0xffffff, true));
     const { crownDepth } = this;
-    this.clonedMats.push(barkMat, spruceLeafMat, crownDepth);
+    yield;
 
     const treeTiles = new Map<string, typeof treePositions>();
     for (const tree of treePositions) {
@@ -2365,10 +2196,11 @@ export class PineAndCrystalGroves {
       if (list) list.push(tree);
       else treeTiles.set(key, [tree]);
     }
-    treeTiles.forEach((list) => {
+    for (const list of treeTiles.values()) {
+      yield;
       const secIdx = sectorOf(list[0].x);
-      const trunkInst = new THREE.InstancedMesh(spruceGeos.trunk, barkMat, list.length);
-      const leafInst = new THREE.InstancedMesh(spruceGeos.foliage, spruceLeafMat, list.length);
+      const trunkInst = instances(spruceGeos.trunk, barkMat, list.length);
+      const leafInst = instances(spruceGeos.foliage, spruceLeafMat, list.length);
       trunkInst.castShadow = false;
       trunkInst.receiveShadow = !softwareRendering;
       leafInst.customDepthMaterial = crownDepth;
@@ -2404,19 +2236,24 @@ export class PineAndCrystalGroves {
       if (leafInst.instanceColor) leafInst.instanceColor.needsUpdate = true;
       // These are already 68 m tiles. Keep the original object referenced
       // by the LOD scheduler and register it for both cameras' packed draws.
-      groveTiles(trunkInst, Infinity);
+      trunkInst.customDepthMaterial = barkDepth;
+      yield* fitGroveRoots(trunkInst, visibleGround);
+      plant(trunkInst, Infinity);
       // Split dense stands into quadrants. Sparse stands gain little from
       // the extra draws, especially with the distant needle cards.
-      const { bounds, tiles } = groveTiles(leafInst, list.length < 8 ? 68 : 34, this.coniferCards[1]);
+      const { bounds, tiles } = plant(leafInst, list.length < 8 ? 68 : 34, this.coniferCards[1]);
       this.coniferBatches.push({ trunk: trunkInst, crowns: tiles, bounds });
       buckets[secIdx].add(trunkInst, ...tiles);
-    });
+    }
+    yield;
 
     // AAA Gnarled Broadleaf Meadow Oaks (`REF 05 / REF 20 / REF 21`!)
     if (oakPositions.length > 0) {
-      const oakGeos = buildBroadleafTreeGeometry(compact);
-      const oakLeafMat = createCrownMaterial(0xffffff, true);
-      this.clonedMats.push(oakLeafMat);
+      const oakGeos = yield* broadleafTreeSteps(compact);
+      this.own(oakGeos.trunk);
+      this.own(oakGeos.foliage);
+      yield;
+      const oakLeafMat = this.own(createCrownMaterial(0xffffff, true));
       // A sector spans hundreds of metres. Its old single bounding sphere
       // submitted every leaf, including whole stands behind the camera.
       const oakTiles = new Map<string, typeof oakPositions>();
@@ -2426,10 +2263,11 @@ export class PineAndCrystalGroves {
         if(row)row.push(tree);
         else oakTiles.set(key,[tree]);
       }
-      oakTiles.forEach(list => {
+      for (const list of oakTiles.values()) {
+        yield;
         const secIdx=sectorOf(list[0].x);
-        const trunkInst = new THREE.InstancedMesh(oakGeos.trunk, barkMat, list.length);
-        const leafInst = new THREE.InstancedMesh(oakGeos.foliage, oakLeafMat, list.length);
+        const trunkInst = instances(oakGeos.trunk, barkMat, list.length);
+        const leafInst = instances(oakGeos.foliage, oakLeafMat, list.length);
         leafInst.customDepthMaterial = crownDepth;
         leafInst.castShadow = leafInst.receiveShadow = !softwareRendering;
         list.forEach((o, i) => {
@@ -2443,10 +2281,13 @@ export class PineAndCrystalGroves {
         });
         trunkInst.instanceMatrix.needsUpdate = true;
         leafInst.instanceMatrix.needsUpdate = true;
-        groveTiles(trunkInst, Infinity);
-        buckets[secIdx].add(trunkInst, ...groveTiles(leafInst, 24).tiles);
-      });
+        trunkInst.customDepthMaterial = barkDepth;
+        yield* fitGroveRoots(trunkInst, visibleGround);
+        plant(trunkInst, Infinity);
+        buckets[secIdx].add(trunkInst, ...plant(leafInst, 24).tiles);
+      }
     }
+    yield;
 
     // Group undergrowth for per-camera culling while retaining the original
     // sector's distance gate, even in compact mode.
@@ -2474,7 +2315,8 @@ export class PineAndCrystalGroves {
       [197.5, 214.0, 0.85], [198.2, 220.5, 0.92], [204.2, 222.5, 0.78], [205.4, 212.6, 0.72],
       [-58, 178, 1.05], [-52, 182, 1.12], [-44, 176, 1.08],
     ];
-    for (const [bx, bz, bs] of curatedBushes) {
+    for (const [i,[bx, bz, bs]] of curatedBushes.entries()) {
+      if ((i&15)===0) yield;
       const by = visibleGround(bx, bz);
       if (by > WATER_LEVEL + 0.1) {
         bushPositions.push({ x: bx, y: by, z: bz, s: bs, yaw: (bx * 1.1 + bz * 0.7) % (Math.PI * 2), tintIdx: Math.abs(Math.round(bx)) % 5 });
@@ -2487,10 +2329,12 @@ export class PineAndCrystalGroves {
       HERO_PAVING.some(site=>(site.x-x)**2+(site.z-z)**2 < (site.radius+r)**2) ||
       x<-130+r && x>-164-r && Math.abs(z-10)<15+r ||
       (x-LAKE_HALL.x)**2+(z-LAKE_AXIS)**2 < (9+r)**2 || screensDoor(x,z,r/5.3);
-    for(const prop of [...bushPositions,...boulderPositions,...crystalPositions]){
+    for(const [index,prop] of [...bushPositions,...boulderPositions,...crystalPositions].entries()){
+      if((index&31)===0)yield;
       const size='s' in prop ? prop.s*1.85 : Math.max(prop.sx,prop.sz)*1.25;
       if(!onMasonry(prop.x,prop.z,size))continue;
       for(let i=0;i<160;i++){
+        if((i&7)===0)yield;
         const theta=2.399963*i+prop.x*.72;
         const radius=4+Math.sqrt(i)*3.4;
         const x=prop.x+Math.cos(theta)*radius,z=prop.z+Math.sin(theta)*radius;
@@ -2503,19 +2347,22 @@ export class PineAndCrystalGroves {
       }
     }
     if (bushPositions.length > 0) {
-      const bushGeo = buildUnderstoryBushGeometry(compact);
-      const bushMat = createBotanicalFoliageMaterial({
+      yield;
+      const bushGeo = this.own(buildUnderstoryBushGeometry(compact));
+      yield;
+      const bushMat = this.own(createBotanicalFoliageMaterial({
         kind: 'fern',
         weatherReactive: true,
-      });
-      this.clonedMats.push(bushMat);
+      }));
       const bushPalette = ['#7ab85c', '#8ec46a', '#68a662', '#a0c464', '#609854'];
       const bushesBySector: (typeof bushPositions)[] = [[], [], []];
       bushPositions.forEach((b) => bushesBySector[sectorOf(b.x)].push(b));
-      bushesBySector.forEach((list, secIdx) => {
-        if (list.length === 0) return;
-        const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, list.length);
-        list.forEach((b, i) => {
+      for (const [secIdx,list] of bushesBySector.entries()) {
+        if (list.length === 0) continue;
+        yield;
+        const bushInst = instances(bushGeo, bushMat, list.length);
+        for (const [i,b] of list.entries()) {
+          if ((i&63)===0) yield;
           euler.set(0, b.yaw, 0);
           q.setFromEuler(euler);
           s.set(b.s, b.s * 0.85, b.s);
@@ -2524,35 +2371,40 @@ export class PineAndCrystalGroves {
           bushInst.setMatrixAt(i, m);
           tint.set(bushPalette[b.tintIdx % bushPalette.length]);
           bushInst.setColorAt(i, tint);
-        });
+        }
         bushInst.instanceMatrix.needsUpdate = true;
         if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
-        const { bounds, tiles } = groveTiles(bushInst, 68);
+        yield;
+        const { bounds, tiles } = plant(bushInst, 68);
         const patch = new THREE.Group();
         patch.add(...tiles);
         this.groveProps.push({ mesh: patch, bounds });
         buckets[secIdx].add(patch);
-      });
+      }
     }
 
     // Merge independently kneaded rocks per region so frustum culling and draw counts stay regional.
     if (boulderPositions.length || coastalRocks.length) {
-      const material = createMossStoneMaterial();
-      this.clonedMats.push(material);
+      yield;
+      const material = this.own(createMossStoneMaterial());
       const regions: THREE.BufferGeometry[][] = [[], [], []];
-      boulderPositions.forEach(({x, y, z, sx, sy, sz, yaw}, index) => {
+      for (const [index,{x, y, z, sx, sy, sz, yaw}] of boulderPositions.entries()) {
+        yield;
         if (sy > .63) this.stoneBounds.push({x,z,y,radius:Math.max(sx,sz)*.88,top:y+sy});
         const seed = index * 397 + 67;
-        const stone = createBoulder(sx, seed);
+        const stone = this.own(yield* createBoulderSteps(sx, seed));
+        yield;
         stone.scale(1, sy / sx, sz / sx);
         stone.rotateY(yaw);
         stone.translate(x, y + sy * 0.05, z);
         paintSolid(stone, stone.userData.boulderTint, { scale: 0.9 / sx + 0.5, moss: 0.4, seed });
         regions[sectorOf(x)].push(stone);
-      });
+      }
       for (const [i,[x,z,sx,sy,sz]] of coastalRocks.entries()) {
+        yield;
         const seed = 17 + i * 37;
         const {rock,shades,tint} = createShoreSlab(sx,seed);
+        this.own(rock);
         rock.scale(1,sy/sx,sz/sx);
         rock.rotateY(.24 + .34 * Math.sin(x + z));
         const base = sampleContinentHeight(x,z) - .1*sy;
@@ -2563,26 +2415,28 @@ export class PineAndCrystalGroves {
         shades.forEach((s,j) => color.setXYZ(j,s*color.getX(j),s*color.getY(j),s*color.getZ(j)));
         regions[sectorOf(x)].push(rock);
       }
-      regions.forEach((stones, sector) => {
-        if (!stones.length) return;
-        const mesh = batchStones(stones, material);
+      for (const [sector,stones] of regions.entries()) {
+        if (!stones.length) continue;
+        yield;
+        const mesh = this.own(yield* batchStoneSteps(stones, material));
         mesh.name = 'field-boulders';
         mesh.castShadow = mesh.receiveShadow = !softwareRendering;
         addProp(sector,mesh);
-        stones.forEach(stone => stone.dispose());
-      });
+        for (const stone of stones) this.release(stone);
+        stones.length = 0;
+      }
     }
 
     // Volcanic Basalt Outcrop Crags in Sector III Highlands (replaces cartoon cyan spikes in Tide storm vista!)
     if (crystalPositions.length > 0) {
-      const basaltMat = createAaaMaterial({
+      yield;
+      const basaltMat = this.own(createAaaMaterial({
         kind: 'darkBasalt',
         color: '#6b5c58',
         mossStrength: 0.14,
-      });
-      this.clonedMats.push(basaltMat);
-      const cragGeo = new THREE.CylinderGeometry(0.18, 0.95, 3.8, softwareRendering ? 5 : 7);
-      const crysMesh = new THREE.InstancedMesh(cragGeo, basaltMat, crystalPositions.length * 3);
+      }));
+      const cragGeo = this.own(windCrags(basaltMat, softwareRendering, crystalPositions));
+      const crysMesh = instances(cragGeo, basaltMat, crystalPositions.length * 3);
       crysMesh.castShadow = false;
       let idx = 0;
       crystalPositions.forEach((c) => {
@@ -2601,14 +2455,17 @@ export class PineAndCrystalGroves {
       });
       crysMesh.instanceMatrix.needsUpdate = true;
       crysMesh.computeBoundingSphere();
+      registerWindCrags(crysMesh);
       addProp(2,crysMesh);
     }
 
-    for(const tree of this.crowns) {
+    for(const [i,tree] of this.crowns.entries()) {
+      if ((i&63)===0) yield;
       this.indexObstacle(tree.x,tree.z,.49*tree.s,tree.y+17*tree.s);
       this.indexCrown(tree);
     }
     for(let i=0;i<this.stoneBounds.length;i++) {
+      if ((i&63)===0) yield;
       const o=this.stoneBounds[i];
       this.indexObstacle(o.x,o.z,o.radius,o.top);
       this.indexStone(o,i);
@@ -2619,16 +2476,18 @@ export class PineAndCrystalGroves {
     const fPos = new Float32Array(fireflyCount * 3);
     const fPhase = new Float32Array(fireflyCount);
     for (let i = 0; i < fireflyCount; i += 1) {
+      if ((i&15)===0) yield;
       const x = -90 + rand() * 640;
       const z = -120 + rand() * 240;
       const y = Math.max(2, sampleContinentHeight(x, z)) + 2.5 + rand() * 18;
       fPos.set([x, y, z], i * 3);
       fPhase[i] = rand() * Math.PI * 2;
     }
-    const fGeo = new THREE.BufferGeometry();
+    yield;
+    const fGeo = this.own(new THREE.BufferGeometry());
     fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
     fGeo.setAttribute('aPhase', new THREE.BufferAttribute(fPhase, 1));
-    this.fireflyMat = new THREE.ShaderMaterial({
+    this.fireflyMat = this.own(new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -2655,7 +2514,7 @@ export class PineAndCrystalGroves {
           gl_FragColor = vec4(vec3(1.0, 0.78, 0.34) * 1.35, t.a * vAlpha * 0.72);
         }
       `,
-    });
+    }));
     this.fireflies = new THREE.Points(fGeo, this.fireflyMat);
     this.group.add(this.fireflies);
   }
@@ -2697,26 +2556,45 @@ export class PineAndCrystalGroves {
   }
 
   dispose(): void {
-    for (const m of this.clonedMats) m.dispose();
-    this.clonedMats.length = 0;
-    for (const {mesh} of this.groveProps) if (mesh instanceof THREE.BatchedMesh) {
-      mesh.removeFromParent();
-      mesh.dispose();
-    }
-    const usedCards = new Set(this.coniferBatches.flatMap(({ crowns }) => crowns.map(crown => crown.geometry)));
-    for (const geometry of this.coniferCards) if (!usedCards.has(geometry)) geometry.dispose();
-    disposeSubtree(this.group);
+    // BatchedMesh releases its own copied geometry and textures. Shared
+    // templates and each InstancedMesh are separate, single owners here.
+    for (const resource of this.resources) resource.dispose();
+    this.resources.clear();
+    this.group.clear();
+    this.group.removeFromParent();
+    this.groveProps.length = this.coniferCards.length = this.coniferBatches.length = 0;
+    this.crowns.length = this.stoneBounds.length = this.stoneHits.length = 0;
+    this.crownGrid.clear();
+    this.obstacles.clear();
+    this.stoneGrid.clear();
   }
 }
 
 /* =================================================== MacroHeroLandmarks */
 
-/** The summit beacon and the two teaching groves retain their original ground anchors. */
+// Standalone callers can build the landmark set without a terrain mesh.
+// Recreate only the grid knots touched by the two groves.
+function defaultGroveGround() {
+  const { xs, zs } = continentAxes(false);
+  const cache = new Map<number, number>();
+  const x = (i: number) => xs[i % xs.length], z = (i: number) => zs[Math.floor(i / xs.length)];
+  return gridSampler(xs.length - 1, zs.length - 1, {
+    getX: i => Math.fround(x(i)), getZ: i => Math.fround(z(i)),
+    getY: i => {
+      if (!cache.has(i)) cache.set(i, Math.fround(visualContinentHeight(x(i), z(i))));
+      return cache.get(i)!;
+    },
+  }, sampleContinentHeight);
+}
+
+/** The beacon and both meadow elders retain their original map anchors. */
 export class MacroHeroLandmarks {
   readonly group = new THREE.Group();
+  readonly surface: GroveSurface;
   private readonly items: Array<{ obj: THREE.Object3D; x: number; y: number; z: number; radius: number }> = [];
 
-  constructor() {
+  constructor(ground: (x: number, z: number) => number = defaultGroveGround()) {
+    this.surface = new GroveSurface(ground);
     this.group.name = 'macro-hero-landmarks';
 
     const { x: cx, z: cz, scale: sc } = SUMMIT;
@@ -2728,11 +2606,9 @@ export class MacroHeroLandmarks {
     this.group.add(citadel);
     this.items.push({ obj: citadel, x: cx, y: cy + 16 * sc, z: cz, radius: 26 * sc });
 
-    // Share the painted crown, branches and hanging books between groves.
-    const tree = buildKnowledgeTree();
     for (const [tx, tz, scale] of ECHO_TREE_GROVES) {
-      const ty = sampleContinentHeight(tx, tz) - 0.35;
-      const grove = tree.clone();
+      const ty = ground(tx, tz) - .35;
+      const grove = buildMeadowElder(tx, ty, tz, scale, ground, this.surface);
       grove.position.set(tx, ty, tz);
       grove.scale.setScalar(scale);
       this.group.add(grove);
@@ -2749,6 +2625,7 @@ export class MacroHeroLandmarks {
 
   dispose(): void {
     this.items.length = 0;
+    this.surface.clear();
     disposeSubtree(this.group);
   }
 }

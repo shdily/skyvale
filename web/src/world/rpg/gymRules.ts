@@ -133,7 +133,7 @@ const leafRule: GymRule = {
 const emberRule: GymRule = {
   id: 'ember',
   label: '锻台灼热',
-  desc: '双方出战宠物每回合结束受到最大体力 5% 的灼烧伤害；禁止使用潮系伙伴。',
+  desc: '每 2.5 秒，双方出战伙伴受到最大体力 5% 的灼烧伤害。禁止使用潮系伙伴。',
   bannedElements: ['潮'],
   banNote: '禁止使用潮系伙伴',
   onTurnEnd: () => [
@@ -146,7 +146,7 @@ const emberRule: GymRule = {
 const silkRule: GymRule = {
   id: 'silk',
   label: '丝网陷阱',
-  desc: '速度降低 15%。从第 5 回合起，每隔一回合缠住最慢的伙伴一次。队伍需包含至少一只风系伙伴。',
+  desc: '速度降低 15%。第 12.5 秒起，每 5 秒缠住最慢的伙伴 0.6 秒。队伍需包含至少一只风系伙伴。',
   requiredElement: '风',
   requireNote: '请将至少一只风系伙伴排进队伍前三位',
   playerSpeedScale: () => 0.85,
@@ -159,7 +159,7 @@ const silkRule: GymRule = {
 const galeRule: GymRule = {
   id: 'gale',
   label: '乱流场地',
-  desc: '不定时横风每 3 回合来袭，随机把一只伙伴吹向边缘悬崖（受最大体力 12% 伤害）；禁止携带持有道具。',
+  desc: '横风每 7.5 秒来袭，随机一只伙伴受到最大体力 12% 的伤害。场内禁用道具。',
   flags: { noItems: true },
   onTurnStart: (ctx) => ctx.turn % 3 === 0
     ? [{ kind: 'damage', target: 'player-random', pct: 0.12, text: '横风呼啸，一只伙伴被吹向边缘悬崖' }]
@@ -170,7 +170,7 @@ const galeRule: GymRule = {
 const sandRule: GymRule = {
   id: 'sand',
   label: '流沙场地',
-  desc: '每 3 回合流沙随机塌陷，一只伙伴陷入其中速度减半；沙暴弥漫干扰攻击，造成的伤害 -10%。',
+  desc: '每 7.5 秒流沙塌陷，随机一只伙伴减速 35%，持续 2.5 秒。沙暴使我方伤害降低 10%。',
   playerDamageScale: () => 0.9,
   onTurnStart: (ctx) => ctx.turn % 3 === 0
     ? [
@@ -193,7 +193,7 @@ const stoneRule: GymRule = {
 const frostRule: GymRule = {
   id: 'frost',
   label: '深冻结冰',
-  desc: '冰镜场地每 4 回合冻结一块地面，随机一只伙伴被冻住无法行动；禁止使用风系伙伴。',
+  desc: '冰镜场地每 10 秒随机冻住一只伙伴 0.6 秒。禁止使用风系伙伴。',
   bannedElements: ['风'],
   banNote: '禁止使用风系伙伴',
   onTurnStart: (ctx) => ctx.turn % 4 === 0

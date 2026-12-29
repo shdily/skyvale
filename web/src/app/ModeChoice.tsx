@@ -33,3 +33,18 @@ export function ModeChoice() {
     </nav>
   </main>;
 }
+
+/** A broken bookmark is not a request to load the study application. */
+export function MissingRoute() {
+  return <main className="journey-start" aria-label="找不到页面">
+    <header>
+      <span>{BRAND.en} · 404</span>
+      <h1>找不到页面</h1>
+      <p>请检查链接，或从启程页重新出发。</p>
+    </header>
+    <nav aria-label="旅程入口">
+      <a className="journey-mode" href="#/world" data-mode="adventure">进入冒险</a>
+      <a className="journey-mode" href="#/start">返回启程页</a>
+    </nav>
+  </main>;
+}

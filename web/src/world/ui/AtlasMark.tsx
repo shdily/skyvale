@@ -9,6 +9,7 @@ const rose = 'M32 4 36 7A25.3 25.3 0 0 1 57 28L60 32 57 36A25.3 25.3 0 0 1 36 57
 const settings = {
   view: [rose, '#41b3b0', '#157579', '#084458'],
   sky: ['M32 4 43 11 58 14 55 33 47 43 45 50 32 60 19 50 17 43 9 33 6 14 21 11Z', '#7fbee6', '#3b689c', '#203964'],
+  cloud: ['M32 4 40 10 52 12 54 24 60 32 54 40 52 52 40 54 32 60 24 54 12 52 10 40 4 32 10 24 12 12 24 10Z', '#beb8f5', '#6556a0', '#382b64'],
   hall: ['M32 4 40 7H48L57 16V48L48 57H40L32 60 24 57H16L7 48V16L16 7H24Z', '#e7a256', '#ad5633', '#752e24'],
   camp: ['M32 4Q41 11 57 11V32Q57 49 32 60 7 49 7 32V11Q23 11 32 4Z', '#62b98b', '#167763', '#084942'],
   gate: ['M32 4Q57 12 57 32V48L48 55 32 59 16 55 7 48V32Q7 12 32 4Z', '#58c1ce', '#1a74a0', '#143761'],
@@ -16,7 +17,7 @@ const settings = {
   ruin: ['M32 4 57 16V48L32 60 7 48V16Z', '#6598b8', '#235572', '#132c51'],
   wild: ['M32 4Q63 6 56 36 52 56 32 59 12 56 8 36 1 6 32 4Z', '#92be78', '#388459', '#144c48'],
   trial: ['M32 8 52 6 58 24 53 43 32 59 11 43 6 24 12 6Z', '#ed8e5b', '#b33f42', '#6d2644'],
-} satisfies Record<AtlasKind,[string,string,string,string]>;
+} satisfies Record<AtlasKind|'cloud',[string,string,string,string]>;
 
 export const AtlasSettings = memo(function AtlasSettings() {
   return <svg width="0" height="0" aria-hidden="true" focusable="false" style={{position:'absolute',pointerEvents:'none'}}>
@@ -92,6 +93,34 @@ const byKind: Record<Exclude<AtlasKind,'ruin'>, Inlay> = {
   grotto:[cave,'M32 24 40 35 32 49 24 35Z'],
 };
 const sites: Record<string, Inlay> = {
+  'sky-high-relay':[
+    'M14 38Q10 28 21 27 24 17 34 21 42 20 44 28 55 28 50 38H39V32H44L32 20 20 32H25V38Z',
+    'M24 34 32 26 40 34H35V48H29V34Z',
+  ],
+  'sky-high-jade':[
+    'M12 26 23 15H41L52 26 32 50ZM17 26H47L39 19H25Z',
+    'M23 29H41L32 46ZM32 16 38 24H26Z',
+  ],
+  'sky-high-garden':[
+    'M32 40Q16 28 32 12 48 28 32 40ZM27 41Q13 39 13 23 24 25 27 41ZM37 41Q51 39 51 23 40 25 37 41Z',
+    'M12 38Q20 44 32 44T52 38Q35 57 12 38Z',
+  ],
+  'sky-high-capital':[
+    'M14 43V27L19 20 24 27V32H28V23H25L32 12 39 23H36V32H40V27L45 20 50 27V43H36V39Q32 33 28 39V43Z',
+    'M15 46H49L32 51ZM32 24 35 28 32 32 29 28Z',
+  ],
+  'sky-high-bells':[
+    'M14 40Q21 36 21 28 21 19 29 17V13H35V17Q43 19 43 28 43 36 50 40V42H14Z',
+    'M26 45H38Q32 55 26 45ZM14 19Q7 25 13 34L17 32Q13 26 17 21ZM50 19Q57 25 51 34L47 32Q51 26 47 21Z',
+  ],
+  'sky-high-tree':[
+    'M17 37Q7 32 16 24 15 16 25 17 32 7 40 17 49 15 48 25 58 34 46 38L40 35 43 26 33 35 24 26 26 35Z',
+    'M20 33 30 38 32 27 34 38 44 33 36 42 44 49H20L28 42Z',
+  ],
+  'sky-high-orchard':[
+    'M30 25Q13 18 15 34 19 52 31 47 45 53 49 34 51 20 35 25L32 28ZM20 34Q19 27 27 28L23 36Z',
+    'M31 23Q33 12 46 14 44 23 31 23ZM29 23Q21 23 19 15 28 15 29 23Z',
+  ],
   'sector-arch': [tent[0], 'M27 20Q29 10 42 12 37 22 27 20ZM18 45H45L29 49Z'],
   'sector-deep': [tent[0], 'M28 10 31 14 36 16 31 18 28 22 25 18 20 16 25 14ZM18 45H45L29 49Z'],
   'gate-1': [arch[0], 'M29 42Q20 28 38 23 41 42 31 42L35 29ZM16 48H48L32 52Z'],
@@ -253,13 +282,14 @@ const sites: Record<string, Inlay> = {
 };
 
 export const AtlasMark = memo(function AtlasMark({kind,id,chapter}:MarkProps) {
-  const [rim,,enamel] = settings[kind];
+  const tint = kind==='sky' && id.startsWith('sky-high-') ? 'cloud' : kind;
+  const [rim,,enamel] = settings[tint];
   const art = kind==='ruin' ? undefined : sites[id] ?? byKind[kind];
   return <svg className="atlas-mark" aria-hidden="true" viewBox="0 0 64 64"
     fill="#fffbee" fillRule="evenodd">
     <path d={rim} stroke="#fffbee" strokeWidth="6" strokeLinejoin="round"/>
     <path d={rim} stroke="url(#atlas-brass) #f5c680" strokeWidth="4" strokeLinejoin="round" fill="url(#atlas-brass) #f5c680"/>
-    <path d={rim} fill={'url(#atlas-tint-'+kind+') '+enamel} stroke="#624328" strokeWidth="1.1" strokeLinejoin="round"/>
+    <path d={rim} fill={'url(#atlas-tint-'+tint+') '+enamel} stroke="#624328" strokeWidth="1.1" strokeLinejoin="round"/>
     {art ? <>
       <path d={art[0]}/>
       {art[1] && <path d={art[1]} fill="#ffda77"/>}

@@ -19,6 +19,7 @@ export class FoundationCompanion {
   private readonly localPosition = new THREE.Vector3();
   private readonly formation = new THREE.Vector3();
   private formScale = 1;
+  readonly body = {radius:1.15,foldedRadius:.90,front:1.67,back:2.23,height:2.34,crouch:0,hover:false};
   private wasRiding = false;
   private flightTime = 0;
   private actor?: HdPet;
@@ -27,8 +28,11 @@ export class FoundationCompanion {
   private readonly sculpt?: CoarseFoundation;
 
   get hd(): HdHandle | undefined { return this.actor?.handle; }
+  get shoreRig() { return this.sculpt?.shoreRig; }
   get partnerAction() { return this.response.action; }
   get partnerPhase() { return this.response.progress; }
+
+  cancelInteraction() { this.response.reset(); }
 
   interactionLift(action: PartnerAction) { return this.response.lift(action, this.actor, true); }
 
@@ -55,7 +59,20 @@ export class FoundationCompanion {
     this.group.name = 'foundation-companion';
     this.group.visible = false;
     this.actor = HdPet.acquire('foundation', this.group);
-    if (!this.actor) this.sculpt = new CoarseFoundation(compact, this.group, this.roam, this.formation);
+    if (!this.actor) this.sculpt = new CoarseFoundation(compact, this.group, this.roam, this.formation, this.response);
+    this.setBody();
+  }
+
+  private setBody() {
+    const height = (this.actor?.model.heightM ?? 2.30)*this.formScale;
+    this.body.height = Math.max(height,2.34*this.formScale);
+    const relative = height / 2.30;
+    this.body.crouch = this.actor ? 0 : .16;
+    this.body.radius = relative * 1.15;
+    this.body.foldedRadius = relative * .90;
+    this.body.front = relative * 1.67;
+    this.body.back = relative * 2.23;
+    this.group.scale.setScalar(this.formScale);
   }
 
   sync(progress: Readonly<Record<string, boolean | undefined>>): void {
@@ -66,13 +83,15 @@ export class FoundationCompanion {
   setQuality(stage?: number | string): void {
     const form = evolutionStageView('foundation', typeof stage === 'number' ? stage : 0);
     this.formScale = 1 + form.stage * .04;
+    this.setBody();
     if (this.hd) setHdPetForm(this.hd, form);
     this.sculpt?.setQuality(form);
   }
 
   update(dt: number, visible: boolean, riding: boolean, flying: boolean, speed: number, reducedMotion: boolean,
-    surface?: Pick<GroundTravelController,'sampleVisualGround'>, immersion = 0, range?: CompanionRange): void {
+    surface?: Pick<GroundTravelController,'sampleVisualGround'>, immersion = 0, range?: CompanionRange, held?: {x:number;z:number}): void {
     if (this.disposed) return;
+    this.response.restore();
     const wasVisible = this.group.visible;
     this.group.visible = visible;
     if (!visible) {this.roam.reset(); this.response.reset(); return;}
@@ -83,12 +102,12 @@ export class FoundationCompanion {
     const lift = Math.sin(this.flightTime * 4.24);
     const skim = THREE.MathUtils.smoothstep(immersion, .04, .73);
     if (riding) this.localPosition.set(0, 0, .18);
-    else if (escort) this.localPosition.set(1.65 + .052*sway, .83 + .061*lift, -.62 + .065*sway);
-    else this.localPosition.set(1.02 + .28*skim, .22 + immersion, .16);
+    else if (escort) this.localPosition.set(3.90*this.formScale+.052*sway, .83+.061*lift, .70+.065*sway);
+    else this.localPosition.set(2.12*this.formScale+.28*skim, .22+immersion, .56);
     // Ownership of the mount changes on the same frame as the rider's
     // attachment. Blending in from the follower slot would drag planted
     // paws (and the rider) sideways while the controller is stationary.
-    const switchSeat = !!this.actor && this.wasRiding !== riding;
+    const switchSeat = this.wasRiding !== riding;
     this.wasRiding = riding;
     const blend = reducedMotion || !wasVisible || switchSeat ? 1 : 1 - Math.exp(-dt * 13);
     // Solve from the unconstrained pose each frame. Feeding the corrected
@@ -96,32 +115,41 @@ export class FoundationCompanion {
     this.formation.lerp(this.localPosition,blend);
     this.group.position.copy(this.formation);
     this.roam.step(this.group.parent, this.group.position,
-      riding || flying || immersion || reducedMotion || this.response.active ? undefined : range,dt,speed,false);
+      riding || flying || immersion || reducedMotion || this.response.active ? undefined : range,dt,speed,false,this.body);
     this.group.rotation.set(.036*lift, this.roam.turning, -.065*sway);
     this.response.place(dt, reducedMotion, true, flying);
     this.roam.bow += this.response.bow;
     // Lower the head to investigate plants. Pitching the torso would lever
     // the hind feet off a flat path and detach a rider from the saddle.
     if (this.roam.pace>0) speed=this.roam.pace;
-    if (!riding && !flying && this.group.parent) guideLodgeCompanion(this.group.parent,this.group.position);
-    const scale = (riding ? 1 : escort ? .74 : .55) * this.formScale;
-    this.group.scale.setScalar(THREE.MathUtils.lerp(this.group.scale.x, scale, blend));
+    if (!riding && !flying && this.group.parent) {
+      guideLodgeCompanion(this.group.parent,this.group.position);
+      if (held) { this.group.position.x = held.x; this.group.position.z = held.z; }
+      else if (!this.response.active) range?.fitCompanionSlot?.(this.group.parent,this.group.position,
+        this.group.rotation.y,this.body);
+    }
+    // Riding changes the shared seat transform, never the animal's stature.
+    this.group.scale.setScalar(this.formScale);
     if (this.actor) {
       if (!riding && !flying && !immersion && surface && this.actor.grounded) {
         this.group.position.y = 0;
         this.actor.settle(this.group, surface);
         this.formation.y = this.group.position.y;
       }
+      this.actor.handle.root.userData.hdMounted = riding;
       this.response.pose(this.actor, dt, reducedMotion, this.roam, speed, flying || skim > .5);
+      this.response.finish(this.actor, true);
       return;
     }
     this.sculpt?.update(dt, riding, flying, speed, reducedMotion, surface, immersion, skim, blend);
+    this.response.finish(undefined, true);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.response.reset();
+    this.response.bindRigid();
     this.actor?.handle.release();
     this.actor = undefined;
     disposeSubtree(this.group);

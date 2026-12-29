@@ -63,6 +63,7 @@ try {
         return {buttons,clipped,pairs};
       },selector);
       run.steps.push({name,file,...check});
+      if(selector)assert.ok(check.buttons.length,tag+' '+name+' has no visible controls');
       const issues=check.buttons.filter(b=>b.issue);
       console.log(tag,name,'controls',check.buttons.length,'bad',issues.length,'collisions',check.pairs.length,'clipped',check.clipped);
     };
@@ -71,11 +72,17 @@ try {
       await page.waitForFunction(()=>window.__worldShaderWarmupDone&&window.__worldPerf?.active+window.__worldPerf?.dormant>0&&!document.querySelector('.world__loading'),null,{timeout:120000});
       await shot('field');
       const fold=el('.explore-fold');
-      if(await fold.isVisible()){
+      const toggleSide=async expanded=>{
+        // On a touch screen the sidebar action moves into the travel menu.
+        if(mobile)await open();
         await hit(fold);
-        await shot('detail');
-        if(await fold.isVisible())await hit(fold);
-      }
+        assert.equal(await fold.getAttribute('aria-expanded'),String(expanded));
+        assert.equal(await el('.world').getAttribute('data-panels'),expanded?'expanded':'folded');
+        assert.equal(await el('.world__travel-toggle').getAttribute('aria-expanded'),'false');
+      };
+      await toggleSide(true);
+      await shot('detail');
+      await toggleSide(false);
       await open();
       await shot('menu','.world__hud-actions button');
       if(await el('.world__log-toggle').isVisible())await tap('.world__log-toggle');
@@ -84,15 +91,20 @@ try {
       const chart='.travel-chart__tools button,.travel-chart__actions button,.world__log-switch button,#travel-log .rpg-close';
       await shot('chart',chart);
       await tap('[data-site="hall-tempest"]');
+      await el('.travel-chart__destination[data-place="hall-tempest"]').waitFor();
       await shot('castle',chart);
       await tap('[aria-label="放大地图"]');
       await shot('zoom',chart);
       await tap('[aria-label="缩小地图"]');
       await tap('[aria-label="定位当前区域"]');
+      await el('.travel-chart__destination').waitFor({state:'detached'});
       await shot('center',chart);
       const filters=page.locator('.travel-chart__tools');
-      if(kind!=='quick')for(const [i,k] of ['遗迹','栖地','试炼','远行'].entries()){
-        await hit(filters.getByText(k,{exact:true}));
+      if(kind!=='quick')for(const [i,k] of ['遗迹','栖地','试炼','远行','远足'].entries()){
+        const filter=filters.getByText(k,{exact:true});
+        await hit(filter);
+        assert.equal(await filter.getAttribute('aria-pressed'),'true');
+        assert.ok(await page.locator('.travel-chart__pin').count(),k+' must have markers');
         await shot('layer-'+i,chart);
       }
       await hit(page.locator('#travel-log').getByRole('button',{name:'手记',exact:true}));

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const text = file => readFileSync(join(root, file), 'utf8').replace(/^\uFEFF/, '');
@@ -66,14 +67,23 @@ const { regions } = rpg('newRegions');
 const { gyms } = rpg('gymLeaders');
 const sanctuaries = rpg('sanctuaryContent');
 const entries = object => Object.entries(object).map(([id, v]) => ({ id, name: v.name }));
-const species = [...entries(companion.species), ...entries(expanded), ...regions.flatMap(r => r.pets)];
+// Regional inhabitants are also dex entries. Cross-check the area catalogue
+// against those entries without counting a second copy as another species.
+const travellers = entries(companion.species);
+const wild = entries(expanded);
+const original = wild.filter(({id}) => !expanded[id].native);
+const regional = wild.filter(({id}) => expanded[id].native);
+const species = [...travellers, ...wild];
+const wildIds = wild.map(pet => pet.id).sort();
+const originalIds = original.map(pet => pet.id).sort();
 const entities = [
   ...species, ...Object.values(companion.evolution).flat().map(e => ({ id: e.to, name: e.formName })),
   ...rpg('adversaries'), ...sanctuaries.map(s => s.eliteEnemy), ...gyms, ...gyms.map(g => g.leader),
   ...rpg('trainerContent').trainers, ...rpg('npcs').npcs, ...regions,
 ];
 assert.equal(new Set(species.map(e => e.name)).size, species.length, 'Ambiguous species name');
-assert.ok(species.length >= 100);
+assert.equal(species.length, 100);
+assert.equal(wildIds.length, 87);
 assert.equal(gyms.length, 8);
 assert.equal(new Set(entities.map(e => e.id)).size, entities.length, 'Duplicate entity ID');
 const drift = entities.filter(({ id, name }) => labels.get(id) !== name)
@@ -89,8 +99,8 @@ const entry = [
     'export { merchants, courtiers, citizenAt } from "./world/render/citizens";',
     'export { streetRoute, straightWalk } from "./world/graph/streetRoute";',
     'export { completeCommission, readTownLife } from "./world/rpg/townLife";',
-    'export { readDexState } from "./world/rpg/petDex";',
-    'export { ENCOUNTER_REGIONS, TIME_SLOTS, TIME_SLOT_LABELS, WILD_WEATHER_LABELS, timeSlotAt, habitatHint, availableIn } from "./world/rpg/wildEncounter";',
+    'export { DEX_VERSION, readDexState } from "./world/rpg/petDex";',
+    'export { ENCOUNTER_REGIONS, FIELD_REGIONS, TIME_SLOTS, TIME_SLOT_LABELS, WILD_WEATHER_LABELS, timeSlotAt, habitatHint, availableIn } from "./world/rpg/wildEncounter";',
     'export { CLOCKS, readClock, weatherAt } from "./world/render/regionalSky";',
     'export { readTrail } from "./world/rpg/fieldTrail";',
     'export { WILD_BIOMES, ROAMING_SPOTS } from "./world/render/roamingCatalog";',
@@ -98,11 +108,18 @@ const entry = [
     'export { TREASURE_REGIONS, TREASURE_FLIGHTS, TREASURE_SITES, TREASURE_KINDS, readTreasure, treasureStatus } from "./world/rpg/treasure";',
     'export { SETTLEMENTS, FRONTIER_SITES } from "./world/graph/outerRanges";',
     'export { HALL_STOPS } from "./world/graph/hallStops";',
-    'export { CITY_WARP } from "./world/graph/windReach";',
+    'export { CITY_WARP, PLATFORMS, windObjective } from "./world/graph/windReach";',
+    'export { SKY_STOPS, SKY_PORTS, SKY_ALL, skyPort, skyHint } from "./world/graph/skyTrail";',
     'export { EXPEDITION_PLACES } from "./world/graph/expeditionLayout";',
     'export { ADVENTURE_GATES, ADVENTURE_CAMPS, HARBOR_MEADOW } from "./world/render/adventureLocations";',
     'export { WORLD_ISLANDS, WORLD_SECTORS } from "./world/graph/worldContent";',
-    'export { RIDGE_HIKE } from "./world/rpg/ridgeHike";',
+    'export { RIDGE_HIKE, HIKE_REWARD } from "./world/rpg/ridgeHike";',
+    'export { MECHANISMS } from "./world/rpg/hallStudies";',
+    'export { WILD_HABITATS } from "./world/rpg/wildHabitats";',
+    'export { FIELD_TRIALS } from "./world/rpg/fieldTrials";',
+    'export { SANCTUARIES, sanctuaryApproach, getSanctuaryUnlockState } from "./world/rpg/sanctuaries";',
+    'export { COMPANION_ABILITY_LABELS, companionById } from "./world/rpg/modelCompanions";',
+    'export { expandedSpeciesById } from "./world/rpg/petStats";',
 ].join('\n');
 
 // Node 24 --experimental-transform-types can read the public tables directly.
@@ -173,22 +190,40 @@ for (const stop of CITY_VISITS) {
 }
 assert.equal(Object.keys(town.seals).length, 12);
 assert.deepEqual(game.readTownLife(JSON.parse(JSON.stringify(town))), town);
-const dex = game.readDexState({ entries: Object.fromEntries(Object.keys(expanded).map(id => [id, {caught:true, captures:1}])) });
-assert.deepEqual(Object.keys(dex.entries).sort(), Object.keys(expanded).sort());
-assert.deepEqual(game.readDexState(JSON.parse(JSON.stringify(dex))), dex);
+function roundTripDex(ids, version) {
+  const entries = Object.fromEntries(ids.map(id => [id, {caught:true, captures:1}]));
+  const dex = game.readDexState({ version, entries });
+  assert.deepEqual(Object.keys(dex.entries).sort(), ids);
+  assert.deepEqual(game.readDexState(JSON.parse(JSON.stringify(dex))), dex);
+  return dex;
+}
+const legacyDex = roundTripDex(originalIds);
+assert.ok(legacyDex.legacyEarned?.includes('dex-complete'), 'Unclaimed legacy collection reward');
+const dex = roundTripDex(wildIds, game.DEX_VERSION);
+assert.equal(dex.legacyEarned, undefined, 'Current saves must not acquire legacy rewards');
 assert.ok(game.ENCOUNTER_REGIONS.some(region => region.id === 'qinglan-meadow'));
 for (const key of ['mtlab.game.v1','mtlab.progress.v1','mtlab.world.checkpoint.v1','mtlab.world.quests.v1','echo-isles-playtest',"'echo-isles'"]) {
   assert.ok(text('web/src/app/appSave.ts').includes(key), 'Legacy save key ' + key);
 }
 assert.ok(text('web/src/app/SaveService.ts').includes("'echo-isles-save'"));
-const markers = [
-  ...game.WORLD_SECTORS.map(s => ({...game.ADVENTURE_CAMPS[s.id], id:s.id, name:s.name})),
-  ...game.ADVENTURE_GATES.map((g,i) => ({...g, id:'gate-'+i, name:g.to})),
-  game.CITY_WARP, ...game.SETTLEMENTS, ...game.HALL_STOPS, ...game.EXPEDITION_PLACES, game.HARBOR_MEADOW,
-  ...game.FRONTIER_SITES, ...sanctuaries.map(s => ({...s,x:s.entryX,z:s.entryZ})),
-  ...game.WORLD_ISLANDS.map(i => ({id:i.id, x:i.position[0], z:i.position[2], name:i.stationName})),
-  ...rpg('habitatContent'), ...rpg('fieldTrialContent'), ...game.RIDGE_HIKE,
-];
+const ui = file => text('web/src/world/ui/' + file);
+const world = text('web/src/world/WorldPage.tsx');
+// Reuse the chart's own label and layer construction. The component closes over
+// progress and click handlers. Only the synchronous list builder runs here.
+function readMapIndex(skyStamps, skyHigh = false, opened = true) {
+  const gates = world.match(/^const GATE_PLACES = ADVENTURE_GATES\.map\([\s\S]*?^\}\)\);/m)?.[0];
+  const list = world.match(/function chartSites\(\): ChartSite\[\] \{[\s\S]*?return sites;\s*\}/)?.[0];
+  const layers = ui('TravelChart.tsx').match(/const filters\s*=\s*(\{[^{}]*\})\s*as const/)?.[1];
+  assert.ok(gates && list && layers, 'Travel chart source changed. Check the map index reader.');
+  const source = [gates, list.replaceAll(': ChartSite[]', ''), '({sites:chartSites(),layers:' + layers + '})'].join('\n');
+  const chart = runInNewContext(source, {
+    ...game, skyHigh, game:{completed:{}, defeatedEnemies:{}, hallSeals:{}, windSignals:0, skyStamps},
+    adventureFlow:{gate1Unlocked:true, gate2Unlocked:true}, regionOpen:() => opened,
+    stamps:0, hikeTarget:game.RIDGE_HIKE[0],
+  }, {filename:'WorldPage.chartSites.js', timeout:1000});
+  return {markers:Array.from(chart.sites), layerNames:chart.layers};
+}
+const {markers, layerNames} = readMapIndex();
 assert.equal(new Set(markers.map(m => m.id)).size, markers.length, 'Repeated travel ID');
 for (const m of markers) {
   const landing = m.landing ?? m;
@@ -204,7 +239,66 @@ const historicalSites = [
   'ridge-hike-0 ridge-hike-1 ridge-hike-2 ridge-hike-3',
 ].join(' ').split(' ');
 for (const id of historicalSites) assert.ok(markers.some(m => m.id === id), 'Missing historical marker ' + id);
-assert.ok(markers.length >= 82);
+assert.equal(markers.filter(site => !site.high).length, 82, 'Legacy map entries');
+assert.equal(markers.length, 89);
+// One lower-world route predates cloud travel. Reusing its ID for the
+// capital would silently redirect existing waypoints and checkpoints.
+const { CITY_WARP, SKY_PORTS, SKY_STOPS, SKY_ALL } = game;
+const post = markers.find(site => site.id === 'sky-windward');
+assert.equal(post.name, '云帆驿');
+assert.equal(post.arrival.name, '驿站南台');
+assert.equal(post.id, CITY_WARP.id);
+assert.ok(!post.high && !post.warpLocked);
+assert.equal(SKY_STOPS.length, 7);
+assert.equal(SKY_ALL, 127);
+assert.deepEqual(SKY_STOPS.map(stop => stop.stamp), [1,2,4,8,16,32,64]);
+assert.deepEqual(SKY_STOPS.map(stop => stop.y), [720,739,761,780,795,809,794]);
+assert.equal(SKY_STOPS.find(stop => stop.id === 'sky-high-capital')?.name, '天空之城');
+assert.equal(SKY_PORTS.up.name, '升云风道');
+assert.equal(SKY_PORTS.down.name, '乘云渡');
+for (const [port, high] of [[SKY_PORTS.up, false], [SKY_PORTS.down, true]]) {
+  assert.equal(game.skyPort(port, high), port);
+  assert.equal(game.skyPort(port, !high), undefined);
+}
+checkTable('云帆驿与天空之城', SKY_STOPS.map(stop =>
+  [stop.id, stop.name, String(stop.y), String(stop.stamp)]), 7);
+for (const stamps of [undefined, 0, ...SKY_STOPS.map(s => s.stamp), SKY_ALL]) {
+  const high = !!stamps;
+  const indexed = stamps === undefined ? markers : readMapIndex(stamps, high).markers;
+  assert.equal(indexed.filter(m => m.high).length, 7);
+  for (const stop of SKY_STOPS) {
+    const site = indexed.find(m => m.id === stop.id);
+    assert.ok(site?.high && site.layer === 'routes' && site.name === stop.name, stop.id);
+    assert.equal(site.y, stop.y, stop.id);
+    assert.equal(site.warpLocked, !(stamps & stop.stamp), 'Independent sky stamp: ' + stop.id);
+    assert.ok(site.hint.includes(stop.y + ' 米') && site.hint.includes(high ? SKY_PORTS.down.name : post.name),
+      'Altitude or transfer point: ' + stop.id);
+  }
+}
+for (const site of readMapIndex(SKY_ALL, true, false).markers.filter(m => m.high)) {
+  assert.equal(site.warpLocked, true, 'Cloud stamps must not bypass regional gates');
+}
+
+// Exercise the real checkpoint decoder with a memory-only record. Track IDs
+// are independent of the current layer, even for overlapping x/z coordinates.
+const checkpointSource = text('web/src/world/state/explorationCheckpoint.ts');
+const reader = checkpointSource.match(/^export function readExplorationCheckpoint\(\): ExplorationCheckpoint \| null (\{[\s\S]*?^\})/m);
+assert.ok(reader, 'Checkpoint reader changed');
+const decodeCheckpoint = runInNewContext('(readSaveRecord) => ' +
+  reader[1].replace(' as Partial<ExplorationCheckpoint> | undefined', ''), {}, { timeout: 1000 });
+for (const skyCapital of [undefined, false, 'true', true]) {
+  for (const trackId of [post.id, ...SKY_STOPS.map(s => s.id)]) {
+    const saved = { ...game.PLATFORMS.center, yaw: 0, trackId, skyCapital };
+    const decoded = decodeCheckpoint(key => key === 'checkpoint' ? saved : undefined);
+    assert.equal(decoded.trackId, trackId);
+    assert.equal(decoded.skyCapital, skyCapital === true ? true : undefined);
+  }
+}
+const stampRule = text('web/src/app/gameState.ts').match(/^\s*skyStamps:\s*(Number\.isInteger\(parsed\.skyStamps\).*),$/m);
+assert.ok(stampRule, 'Check skyStamps save reader');
+const readStamps = runInNewContext('(parsed) => ' + stampRule[1], {}, { timeout: 1000 });
+for (const mask of [undefined, null, -1, 1.5, '1', SKY_ALL + 1]) assert.equal(readStamps({skyStamps:mask}), 0);
+for (let mask=0; mask<=SKY_ALL; mask++) assert.equal(readStamps({skyStamps:mask}), mask);
 assert.deepEqual(CITY_VISITS.map(s => Number(s.npc.id.split('-').at(-1))), [22,20,23,18,21,19,11,7,8,9,6,10]);
 const stations = [...contract.matchAll(/^\| \x60(island-\d+-\d+)\x60 \| ([^|]+) \| ([^|]+) \|$/gm)];
 assert.equal(stations.length, 21, 'Missing station mappings');
@@ -223,6 +317,79 @@ function checkTable(title, expected, total) {
   assert.deepEqual(actual, expected, title + ' · display name or ID drift');
   return actual;
 }
+// Assert both lookup directions, independent of how the document is sorted.
+// The first column is always an ID. Towns use personal names, not job titles,
+// for reverse lookup. On the map the visible category also disambiguates hikes.
+const canonical = value => value.normalize('NFKC').replace(/[\s·]+/g, '');
+function compareIndex(title, expected, actual, total, displayKey) {
+  function index(records, source) {
+    assert.equal(records.length, total, title + ' · ' + source + ' count');
+    const forward = new Map(), reverse = new Map();
+    for (const record of records) {
+      const [id, ...fields] = record;
+      assert.ok(id && fields.every(value => typeof value === 'string' && value.trim()), title + ' · empty field: ' + id);
+      assert.ok(!forward.has(id), title + ' · repeated ID: ' + id);
+      const name = canonical(displayKey(record));
+      assert.ok(name && !reverse.has(name), title + ' · ambiguous label: ' + name);
+      forward.set(id, fields);
+      reverse.set(name, id);
+    }
+    return {forward, reverse};
+  }
+  const doc = index(expected, 'contract'), live = index(actual, 'game');
+  for (const [id, fields] of doc.forward) {
+    assert.deepEqual(live.forward.get(id), fields, title + ' · missing or changed: ' + id);
+  }
+  for (const [key, id] of live.reverse) {
+    assert.equal(doc.reverse.get(key), id, title + ' · reverse lookup: ' + key);
+  }
+}
+const simpleLabel = row => row[1];
+for (const [title, group, count] of [
+  ['初始伙伴', travellers, 13], ['野外精灵', original, 51], ['区域精灵', regional, 36],
+]) {
+  compareIndex(title, table(title).map(([id,,name]) => [id,name]),
+    group.map(({id,name}) => [id,name]), count, simpleLabel);
+}
+compareIndex('区域精灵归属', regions.flatMap(region => region.pets.map(pet => [pet.id, pet.name, region.id])),
+  regional.map(({id,name}) => [id, name, expanded[id].native.regionId]), 36, simpleLabel);
+compareIndex('遗迹双模式对照', table('遗迹双模式对照').map(([id,name]) => [id,name]),
+  game.WORLD_ISLANDS.map(({id,stationName}) => [id,stationName]), 21, simpleLabel);
+for (const island of game.WORLD_ISLANDS) {
+  assert.equal(island.id, 'island-' + island.chapterId.replace('.', '-'));
+  assert.equal(island.title, island.stationName, island.id);
+}
+
+const people = [...game.merchants,...game.courtiers];
+const prefixEscapes = Array.from(marketPrefix, c => '\\u' + c.codePointAt(0).toString(16).padStart(4,'0')).join('');
+assert.equal(game.merchants.length, 38);
+assert.equal(game.courtiers.length, 24);
+compareIndex('双城居民稳定 ID', table('双城居民稳定 ID'), people.map(person => {
+  assert.equal(person.district, game.SETTLEMENTS.find(city => city.id === person.street)?.name, person.name);
+  const key = person.id.replace(marketPrefix, prefixEscapes);
+  return [key, person.street, person.district, person.name, game.hostsByPerson.get(person)?.id ?? '—'];
+}), 62, row => row[3].split(' · ')[0]);
+
+compareIndex('群岛地图快旅点', table('群岛地图快旅点'),
+  markers.map(site => [site.id,site.layer,layerNames[site.layer],site.name]), 89, row => row[2] + '/' + row[3]);
+const byName = new Map();
+for (const site of markers) {
+  const key = canonical(site.name);
+  if (!byName.has(key)) byName.set(key, []);
+  byName.get(key).push(site);
+}
+// Only the two shared trail endpoints may reuse a name. Their positions and
+// sectors must coincide even though the player can pick different map layers.
+const shared = [];
+for (const sites of byName.values()) {
+  if (sites.length < 2) continue;
+  assert.equal(sites.length, 2, 'Repeated map name: ' + sites[0].name);
+  const [a,b] = sites;
+  assert.deepEqual([a.sectorId,a.x,a.z], [b.sectorId,b.x,b.z], 'Different places share a name: ' + a.name);
+  shared.push(sites.map(site => site.id).sort().join('/'));
+}
+assert.deepEqual(shared.sort(), ['cedar-saddle/ridge-hike-0','ridge-hike-3/white-comb']);
+
 const { TREASURE_REGIONS, TREASURE_SITES, TREASURE_KINDS, TREASURE_FLIGHTS, SKY_PASSAGES,
   WILD_BIOMES, ROAMING_SPOTS, ENCOUNTER_REGIONS, TIME_SLOTS, TIME_SLOT_LABELS, CLOCKS } = game;
 const regionKeys = Object.keys(TREASURE_REGIONS);
@@ -271,9 +438,20 @@ for (let h = 0; h < 24; h++) {
 assert.equal(ENCOUNTER_REGIONS.length, 6);
 assert.equal(new Set(ROAMING_SPOTS.map(spot => spot.id)).size, 68);
 assert.equal(ROAMING_SPOTS.length, 68);
-const wildIds = Object.keys(expanded).sort();
-assert.deepEqual([...new Set(ROAMING_SPOTS.map(spot => spot.speciesId))].sort(), wildIds);
-assert.deepEqual(game.readTownLife({sightings:wildIds}).sightings, wildIds);
+// Map labels retain their original IDs. The town book and dex record the
+// species actually encountered, including those from the three new regions.
+assert.deepEqual([...new Set(ROAMING_SPOTS.map(spot => spot.speciesId))].sort(), originalIds);
+assert.equal(game.FIELD_REGIONS.length, 9);
+assert.deepEqual(game.FIELD_REGIONS.flatMap(r => r.slots.map(slot => slot.speciesId)).sort(), wildIds,
+  'Field encounters must cover the full dex once');
+for (const region of regions) {
+  const field = game.FIELD_REGIONS.find(r => r.id === region.id);
+  assert.equal(field?.name, region.name, region.id);
+  assert.deepEqual(field.slots.map(slot => slot.speciesId).sort(), region.pets.map(pet => pet.id).sort(), region.id);
+}
+for (const sightings of [originalIds, wildIds]) {
+  assert.deepEqual(game.readTownLife({sightings}).sightings, sightings);
+}
 const wildTable = ENCOUNTER_REGIONS.flatMap(region => region.slots.map(slot => {
   const id = slot.speciesId;
   const places = ROAMING_SPOTS.filter(spot => spot.speciesId === id);
@@ -294,14 +472,12 @@ const wildTable = ENCOUNTER_REGIONS.flatMap(region => region.slots.map(slot => {
   });
   return [id, labels.get(id), region.name + ' ' + region.id, hint, names.join('、')];
 }));
-assert.deepEqual(wildTable.map(row => row[0]).sort(), wildIds, 'Encounter IDs must cover the dex once');
+assert.deepEqual(wildTable.map(row => row[0]).sort(), originalIds, 'Every fixed-site species must appear in exactly one original region');
 checkTable('野外出没地', wildTable, 51);
 checkTable('双城委托入口', CITY_VISITS.map(stop =>
   [stop.id, stop.name, stop.npc.name, stop.title, stop.service, SERVICE_NAME[stop.service]]), 12);
 
 // Compare visible menu labels and their destinations without launching React.
-const ui = file => text('web/src/world/ui/' + file);
-const world = text('web/src/world/WorldPage.tsx');
 const menu = table('旅行行囊');
 const destinations = ['TownBook', 'RegionPicker', 'TreasureJournal', 'FieldCamp', 'TrainerPanel', 'PartnerCenterModal'];
 assert.equal(menu.length, destinations.length);
@@ -318,7 +494,7 @@ const tabs = [
 checkTable('巡野营地与伙伴中心', tabs, 15);
 for (const [file, captions] of [
   ['WildMeetHud.ts',['潜行','锁定这只精灵']], ['PetTrainingPanel.tsx',['普通研习','风铃接力']],
-  ['ChallengePlan.tsx',['回合推演']],
+  ['GymChallengePanel.tsx',['最高连击','精准闪避']],
 ]) {
   for (const caption of captions) assert.ok(ui(file).includes(caption) && contract.includes(caption), caption);
 }
@@ -328,12 +504,13 @@ assert.ok(text('web/src/world/state/rosterState.ts').includes('readTrail(source.
 
 const migration = process.argv.includes('--save') ? await checkSave() : undefined;
 console.log(JSON.stringify({scanned, migration, retiredHits:0, contract:rows.length, entities:entities.length, species:species.length,
-  seals:Object.keys(town.seals).length, citizens:game.merchants.length+game.courtiers.length,
-  dexRoundTrip:Object.keys(dex.entries).length, markers:markers.length, stations:stations.length,
+  seals:Object.keys(town.seals).length, citizens:people.length, indexedCitizens:table('双城居民稳定 ID').length,
+  indexedMarkers:table('群岛地图快旅点').length, skyStops:game.SKY_STOPS.length, distinctPlaceNames:byName.size, sharedTrailEnds:shared.length,
+  legacyDexRoundTrip:Object.keys(legacyDex.entries).length, dexRoundTrip:Object.keys(dex.entries).length, markers:markers.length, stations:stations.length,
   biomes:wildKeys.length, treasureSites:TREASURE_SITES.length, flights:SKY_PASSAGES.length,
   treasureReceipts:Object.values(restored).reduce((sum, state) => sum + Object.keys(state).length, 0),
   clockSlots:CLOCKS.length, weather:Object.keys(game.WILD_WEATHER_LABELS).length,
-  wildSpecies:wildIds.length, outdoorSpots:ROAMING_SPOTS.length, menu:menu.length, tabs:tabs.length, result:'PASS'}));
+  wildSpecies:wildIds.length, fixedSpecies:originalIds.length, regionalSpecies:regional.length, outdoorSpots:ROAMING_SPOTS.length, menu:menu.length, tabs:tabs.length, result:'PASS'}));
 
 // Optional browser-only storage check; use a blank offline origin and a fresh profile.
 async function checkSave() {
@@ -354,6 +531,14 @@ async function checkSave() {
     headless: true, args: ['--disable-gpu', '--disable-gpu-compositing', '--disable-webgl', '--disable-software-rasterizer'],
   });
   try {
+    await verifyMigration(legacyDex, 51);
+    await verifyMigration(dex, 87);
+    return 'localStorage -> IndexedDB -> JSON -> IndexedDB';
+  } finally {
+    await browser.close();
+  }
+
+  async function verifyMigration(petDex, expectedCount) {
     const page = await browser.newPage();
     const origin = 'http://127.0.0.1:5199';
     await page.route('**/*', route => {
@@ -365,7 +550,7 @@ async function checkSave() {
     });
     await page.goto(origin+'/');
     const legacy = {
-      game: { townLife:town, petDex:dex, activeCompanion:'seedbell', companions:Object.fromEntries(Object.keys(companion.species).map(id => [id,2])) },
+      game: { townLife:town, petDex, activeCompanion:'seedbell', companions:Object.fromEntries(Object.keys(companion.species).map(id => [id,2])) },
       checkpoint: { x:-206, z:124, yaw:0, trackId:'bell-market', visitedWorld:true },
       atlas: { completed: { '1.1':true } }, quests: { counter:7 }, weather:'clear',
     };
@@ -385,16 +570,15 @@ async function checkSave() {
       const checkpoint = api.readExplorationCheckpoint();
       await api.appSave.close();
       return { format:JSON.parse(exported).format, restored, checkpoint,
-        companions:state.companions, entries:Object.keys(state.petDex?.entries ?? {}).length, seals:state.townLife?.seals };
+        companions:state.companions, entryIds:Object.keys(state.petDex?.entries ?? {}).sort(), seals:state.townLife?.seals };
     },legacy);
     assert.equal(result.format, 'echo-isles-save');
     assert.deepEqual(result.restored, legacy);
     assert.equal(result.checkpoint.trackId, legacy.checkpoint.trackId);
     assert.deepEqual(result.companions, legacy.game.companions);
-    assert.equal(result.entries, 51);
+    assert.equal(result.entryIds.length, expectedCount);
+    assert.deepEqual(result.entryIds, Object.keys(petDex.entries).sort());
     assert.deepEqual(result.seals, town.seals);
-    return 'localStorage -> IndexedDB -> JSON -> IndexedDB';
-  } finally {
-    await browser.close();
+    await page.close();
   }
 }

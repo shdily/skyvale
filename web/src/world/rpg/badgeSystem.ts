@@ -9,11 +9,11 @@
 import { battleElementOf, type BattleElement } from './gymRules';
 import {
   BADGE_ORDER, GYMS, gymByBadge, ownedBadgeList,
-  type GymBadgeEffectDef,
+  type GymBadgeEffectDef, type GymHistory,
 } from './gymChallenge';
 
 /** 徽章系统所需的最小游戏状态切片（避免对 GameSnapshot 的强依赖）。 */
-export type BadgeGameLike = { gymBadges?: Record<string, boolean> };
+export type BadgeGameLike = GymHistory;
 
 /** 单枚徽章的展示视图（徽章墙数据源）。 */
 export interface BadgeView {
@@ -28,6 +28,7 @@ export interface BadgeView {
 
 /** 收集记录：按官方顺序返回全部徽章视图（含未收集）。 */
 export function badgeWallEntries(game: BadgeGameLike): BadgeView[] {
+  const owned = new Set(ownedBadgeList(game));
   return BADGE_ORDER.map(badge => {
     const gym = gymByBadge(badge);
     return {
@@ -37,7 +38,7 @@ export function badgeWallEntries(game: BadgeGameLike): BadgeView[] {
       element: gym?.element ?? '?',
       accent: gym?.building.accent ?? '#8fd8e8',
       effect: gym?.badgeEffect ?? { type: 'none', value: 0, desc: '暂无效果数据。' },
-      owned: game.gymBadges?.[badge] === true,
+      owned: owned.has(badge),
     };
   });
 }

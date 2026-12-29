@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { shadowed } from './painterly/paint';
 import { painterlyAir } from './painterly/air';
+import { WIND_FIELD } from './painterly/meadowPlacement';
+import { courses, districtPaint, wardGlaze } from './royalSurface';
+import { marketPaving } from './painterly/marketPaving';
+import { royalPaving } from './painterly/royalPaving';
+import { CITY_LEAF_PAINT } from './painterly/cityLeafPaint';
 
 export const trim = '#f7be5e', ink = '#3d2931', oak = '#88402d', cream = '#fff3d2';
 export const slate = '#3f5268', teal = '#167478', vermilion = '#c74244', lamp = '#ffd089';
@@ -8,27 +13,30 @@ export const STONE=1, TILE=2, WOOD=3, LAMP=4, WATER=5, FLAG=6, ROAD=7, FABRIC=8;
 export const CANOPY=9, LEAF=10, SNOW_BOUGH=11;
 export type Point = [number,number,number];
 
-export function marketPaint(){
+export function marketPaint(wardRibs=0){
   const varyings='varying vec3 vWorld,vTownNormal; varying vec4 vTownPaint;';
-  return shadowed(painterlyAir(),{
+  return districtPaint(shadowed(painterlyAir(),{
     key:'market-pigments',
     side:THREE.DoubleSide,
-    vertexPars:varyings+'attribute vec4 pigment;',
+    vertexPars:varyings+WIND_FIELD+'attribute vec4 pigment;',
     vertex: /* glsl */ `
       #include <begin_vertex>
       vTownPaint=pigment;
       float kind=floor(.5+255.*pigment.w);
-      if(kind==6. || kind==10.) {
+      if(kind==6. || kind==10. || kind==13.) {
         // Only free tips carry FLAG. Anchored fabric and the crown's
-        // opaque volume remain fixed. Animate from the shared scene clock.
+        // opaque volume remain fixed. Both harmonics follow the same gust.
         vec3 site=(modelMatrix*vec4(position,1.)).xyz;
+        float front=windPhase(windField(site.xz));
         float sway;
         if(kind==6.) {
           vTownPaint.w=8./255.;
-          float phase=dot(site.xz,vec2(.57,.34))+.51*site.y;
-          sway=.105+.049*sin(2.1*uNow+phase)+.018*sin(4.6*uNow+.78*phase);
+          sway=.105+.049*sin(6.46*front+.51*site.y)+.018*sin(14.15*front+.398*site.y);
+        } else if (kind==13.) {
+          vTownPaint.w=10./255.;
+          sway=.006+.016*sin(7.1*front+.93*site.y)+.002*sin(15.*front+2.2*site.x);
         } else {
-          sway=.012+.009*sin(2.3*uNow+.75*site.x+.42*site.z);
+          sway=.012+.009*sin(7.1*front);
         }
         vec2 downwind=uWind.xy*(sway*uWind.z*uHighland);
         // Transform a world-space offset back to local coordinates. The row
@@ -37,7 +45,11 @@ export function marketPaint(){
       }
       vWorld=(modelMatrix*vec4(transformed,1.)).xyz;
       vTownNormal=inverseTransformDirection(normalize(transformedNormal),viewMatrix);`,
-    fragmentPars:varyings+'uniform float uNight;',
+    fragmentPars:varyings+'uniform float uNight;'+courses+marketPaving+royalPaving+CITY_LEAF_PAINT+`
+#ifdef DISTRICT_BATCH
+      uniform float uWardRibs;
+#endif
+`,
     fragment: /* glsl */ `
       vec3 n=normalize(vTownNormal)*(gl_FrontFacing?1.:-1.);
       vec3 p=vWorld;
@@ -51,40 +63,44 @@ export function marketPaint(){
       vec3 spec=vec3(0.);
       if(kind==1. || kind==7.) {
         bool road=kind==7.;
-        vec2 stone=road?vec2(1.12,.75):vec2(1.43,.58);
-        vec2 unit=q/stone;
-        unit.x+=mod(floor(unit.y),2.)*.5+.077*aHash(vec2(floor(unit.y),6.));
-        float seed=aHash(floor(unit));
-        vec2 f=fract(unit), seam=min(f,1.-f)*stone;
-        float joint=min(seam.x,seam.y);
-        float gap=(1.-smoothstep(.005,.026+.5*zoom,joint))*fine;
-        c*=.80+.31*seed+.12*wash-.42*gap;
-        c+=.059*smoothstep(.035,.021+max(.032,zoom),joint)*(1.-smoothstep(.064,.091+zoom,joint))*fine;
-        if(road) {
+        bool extension=abs(p.y-39.12)<.027 && p.x<0.;
+        if(n.y>.94&&(road||extension)) {
           vec2 plaza=p.xz-vec2(-290.,124.);
-          float lane=min(abs(plaza.y),abs(plaza.x));
-          c=mix(c,c*vec3(.76,.77,.82),smoothstep(4.8,5.,lane));
-          float trimLine=min(abs(lane-4.28),abs(lane-4.63));
-          c=mix(c,vec3(.156,.24,.30),1.-smoothstep(.172,.191+zoom,abs(lane-4.46)));
-          c=mix(c,vec3(.86,.53,.194),(1.-smoothstep(.018,.041+.51*zoom,trimLine))*fine);
-          float rr=length(plaza);
-          if(rr<5.) {
-            float a=atan(plaza.y,plaza.x+.0001);
-            float petal=abs(sin(a*4.));
-            float star=rr+.86*petal+.54*abs(sin(a*8.));
-            c=mix(c,vec3(.065,.177,.21),.83*(1.-smoothstep(3.54,3.61,rr)));
-            float d=min(abs(star-3.31),min(abs(rr-3.55),abs(rr-3.83)));
-            c=mix(c,vec3(.94,.54,.16),1.-smoothstep(.032,.073+zoom,d));
+          c=marketPavedGround(c,plaza,zoom,wash,key,road,extension,spec,p);
+          if(road) {
+            float rr=length(plaza);
+            if(rr<5.) {
+              float a=atan(plaza.y,plaza.x+.0001);
+              float petal=abs(sin(a*4.));
+              float star=rr+.86*petal+.54*abs(sin(a*8.));
+              c=mix(c,vec3(.065,.177,.21),.83*(1.-smoothstep(3.54,3.61,rr)));
+              float d=min(abs(star-3.31),min(abs(rr-3.55),abs(rr-3.83)));
+              c=mix(c,vec3(.94,.54,.16),1.-smoothstep(.032,.073+zoom,d));
+            }
           }
-          c*=.96-.14*uSquall;
+        } else if(n.y>.94 && royalStreet(p)) {
+          c=royalPavedGround(c,p,zoom,wash,key,spec);
+        } else {
+          vec2 stone=vec2(1.43,.58);
+          vec2 unit=q/stone;
+          unit.x+=mod(floor(unit.y),2.)*.5+.077*aHash(vec2(floor(unit.y),6.));
+          float seed=aHash(floor(unit));
+          vec2 f=fract(unit), seam=min(f,1.-f)*stone;
+          float joint=min(seam.x,seam.y);
+          float gap=(1.-smoothstep(.005,.026+.5*zoom,joint))*fine;
+          c*=.80+.31*seed+.12*wash-.42*gap;
+          c+=.059*smoothstep(.035,.021+max(.032,zoom),joint)*(1.-smoothstep(.064,.091+zoom,joint))*fine;
         }
       } else if(kind==2.) {
-        // Overlapping glazed tiles follow the actual direction of the roof slope.
-        vec2 tile=vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+vec2(.00001)))*1.8,p.y*3.);
-        tile.x+=.5*mod(floor(tile.y),2.);
-        vec2 f=fract(tile);
-        float edge=abs(f.x-.5), lip=abs(f.y-.105+.27*edge*edge);
-        c*=.73+.3*aHash(floor(tile))+.18*wash+fine*(.12*cos(edge*6.28)-.29*(1.-smoothstep(.03,.11,lip)));
+        ${wardGlaze}
+        {
+          // Both the cosine and the squared edge are even.
+          vec2 tile=vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+vec2(.00001)))*1.8,p.y*3.);
+          tile.x+=.5*mod(floor(tile.y),2.);
+          vec2 f=fract(tile);
+          float edge=f.x-.5, lip=abs(f.y-.105+.27*edge*edge);
+          c*=.73+.3*aHash(floor(tile))+.18*wash+fine*(.12*cos(edge*6.28)-.29*(1.-smoothstep(.03,.11,lip)));
+        }
         c=mix(c,vec3(.84,.91,.96),.74*uFrost*smoothstep(.48,.86,n.y));
       } else if(kind==3.) {
         c*=.90+.17*wash+.076*fine*sin(39.*q.y+q.x*3.+wash*3.);
@@ -104,7 +120,8 @@ export function marketPaint(){
         vec3 lift=mix(c*vec3(.69,.76,.92),c*vec3(1.22,1.14,1.07),top);
         c=mix(lift,mix(mix(teal,c,top),lime,.35*top*top),evergreen);
         if(kind==10.)c*=vec3(1.21,1.13,1.);
-        float frost=max(uFrost,step(10.5,kind));
+        if(kind==12.)c=cityLeafPaint(c,p,n,top);
+        float frost=max(uFrost,float(kind==11.));
         c=mix(c,vec3(.761,.904,.997),frost*smoothstep(.32,.66,top)*.93);
         key=smoothstep(-.36,.74,dot(n,uSun))*sunReach();
         float back=max(dot(normalize(p-cameraPosition),uSun),0.);
@@ -119,7 +136,7 @@ export function marketPaint(){
         *(.23+.77*smoothstep(.1,.85,1.-n.y));
       vec3 col=lit(c,key,.67+.30*n.y)+c*vec3(.242,.176,.104)*bounce+spec;
       gl_FragColor=vec4(air(col,p),1.);`,
-  });
+  }),wardRibs);
 }
 
 // Bake once into indexed neighbourhood batches. The normal and pigment
@@ -257,6 +274,45 @@ export class Craft {
     this.panel(c,FABRIC,a,b,d);
     this.colors[this.count*4-1]=FLAG;
   }
+  /** Frontier batches can exceed 39,000 vertices for a single orchard.
+   * Copy and measure them in bounded ranges. No geometry becomes owned
+   * before the last step, and synchronous district/worker bakes are unchanged. */
+  *finishSteps(): Generator<void,THREE.BufferGeometry> {
+    const count=this.count, cursor=this.cursor;
+    const points=new Float32Array(count*3), normals=new Int8Array(count*3);
+    const colors=new Uint8Array(count*4);
+    const index=count<65535?new Uint16Array(cursor):new Uint32Array(cursor);
+    const box=new THREE.Box3(), sphere=new THREE.Sphere(), p=new THREE.Vector3();
+    for(let i=0;i<count;i+=384) {
+      yield;
+      const end=Math.min(count,i+384);
+      points.set(this.points.subarray(i*3,end*3),i*3);
+      normals.set(this.normals.subarray(i*3,end*3),i*3);
+      colors.set(this.colors.subarray(i*4,end*4),i*4);
+      for(let k=i*3;k<end*3;k+=3)box.expandByPoint(p.fromArray(points,k));
+    }
+    for(let i=0;i<cursor;i+=8192) {
+      yield;
+      index.set(this.indices.subarray(i,Math.min(cursor,i+8192)),i);
+    }
+    // Compute the same sphere as BufferGeometry.computeBoundingSphere()
+    // using the rounded attribute values and their axis-aligned midpoint.
+    box.getCenter(sphere.center);
+    let distance=0;
+    for(let i=0;i<points.length;i+=3) {
+      if(i%1152===0)yield;
+      distance=Math.max(distance,sphere.center.distanceToSquared(p.fromArray(points,i)));
+    }
+    sphere.radius=Math.sqrt(distance);
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(points,3));
+    g.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
+    g.setAttribute('pigment',new THREE.BufferAttribute(colors,4,true));
+    g.setIndex(new THREE.BufferAttribute(index,1));
+    g.boundingSphere=sphere;
+    return g;
+  }
+
   finish(){
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(this.points.slice(0,this.count*3),3));

@@ -1,7 +1,7 @@
 import { FAR_SITES, FRONTIER_TRAILS, INNER_BOUNDS, OBSERVATORY_OFFSET, PAGODA_OFFSET, RIDGE_SITES, SETTLEMENTS } from '../graph/outerRanges';
-import { expeditionDivide } from '../graph/expeditionLayout';
+import { expeditionDivide, expeditionStageAt, PREVIOUS_SOUTH_EDGE } from '../graph/expeditionLayout';
 import { terrainNoise } from './terrainNoise';
-import { WATER_LEVEL } from './waterSurface';
+import { WATER_LEVEL } from './waterLevel';
 
 const clamp = (t:number) => Math.min(1, Math.max(0,t));
 function blend(t:number,lo:number,hi:number) {
@@ -137,6 +137,25 @@ function harbourBank(x:number,z:number,h:number) {
   return h+(bank-h)*blend(x,INNER_BOUNDS.minX,-157)*blend(-z,12,22)*blend(z,-123,-112);
 }
 
+// The western ridge is cut by a saddle between two oblique ribs. The
+// hanging valley falls towards the bay. Its north lip carries the existing
+// windward clearing, so keep the bench and its approach on the old grade.
+function harbourSaddle(x:number,z:number,height:number) {
+  if(x<=-430 || x>=-334 || z<=-255 || z>=-158 || height<=64)return height;
+  const dx=x+380,dz=z+207;
+  const run=.86*dx+.51*dz, across=.51*dx-.86*dz;
+  const grain=terrainNoise(.091*x,.089*z)-.5;
+  const slip=terrainNoise(.052*x,.047*z)-.5;
+  const bench=(1-blend(Math.abs(x+379+.11*(z+216)),5.5,13))
+    *(1-blend(z+216+.12*(x+379),3.6,8.7));
+  const saddle=(1-blend(Math.abs(run),7,31))
+    *(1-blend(Math.abs(across+3+.09*run+4*slip),1,21));
+  const rib=(1-blend(Math.abs(run-1),1,13))
+    *(1-blend(Math.abs(across-25-.27*run+6*grain),0,9));
+  const face=blend(height,64,87)*(1-bench);
+  return height+face*(rib*(6+3*grain)-saddle*(15+5*slip+3*grain));
+}
+
 function ridgeHeight(x:number,z:number,h:number,range:Ridge[]) {
   const grain=terrainNoise(x*.092,z*.081)-.5;
   const strike=terrainNoise(x*.018+3.9,z*.033)-.5;
@@ -165,19 +184,52 @@ function ridgeHeight(x:number,z:number,h:number,range:Ridge[]) {
   // tallest peaks below the 16-bit chart's upper elevation without flat caps.
   const bedding=(rise+.076*x-.13*z+8.5*fault+4.1*grain)/12;
   const phase=bedding-Math.floor(bedding);
-  const stepped=rise+(blend(phase,.26,.73)-phase)*(2.3+strike*2.1);
+  let stepped=rise+(blend(phase,.26,.73)-phase)*(2.3+strike*2.1);
+  if(range===northWest && z< -142 && z> -302) {
+    // The two spurs overlooking the harbour lie on opposite sides of the
+    // Cedar Saddle trail. Split them along the strike, clear of both passes.
+    const cape=blend(-x,375,399)*(1-blend(-x,451,496))*blend(-z,142,180);
+    const spur=blend(-x,179,208)*(1-blend(-x,224,251))*blend(-z,211,233);
+    const face=(cape+spur)*(1-blend(-z,252,302))*blend(rise,24,64);
+    if(face>0) {
+      const slot=terrainNoise((wx-.83*wz)*.041,.012*z+strike*.23);
+      stepped+=face*(23*(blend(slot,.29,.74)-.4)+8*grain+12*fault);
+    }
+    stepped=harbourSaddle(x,z,stepped);
+  }
   return stepped<134 ? stepped : 134+34*Math.tanh((stepped-134)/34);
 }
 
 // The two rims share the old passes at 470. To the north a snow bowl
 // opens behind the weather stations. The southern valleys descend to sea.
-const polar:Ridge[] = [
-  [-550,-606,102,88,99,-.38],[-458,-546,54,69,66,.62],[-304,-603,72,96,91,.24],
-  [-161,-612,75,88,90,-.48],[-39,-690,91,59,119,.48],[47,-528,87,109,99,.41],
-  [145,-589,53,123,107,-.36],[320,-567,61,113,123,.22],[454,-642,115,118,103,.53],
-  [547,-529,76,92,113,.38],[660,-595,58,80,99,.4],[801,-580,59,73,92,-.38],
-  [885,-655,77,65,114,.35],[988,-534,103,76,112,-.37],
-];
+// North ridge stations are [x, z, crest height, shoulder depth]. A faulted
+// spine ties the higher peaks to lower saddles, with offset windward ribs.
+const polarSpine = [
+  [-660,-622,119,96],[-564,-619,146,98],[-466,-559,108,74],[-411,-602,119,90],
+  [-335,-645,141,102],[-292,-598,153,86],[-181,-613,112,91],[-117,-641,132,87],
+  [-38,-662,149,101],[54,-539,134,102],[134,-582,146,92],[209,-629,97,71],
+  [282,-614,131,106],[315,-567,162,114],[358,-578,147,92],[404,-632,138,121],
+  [461,-655,115,97],[515,-574,128,112],[565,-535,137,82],[611,-586,125,86],
+  [663,-609,156,81],[694,-610,153,72],[735,-644,108,73],[792,-597,124,74],
+  [819,-590,143,105],[860,-639,136,97],[903,-647,160,87],[941,-612,139,110],
+  [981,-555,107,89],[1080,-576,127,100],
+] as const;
+function polarDivide(x:number,z:number,roll:number,grain:number) {
+  const fold=terrainNoise(.013*x+.017*z,.012*z)-.5;
+  const wx=x+8*fold+4*roll;
+  let i=1;
+  while(i<polarSpine.length-1 && wx>polarSpine[i][0])i++;
+  const a=polarSpine[i-1],b=polarSpine[i];
+  const u=clamp((wx-a[0])/(b[0]-a[0]));
+  const t=u+.3*u*(1-u)*(2*u-1);
+  const v=(z-a[1]-(b[1]-a[1])*t+13*fold+6*roll)/(a[3]+(b[3]-a[3])*t);
+  const shoulder=1-blend(Math.abs(v),-.09,1.36);
+  const crest=1-blend(Math.abs(v),-.05,.55);
+  const cut=1-Math.abs(2*terrainNoise(.041*x+.013*z+v*.91,.009*z)-1);
+  const rock=.65*shoulder+.35*crest-.49*shoulder*(1-shoulder)*cut;
+  return 74+(a[2]+(b[2]-a[2])*t-74)*rock+8*fold+6*roll+3*grain;
+}
+
 const islets:Ridge[] = [
   [-540,546,92,111,52,.26],[-388,565,94,68,31,-.48],[-322,533,53,76,34,.13],
   [-253,630,47,42,27,-.36],[-166,541,42,54,33,-.5],[-143,621,19,40,22,.31],
@@ -193,13 +245,25 @@ function farHeight(x:number,z:number,old:number) {
   const grain=terrainNoise(x*.103,z*.091)-.5;
   const roll=terrainNoise(x*.026,z*.038)-.5;
   if(z<0) {
-    const peak=ridgeHeight(x,z,59,polar);
+    const peak=polarDivide(x,z,roll,grain);
     // The flat benches are wide enough for the canopy and the ice tunnel,
     // then scallop away to a steep cirque below the whale's flight path.
     const inlet=Math.hypot((x-230)/66,(z+608)/50)+.24*roll;
-    // Roll off high summits without slicing an even line across the skyline.
-    const crest=peak+29;
-    const snow=(crest<132?crest:132+30*Math.tanh((crest-132)/30))+9*roll-39*(1-blend(inlet,.36,1));
+    let snow=peak-39*(1-blend(inlet,.36,1));
+    // The head of the fjord has two offset summits separated by a glacial
+    // notch. Leave the ice pillars, tree line and whale's patrol floor intact.
+    if(z< -595 && z> -692 && Math.abs(x-230)<92) {
+      const flank=blend(Math.abs(x-230),24,42);
+      const wall=blend(-z,625-30*flank,643-29*flank)*(1-blend(-z,666,692))
+        *(1-blend(Math.abs(x-230),56,92));
+      const s=x+.18*(z+625)+4*roll;
+      const flute=terrainNoise(s*.067+grain*.13,.017*z);
+      const ribs=1-Math.abs(2*flute-1);
+      const west=1-blend(Math.hypot((s-203)/25,(z+652)/25),-.09,1.08);
+      const gap=1-blend(Math.hypot((s-217)/10,(z+651)/26),0,1);
+      const east=1-blend(Math.hypot((s-237)/22,(z+668)/24),-.08,1);
+      snow+=wall*(blend(snow,54,84)*(16*roll+11*(ribs-.56)+4*grain)+25*west-12*gap+17*east);
+    }
     return old+(snow-old)*blend(-z,470,535);
   }
   let h=-6.7+1.4*roll;
@@ -251,9 +315,42 @@ export function frontierTrail(x:number,z:number) {
   return edge>0 ? trailAt(x,z,0,true)*blend(edge,0,9) : 0;
 }
 
+/** Keep both regional boundaries in their authored valleys. Cut a channel
+ * in metres instead of blending a uniform slab into high mountain samples:
+ * that made every shore the same width and too steep to leave the water.
+ * Alternating gravel bars shift the waterline. Wider benches sit below the
+ * outer bluffs and leave room for the coarser terrain triangles. */
+function southernValley(x:number,z:number,land:number) {
+  if (z<=PREVIOUS_SOUTH_EDGE-10 || x<33 || x>414) return land;
+  const distance=expeditionDivide(x,z);
+  if (distance>=65) return land;
+  const east=x>220, side=expeditionStageAt(x,z)===(east?3:2) ? 1 : -1;
+  const reach=z+(east?29:0);
+  const bar=Math.sin(reach*.121+.48*Math.sin(.041*reach));
+  const bend=Math.cos(.062*reach+.58*Math.sin(.087*reach));
+  const grain=terrainNoise(.105*x,.087*z)-.5;
+  const widening=blend(z,478,566);
+  const span=9.5+1.65*bend+1.14*Math.sin(reach*.166)+side*1.58*bar+1.45*grain+1.8*widening;
+  const edge=distance-span;
+  const pool=2.86+.57*Math.sin(reach*.079)+.36*bend+.23*grain+.42*widening;
+  const u=Math.min(1,distance/span);
+  const wet=pool*(u*u*(1.5-.5*u)-1);
+  const apron=clamp(1.5*pool/span);
+  const dry=Math.max(0,edge)*(.16+.61*apron+.09*side*bend);
+  const bank=WATER_LEVEL+wet+dry;
+  const gravel=blend(bar*bar,.11,.89);
+  // Tributary fans widen the foot of both banks roughly every 50 m.
+  // Fade them on approach to the southern skerries and their tidal inlets.
+  const fan=blend(Math.abs(Math.cos(.063*reach+.31*Math.sin(.035*reach))),.48,.91)*(1-blend(z,490,550));
+  const toe=8.1+3.1*gravel+1.12*side*bend+8.8*fan;
+  const ridge=27+10.4*fan+7.2*gravel+2.45*Math.sin(reach*.058+side);
+  const weight=blend(z,PREVIOUS_SOUTH_EDGE-10,PREVIOUS_SOUTH_EDGE+28)*(1-blend(edge,toe,ridge));
+  return land+(bank-land)*weight;
+}
+
 export function gradeFrontier(x:number,z:number,h:number) {
   const edge=outside(x,z);
-  if(edge<=0)return harbourBank(x,z,h);
+  if(edge<=0)return southernValley(x,z,harbourBank(x,z,h));
   const west=x<INNER_BOUNDS.minX, eastward=x>INNER_BOUNDS.maxX;
   const coast=west ? blend(z,-155,-103)*(1-blend(z,97,134)) : 0;
   let y=coast>0 ? h+(shore(x,z,h)-h)*blend(edge,0,17) : h;
@@ -269,9 +366,30 @@ export function gradeFrontier(x:number,z:number,h:number) {
     }
     y+=(h+(ridge-h)*blend(edge,0,42)-y)*(1-coast);
   }
-  // Keep the natural mouths of the old regional divides open.
+  // The northern headland runs down to tide level along three separate
+  // ribs. A narrow gully cuts across the weak beds at the central notch.
+  // Stop below the Cedar Saddle trail and inland of the pine benches.
+  if(x< -214 && x> -360 && z< -108 && z> -207) {
+    const back=134-.35*(x+214);
+    const wall=blend(-x,214,257)*(1-blend(-x,327,360))*blend(-z,108,133)
+      *(1-blend(-z,back,back+20))*blend(y,8,32);
+    if(wall>0) {
+      const v=.86*(x+292)+.51*(z+156);
+      const fold=terrainNoise(v*.017,(x-z)*.021)-.5;
+      const u=.51*(x+292)-.86*(z+156)+7*fold+.08*v;
+      const split=terrainNoise(.077*u,.022*v)-.5;
+      const rib=1-blend(Math.abs(u+13-.12*v),-.7,13);
+      const spur=1-blend(Math.abs(u-10+.06*v),-1,11);
+      const cleft=1-blend(Math.abs(u+2-.16*v),.8,9);
+      const ravine=1-blend(Math.abs(u-24+.18*v),1,8);
+      const shoulder=1-blend(v,8,62);
+      y+=wall*((19*rib+13*spur-20*cleft-11*ravine)*(.52+.48*shoulder)
+        +10*split+8*fold-5*shoulder);
+    }
+  }
+  // Sample the two outer rims before grading the mouths of both rivers.
   if(Math.abs(z)>470)y=farHeight(x,z,y);
-  if(z>INNER_BOUNDS.maxZ&&x>70&&x<380) y=h+(y-h)*blend(expeditionDivide(x,z),11,27);
+  y=southernValley(x,z,y);
   const grade=trailAt(x,z,y,false);
   y+=(grade-y)*blend(edge,0,9);
   for(const site of RIDGE_SITES) {

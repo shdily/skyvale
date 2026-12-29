@@ -92,35 +92,81 @@ export function inspectActor(view) {
   const ground = sample(x,z);
   // The controller reports analytic terrain. The visible rig uses rendered
   // triangles instead, except on explicitly elevated decks and town floors.
-  // Test the camp against its actual upper stone faces, not the buried grid.
+  // A standing actor can be supported by a curb above the boards. Only
+  // inspect the stationary dawn batches: ships use the same deck material.
   const paving = scene.getObjectByName('camp-sector-start')?.children.filter(o=>o.name==='camp-walkway') ?? [];
-  function pavingAt(px,pz) {
+  const dawn = scene.getObjectByName('landmarks-dawn');
+  const quay = dawn?.visible ? dawn.children.filter(o=>o.isMesh && o.visible &&
+    (o.name==='landmark-harborDeck' || o.name==='landmark-harborCurb' ||
+     o.name==='landmark-timber')) : []; // compact builds batch the curb with timber
+  // Rain bridge planks are merged, but the caps are instances of the
+  // masonry unit cube. Their world matrices determine both ends of the span.
+  const mirror = scene.getObjectByName('landmarks-mirror');
+  const bridge = mirror?.visible ? mirror.children.filter(o=>o.visible &&
+    (o.name==='landmark-mossyTimber' || (o.isInstancedMesh && o.geometry.attributes.aLook))) : [];
+  const streets = ['归帆集','云冠王城'].flatMap(name =>
+    scene.getObjectByName(name)?.children.filter(o=>o.visible && o.isMesh && !o.isInstancedMesh) ?? []);
+  function* surfaces(meshes,px,pz) {
+    const world = camera.matrixWorld.clone();
+    for (const mesh of meshes) {
+      const {boundingBox:box,boundingSphere:sphere} = mesh.geometry;
+      const count = mesh.isInstancedMesh ? mesh.count : 1;
+      for (let i=0; i<count; i++) {
+        if (mesh.isInstancedMesh) {
+          mesh.getMatrixAt(i,world);
+          world.premultiply(mesh.matrixWorld);
+        } else world.copy(mesh.matrixWorld);
+        if (sphere) {
+          const e = world.elements, c = sphere.center;
+          const dx = px-(e[0]*c.x+e[4]*c.y+e[8]*c.z+e[12]);
+          const dz = pz-(e[2]*c.x+e[6]*c.y+e[10]*c.z+e[14]);
+          if (dx*dx+dz*dz > (sphere.radius*world.getMaxScaleOnAxis())**2) continue;
+        }
+        const bounds = box?.clone().applyMatrix4(world);
+        if (bounds && (px<bounds.min.x || px>bounds.max.x || pz<bounds.min.z || pz>bounds.max.z)) continue;
+        yield {mesh,world,instance:mesh.isInstancedMesh ? i : undefined};
+      }
+    }
+  }
+  function upperFace(meshes,px,pz) {
     const a = camera.position.clone(), b = a.clone(), c = a.clone();
-    let top = -Infinity;
-    for (const mesh of paving) {
+    let hit = null;
+    for (const {mesh,world,instance} of surfaces(meshes,px,pz)) {
       const {index,attributes:{position}} = mesh.geometry;
-      const vertex = (v,i) => v.fromBufferAttribute(position,index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+      const vertex = (v,i) => v.fromBufferAttribute(position,index ? index.getX(i) : i).applyMatrix4(world);
       for (let i=0; i < (index?.count ?? position.count); i+=3) {
         vertex(a,i); vertex(b,i+1); vertex(c,i+2);
         const ux=b.x-a.x, uz=b.z-a.z, vx=c.x-a.x, vz=c.z-a.z;
         const det = ux*vz-uz*vx;
-        if (Math.abs(det)<1e-10) continue;
+        // The world-space cross product has Y = -det. A reversed underside
+        // or a vertical face cannot support the traveller on a timber span.
+        if (Math.abs(det)<1e-10 || (meshes!==paving && det>0)) continue;
         const dx=px-a.x, dz=pz-a.z;
         const u=(dx*vz-dz*vx)/det, v=(ux*dz-uz*dx)/det;
-        if (u>=-1e-8 && v>=-1e-8 && u+v<=1+1e-8) top=Math.max(top,a.y+(b.y-a.y)*u+(c.y-a.y)*v);
+        if (u < -1e-8 || v < -1e-8 || u+v > 1+1e-8) continue;
+        const uy=b.y-a.y, vy=c.y-a.y, y=a.y+uy*u+vy*v;
+        // District batches include roofs and raised decorative inlays above
+        // the walking course. Use the controller plane to identify that course.
+        if (meshes===streets && Math.abs(y-perf.y)>1e-4) continue;
+        if (!Number.isFinite(y) || (hit && y<=hit.y)) continue;
+        const nx=uy*vz-uz*vy, nz=ux*vy-uy*vx, scale=Math.hypot(nx,det,nz);
+        hit={mesh:mesh.name,instance,triangle:i/3,y,normal:[nx/scale,-det/scale,nz/scale]};
       }
     }
-    return Number.isFinite(top) ? top : null;
+    return hit;
   }
-  const atCamp = Math.hypot(x+22.35,z-40.5)<6;
-  const deck = x<=-75 && x>=-134.5 && Math.abs(z-10)<2.85;
-  const deckY = scene.getObjectByName('continent-water')?.material.uniforms.uWaterLevel.value + 1.68;
-  const support = atCamp ? 'paving' : deck ? 'harbor-deck' :
-    Math.hypot(x+331,z-124)<6 || Math.hypot(x-747,z+61)<6 || Math.hypot(x-154.5,z-78)<6
-      ? 'controller-floor' : 'terrain';
-  const supportAt = (px,pz) => support === 'terrain' ? sample(px,pz) : support === 'paving' ? pavingAt(px,pz)
-    : support === 'harbor-deck' ? deckY : perf.y;
-  const base = supportAt(x,z);
+  function supportAt(px,pz) {
+    const terrainY = sample(px,pz);
+    for (const [meshes,support] of [[paving,'paving'],[quay,'harbor-deck'],
+      [bridge,'bridge-deck'],[streets,'controller-floor']]) {
+      const face = upperFace(meshes,px,pz);
+      // A buried foundation can extend beyond the cap. Only exposed stone
+      // or planks support a foot. A second foot can stand on the approach.
+      if (face && (meshes!==bridge || face.y >= terrainY)) return {support,y:face.y,face};
+    }
+    return {support:'terrain',y:terrainY};
+  }
+  const {support,y:base,face:deck} = supportAt(x,z);
   const feet = [], joints = new Map(), skins = new Set();
   let matrices = 0, badMatrices = 0, boneCount = 0, meshes = 0;
   const check = matrix => {
@@ -162,7 +208,7 @@ export function inspectActor(view) {
     // the displaced grid lies below raised walkable decks and bridges.
     const [fx,fy,fz] = point(joint);
     const soleY = fy - (sole ? 0 : .10);
-    const local = supportAt(fx,fz);
+    const {support:footSupport,y:local,face:contact} = supportAt(fx,fz);
     let lowest = Infinity;
     if (!sole) for (const pad of joint.children) {
       if (!pad.isMesh || !pad.visible) continue;
@@ -173,10 +219,12 @@ export function inspectActor(view) {
       }
     }
     feet.push({joint:joint.name, position:[fx,soleY,fz], rootDeltaM:soleY-y,
+      support:footSupport, ...(contact ? {supportFace:contact} : {}),
       terrainDeltaM:soleY-sample(fx,fz), supportDeltaM:local===null ? null : soleY-local,
       meshMinDeltaM:Number.isFinite(lowest) && local!==null ? lowest-local : null});
   }
   return {position:[x,y,z], control:[perf.x,perf.y,perf.z], immersion:perf.immersion,
+    ...(deck ? {supportFace:deck} : {}),
     support, supportY:base, controllerDeltaM:y-perf.y,
     rootErrorM:base===null ? null : Math.hypot(x-perf.x,y-base,z-perf.z), terrainDeltaM:y-ground, feet,
     boneCount, skeletons:skins.size, meshes, matrices, badMatrices};
@@ -218,6 +266,14 @@ export function summarizeCosts(rows) {
   return data;
 }
 
+// Preserve the OSS ankle-to-root test. HD sockets are planted separately:
+// the toe on the bank and the toe on the bridge have distinct supporting faces.
+export function validFootContact(foot) {
+  const socket = foot.joint.startsWith('socket_sole_');
+  const error = socket ? foot.supportDeltaM : foot.rootDeltaM;
+  return Number.isFinite(error) && Math.abs(error)<limits.maxContactM;
+}
+
 export function evaluateNumeric(report) {
   const issues = [];
   const test = (ok,reason) => { if (!ok) issues.push(reason); };
@@ -257,10 +313,16 @@ export function evaluateNumeric(report) {
       if (name === 'camp') {
         check(actor.immersion === 0 && actor.support === 'paving','missing camp paving contact');
       }
+      if (name === 'harbor') {
+        check(actor.immersion === 0 && actor.support === 'harbor-deck' &&
+          actor.supportFace?.normal[1]>0,'missing upward harbor support');
+      }
       for (const foot of actor.feet) {
-        const socket = foot.joint.startsWith('socket_sole_');
-        const error = socket ? foot.supportDeltaM : foot.rootDeltaM;
-        if (actor.immersion === 0) check(Number.isFinite(error) && Math.abs(error)<limits.maxContactM,foot.joint+' contact');
+        if (actor.immersion === 0) check(validFootContact(foot),foot.joint+' contact');
+        if (name === 'harbor') {
+          check(foot.supportFace?.normal[1]>0 && Number.isFinite(foot.supportDeltaM) &&
+            Math.abs(foot.supportDeltaM)<limits.maxContactM,foot.joint+' harbor support');
+        }
       }
     }
     check(cascades.near.span < cascades.far.span && [cascades.near,cascades.far].every(

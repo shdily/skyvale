@@ -1,13 +1,15 @@
 import { expandedSpeciesById, EXPANDED_SPECIES, type ExpandedSpecies } from './petStats';
 import { makeLCG, randomIVs, seedFromString, type IVs, type Rarity } from './petIV';
 import type { WeatherPreset } from '../render/look';
+import type { WildBiome } from '../render/roamingCatalog';
+import newRegions from './newRegions.json' with { type: 'json' };
 
 /**
  * 苍岚之境 · 野外遭遇系统（纯函数，数据驱动）。
  *
  * 设计要点：
- * - 六大遭遇区域覆盖全部 51 种野外精灵（每种恰好归属一个区域），
- *   区域按等级带划分，遭遇等级与玩家进度（playerLevel）及区域难度挂钩。
+ * - 原六区的 51 种保留原有区域、等级和时段规则。漫游偶遇覆盖三个新区域的伙伴。
+ *   区域探索和完成的定向追踪走 rollEncounter，实地偶遇走 rollFieldEncounter。
  * - 遭遇表为静态配置（模块加载时预编译为累积权重数组），
  *   rollEncounter 为 O(log n) 确定性抽取，不在每帧路径上分配对象。
  * - 全部随机走 petIV 的同款 LCG（seed → 结果恒定），便于存档复现与单测。
@@ -70,7 +72,7 @@ interface SlotConfig {
   lv?: [number, number];
   /** 时段限定（缺省为全时段）。 */
   slots?: readonly TimeSlotId[];
-  /** Exclusive skies gate both the physical encounter and the regional draw. */
+  /** Regional draws require these skies. A roaming visitor only favours them. */
   skies?: readonly WildSky[];
   /** A favourable sky doubles this species' share of the regional pool. */
   favours?: WildSky;
@@ -90,7 +92,7 @@ interface RegionConfig {
 }
 
 /**
- * 区域配置（51 种全覆盖，每种恰好一次）。
+ * 原六区的主动探索配置（51 种各出现一次）。漫游偶遇的完整列表见 FIELD_REGIONS。
  * 等级带与物种栖息地文案（habitat）对齐：
  * 朝岚花坡 → 月牙白滩 → 苔雾溪谷 → 风语崖 → 焰口丘 → 深潮海沟。
  */
@@ -211,12 +213,26 @@ function compileRegion(config: RegionConfig): EncounterRegion {
   };
 }
 
-/** 全部遭遇区域（按 requiredLevel 升序）。 */
+/** 原六个主动探索区域（按 requiredLevel 升序）。 */
 export const ENCOUNTER_REGIONS: readonly EncounterRegion[] = REGION_CONFIGS
   .map(compileRegion)
   .sort((a, b) => a.requiredLevel - b.requiredLevel);
 
-const regionByIdMap = new Map(ENCOUNTER_REGIONS.map(region => [region.id, region]));
+// Keep regional expeditions and their seed order separate from free roaming.
+// New territories use the same level bands as their wildlife catalogue.
+const frontierRegions = newRegions.regions.map(({ id, name, subtitle, pets }) => {
+  const minLevel = Math.min(...pets.map(pet => pet.level[0]));
+  const maxLevel = Math.max(...pets.map(pet => pet.level[1]));
+  return compileRegion({
+    id, name, desc: subtitle, minLevel, maxLevel, requiredLevel: minLevel,
+    species: pets.map(pet => ({ id: pet.id, lv: [pet.level[0], pet.level[1]] })),
+  });
+});
+
+/** All home ranges for the dex and targeted trails. Keep the original six first. */
+export const FIELD_REGIONS: readonly EncounterRegion[] = [...ENCOUNTER_REGIONS, ...frontierRegions];
+
+const regionByIdMap = new Map(FIELD_REGIONS.map(region => [region.id, region]));
 
 export function regionById(id: string | null | undefined): EncounterRegion | undefined {
   return id ? regionByIdMap.get(id) : undefined;
@@ -224,7 +240,7 @@ export function regionById(id: string | null | undefined): EncounterRegion | und
 
 /** 物种 → 区域 id（图鉴「按地区」进度用）；未收录返回 null。 */
 const speciesRegionMap = new Map<string, string>(
-  ENCOUNTER_REGIONS.flatMap(region => region.slots.map(slot => [slot.speciesId, region.id])),
+  FIELD_REGIONS.flatMap(region => region.slots.map(slot => [slot.speciesId, region.id])),
 );
 
 export function speciesRegion(speciesId: string): string | null {
@@ -331,6 +347,121 @@ export function rollEncounter(
   const result: WildEncounter = { regionId: region.id, speciesId: slot.speciesId, level, ivs, seed: seed >>> 0, timeSlot };
   if (options.weather) result.weather = options.weather;
   if (isShinyEncounter(slot.speciesId, seed)) result.shiny = true;
+  return result;
+}
+
+/* ---------------- 漫游偶遇 ---------------- */
+
+export interface FieldEncounterOptions extends EncounterOptions {
+  /** This is the biome at the actual anchor, independent of its regional pool. */
+  biome?: WildBiome;
+  /** True only if a swimmable patch has been verified next to the anchor. */
+  shore?: boolean;
+  /** A trail makes its species more likely. Completed trails use rollEncounter. */
+  trackedSpecies?: string;
+}
+
+export interface FieldAffinity {
+  biomes: readonly WildBiome[];
+  time?: TimeSlotId;
+  weather?: WeatherPreset;
+}
+const affinities: Record<string, FieldAffinity> = {
+  'qinglan-meadow': { biomes: ['harbor', 'terraces'] },
+  'crescent-shoal': { biomes: ['reef', 'harbor'] },
+  'moss-ravine': { biomes: ['forest', 'terraces'] },
+  'wind-spires': { biomes: ['crown', 'frost'] },
+  'ember-cavern': { biomes: ['dunes', 'crown'] },
+  'deep-tide': { biomes: ['reef'] },
+  'secret-forest': { biomes: ['forest'], time: 'dawn', weather: 'rain' },
+  'ruins-desert': { biomes: ['dunes'], time: 'day', weather: 'clear' },
+  frostfield: { biomes: ['frost'], time: 'night', weather: 'snow' },
+};
+
+export function fieldAffinity(regionId: string): Readonly<FieldAffinity> | undefined {
+  return regionById(regionId) ? affinities[regionId] : undefined;
+}
+
+export function requiresWater(speciesId: string): boolean {
+  const shape = expandedSpeciesById(speciesId)?.shape;
+  return shape === 'fish' || shape === 'shark';
+}
+
+const fieldSlots = FIELD_REGIONS.flatMap(region => region.slots.map(slot => ({
+  slot, home: region.id, affinity: affinities[region.id], aquatic: requiresWater(slot.speciesId),
+})));
+const maxHomeFloor = Math.max(...fieldSlots.map(({ slot }) => slot.minLevel));
+
+interface FieldWeight {
+  speciesId: string;
+  weight: number;
+}
+
+/**
+ * Roving visitors have soft preferences, including the restricted windows
+ * of their home trails. Only a lack of swimmable water removes a species.
+ * These are integer weights, so each positive entry has a reachable draw.
+ */
+export function fieldEncounterPool(
+  regionId: string, options: FieldEncounterOptions = {},
+): readonly FieldWeight[] {
+  if (!regionById(regionId)) return [];
+  const hour = options.timeSlot ?? timeSlotAt(options.now ?? new Date());
+  const weather = options.weather ?? 'clear';
+  const sky = wildSky(hour, weather);
+  const rank = Math.max(1, Math.floor(options.playerLevel ?? 1));
+  const pool: FieldWeight[] = [];
+  for (const { slot, home, affinity, aquatic } of fieldSlots) {
+    if (aquatic && !options.shore) continue;
+    let weight = slot.weight;
+    if (home === regionId) weight *= 4;
+    if (options.biome && affinity.biomes.includes(options.biome)) weight *= 3;
+    if (slot.slots) weight *= slot.slots.includes(hour) ? 3 : 0.25;
+    if (slot.skies) weight *= slot.skies.includes(sky) ? 3 : 0.25;
+    if (slot.favours === sky || affinity.time === hour) weight *= 2;
+    if (affinity.weather === weather) weight *= 2;
+    // Soften stacked rarity, rank and climate penalties while keeping the
+    // same preferred hours, skies and home biomes.
+    const readiness = Math.min(1, (rank + 2) / slot.minLevel);
+    weight = Math.sqrt(weight * readiness);
+    // At rank 1 just one of 67 open stops has swimmable water. Give all six
+    // swimmers a foothold there, scaling the bonus with the same level curve.
+    // They share about 38% of early shoreline rolls and never enter dry pools.
+    if (aquatic) weight = 4 * (weight + 8 * (1 + readiness));
+    // Keep fractional preferences in the integer lottery. Apply tracking
+    // last so it still gives precisely four times the natural weight.
+    weight = Math.max(1, Math.round(weight * 256));
+    if (slot.speciesId === options.trackedSpecies) weight *= 4;
+    pool.push({ speciesId: slot.speciesId, weight });
+  }
+  return pool;
+}
+
+/** Only roll on a new sighting. Replaying a save needs the same anchor seed and sky. */
+export function rollFieldEncounter(
+  regionId: string, seed: number, options: FieldEncounterOptions = {},
+): WildEncounter | null {
+  const timeSlot = options.timeSlot ?? timeSlotAt(options.now ?? new Date());
+  const pool = fieldEncounterPool(regionId, { ...options, timeSlot });
+  if (!pool.length) return null;
+  const key = seed >>> 0;
+  const draw = makeLCG(seedFromString(`field|${regionId}|${key}`));
+  let roll = draw(pool.reduce((sum, entry) => sum + entry.weight, 0));
+  const choice = pool.find(entry => (roll -= entry.weight) < 0);
+  if (!choice) return null;
+  const { speciesId } = choice;
+  const species = expandedSpeciesById(speciesId);
+  const slot = speciesSlot(speciesId);
+  if (!species || !slot) return null;
+  const rank = Math.max(1, Math.floor(options.playerLevel ?? 1));
+  // At rank 1 a visitor is at most Lv.3. By rank 10 even the highest
+  // native minimum (Lv.22) is available. Targeted trails retain their band.
+  const floor = Math.min(slot.minLevel, Math.ceil(rank * maxHomeFloor / 10));
+  const level = Math.max(floor, Math.min(slot.maxLevel, rank + draw(4) - 1));
+  const ivs = randomIVs(seedFromString(`${regionId}|${speciesId}|${key}`), species.rarity);
+  const result: WildEncounter = { regionId, speciesId, level, ivs, seed: key, timeSlot };
+  if (options.weather) result.weather = options.weather;
+  if (isShinyEncounter(speciesId, key)) result.shiny = true;
   return result;
 }
 

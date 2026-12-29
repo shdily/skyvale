@@ -199,6 +199,88 @@ try {
   assert(!actor.diving && !actor.climbing);
   actor.dispose();
 
+  // Exercise the actual lifecycle listeners while climbing, then fly over
+  // the tower. Landing here needs an unobstructed turn of roughly 72 degrees.
+  for(const reduceMotion of [false,true]){
+    const baseFov=46.09;
+    const lens=new THREE.PerspectiveCamera(baseFov,844/390,.5,1500);
+    const pilot=new GroundTravelController({camera:lens,domElement:new EventTarget(),
+      visibleGround:sampleContinentHeight,reduceMotion});
+    pilot.usePhoneCamera();
+    const fly=n=>{for(let i=0;i<n;i++)pilot.update(1/60);};
+    pilot.placeAt(-123,10,Math.PI/2);
+    assert(pilot.startGlide(28));
+    pilot.setClimbing(true);
+    fly(180);
+    const hold=pilot.getPlayerPosition();
+    for(const paused of [false,true])for(const event of ['blur','pagehide']){
+      pilot.setClimbing(true);
+      pilot.setSprintInput(true);
+      pilot.setMoveInput(.3,.85);
+      key(true,'w'); key(true,' ');
+      assert(pilot.climbing && pilot.keys.size && pilot.touchSprint);
+      if(paused)pilot.lockInput({pauseFlight:true});
+      window.dispatchEvent(new Event(event));
+      assert.equal(pilot.inputLocked,paused);
+      assert(pilot.gliding && !pilot.landing && pilot.getPlayerPosition().equals(hold));
+      assert(!pilot.climbing && !pilot.diving && !pilot.keys.size && !pilot.touchSprint);
+      assert.equal(pilot.touchMove.lengthSq(),0);
+      if(paused)pilot.unlockInput();
+    }
+    pilot.setSprintInput(true);
+    fly(80);
+    assert(hold.x-pilot.getPlayerPosition().x>30 && pilot.telemetry.boosting);
+
+    const land=surface=>{
+      const from=pilot.getPlayerPosition(),heading=pilot.headingYaw;
+      assert(pilot.landGlide());
+      let peak=0,angle=0,touchdown=0;
+      const eye=new THREE.Vector3(),rotation=new THREE.Quaternion();
+      const head=new THREE.Vector3(),probe=new THREE.Vector3();
+      for(let i=1;i<=150;i++){
+        eye.copy(lens.position); rotation.copy(lens.quaternion);
+        fly(1);
+        if(!pilot.gliding && !touchdown)touchdown=i;
+        peak=Math.max(peak,eye.distanceTo(lens.position));
+        angle=Math.max(angle,rotation.angleTo(lens.quaternion)*180/Math.PI);
+        if(reduceMotion){
+          near(lens.fov,baseFov);
+          near(new THREE.Vector3(1,0,0).applyQuaternion(lens.quaternion).y,0);
+        }
+        pilot.getPlayerPosition(head);
+        near(head.x,from.x); near(head.z,from.z);
+        lens.updateMatrixWorld();
+        assert(Math.abs(probe.copy(head).project(lens).y)<1,'feet left the frame');
+        head.y+=1.58;
+        for(let k=1;k<=20;k++){
+          probe.lerpVectors(head,lens.position,k/20);
+          assert(probe.y>pilot.flightRoof(probe.x,probe.z,0),'landing sightline crossed a roof');
+        }
+      }
+      assert(touchdown && !pilot.gliding && !pilot.landing);
+      assert(peak<.8 && angle<3,JSON.stringify({surface,peak,angle}));
+      if(surface==='tower'){
+        assert(Math.abs(pilot.headingYaw-heading)>1);
+        near(pilot.getPlayerPosition().y,pilot.flightRoof(from.x,from.z,0));
+      }else assert(pilot.immersion>0);
+      near(lens.fov,baseFov);
+      near(pilot.ridingOffset,0,.001);
+      console.log('Phone landing',{reduceMotion,surface,touchdown,peak:round(peak),angle:round(angle)});
+    };
+    land('tower');
+    if(reduceMotion){
+      pilot.placeAt(-123,10,Math.PI/2);
+      assert(pilot.startGlide(28));
+      pilot.setSprintInput(true);
+      pilot.setDiving(true);
+      fly(240);
+      assert.equal(pilot.telemetry.surface,'water');
+      assert.equal(pilot.telemetry.flightPose.phase,'skim');
+      land('water');
+    }
+    pilot.dispose();
+  }
+
   const cloth = new TravelCloth();
   const root = new THREE.Group(), bone=new THREE.Bone();
   bone.name='cape'; root.add(bone);

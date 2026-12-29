@@ -399,7 +399,7 @@ for (let frame = 0; frame <= frameCount; ++frame) {
   const time = interval * frame;
   tick(time, 2);
   assert.equal(whale.motion.name, 'swim');
-  assert.ok(Math.abs(carrier.position.x) <= 10.001 && Math.abs(carrier.position.z + 49) <= 6.001);
+  assert.ok(Math.abs(carrier.position.x + 7) <= 10.001 && Math.abs(carrier.position.z + 50) <= 6.001);
   forward.set(0, 0, 1).applyQuaternion(carrier.quaternion);
   if (frame) {
     delta.subVectors(carrier.position, last);

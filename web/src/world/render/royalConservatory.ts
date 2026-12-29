@@ -1,4 +1,5 @@
 import { LAMP, STONE, WATER, type Craft, type Point } from './marketCraft';
+import { crownLily } from './royalLily';
 import { BOTH, CONSERVATORY, GLASS_RIBS, PETAL_BEDS, ROYAL_PAVING, WARDENS } from './royalParcels';
 import { amber, chalk, copper, frame, gold, ice, ink, lantern, lathe, medallion,
   pave, pi, polar, sea, stone, tau, type Ward } from './royalCraft';
@@ -85,9 +86,7 @@ function trellis({body:c,detail:f}:Ward,x:number,z:number,s:number) {
   c.box(reed,x,1.31,v,26.6,.36,2.78);
   for(let i=-8;i<=8;i++){
     const u=x+i*1.49,t=i*2.47;
-    c.jewel(i%2?fern:'#609939',u,1.48,v,.98,.53,.93);
-    for(let j=0;j<3;j++)leaf(f,u,1.54,v,.85,t+j*2,j%2?reed:willow);
-    rosette(f,u,1.64,v-s*.42,.51,petals[(i+12+s)%5],t);
+    crownLily(f,u,v,s,i);
     if(i%2===0) {
       const bottom=4.11+.57*Math.sin(t);
       f.beam(malachite,[u,bottom,v],[u,11.31,v],.086);

@@ -20,6 +20,9 @@ export interface LocalWeather {
 
 // Coordinates in mainland metres. The short axes describe the sheltered
 // side of the headland. Overlapping belts use the more local climate.
+// The western core sits on the unsheltered swell plateau. The feathered
+// boundary stops short of the pier and the sunset bay.
+export const STORM_REEF = [-228, -71, 76, 48] as const;
 const belts=[
   ['西泠雪脊','snow',-57,94,72,47,-.17],
   ['北溟冰原','snow',-26,-228,146,94,.15],
@@ -27,6 +30,7 @@ const belts=[
   ['雾泉谷','rain',262,188,76,73,.04],
   ['潮汐雷岬','storm',469,-105,98,96,-.27],
   ['熔潮外海','storm',541,-190,131,74,.25],
+  ['暴风礁群','storm',...STORM_REEF,0],
   ['落日湾','sunset',-120,7,65,49,-.08],
   ['金帆海峡','sunset',-168,133,68,97,.19],
 ] as const;

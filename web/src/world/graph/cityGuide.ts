@@ -52,7 +52,7 @@ export const CITY_STOPS:Record<Commission,CityStop>={
     '先在归帆集送过邮袋，再带一条染坊的彩缎来，给王城的新旗镶边。','quests','sail',3),
   garden:stop('garden','cloud-crown',7,'琉璃花苑','花下茶会','请伙伴吃梨酥',
     '带一份梨酥到琉璃花苑，向花师展示灵契博物志里的收服记录。伙伴仍会留在你身边。','interact','clear',3),
-  academy:stop('academy','cloud-crown',8,'潮汐书院','星图课','点亮星图',
+  academy:stop('academy','cloud-crown',8,'潮汐书院','星图复原','点亮星图',
     '按星光划过的顺序点亮星座。连过三轮，修复航海手记的最后一页。','skills','moon',3),
   falcon:stop('falcon','cloud-crown',9,'飞羽台','王城巡游','开始巡游',
     '沿蓝色路标穿过北街和内城侧门，越过八道金环到达东边的练武场。','training','flight',3),

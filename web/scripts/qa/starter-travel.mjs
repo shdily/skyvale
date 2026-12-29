@@ -25,7 +25,7 @@ try {
       window.__THREE_DEVTOOLS__=new EventTarget();
       window.__THREE_DEVTOOLS__.addEventListener('observe',({detail:r})=>{
         if(!r.isWebGLRenderer)return;
-        let actor,pet,wing,shadow,hooves,hips,left,right,saddle,seat,hd;
+        let actor,pet,wing,shadow,hooves,hips,left,right,saddle,seat,hd,rideButton;
         const visible=o=>{
           if(!o)return false;
           for(let p=o;p;p=p.parent)if(!p.visible)return false;
@@ -86,7 +86,13 @@ try {
                 nearest=Math.min(nearest,Math.hypot(m[0]*x+m[4]*y+m[8]*z+m[12],m[2]*x+m[6]*y+m[10]*z+m[14]));
               }
             }
-            window.samples.push({phase:window.phase,hd,x:actor.position.x,y,nearest,contact:visible(shadow),gap,
+            if (!rideButton?.isConnected) rideButton=Array.from(
+              document.querySelectorAll('#world-travel-actions button[aria-pressed]'))
+              .find(button=>/伙伴骑行|下坐骑/.test(button.textContent));
+            const riding=rideButton?.getAttribute('aria-pressed');
+            const basis=actor.matrixWorld.clone().invert().multiply(pet.matrixWorld).elements;
+            const axes=[0,4,8].map(i=>Math.hypot(basis[i],basis[i+1],basis[i+2]));
+            window.samples.push({phase:window.phase,hd,x:actor.position.x,y,nearest,riding,axes,contact:visible(shadow),gap,
               petVisible,travellerVisible,reported:perf.companionVisible===true && perf.travellerVisible===true,
               armor:visible(actor.getObjectByName('fusion-armor')) || visible(actor.getObjectByName('fusion-wing')),
               partner:perf.partnerId,ability:perf.partnerAbility,
@@ -121,7 +127,11 @@ try {
     finally{await page.keyboard.up('w');}
     await phase('mount');
     await ride(/伙伴骑行/);
-    await page.waitForFunction(()=>window.samples.at(-1)?.scale>.97,null,{timeout:6000});
+    await page.waitForFunction(()=>{
+      const f=window.samples.at(-1);
+      return f?.phase==='mount' && f.riding==='true' && f.lateral<.01 &&
+        (f.hd || f.splay>.1) && Math.abs(f.seat-(f.hd?0:.105))<.001;
+    },null,{timeout:6000});
     await page.waitForTimeout(600);
     await shot('mounted');
     await page.keyboard.down('w');
@@ -129,6 +139,10 @@ try {
     finally{await page.keyboard.up('w');}
     await phase('dismount');
     await ride(/下坐骑/);
+    await page.waitForFunction(()=>{
+      const f=window.samples.at(-1);
+      return f?.phase==='dismount' && f.riding==='false' && (f.hd?f.gap>.65:f.splay<.001);
+    },null,{timeout:6000});
     await page.waitForTimeout(700);
     await shot('dismounted');
     await phase('flight');
@@ -159,11 +173,15 @@ try {
       stroke:Math.max(...air.map(f=>f.tilt))-Math.min(...air.map(f=>f.tilt))};
     for(const key of ['mount','dismount','flight','land']){
       const f=frames.findLast(f=>f.phase===key && (key!=='flight'||f.height>2));
-      info[key]={seat:f.seat,splay:f.splay,gap:f.gap,lateral:f.lateral};
+      info[key]={riding:f.riding,seat:f.seat,splay:f.splay,gap:f.gap,lateral:f.lateral};
     }
-    const seated=frames.filter(f=>f.phase==='mount' && f.scale>.97 && f.lateral<.01 && (hd || f.splay>.1));
+    const seated=frames.filter(f=>f.phase==='mount' && f.riding==='true' && f.lateral<.01 && (hd || f.splay>.1));
     info.maxSeatError=Math.max(...seated.map(f=>Math.abs(f.seat-(hd?0:.105))));
     info.minSeparation=Math.min(...air.map(f=>f.gap));
+    // This fresh save is the unevolved mount. Compare all three root axes
+    // throughout the journey, including frames while changing seats.
+    info.maxScaleError=Math.max(...frames.map(f=>Math.max(
+      Math.abs(f.scale-1),...f.axes.map(axis=>Math.abs(axis-1)))));
     console.log(info);
     report.runs.push({...info,samples:frames});
     assert.ok(seated.some(f=>f.phase==='mount') && info.maxSeatError<.001);
@@ -176,7 +194,10 @@ try {
     assert.ok(air.every(f=>f.partner==='foundation' && f.ability==='flight'));
     assert.ok(info.minSeparation>.8 && air.some(f=>f.lateral>1.5 && (hd || f.splay<.01)) && info.stroke>.05);
     assert.ok(frames.some(f=>f.phase==='land' && f.partner===null && f.ability===null));
-    assert.ok(frames.some(f=>f.phase==='mount' && f.scale>.97));
+    assert.ok(info.maxScaleError<1e-6,'starter resized during travel');
+    assert.ok(still.every(f=>f.riding==='false') && info.mount.riding==='true' &&
+      info.dismount.riding==='false' && air.every(f=>f.riding==='false') &&
+      info.land.riding==='false','missing mount, dismount or unmounted flight');
     assert.ok(info.clearance>.26 && info.x < -110);
   }
   assert.deepEqual(report.errors,[]);

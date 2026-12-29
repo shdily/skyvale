@@ -154,6 +154,7 @@ export const filmOutput = /* glsl */ `
   uniform sampler2D tDrawn, tGlow, tRays;
   uniform vec3 uSunUv, uSunCol;
   uniform bool uGlow;
+  uniform float uVibrance;
   uniform vec2 uBloom;
   #ifdef RESOLVE_CONTOURS
     ${edgeResolve}
@@ -193,7 +194,20 @@ export const filmOutput = /* glsl */ `
     float l = dot(c,vec3(.2126,.7152,.0722));
     float lo = min(c.r,min(c.g,c.b)), hi = max(c.r,max(c.g,c.b));
     float room = min(lo/(l-lo+.00001),(1.-hi)/(hi-l+.00001));
-    c += (c-l) * min(.34,.96*room);
+    // Vivid midtones in a single resolve pass. Protect the cool shadows of
+    // skin, near-neutrals, cloud whites and the darkest folds of a coat.
+    float restore = min(.34,.96*room);
+    float chroma = hi-lo;
+    float body = smoothstep(.006,.087,l)*(1.-smoothstep(.61,.986,l));
+    float pigment = smoothstep(.008,.056,chroma)*body;
+    float warm = smoothstep(.014,.095,c.r-c.b)*
+      (1.-smoothstep(.047,.155,abs(c.g-c.b-.43*(c.r-c.b))));
+    float weak = 1.-smoothstep(.28,.94,chroma/(hi+.0001));
+    float gain = uVibrance*pigment*(.13+.58*weak)*(1.-.74*warm);
+    float extra = min(gain,max(0.,.96*room-restore));
+    float peak = hi+(hi-l)*(restore+extra);
+    float lift = min(.094*uVibrance*pigment*(1.-.7*warm),max(0.,(.991-peak)/(peak+.001)));
+    c = (c+(c-l)*(restore+extra))*(1.+lift);
     c += vec3(.001,.002,.004) * (1.-smoothstep(0.,.22,l));
     outC = linearToOutputTexel(vec4(clamp(c,0.,1.),1.));
   }

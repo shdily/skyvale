@@ -48,6 +48,8 @@ export interface DailyState {
   counts: Partial<Record<DailyEventKind | 'knowledge', number>>;
   /** 已完成并发放奖励的任务（防重复发放）。 */
   claimed: Record<string, true>;
+  /** 仅跨日时归档旧回执。任务 ID → 东八区月份 → 领取日期位图。 */
+  pastPaid?: Record<string, Record<string, number>>;
 }
 
 /** 东八区当日键：与 fieldStudies.weeklyStudy 同一时区基准（UTC+8）。 */
@@ -69,7 +71,7 @@ function hashKey(key: string): number {
  * 同一天无论重进多少次都是同一组任务；count 夹在 3-5。
  */
 export function pickDailyQuests(dayKey: string, count = 4): string[] {
-  const n = Math.min(5, Math.max(3, count));
+  const n = Number.isFinite(count) ? Math.min(5, Math.max(3, Math.trunc(count))) : 4;
   const ids = DAILY_QUEST_POOL.map((quest) => quest.id);
   let state = hashKey(dayKey);
   const draw = (max: number): number => {
@@ -91,29 +93,78 @@ function readCount(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
-/**
- * 存档迁移/校验：旧存档无 daily 字段或日期已翻篇时返回全新当日状态；
- * 当日状态则过滤非法任务 id 与计数，保证向后兼容。
- */
+// The date key already represents UTC+8. Validate it without applying the
+// device's local time zone a second time. Day 31 fits in a positive int32.
+function dayBit(day: string): number {
+  if (!/^\d{4}-\d\d-\d\d$/.test(day)) return 0;
+  const ms = Date.parse(day);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day
+    ? 1 << (Number(day.slice(8)) - 1) : 0;
+}
+
+/** Keep a valid 3–5 task board in its saved order. Repair a short board
+ * deterministically, retaining valid entries and older paid task IDs. */
+function dailyBoard(saved: unknown, day: string, count: number, claimed: DailyState['claimed']): string[] {
+  const valid = new Set<string>();
+  if (Array.isArray(saved)) {
+    for (const id of saved) {
+      if (typeof id === 'string' && POOL_BY_ID.has(id)) valid.add(id);
+      if (valid.size === 5) break;
+    }
+  }
+  if (valid.size >= 3) return [...valid];
+  const draw = pickDailyQuests(day, count);
+  const paid = Object.keys(claimed);
+  if (!valid.size && paid.every(id => draw.includes(id))) return draw;
+  for (const id of paid) valid.add(id);
+  const size = Math.min(5, Math.max(draw.length, valid.size));
+  for (const id of draw) valid.add(id);
+  return [...valid].slice(0, size);
+}
+
+/** 单日存档沿用原有字段。换日清空事件计数，只归档已付任务。
+ * 回拨时按实际领取日恢复，不因一条未来日期锁住其余日期。 */
 export function normalizeDaily(raw: unknown, dayKey: string, count = 4): DailyState {
   if (!raw || typeof raw !== 'object') return emptyDaily(dayKey, count);
   const saved = raw as Partial<DailyState>;
-  if (saved.day !== dayKey) return emptyDaily(dayKey, count);
-  const quests = Array.isArray(saved.quests)
-    ? saved.quests.filter((id): id is string => typeof id === 'string' && POOL_BY_ID.has(id))
-    : [];
+  const sameDay = saved.day === dayKey;
   const counts: DailyState['counts'] = {};
-  for (const kind of ['capture', 'train', 'battle', 'feed', 'ruin', 'knowledge'] as const) {
-    const value = readCount(saved.counts?.[kind]);
-    if (value > 0) counts[kind] = value;
+  if (sameDay) {
+    for (const kind of ['capture', 'train', 'battle', 'feed', 'ruin', 'knowledge'] as const) {
+      const value = readCount(saved.counts?.[kind]);
+      if (value > 0) counts[kind] = value;
+    }
   }
-  // The task ID remains stable. A previously paid task cannot pay twice.
-  if (saved.claimed?.['dq-knowledge-1'] && !counts.ruin) counts.ruin = 1;
-  const claimed: Record<string, true> = {};
-  for (const id of quests) {
-    if (saved.claimed?.[id] === true) claimed[id] = true;
+  const claimed: DailyState['claimed'] = {};
+  const pastPaid: NonNullable<DailyState['pastPaid']> = {};
+  const prior = typeof saved.day === 'string' ? saved.day : '';
+  const oldBit = sameDay ? 0 : dayBit(prior);
+  const bit = saved.pastPaid ? dayBit(dayKey) : 0;
+  const month = dayKey.slice(0, 7);
+  for (const { id, kind, target } of DAILY_QUEST_POOL) {
+    const history = saved.pastPaid?.[id];
+    const paid = saved.claimed?.[id] === true;
+    if (history && typeof history === 'object' && !Array.isArray(history)) {
+      for (const [key, mask] of Object.entries(history)) {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key) || !Number.isSafeInteger(mask) || mask < 1 || mask > 0x7fffffff) continue;
+        const current = key === month ? mask & bit : 0;
+        if (current) claimed[id] = true;
+        if (mask !== current) (pastPaid[id] ??= {})[key] = mask & ~current;
+      }
+    }
+    if (paid && oldBit) {
+      const key = prior.slice(0, 7);
+      const months = pastPaid[id] ??= {};
+      months[key] = (months[key] ?? 0) | oldBit;
+    }
+    if (sameDay && paid) claimed[id] = true;
+    // Includes the historical dq-knowledge-1 receipt, now displayed as a ruin.
+    if (claimed[id]) counts[kind] = Math.max(target, counts[kind] ?? 0);
   }
-  return { day: dayKey, quests: quests.length >= 3 ? quests : pickDailyQuests(dayKey, count), counts, claimed };
+  const quests = dailyBoard(sameDay ? saved.quests : undefined, dayKey, count, claimed);
+  const state: DailyState = { day: dayKey, quests, counts, claimed };
+  if (Object.keys(pastPaid).length) state.pastPaid = pastPaid;
+  return state;
 }
 
 /** 某任务当前进度（事件计数）。 */
@@ -130,14 +181,16 @@ export function advanceDaily(
   kind: DailyEventKind,
   amount = 1,
 ): { state: DailyState; completed: DailyQuestDef[] } {
-  const counts: DailyState['counts'] = { ...state.counts, [kind]: (state.counts[kind] ?? 0) + amount };
-  const next: DailyState = { ...state, counts, claimed: { ...state.claimed } };
+  const next = normalizeDaily(state, state.day);
   const completed: DailyQuestDef[] = [];
-  for (const id of state.quests) {
-    if (state.claimed[id]) continue;
+  const delta = readCount(amount);
+  if (!delta) return { state: next, completed };
+  next.counts[kind] = (next.counts[kind] ?? 0) + delta;
+  for (const id of next.quests) {
+    if (next.claimed[id]) continue;
     const def = POOL_BY_ID.get(id);
     if (!def || def.kind !== kind) continue;
-    if ((counts[def.kind] ?? 0) >= def.target) {
+    if ((next.counts[def.kind] ?? 0) >= def.target) {
       next.claimed[id] = true;
       completed.push(def);
     }
@@ -149,7 +202,7 @@ export function advanceDaily(
 export function dailyQuestOverview(state: DailyState): {
   def: DailyQuestDef; current: number; target: number; done: boolean;
 }[] {
-  return state.quests.flatMap((id) => {
+  return [...new Set(state.quests)].flatMap((id) => {
     const def = POOL_BY_ID.get(id);
     if (!def) return [];
     const current = Math.min(dailyQuestProgress(state, def), def.target);

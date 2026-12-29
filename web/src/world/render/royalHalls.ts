@@ -1,4 +1,5 @@
 import { Craft, FABRIC, LAMP, STONE, TILE, WOOD, type Point } from './marketCraft';
+import { archHeight } from './highCastleLayout';
 import {
   amber, archway, biscuit, blue, chalk, copper, dome, frame, gold, ice, ink, lancet, lantern,
   lathe, medallion, oak, pave, pennon, pi, polar, rose, sea, shadow, stone, tau, terminal, type Ward,
@@ -29,6 +30,94 @@ function book(c:Craft,x:number,y:number,z:number,size:number,a=0){
       const t=i*.22-.49;
       c.panel(i===0?copper:shadow,0,page(.13,t,.076),page(.69,t,.076),page(.69,t+.06,.076),page(.13,t+.06,.076));
     }
+  }
+}
+
+// The west/east wing windows already have coloured panes. Build a sloping
+// reveal around their actual lancet profile, with alternating arch stones.
+function reveal(c:Craft,p:ReturnType<typeof frame>,u:number,r:number,h:number) {
+  const spring=3.1+.68*h;
+  const edge=(t:number,outer:boolean,depth=outer?-.008:.185)=>{
+    const rise=.32*h+(outer?.49:0);
+    return p(u+t*(r+(outer?.49:0)),spring+rise*archHeight(t),depth);
+  };
+  for(const s of BOTH){
+    const foot=(outer:boolean)=>p(u+s*(r+(outer?.49:0)),2.99,outer?-.008:.185);
+    c.panel(chalk,STONE,foot(false),foot(true),edge(s,true),edge(s,false));
+    c.panel(biscuit,STONE,foot(false),edge(s,false),p(u+s*r,spring),p(u+s*r,2.99));
+  }
+  for(let i=-4;i<4;i++){
+    const a=i/4,b=(i+1)/4;
+    c.panel(i%2?chalk:stone,STONE,edge(a,false),edge(b,false),edge(b,true),edge(a,true));
+    c.panel(biscuit,STONE,edge(a,false),edge(b,false),edge(b,false,0),edge(a,false,0));
+  }
+}
+
+// A folded water table, tapered masonry piers and lap joints all sit inside
+// the existing wall clearance. Sills on the wings spring from the older
+// projecting plinth. The narrower rear wall has its own stepped foundation.
+function libraryBays(c:Craft,hall:Hall,side:number) {
+  const {x,z,w,d,h}=hall,back=side===0;
+  const p=back?frame(x,z-d/2-.65,pi):frame(x+side*(w/2+.6),z,side*pi/2);
+  const span=(back?w:d)/2-1.5;
+  const ledge=(color:string,y:number,v:number,Y:number,V:number,k=STONE)=>{
+    c.panel(color,k,p(-span,y,v),p(span,y,v),p(span,Y,V),p(-span,Y,V));
+  };
+  if(back){
+    ledge(shadow,.01,.219,.67,.219);
+    ledge(biscuit,.67,.219,1.91,.138);
+  }
+  ledge(chalk,back?1.91:2,back?.138:.225,2.15,.108);
+  ledge(hall.tint,2.15,.108,2.66,.108,0);
+  ledge(gold,2.66,.108,2.76,.234,0);
+  ledge(stone,2.76,.234,2.94,.234);
+  ledge(chalk,2.94,.234,3.05,0);
+  ledge(ink,h-2.04,.008,h-1.57,.149,0);
+  ledge(sea,h-1.57,.149,h-1.31,.149,0);
+  ledge(gold,h-1.31,.149,h-1.14,.243,0);
+  for(const s of BOTH)for(const delta of back?[6.34,14.73]:[d*.145,d*.417]){
+    const u=s*delta,depth=back?.263:.407;
+    const half=(sign:number,y:number,r:number,v:number)=>p(u+sign*r,y,v);
+    const step=(y:number,Y:number,r:number,R:number,v:number,V:number,color:string,k=STONE)=>{
+      for(const t of BOTH){
+        const a=half(t,y,r,v),b=half(t,Y,R,V);
+        c.panel(biscuit,STONE,a,b,half(t,Y,R+.42*V,0),half(t,y,r+.42*v,0));
+      }
+      c.panel(color,k,half(-1,y,r,v),half(1,y,r,v),half(1,Y,R,V),half(-1,Y,R,V));
+    };
+    step(.08,3.24,.879,.768,depth,depth,biscuit);
+    step(3.24,3.59,.768,.544,depth,depth*.76,chalk);
+    step(3.59,h-3.18,.544,.464,depth*.76,depth*.76,stone);
+    step(h-3.18,h-2.48,.464,.855,depth*.76,depth,chalk);
+    step(h-2.48,h-1.17,.855,.855,depth,depth,hall.cap,0);
+    const crest=(a:number,b:number)=>p(u+a,h-1.84+b,depth+.012);
+    c.panel(gold,0,crest(-.533,0),crest(0,-.508),crest(.533,0),crest(0,.508));
+    c.panel(hall.tint,0,p(u-.207,4,depth*.76+.016),p(u+.207,4,depth*.76+.016),
+      p(u+.12,h-4.18,depth*.76+.016),p(u-.12,h-4.18,depth*.76+.016));
+  }
+  if(!back){
+    for(const u of [-d*.29,0,d*.29]){
+      reveal(c,p,u,2,h*.66);
+      // Continue each jamb below the glazed sill into a battered footing.
+      for(const s of BOTH){
+        const foot=(t:number,top:boolean,inset=false)=>p(u+s*2.13+t*(top?.269:.391),
+          top?2.987:.064,inset?.094:top?.289:.377);
+        c.panel(stone,STONE,foot(-1,false),foot(1,false),foot(1,true),foot(-1,true));
+        for(const t of BOTH)c.panel(biscuit,STONE,foot(t,false,true),foot(t,false),foot(t,true),foot(t,true,true));
+      }
+    }
+    return;
+  }
+  // Echo the interior wheel on the outer face, with a recessed glass field
+  // and two tall companion windows.
+  lightwheel(c,...p(0,9.52,.021),5.42,pi);
+  for(const s of BOTH){
+    const u=s*10.53;
+    lancet(c,...p(u,3.1),pi,4.86,h*.66,s<0?amber:ice,false);
+    reveal(c,p,u,2.43,h*.66);
+    c.panel(gold,0,p(u-.123,3.09,.097),p(u+.123,3.09,.097),p(u+.123,12.41,.097),p(u-.123,12.41,.097));
+    for(const y of [6.63,10.37])
+      c.panel(ink,0,p(u-2.13,y,.118),p(u+2.13,y,.118),p(u+2.13,y+.173,.118),p(u-2.13,y+.173,.118));
   }
 }
 
@@ -179,7 +268,11 @@ export function ceremonialHall(ward:Ward,hall:Hall) {
     lancet(f,...at,a,2.67,2.19,j%2?amber:ice,false);
   }
   dome(ward,x,z,drumTop,radius+.63,height,cap,compact?12:20);
-  if(chapelHall)chapel(ward);else archive(ward);
+  if(chapelHall)chapel(ward);
+  else {
+    archive(ward);
+    for(const side of [-1,0,1])libraryBays(ward.detail,hall,side);
+  }
 }
 
 export function cloisters({body:c,detail:f}:Ward) {

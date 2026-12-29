@@ -23,6 +23,7 @@
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
 import { getGameSnapshot, refreshGameState, type GamePersist } from '@/app/gameState';
 import { BARE_HAND_ID } from '@/world/rpg/petCapture';
+import { MODEL_COMPANIONS } from '@/world/rpg/modelCompanions';
 import type { EvolutionContext } from '@/world/rpg/evolutionConditions';
 import {
   emptyEvolutionState,
@@ -38,6 +39,7 @@ import {
   addEggProgress,
   createEgg,
   emptyDaycare,
+  gainExp,
   newPet,
   petLabel,
   readDaycare,
@@ -47,11 +49,14 @@ import {
 } from '@/world/rpg/petBreeding';
 import { markCaught, markSeen, readDexState } from '@/world/rpg/petDex';
 import { randomIVs, readTraits, recordedIVTotal, seedFromString } from '@/world/rpg/petIV';
-import { EGG_STEPS, EV_MAX_PER_STAT, STAT_KEYS, expandedSpeciesById, type EVs } from '@/world/rpg/petStats';
+import {
+  EGG_STEPS, EV_MAX_PER_STAT, STAT_KEYS, STAT_LABELS, applyEVs, expandedSpeciesById, expToLevel,
+  type EVs, type StatKey,
+} from '@/world/rpg/petStats';
 import { emptyTrainingMeta, readTrainingState, resolveTraining, type TrainingOutcome } from '@/world/rpg/petTraining';
 import { fieldCareDaily, fieldCareOptions, type FieldCareDaily } from '@/world/rpg/petInteraction';
 import { readParkState } from '@/world/rpg/petPark';
-import { reportQuestProgress } from '@/world/rpg/petQuest';
+import { applyTrainingProgress, readQuestState, reportQuestProgress } from '@/world/rpg/petQuest';
 import type { WeatherPreset } from '@/world/render/look';
 import { rollEncounter, speciesRegion, timeSlotAt, type TimeSlotId, type WildEncounter } from '@/world/rpg/wildEncounter';
 import { FIRST_EGGS, readTrail, trailLength, trailSlot, type FieldTrail } from '@/world/rpg/fieldTrail';
@@ -80,14 +85,17 @@ import {
   upgradeSkill,
   type SkillUpgradeState,
 } from '@/world/rpg/skillUpgrade';
-import { countItem, createStartingInventory, isItemId, itemById, readInventory, removeItem } from '@/world/state/items';
+import {
+  countItem, createStartingInventory, isItemId, itemById, readInventory, removeItem,
+  type Inventory, type ItemId,
+} from '@/world/state/items';
 
 /* ------------------------------------------------------------------ 常量与类型 */
 
 /** roster 结构版本号；后续破坏性变更据此迁移。 */
 export const ROSTER_VERSION = 1;
 
-/** 仓库容量上限（51 个物种 + 进化形态冗余 + 重复捕捉空间）。 */
+/** 仓库按精灵个体占用位置，同种精灵可以重复捕捉。图鉴按物种另计。 */
 export { ROSTER_BOX_CAP };
 
 /** 野外出战队伍上限。 */
@@ -177,6 +185,58 @@ function seqFromUid(uid: string): number {
   return Number.isSafeInteger(value) && value >= 0 ? value : -1;
 }
 
+// The combat record and skill slots use UID keys. Keep arbitrary legacy IDs,
+// except names that already identify a traveller's companion or a map member.
+const reservedUids = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype',
+  ...MODEL_COMPANIONS.map(pet => pet.id)]);
+const reservedUid = (uid: unknown): boolean =>
+  typeof uid === 'string' && uid !== '' && (!uid.trim() || reservedUids.has(uid));
+
+/** Repair only affected saves. Keep the first owner's party, skills, care,
+ * training and family references together, including on a read before save. */
+function repairReservedUids(source: Record<string, unknown>, record?: Record<string, unknown>) {
+  const rows = source.instances;
+  if (!Array.isArray(rows) || !rows.some(row => reservedUid(row?.uid))) return source;
+  const reserved = new Set<string>();
+  let seq = nonNegInt(source.seq, 0);
+  for (const row of rows) {
+    if (typeof row?.uid !== 'string') continue;
+    reserved.add(row.uid);
+    const n = seqFromUid(row.uid);
+    if (n >= seq && n < Number.MAX_SAFE_INTEGER) seq = n + 1;
+  }
+  const aliases = new Map<string, string>();
+  for (const row of rows) {
+    if (!reservedUid(row?.uid) || aliases.has(row.uid) || !expandedSpeciesById(row.speciesId)) continue;
+    seq = availableSeq(seq, reserved);
+    const next = uidOf(seq);
+    aliases.set(row.uid, next);
+    reserved.add(next);
+    seq = advanceSeq(seq);
+  }
+  const rename = (uid: string) => aliases.get(uid) ?? uid;
+  const pet = (row: unknown) => isPlainObject(row) && typeof row.uid === 'string' && aliases.has(row.uid)
+    ? { ...row, uid: rename(row.uid) } : row;
+  const keyed = (value: unknown) => isPlainObject(value)
+    ? Object.fromEntries(Object.entries(value).map(([id, item]) => [rename(id), item])) : value;
+  const repaired: Record<string, unknown> = { ...source, seq, instances: rows.map(pet),
+    skills: keyed(source.skills), care: keyed(source.care) };
+  if (Array.isArray(source.party)) repaired.party = source.party.map(rename);
+  if (isPlainObject(source.evolution)) {
+    repaired.evolution = { ...source.evolution, bonusMoves: keyed(source.evolution.bonusMoves) };
+  }
+  const nest = source.daycare;
+  if (isPlainObject(nest)) {
+    const egg = nest.egg;
+    repaired.daycare = { ...nest, parentA: pet(nest.parentA), parentB: pet(nest.parentB),
+      egg: isPlainObject(egg) && Array.isArray(egg.parents) ? { ...egg, parents: egg.parents.map(rename) } : egg };
+  }
+  if (record && isPlainObject(record.petTraining)) {
+    record.petTraining = { ...record.petTraining, metas: keyed(record.petTraining.metas) };
+  }
+  return repaired;
+}
+
 /** 努力值迁移：只保留六维键、夹取到 [1, EV_MAX_PER_STAT]，非法值丢弃。 */
 function readEVs(raw: unknown): EVs {
   const evs: EVs = {};
@@ -249,6 +309,7 @@ function readGameRecord(): Record<string, unknown> {
   const raw = readSaveRecord('game');
   if (!isPlainObject(raw)) return { inventory: createStartingInventory() };
   const record = { ...raw };
+  if (isPlainObject(record.roster)) record.roster = repairReservedUids(record.roster, record);
   if (record.petDex) record.petDex = readDexState(record.petDex, record.roster);
   return record;
 }
@@ -307,7 +368,7 @@ export function emptyRoster(): RosterSave {
 export function readRoster(raw: unknown): RosterSave {
   const state = emptyRoster();
   if (!isPlainObject(raw)) return state;
-  const source = raw;
+  const source = repairReservedUids(raw);
 
   let seq = nonNegInt(source.seq, 0);
   const seen = new Set<string>();
@@ -410,7 +471,7 @@ export function getRosterPet(uid: string): PetInstance | undefined {
  * 真正的落盘发生在 unlockSkillNode / learnPetSkill / upgradePetSkill / setPetLoadout。
  */
 export function getPetSkills(uid: string, roster = getRoster()): PetSkillSlot {
-  const existing = roster.skills[uid];
+  const existing = Object.hasOwn(roster.skills, uid) ? roster.skills[uid] : undefined;
   if (existing) return existing;
   return createPetSkillSlot(uid, roster.instances.find(pet => pet.uid === uid));
 }
@@ -423,7 +484,7 @@ export function getPetSkills(uid: string, roster = getRoster()): PetSkillSlot {
  */
 export function addRosterPet(pet: PetInstance): { ok: boolean; reason?: string } {
   if (!expandedSpeciesById(pet.speciesId)) return { ok: false, reason: '未知的物种' };
-  if (typeof pet.uid !== 'string' || !pet.uid) return { ok: false, reason: '伙伴缺少唯一标识' };
+  if (typeof pet.uid !== 'string' || !pet.uid || reservedUid(pet.uid)) return { ok: false, reason: '伙伴缺少有效的唯一标识' };
   const roster = getRoster();
   if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
   if (roster.instances.some(item => item.uid === pet.uid)) return { ok: false, reason: '这只伙伴已经在仓库里了' };
@@ -481,6 +542,8 @@ export function releaseRosterPet(uid: string): { ok: boolean; reason?: string } 
     (record) => {
       const training = readTrainingState(record.petTraining);
       if (!training.metas[uid]) return;
+      // 迁移旧档时先保留已完成的研习，放生后个体记录将被移除。
+      if (training.metas[uid].totalSessions) record.petQuest = readQuestState(record.petQuest, training);
       delete training.metas[uid];
       record.petTraining = training;
     },
@@ -519,7 +582,7 @@ export function careForRosterPet(uid: string, actionId: string) {
   return { ok: true, message: `${petLabel(pet)}${response}！亲密度 +${action.gain}${price}` };
 }
 
-/** Save the effort gain, level, stamina and daily limit in one transaction. */
+/** Save the effort gain, level, stamina, daily limit and quest credit in one transaction. */
 export function trainRosterPet(uid: string, trainingId: string, taps?: readonly number[]): TrainingOutcome {
   const record = readGameRecord();
   const roster = readRoster(record.roster);
@@ -530,9 +593,81 @@ export function trainRosterPet(uid: string, trainingId: string, taps?: readonly 
   if (!result.ok || !result.meta || !result.pet) return result;
   roster.instances[index] = result.pet;
   training.metas[uid] = result.meta;
-  commitRoster(roster, next => { next.petTraining = training; });
-  reportQuestProgress('train', 1);
+  commitRoster(roster, next => {
+    next.petTraining = training;
+    applyTrainingProgress(next);
+  });
   return result;
+}
+
+/** 道具培养独立于日常训练。只记确认前的条件，实际收益从最新存档重新计算。 */
+export interface TrainingSupply {
+  uid: string;
+  speciesId: string;
+  itemId: ItemId;
+  owned: number;
+  level: number;
+  before: number;
+  stat?: StatKey;
+}
+
+export function previewTrainingSupply(
+  pet: PetInstance, inventory: Readonly<Inventory> | undefined, itemId: ItemId, stat?: StatKey,
+): TrainingOutcome & { offer?: TrainingSupply } {
+  const item = itemById(itemId);
+  const owned = countItem(inventory, itemId);
+  if (!item || !owned) return { ok: false, message: '背包里没有这件道具。' };
+  const { uid, speciesId, level } = pet;
+  const offer = { uid, speciesId, itemId, owned, level };
+  if (itemId === 'dust-exp' && item.effect.kind === 'training' && stat && STAT_KEYS.includes(stat)) {
+    const before = pet.evs[stat] ?? 0;
+    const amount = item.effect.amount;
+    const evs = applyEVs(pet.evs, { [stat]: amount });
+    if ((evs[stat] ?? 0) - before !== amount) return { ok: false, message: `剩余努力值额度不足 ${amount} 点` };
+    return {
+      ok: true, pet: { ...pet, evs }, offer: { ...offer, stat, before },
+      message: `${STAT_LABELS[stat]}努力值 ${before} → ${evs[stat]}`,
+    };
+  }
+  // Three rare evolution keys and the skill shard keep their own, separate uses.
+  if (stat !== undefined || !itemId.startsWith('pattern-') || item.effect.kind !== 'evolution') {
+    return { ok: false, message: '请选择可用于培养的道具和属性。' };
+  }
+  const species = expandedSpeciesById(speciesId);
+  if (!species || species.element !== item.effect.element) return { ok: false, message: `仅适合${item.effect.element}系伙伴` };
+  const goal = species.evolveLevel;
+  if (!species.evolvesTo || !goal) return { ok: false, message: '当前形态没有后续等级进化。' };
+  const baseline = expToLevel(level);
+  const current = Math.max(baseline, pet.exp);
+  // Keep earned progress within a level. Stop at the exact evolution threshold and
+  // let the player choose a branch in the existing evolution panel.
+  const amount = Math.min(expToLevel(goal) - current, expToLevel(level + 2) - baseline);
+  if (amount <= 0 || level >= goal) return { ok: false, message: '已达到进化等级，前往「进化」选择形态。' };
+  const result = gainExp(pet, amount);
+  if (result.levelsGained < 1 || result.levelsGained > 2) return { ok: false, message: '请先核对伙伴等级和经验。' };
+  const next = result.pet.level;
+  return {
+    ok: true, pet: result.pet, offer: { ...offer, before: pet.exp },
+    message: `Lv.${level} → Lv.${next} · ${next === goal ? '可前往「进化」选择形态' : `距进化还差 ${goal - next} 级`}`,
+  };
+}
+
+export function applyTrainingSupply(offer: TrainingSupply): TrainingOutcome {
+  const record = readGameRecord();
+  const roster = readRoster(record.roster);
+  const index = roster.instances.findIndex(pet => pet.uid === offer.uid);
+  if (index < 0) return { ok: false, message: '仓库里没有这只伙伴' };
+  const inventory = readInventory(record.inventory);
+  const check = previewTrainingSupply(roster.instances[index], inventory, offer.itemId, offer.stat);
+  const current = check.offer;
+  if (!check.ok || !current || !check.pet) return { ok: false, message: check.message };
+  if (current.speciesId !== offer.speciesId || current.owned !== offer.owned
+    || current.level !== offer.level || current.before !== offer.before) {
+    return { ok: false, message: '伙伴或库存已变化，请重新确认。' };
+  }
+  roster.instances[index] = check.pet;
+  commitRoster(roster, next => { next.inventory = removeItem(inventory, offer.itemId); });
+  return { ok: true, pet: check.pet, message: `${petLabel(check.pet)} · ${check.message} · ${itemById(offer.itemId)!.name} −1` };
 }
 
 /* ------------------------------------------------------------------ 写：捕捉 */
@@ -549,6 +684,7 @@ export function trainRosterPet(uid: string, trainingId: string, taps?: readonly 
 export function captureWildPet(
   encounter: WildEncounter,
   itemId?: string,
+  options: { alreadySeen?: boolean } = {},
 ): { ok: boolean; reason?: string; pet?: PetInstance; isNew?: boolean } {
   const species = expandedSpeciesById(encounter.speciesId);
   if (!species) return { ok: false, reason: '未知的物种' };
@@ -577,11 +713,11 @@ export function captureWildPet(
   });
   if (!created) return { ok: false, reason: '未知的物种' };
 
-  return registerPet(roster, created, inventory);
+  return registerPet(roster, created, inventory, options.alreadySeen);
 }
 
 /** Catch and hatch both register the skills and the dex in the same save as the instance. */
-function registerPet(roster: RosterSave, created: PetInstance, inventory?: ReturnType<typeof readInventory>) {
+function registerPet(roster: RosterSave, created: PetInstance, inventory?: ReturnType<typeof readInventory>, alreadySeen = false) {
   if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
   const uid = uidOf(roster.seq);
   const instance: PetInstance = {
@@ -591,6 +727,7 @@ function registerPet(roster: RosterSave, created: PetInstance, inventory?: Retur
     evs: readEVs(created.evs),
   };
   const dex = markCaught(readDexState(readGameRecord().petDex), created.speciesId, {
+    alreadySeen,
     level: created.level,
     ivTotal: recordedIVTotal(instance),
   });
@@ -685,7 +822,7 @@ export function meetTrackedPet(): WildEncounter | null {
   });
   if (!encounter) return null;
   commitRoster({ ...roster, trail: undefined, encounterSeq: roster.encounterSeq + 1 }, record => {
-    record.petDex = markSeen(readDexState(record.petDex), encounter.speciesId).state;
+    record.petDex = markSeen(readDexState(record.petDex), encounter.speciesId, Date.now(), encounter.level).state;
   });
   return encounter;
 }

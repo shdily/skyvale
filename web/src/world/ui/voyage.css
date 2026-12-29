@@ -158,6 +158,15 @@
 /* The three restored islands share one navigation star. Keep the
    completion message part of the HUD so movement remains available. */
 .world--adventure .world__main-objective.world__homecoming {
+  /* Both side decks can be fixed, leaving no in-flow column to centre
+     the last objective in. Keep its button below the travel controls. */
+  position: fixed;
+  top: calc(62px + env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  margin-inline: auto;
+  max-width: calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+  pointer-events: auto;
   --glint: color-mix(in srgb,var(--accent) 55%,transparent);
   background: radial-gradient(ellipse at 0% 50%,color-mix(in srgb,var(--cyber) 14%,transparent),transparent 63%),
     linear-gradient(115deg,transparent 66%,color-mix(in srgb,var(--accent) 8%,transparent) 66% 69%,transparent 69%),
@@ -166,6 +175,16 @@
   box-shadow: inset 0 1px color-mix(in srgb,var(--accent) 17%,transparent),0 5px 16px #03142033;
   border-radius: 10px 18px 10px 18px;
   padding: 5px 6px 5px 10px;
+}
+.world--adventure .world__hud-top:has(.world__travel-toggle[aria-expanded=true]) .world__homecoming {
+  visibility: hidden;
+}
+/* The narrow header already gives the centre stack a full row below
+   the expanded pilot deck. Let the deck's actual height place that row. */
+@media (max-width: 1050px) {
+  .world--adventure[data-panels=expanded] .world__main-objective.world__homecoming {
+    position: static;
+  }
 }
 .world__homecoming-mark { width: 36px; flex: none; color: var(--accent); }
 .world__homecoming-mark path:first-of-type { fill: var(--cyber); }

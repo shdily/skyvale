@@ -7,12 +7,14 @@ import {openWorldQA,provideCanvasStub} from './sky-passages.mjs';
 const tileName=({x,z})=>'trail-verge-'+Math.floor(x/128)+','+Math.floor(z/128);
 const key=({x,z})=>x+','+z;
 
-function auditVerge(tile,marks,actor,floor,paths){
+function auditVerge(tile,marks,actor,floor,paths,verges){
   assert.ok(tile.isMesh && tile.castShadow && tile.receiveShadow);
   assert.ok(!tile.material.transparent);
   const vertices=tile.geometry.attributes.position;
   const probe=new Vector3(),gaps=new Float32Array(vertices.count),owners=[];
-  const footprints=marks.map(({mark,body})=>({mark,body,minGap:Infinity,peak:-Infinity,count:0}));
+  const sphere=tile.geometry.boundingSphere.clone().applyMatrix4(tile.matrixWorld);
+  const footprints=marks.map(({mark,body,stop})=>({mark,body,stop,minGap:Infinity,peak:-Infinity,
+    count:0,triangles:0,extent:0,contacts:new Set()}));
   // A tile can contain several markers. Every raised prop needs its own
   // footing, blocker and geometry. A single bounding-box test would miss gaps.
   for(let i=0;i<vertices.count;i++){
@@ -23,7 +25,11 @@ function auditVerge(tile,marks,actor,floor,paths){
       if(d<nearest){nearest=d;owner=p;}
     }
     assert.ok(nearest<1.6**2,tile.name+' unassigned vertex '+probe.toArray());
+    assert.ok(sphere.center.distanceTo(probe)<=sphere.radius+.001,tile.name+' outside culling sphere');
     owner.count++;
+    owner.extent=Math.max(owner.extent,nearest);
+    if(owner.stop && Math.abs(probe.y-floor(probe.x,probe.z)-.045)<.001)
+      owner.contacts.add(key(probe));
     owners.push(owner);
     gaps[i]=probe.y-floor(probe.x,probe.z);
     owner.minGap=Math.min(owner.minGap,gaps[i]);
@@ -33,12 +39,13 @@ function auditVerge(tile,marks,actor,floor,paths){
   for(let i=0;i<ix.length;i+=3){
     const a=ix[i],b=ix[i+1],c=ix[i+2];
     assert.ok(owners[a]===owners[b] && owners[a]===owners[c],tile.name+' joined distant props');
+    owners[a].triangles++;
     if(Math.min(gaps[a],gaps[b],gaps[c])<0 && Math.max(gaps[a],gaps[b],gaps[c])>0){
       owners[a].anchored=true;
     }
   }
   let clearance=Infinity;
-  for(const {mark,body,minGap,peak,count,anchored} of footprints){
+  for(const {mark,body,stop,minGap,peak,count,anchored,triangles,extent,contacts} of footprints){
     const {x,z}=mark,ground=floor(x,z),tag=mark.region+' '+key(mark);
     assert.ok(count>30 && peak>ground+.9,tag+' missing prop');
     assert.ok(anchored&&minGap<0,tag+' detached foundation '+minGap);
@@ -46,6 +53,15 @@ function auditVerge(tile,marks,actor,floor,paths){
     // of the six silhouettes may protrude above its camera blocker.
     assert.ok(body.top>ground+.9 && body.radius>0 && peak<=body.top+.001 && body.top-peak<.65,tag+' footprint bounds');
     assert.ok(!actor.isFree(x,z)&&!actor.isFree(x,z,null,body.top-.01),tag+' missing blocker');
+    if(stop){
+      const legs=stop.kind==='frame'||stop.kind==='rest'?2:1;
+      assert.ok(contacts.size>=4*legs,stop.id+' missing surface joints');
+      assert.ok(peak-ground>=1.6 && peak-ground<=2.6 && body.top-peak<.24,stop.id+' bad height');
+      assert.ok(body.radius<=.85 && extent<=1.1**2,stop.id+' bad radius');
+      assert.ok(triangles>0 && triangles<=420,stop.id+' details budget');
+      verges.stops++;
+      verges.stopTriangles+=triangles;
+    }
     for(const {path} of paths)for(let i=1;i<path.length;i++){
       const [a,b]=path[i-1],[u,v]=path[i],dx=u-a,dz=v-b;
       if(!dx&&!dz)continue;
@@ -100,6 +116,12 @@ try {
   const {computeLook}=await load('render/look');
   const {renderedGround}=await load('render/renderedGround');
   const {TRAIL_MARKS,TRAIL_ROUTES}=await load('render/explorationTrails');
+  const {TRAIL_STOPS}=await load('render/trailStops');
+  const {trailPlacements}=await load('render/trailVignettes');
+  const placements=trailPlacements(TRAIL_MARKS,TRAIL_STOPS);
+  assert.ok(TRAIL_STOPS.length>0);
+  assert.equal(placements.length,TRAIL_MARKS.length+TRAIL_STOPS.filter(s=>s.replaces===undefined).length);
+  assert.equal(placements.filter(p=>p.stop).length,TRAIL_STOPS.length);
   const {SKY_PASSAGES,RING_RADIUS,COLUMN_RISE}=await load('render/skyPassages');
   const {WOOD,CANOPY,LEAF,SNOW_BOUGH,oak}=await load('render/marketCraft');
   const {windDeck}=await load('graph/windReach');
@@ -133,7 +155,7 @@ try {
     let draws=0,disposed=0,clearance=Infinity,triangles=0,vergeClearance=Infinity;
     const previous={draws:0,triangles:0}, additions={draws:0,triangles:0};
     const trees={orchard:0,'cedar-saddle':0};
-    const verges={draws:0,triangles:0},air={draws:0,triangles:0};
+    const verges={draws:0,triangles:0,stops:0,stopTriangles:0},air={draws:0,triangles:0};
     const paints=new Set(),geometries=new Set();
     region.group.traverse(o=>{
       if(!o.isMesh)return;
@@ -156,13 +178,14 @@ try {
     let releasedPaints=0;
     for(const paint of paints)paint.addEventListener('dispose',()=>releasedPaints++);
     const remaining=new Set(region.obstacles),batches=new Map();
-    for(const mark of TRAIL_MARKS){
+    for(const {mark,index,stop,tile} of placements){
       const matches=region.obstacles.filter(b=>key(b)===key(mark));
       assert.equal(matches.length,1,'missing or duplicate mark '+key(mark));
       assert.ok(remaining.delete(matches[0]));
-      const name=tileName(mark);
+      const name='trail-verge-'+tile;
+      if(index>=0)assert.equal(name,tileName(mark));
       if(!batches.has(name))batches.set(name,[]);
-      batches.get(name).push({mark,body:matches[0]});
+      batches.get(name).push({mark,body:matches[0],stop});
     }
     assert.equal(batches.size,53);
     assert.equal(remaining.size,73);
@@ -240,7 +263,7 @@ try {
     for(const [name,marks] of batches){
       const tile=children.get(name);
       assert.ok(tile,name+' missing');
-      vergeClearance=Math.min(vergeClearance,auditVerge(tile,marks,actor,floor,TRAIL_ROUTES));
+      vergeClearance=Math.min(vergeClearance,auditVerge(tile,marks,actor,floor,TRAIL_ROUTES,verges));
       verges.draws++;
       verges.triangles+=tile.geometry.index.count/3;
       region.update(0,remote);
@@ -278,12 +301,15 @@ try {
     assert.ok(additions.draws===16 && additions.triangles<(compact?25000:39000));
     assert.ok(trees.orchard>26000 && trees.orchard<(compact?27500:38500));
     assert.ok(trees['cedar-saddle']>3650 && trees['cedar-saddle']<(compact?4000:7400));
-    assert.ok(verges.draws===53 && verges.triangles<38000);
+    assert.equal(verges.stops,TRAIL_STOPS.length);
+    assert.ok(verges.draws===53 && verges.triangles-verges.stopTriangles<38000);
+    assert.ok(verges.stopTriangles>0 && verges.stopTriangles<=300*verges.stops);
     assert.ok(air.draws===16 && air.triangles<42500);
     assert.equal(draws,previous.draws+additions.draws+verges.draws+air.draws);
     assert.equal(triangles,previous.triangles+additions.triangles+trees.orchard+
       trees['cedar-saddle']+verges.triangles+air.triangles);
-    assert.ok(draws<=93 && triangles<(compact?145000:176000));
+    assert.ok(draws<=93 && triangles-verges.stopTriangles<(compact?145000:176000));
+    assert.ok(triangles<=(compact?143529:173935)+300*verges.stops);
     actor.dispose();
     region.dispose();
     terrain.dispose();

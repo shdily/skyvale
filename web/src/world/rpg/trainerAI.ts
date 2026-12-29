@@ -238,25 +238,5 @@ export function rematchInfo(trainerId: string, game: GameSnapshot, rematchWins =
   return { available: true, reason: `再战强度 ×${scale.toFixed(2)}`, scale };
 }
 
-export interface UnlockCheck {
-  unlocked: boolean;
-  reason: string;
-}
-
-/**
- * 训练师解锁条件：
- * - 试炼者随时接受挑战。
- * - 流浪训练师：等级 ≥2 或已击败过任意训练师。
- * - 已击败过的训练师始终可重复挑战（走 rematch 流程）。
- */
-export function trainerUnlock(trainer: TrainerDef, game: GameSnapshot): UnlockCheck {
-  if (game.defeatedEnemies[trainer.id]) return { unlocked: true, reason: '已交手，可再次挑战' };
-  if (trainer.type === 'gym') {
-    return { unlocked: true, reason: '可以挑战' };
-  }
-  const beatenAny = Object.keys(game.defeatedEnemies).length > 0;
-  if (game.level < 2 && !beatenAny) {
-    return { unlocked: false, reason: '等级不足（需 LV.2 或先完成一场对战）' };
-  }
-  return { unlocked: true, reason: '原野的旅人都欢迎' };
-}
+// Both the base battle and the extended battle use this same prerequisite.
+export { trainerUnlock, type UnlockCheck } from './trainerBattle';

@@ -1,11 +1,17 @@
 // Pointercancel is not guaranteed when iOS suspends a tab, rotates the
 // display or dismisses the system shade. Share one set of lifecycle handlers
 // between the stick, action buttons and flight controls.
-const resets = new Set<VoidFunction>();
+const resets = new Map<VoidFunction, ((id: number) => void) | undefined>();
 let portrait: MediaQueryList | undefined;
 
 function reset() {
-  for (const release of resets) release();
+  for (const release of resets.keys()) release();
+}
+
+// A webview can revoke capture without delivering lostpointercapture. Let
+// React handle the target first, then clear only the finger that ended.
+function pointerEnded(event: PointerEvent) {
+  for (const stop of resets.values()) stop?.(event.pointerId);
 }
 
 function visibility() {
@@ -16,17 +22,19 @@ function displayLost(event: Event) {
   if (event.target instanceof Element && event.target.matches('.world__canvas canvas')) reset();
 }
 
-export function watchPlayInput(release: VoidFunction): VoidFunction {
+export function watchPlayInput(release: VoidFunction, end?: (id: number) => void): VoidFunction {
   if (!resets.size) {
     portrait = window.matchMedia('(orientation: portrait)');
     portrait.addEventListener('change', reset);
     window.addEventListener('blur', reset);
     window.addEventListener('pagehide', reset);
     window.addEventListener('orientationchange', reset);
+    window.addEventListener('pointerup', pointerEnded);
+    window.addEventListener('pointercancel', pointerEnded);
     document.addEventListener('visibilitychange', visibility);
     document.addEventListener('webglcontextlost', displayLost, true);
   }
-  resets.add(release);
+  resets.set(release, end);
   return () => {
     if (!resets.delete(release) || resets.size) return;
     portrait?.removeEventListener('change', reset);
@@ -34,14 +42,24 @@ export function watchPlayInput(release: VoidFunction): VoidFunction {
     window.removeEventListener('blur', reset);
     window.removeEventListener('pagehide', reset);
     window.removeEventListener('orientationchange', reset);
+    window.removeEventListener('pointerup', pointerEnded);
+    window.removeEventListener('pointercancel', pointerEnded);
     document.removeEventListener('visibilitychange', visibility);
     document.removeEventListener('webglcontextlost', displayLost, true);
   };
 }
 
-export function capturePointer(element: Element, id: number) {
+export function ownsPointer(element: Element, id: number): boolean {
+  try { return element.hasPointerCapture(id); }
+  catch { return false; }
+}
+
+export function capturePointer(element: Element, id: number): boolean {
+  // A release can overtake pointerdown. Some engines silently ignore
+  // capture for a pointer whose last button is already up.
   try { element.setPointerCapture(id); }
-  catch { /* A hardware release can overtake the touch event. */ }
+  catch { return false; }
+  return ownsPointer(element, id);
 }
 
 export function releasePointer(element: Element, id: number) {

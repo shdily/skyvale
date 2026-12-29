@@ -23,7 +23,7 @@ let pool: HdPool | undefined;
 let epoch = 0;
 const actors = new Set<HdHandle>();
 const views = new Set<HdView>();
-const pending = new Set<Promise<void>>();
+const pending = new Map<Promise<void>, () => void>();
 
 function runtime(): Promise<HdPool> {
   const generation = epoch;
@@ -40,15 +40,22 @@ function reportFailure(id: string, reason: unknown) {
   handler?.(error, id);
 }
 
-/** Keep a rejected barrier visible to awaiters even if the caller uses only the callback. */
+/** Each consumer owns its wait, even when GLB transfer and decode are shared.
+ * Removing a reference alone cannot wake an already waiting Promise.all(). */
 function track(id: string, task: Promise<void>): Promise<void> {
   const generation = epoch;
-  pending.add(task);
-  task.then(() => pending.delete(task), reason => {
-    pending.delete(task);
+  let cancel!: () => void;
+  const gate = new Promise<void>((resolve, reject) => {
+    cancel = resolve;
+    // Keep observing the original task after cancellation, including late errors.
+    task.then(resolve, reject);
+  });
+  pending.set(gate, cancel);
+  gate.then(() => pending.delete(gate), reason => {
+    pending.delete(gate);
     if (generation === epoch) reportFailure(id, reason);
   });
-  return task;
+  return gate;
 }
 
 export function setHdFailureHandler(onFailure?: Failure): () => void {
@@ -139,7 +146,8 @@ export function acquireHd(id: string, parent: Object3D): HdHandle | undefined {
       if (closed) return;
       closed = true;
       actors.delete(handle);
-      pending.delete(ready);
+      pending.get(handle.ready)?.();
+      pending.delete(handle.ready);
       root.visible = false;
       root.removeFromParent();
       instance?.release();
@@ -151,8 +159,9 @@ export function acquireHd(id: string, parent: Object3D): HdHandle | undefined {
 }
 
 export async function waitForHdActors(): Promise<void> {
-  while (pending.size) await Promise.all(pending);
-  if (failure) throw failure.error;
+  const generation = epoch;
+  while (generation === epoch && pending.size) await Promise.all(pending.keys());
+  if (generation === epoch && failure) throw failure.error;
 }
 
 const seat = new Vector3(), saddle = new Vector3();
@@ -171,6 +180,7 @@ export function alignHdSockets(rider: HdHandle, mount: HdHandle): boolean {
 export function disposeHdPool(): void {
   ++epoch;
   for (const handle of actors) handle.release();
+  for (const cancel of pending.values()) cancel();
   pending.clear();
   views.clear();
   pool?.dispose();

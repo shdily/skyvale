@@ -100,6 +100,32 @@ function vault(art:StreetArt) {
   tileTurret(art,g.x,g.z,23.54,4.99,4.75,jade);
 }
 
+// The lower cast-iron bays are visible from both the canal and the
+// interior aisle. Place the sprout motif on bevelled enamel insets.
+function apron(f:Facade,u:number,index:number) {
+  const {base:c,near:n}=f.art;
+  const hue=index%2?'#277576':'#245766';
+  for(const dir of sides){
+    const edge=(s:number,y:number,t:number)=>f.point(u+s*(1.653-.149*t),y,(.445+.112*t)*dir);
+    c.panel(hue,WOOD,edge(-1,.51,1),edge(1,.51,1),edge(1,2.173,1),edge(-1,2.173,1));
+    for(const s of sides)c.panel(iron,WOOD,edge(s,.375,0),edge(s,.51,1),edge(s,2.173,1),edge(s,2.327,0));
+    c.panel(sea,0,edge(-1,.375,0),edge(1,.375,0),edge(1,.51,1),edge(-1,.51,1));
+    c.panel(brass,0,edge(-1,2.173,1),edge(1,2.173,1),edge(1,2.327,0),edge(-1,2.327,0));
+    f.paint(c,iron,u,1.339,.091,1.682,.561*dir);
+    f.diamond(n,copper,u,1.198,.488,.693,.575*dir);
+    for(const s of sides) {
+      const q=(x:number,y:number,d:number)=>f.point(u+x*s,y,d*dir);
+      n.panel(iron,WOOD,q(1.064,.501,.56),q(1.176,.501,.641),
+        q(1.176,2.184,.641),q(1.064,2.184,.56));
+      n.panel(copper,0,q(1.176,.501,.641),q(1.227,.501,.559),
+        q(1.227,2.184,.559),q(1.176,2.184,.641));
+      n.panel(s>0?'#91cb72':'#6ca770',FABRIC,q(.027,1.53,.601),q(.32,1.917,.638),
+        q(.917,1.96,.612),q(.51,1.637,.64));
+      f.ribbon(n,brass,u+.421*s,1.214,u+1.077*s,1.214,.086,.572*dir,0);
+    }
+  }
+}
+
 function panels(art:StreetArt) {
   const {base:c,near:n}=art;
   for(const s of sides) {
@@ -113,6 +139,7 @@ function panels(art:StreetArt) {
         f.plank(c,brass,u,1.17,.79,2.34,1.07,0,0);
         f.plank(c,brass,u,6.37,.83,.33,1.11,0,0);
         if(j<3) {
+          apron(f,u+side*2.055,j);
           for(const dir of sides) {
             n.beam(copper,f.point(u,2.61,dir*.062),f.point(u+side*4.1,6.42,dir*.062),.121);
             n.beam(copper,f.point(u,6.42,dir*.062),f.point(u+side*4.1,2.61,dir*.062),.121);

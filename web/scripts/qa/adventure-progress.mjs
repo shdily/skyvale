@@ -227,6 +227,18 @@ for (const pet of pets.MODEL_COMPANIONS) {
 }
 assert.equal(pets.MODEL_COMPANIONS.length, 13);
 assert.equal(formsChecked, 17);
+// The original rank-two guide keeps its full flight allowance once seven
+// ruins have been lit, including receipts from a migrated save.
+const guide = pets.companionById('foundation');
+const wing = pets.companionById('kite');
+const marks = n => Object.fromEntries(Array.from({length:n},(_,i) => [String(i+1),true]));
+const rangeAt = (n, pet=guide) => pets.fieldCompanionPower(pet, 2, 0, marks(n)).flightDistance;
+assert.equal(rangeAt(0),33);
+assert.equal(rangeAt(1),34.5);
+assert.equal(rangeAt(7),43.5);
+assert.equal(rangeAt(21),43.5);
+assert.equal(rangeAt(0,wing),rangeAt(7,wing));
+assert.equal(pets.fieldCompanionPower(guide,2,0,{ignored:false}).flightDistance,33);
 await db.close();
 
 const trial = await open('playtest');

@@ -41,7 +41,7 @@ try {
       await page.setViewportSize({width:height,height:width});
     }
     await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.__worldPerf?.active>0,null,{timeout:60000});
-    await page.getByText('正在绘制苍岚之境…').waitFor({state:'hidden',timeout:60000});
+    await page.locator('.world__loading').waitFor({state:'hidden',timeout:60000});
     const hud = page.locator('.world__hud-top');
     const menu = hud.locator('.world__travel-toggle');
     const actions = hud.locator('.world__hud-actions');
@@ -83,12 +83,23 @@ try {
     await hud.locator('#mission-notes').waitFor();
     await snap('notes');
     await hud.locator('.world__mission-switch').tap();
+    // Weather follows the district. Put the camera and player inside the snow
+    // belt, then use the real clock control and verify both parts of the sky.
+    await page.evaluate(()=>window.__worldPlacePlayer(-33,62,-2.7,.08,8));
+    await page.waitForFunction(()=>window.__worldPerf.district==='西泠雪脊');
     await menu.tap();
     await chart.waitFor();
     await snap('open');
-    const snow=hud.getByRole("button",{name:"飞雪",exact:true});
-    await snow.tap();
+    const night=hud.getByRole('button',{name:'黑夜',exact:true});
+    await night.tap();
+    await page.waitForFunction(()=>window.__worldPerf.clock==='night');
     await page.waitForFunction(()=>window.__worldPerf.weather==='snow');
+    // Choosing a time returns focus to the scene. Reopen to test Escape
+    // independently of the clock's automatic close.
+    await chart.waitFor({state:'hidden',timeout:3000});
+    await menu.tap();
+    await chart.waitFor();
+    assert.equal(await night.getAttribute('aria-pressed'),'true');
     await page.keyboard.press('Escape');
     await chart.waitFor({state:'hidden',timeout:3000});
     assert.ok(await menu.evaluate(el=>el===document.activeElement));
@@ -101,7 +112,10 @@ try {
     await page.locator('#travel-log').waitFor({state:'hidden',timeout:5000});
     await page.waitForTimeout(250);
     assert.ok(await actions.evaluate(el=>el.contains(document.activeElement)));
-    const home=actions.getByRole('button',{name:'首页',exact:true});
+    // The chart now closes the menu when it opens.
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    await menu.tap();
+    const home=actions.getByRole('button',{name:'开始界面',exact:true});
     await home.tap({trial:true});
     await menu.tap();
     await page.setViewportSize(viewport);
@@ -113,8 +127,13 @@ try {
     if (await bearing.getAttribute('aria-expanded')==='false') await bearing.tap();
     await hud.locator('.world__mission-route strong').waitFor();
     const mission=hud.locator('.world__mission');
-    const pet=hud.locator('.world__companion-actions');
+    // The ability and header share a visibility wrapper during passages. Measure
+    // the actual tap target, excluding its dock padding and any stamina readout.
+    const pet=page.locator('.world--adventure[data-field-ui] .world__companion-actions[data-hand] button.world__companion-ability');
+    await pet.tap({trial:true});
     const route=await mission.boundingBox(), ability=await pet.boundingBox();
+    assert.ok(route && ability && ability.width>=44 && ability.height>=44,'missing companion touch target');
+    (report.restored ??= []).push({width,height,route,ability});
     assert.ok(route.y+route.height<=ability.y || route.x>=ability.x+ability.width, 'ability overlaps quest');
     assert.ok(await hud.locator('.world__mission-route').evaluate(r=>r.getBoundingClientRect().width>90));
     await bearing.tap();

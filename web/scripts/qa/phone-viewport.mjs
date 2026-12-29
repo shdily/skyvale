@@ -23,6 +23,9 @@ try {
     const page = await browser.newPage({ ...devices['iPhone 14'], viewport: portrait, deviceScaleFactor: 2 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' || /GL_INVALID|Shader Error|context lost/i.test(message.text())) errors.push(message.text());
+    });
     const shot = label => page.screenshot({ path: join(out, engine + '-' + label + '.png'), scale: 'css' });
     const tap = name => page.getByRole('button', { name, exact: true }).tap();
     await page.addInitScript(mode => {
@@ -54,6 +57,7 @@ try {
     try {
       await page.goto(url.href);
       await page.locator('.turn-phone[open]').waitFor();
+      assert.equal(await page.locator('.world__canvas canvas').count(), 0, 'defer first canvas until landscape');
       assert.equal(await page.locator('.turn-phone__fullscreen').isVisible(), ['denied','legacy'].includes(mode));
       assert.equal(await page.locator('.turn-phone__tip').isVisible(), mode === 'safari');
       if (mode === 'legacy') {
@@ -73,6 +77,7 @@ try {
         await page.setViewportSize(landscape);
         await page.locator('.world__canvas canvas').waitFor({ timeout: 90000 });
         await page.locator('.world__loading').waitFor({ state: 'hidden', timeout: 90000 });
+        await page.locator('.world[data-playtest="true"][data-game-mode="adventure"]').waitFor();
         await page.evaluate(() => { window.canvas = document.querySelector('.world__canvas canvas'); });
         const checkSize = height => page.waitForFunction(height => {
           const rect = window.canvas.getBoundingClientRect();
@@ -121,8 +126,9 @@ try {
         await page.setViewportSize(landscape);
         await page.locator('.turn-phone[open]').waitFor({ state: 'hidden' });
         await checkSize(landscape.height);
-        await page.evaluate(() => { location.hash = '#/start'; });
-        await page.waitForFunction(() => document.querySelector('.journey-start') && !document.querySelector('.world') &&
+        await tap('展开菜单');
+        await tap('开始界面');
+        await page.waitForFunction(() => location.hash === '#/start' && document.querySelector('.journey-start [data-mode="study"]') && !document.querySelector('.world') &&
           !document.documentElement.style.getPropertyValue('--world-height') &&
           !document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
       }

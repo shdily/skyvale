@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, type PersistStorage } from 'zustand/middleware';
 import type { Mode } from '@/shared/types';
+import { toast } from './toast';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type MotionPref = 'system' | 'reduced';
@@ -24,6 +25,42 @@ interface SettingsState {
 }
 
 const THEME_ORDER: ThemePref[] = ['system', 'dark', 'light'];
+const SETTINGS_VERSION = 1;
+type Preferences = Pick<SettingsState, 'gameMode' | 'mode' | 'theme' | 'motion' | 'uiEffects'>;
+
+// Only data fields belong in the store. A damaged profile must never replace
+// a setter, or make opening the settings panel the last working interaction.
+const preferences: PersistStorage<Preferences> = {
+  getItem(name) {
+    try {
+      const record = JSON.parse(localStorage.getItem(name) ?? 'null');
+      if (!record || (record.version !== undefined && record.version !== SETTINGS_VERSION)) return null;
+      const data = record.state;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      return {
+        version: SETTINGS_VERSION,
+        state: {
+          gameMode: data.gameMode === 'study' ? 'study' : 'adventure',
+          mode: data.mode === 'expert' ? 'expert' : 'simple',
+          theme: THEME_ORDER.includes(data.theme) ? data.theme : undefined,
+          motion: data.motion === 'reduced' ? 'reduced' : 'system',
+          uiEffects: data.uiEffects === 'solid' ? 'solid' : 'auto',
+        },
+      };
+    } catch { return null; }
+  },
+  setItem(name, value) {
+    try { localStorage.setItem(name, JSON.stringify(value)); }
+    catch {
+      // Zustand has already applied the in-memory change. Still let the
+      // caller navigate if this browser denies or runs out of storage.
+      if (typeof window !== 'undefined') toast('无法保存偏好，更改仅在本次打开期间有效。', 'warning');
+    }
+  },
+  removeItem(name) {
+    try { localStorage.removeItem(name); } catch { /* Private browsing. */ }
+  },
+};
 
 export const useSettings = create<SettingsState>()(
   persist(
@@ -48,11 +85,8 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'mtlab.settings',
-      version: 1,
-      merge: (saved, defaults) => {
-        const data = saved as Partial<SettingsState> | undefined;
-        return { ...defaults, ...data, gameMode: data?.gameMode === 'study' ? 'study' : 'adventure' };
-      },
+      version: SETTINGS_VERSION,
+      storage: preferences,
       partialize: (state) => ({ gameMode: state.gameMode, mode: state.mode, theme: state.theme, motion: state.motion, uiEffects: state.uiEffects }),
     },
   ),

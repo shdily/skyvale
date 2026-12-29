@@ -3,6 +3,7 @@ import { createWriteStream, closeSync, existsSync, fstatSync, openSync, readFile
 import { join } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { published, references } from './published-source.mjs';
+import { leagueEvidence, logCases, logEvidence, paintEvidence, partnerEvidence, portEvidence, uploadEvidence } from './live-evidence.mjs';
 
 export function runChild(command, args, log, env, seconds, signal) {
   return new Promise((resolve, reject) => {
@@ -84,6 +85,12 @@ export function classify(job, result, dir, signal) {
   if (result.exitCode !== 0) return ['Fail', failure(join(dir, 'run.log'), result)];
   const expected = job.args.includes('$report') || job.env?.ECHO_QA_REPORT || job.env?.ECHO_RENDER_PROBE;
   if (expected && !existsSync(join(dir, 'report.json'))) return ['Fail', 'Expected report.json was not produced'];
+  if (logCases.includes(job.id)) {
+    const path=join(dir,'run.log');
+    if (!existsSync(path) || !logEvidence(job.id,readFileSync(path,'utf8'))) {
+      return ['Fail','Missing or inconsistent logged measurements for '+job.id];
+    }
+  }
   if (job.id === 'hd-saddle') {
     let evidence;
     try {
@@ -108,6 +115,32 @@ export function classify(job, result, dir, signal) {
     if (file === 'report.json' && job.id === 'duel-partners' && value?.ok !== true) {
       return ['Fail','Missing partner duel evidence'];
     }
+    if (file === 'report.json') {
+      if (['painterly-output','painterly-port'].includes(job.id) && !portEvidence(value)) {
+        return ['Fail','Incomplete or mismatched historical pixel comparison'];
+      }
+      if (job.file?.endsWith('/painterly-current.mjs') && !paintEvidence(value,job.args.includes('--cpu-only'))) {
+        return ['Fail','Incomplete current painterly evidence or wrong CPU/WebGL mode'];
+      }
+      if (job.id==='league-ladder-live' && !leagueEvidence(value)) {
+        return ['Fail','Missing live combat, league victories or restored arena replay'];
+      }
+      if (job.file?.endsWith('/partner-care-live.mjs')) {
+        const cpu=job.args.includes('--self-test');
+        const complete=cpu ? value.profile==='self-test' && value.positive>=12 && value.negative>=58 :
+          value.stage==='complete' && value.profile==='both' && value.tier===job.args[3] &&
+          Array.isArray(value.runs) && value.runs.length===2 && value.runs.every((run,i)=>
+            run.tier===value.tier && run.profile===['desktop','touch'][i] && !run.errors?.length &&
+            run.actions?.length===4 && run.commits?.length===7 && run.persisted && run.resume?.reloaded);
+        if (value?.ok !== true || !complete) return ['Fail','Incomplete care, gift or fetch evidence'];
+      }
+      if (job.file?.endsWith('/partner-actions-live.mjs') && !partnerEvidence(job,value)) {
+        return ['Fail','Incomplete partner interaction evidence or wrong device/build'];
+      }
+      if (job.file?.endsWith('/hd-live.mjs') && !uploadEvidence(value?.gate?.coverage)) {
+        return ['Fail','Missing or inconsistent HD texture upload evidence'];
+      }
+    }
     if (file === 'twin-city-campaign.json' && (value?.passed !== true ||
         !Array.isArray(value.seals) || new Set(value.seals).size !== 12 ||
         !Array.isArray(value.handoffs) || value.handoffs.length !== 12 ||
@@ -120,6 +153,19 @@ export function classify(job, result, dir, signal) {
         route !== 'self-test' && (value.campaignComplete !== true || value.persisted !== true ||
           !Array.isArray(value.bossWins) || new Set(value.bossWins).size !== 3)) {
         return ['Fail','Missing or incorrect adventure campaign evidence'];
+      }
+      if (job.args.includes('--states')) {
+        for (const file of ['before-final-boss.json','after-ending.json']) {
+          try {
+            const state = JSON.parse(readFileSync(join(dir,file),'utf8'));
+            if (state.cookies?.length !== 0 || state.origins?.length !== 1 ||
+                !state.origins[0].indexedDB?.some(db => db.name === 'echo-isles' &&
+                  db.stores.some(store => store.name === 'saveSlots' &&
+                    store.records.some(r => r.value.key === 'main' && r.value.envelope?.payload?.game)))) {
+              return ['Fail','Unexpected adventure checkpoint contents in '+file];
+            }
+          } catch { return ['Fail','Missing or unreadable adventure checkpoint '+file]; }
+        }
       }
     }
     if (file === 'report.json' && /\/(?:world-numeric|hd-live|world-frame-budget|field-journey|world-source-current)\.mjs$/.test(job.file)

@@ -1,24 +1,24 @@
 import { primeTerrainAtlas, settleTerrainAtlas, terrainProgress, watchTerrain } from '@/world/render/terrainAtlas';
 import { terrainAtlasUrl } from '@/world/render/terrainAtlasUrl';
-import { lazy, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { enterLandscapePlay } from '@/world/ui/fullscreenPlay';
 import { PagePassage, ScenePassage } from '@/world/ui/ScenePassage';
-import { useRoute } from '@/app/router';
+import { entryForRoute, parseHash, useRoute } from '@/app/router';
 import { applyTheme, applyUiEffects, useSettings } from '@/app/settings';
 import { useReducedMotion } from '@/app/useReducedMotion';
 import { toast } from '@/app/toast';
 import { Toaster } from '@/ui/components';
 import { BRAND } from './brand';
-import { ModeChoice } from './ModeChoice';
+import { MissingRoute, ModeChoice } from './ModeChoice';
 import { initAssetRegistry } from '@/world/nodes/assetRegistry';
 
 const StudyRoutes = lazy(() => import('./StudyRoutes'));
-async function openWorld() {
+async function openWorld(signal: AbortSignal) {
   primeTerrainAtlas(terrainAtlasUrl);
   const [module] = await Promise.all([import('@/world/WorldPage'), initAssetRegistry()]);
   // Run on each entry. Importing a save in the other mode can change the
   // current traveller after the WorldPage module is cached.
-  await Promise.all([settleTerrainAtlas(), module.prepareWorld()]);
+  if (!signal.aborted) await Promise.all([settleTerrainAtlas(), module.prepareWorld(signal)]);
   return module.WorldPage;
 }
 
@@ -29,15 +29,15 @@ function WorldRoute() {
   const [WorldPage, setWorldPage] = useState<typeof import('@/world/WorldPage').WorldPage>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    let active = true;
-    openWorld().then(page => {
-      if (active) setWorldPage(() => page);
+    const loading = new AbortController();
+    openWorld(loading.signal).then(page => {
+      if (!loading.signal.aborted) setWorldPage(() => page);
     }, error => {
-      if (!active) return;
+      if (loading.signal.aborted) return;
       console.error('Skyvale world preparation failed', error);
       setFailed(true);
     });
-    return () => { active = false; };
+    return () => loading.abort();
   }, []);
   useEffect(enterLandscapePlay, []);
   // Prevent accidental mobile edge-swipe back gestures from unmounting and
@@ -51,7 +51,7 @@ function WorldRoute() {
     }
     let lastBackAt = -Infinity;
     const onPopState = (event: PopStateEvent) => {
-      if (!/^(?:#\/world(?:\?.*)?|#\/?)?$/.test(window.location.hash)) return;
+      if (entryForRoute(parseHash(window.location.hash), useSettings.getState().gameMode) !== 'adventure') return;
       if (event.state?.skyvaleWorldGuard === 1) return;
       const now = performance.now();
       if (now - lastBackAt < 2500) {
@@ -74,6 +74,15 @@ function WorldRoute() {
     const finish = window.setTimeout(() => setVisible(false), 320);
     return () => clearTimeout(finish);
   }, [opening]);
+  // Incoming progress updates only change the passage. Reuse this element
+  // so shader progress and the final fade do not re-render the whole HUD.
+  const game = useMemo(() => WorldPage && (
+    <WorldPage onOpeningChange={setOpening} onProgress={setProgress}
+      onAssetFailure={(error, id) => {
+        console.error('Skyvale asset failed', id, error);
+        setFailed(true);
+      }} />
+  ), [WorldPage]);
   if (failed) return <main className="journey-start" role="alert">
     <header><span>{BRAND.en}</span><h1>旅程暂时中断</h1>
       <p>无法加载或验证冒险资源。请检查网络后重新进入。</p></header>
@@ -81,13 +90,7 @@ function WorldRoute() {
       <a className="journey-mode" href="#/start">返回启程页</a></nav>
   </main>;
   return <>
-    <Suspense fallback={null}>
-      {WorldPage && <WorldPage onOpeningChange={setOpening} onProgress={setProgress}
-        onAssetFailure={(error, id) => {
-          console.error('Skyvale asset failed', id, error);
-          setFailed(true);
-        }} />}
-    </Suspense>
+    <Suspense fallback={null}>{game}</Suspense>
     {visible && <ScenePassage opening destination={BRAND.zh} progress={opening ? Math.max(progress, terrain) : 100} revealed={!opening} />}
   </>;
 }
@@ -95,8 +98,8 @@ function WorldRoute() {
 export function App() {
   const route = useRoute();
   const gameMode = useSettings(s => s.gameMode);
-  const playing = route.name === 'world' || (route.name === 'home' && gameMode === 'adventure');
-  const surface = playing ? 'game' : 'web';
+  const entry = entryForRoute(route, gameMode);
+  const surface = entry === 'adventure' ? 'game' : 'web';
   const themePref = useSettings((state) => state.theme) ?? (surface === 'game' ? 'dark' : 'light');
   const uiEffects = useSettings((state) => state.uiEffects);
   const reducedMotion = useReducedMotion();
@@ -135,8 +138,10 @@ export function App() {
   return (
     <>
       <Suspense fallback={<PagePassage message="正在翻开旅行手册…" />}>
-        {playing ? <WorldRoute /> : route.name === 'start' && !route.guide
-          ? <ModeChoice /> : <StudyRoutes route={route} />}
+        {entry === 'adventure' ? <WorldRoute />
+          : entry === 'choice' ? <ModeChoice />
+          : entry === 'study' ? <StudyRoutes route={route} />
+          : <MissingRoute />}
       </Suspense>
       <Toaster />
     </>

@@ -9,7 +9,7 @@ export function CompanionCapture({ pet, onCapture, onClose }: {
   const [tuning, setTuning] = useState(10);
   const stable = Math.abs(tuning - pet.tuning) <= 10;
   return (
-    <section className="world__capture" aria-label={`收服${pet.name}`}>
+    <section className="world__capture" data-resonant={stable} aria-label={`收服${pet.name}`}>
       <div className="world__capture-head">
         <strong>{pet.name} · {COMPANION_ABILITY_LABELS[pet.ability]}</strong>
         <button type="button" onClick={onClose}>稍后再来</button>

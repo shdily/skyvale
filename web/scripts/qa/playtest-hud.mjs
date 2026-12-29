@@ -37,8 +37,13 @@ try{
          const hits=[[-.3,0],[.3,0],[0,-.3],[0,.3]].every(([dx,dy])=>el.contains(document.elementFromPoint(r.x+r.width*(.5+dx),r.y+r.height*(.5+dy))));
          const art=el.querySelector('.voyage-icon')?.getBoundingClientRect();
          const painted=field && !!art && art.height>=20 && art.width>=20;
-         const paper=field && isMap && !!el.closest('.travel-chart__tools,.world__log-switch') &&
-           parseFloat(style.fontSize)>=11 && style.color!=='transparent';
+         // The clock and mode buttons pair their emblems with a written
+         // caption. Require the full caption to fit, as on the map tabs.
+         const captioned=isMap ? !!el.closest('.travel-chart__tools,.world__log-switch')
+           : el.matches('.explore-mode,.world__weather-pill') && !!el.closest('#world-travel-actions:has(.world__travel-toggle[aria-expanded=true])');
+         const paper=field && captioned && el.innerText.trim().length>=2 &&
+           parseFloat(style.fontSize)>=11 && !['transparent','rgba(0, 0, 0, 0)'].includes(style.color) &&
+           el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1;
          const stick=field&&el.matches('.adventure-controls__stick')&&tint.includes('radial-gradient')&&r.width>=80;
          targets.push({label,painted,paper,stick,width:Math.round(r.width),height:Math.round(r.height),tint,amber,hits});
        }
@@ -46,7 +51,9 @@ try{
      }
      const glass=[...document.querySelectorAll('#travel-log,.dialog,.companion-roster__card,.world__quest-box,.world__pilot-deck,.world__hud-actions')]
        .filter(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible')
-       .map(el=>({name:el.className,fill:getComputedStyle(el).backgroundImage}));
+       .map(el=>({name:el.className,tab:el.dataset.tab,fill:getComputedStyle(el).backgroundImage,
+         color:getComputedStyle(el).backgroundColor,roster:!!el.querySelector('.companion-roster'),
+         relief:!!el.querySelector('.travel-chart canvas[data-painted=true]')}));
      return {field,size:[innerWidth,innerHeight],hidden,targets,glass,panels:document.querySelector('.world')?.dataset.panels};
    });
    report.layouts.push({id,...layout});
@@ -58,7 +65,10 @@ try{
    const a=await page.evaluate(()=>[window.__worldPerf.gate1,window.__worldPerf.gate2,document.querySelector('.world').dataset.playtest==='true']);
    report.flags.push(a);assert.deepEqual(a,[value,value,value]);
  };
- await page.goto(url+'#/world',{waitUntil:'commit'});
+ const entry=new URL(url);
+ entry.searchParams.set('playtest','1');
+ entry.hash='/world';
+ await page.goto(entry.href,{waitUntil:'commit'});
  await ready();
  await shot('explore');
  await flags(true);
@@ -101,17 +111,31 @@ try{
    await assertSide(state);
    report.compass={ids,lead,initial:state,toggled:true,restored:true,roster:true};
  }
- await tap('.explore-fold');await shot('sidebar');
- await tap('.explore-fold');
+ const toggleSide=async expanded=>{
+   if(!desktop)await menu();
+   await tap('.explore-fold');
+   assert.equal(await page.locator('.explore-fold').getAttribute('aria-expanded'),String(expanded));
+   assert.equal(await page.locator('.world').getAttribute('data-panels'),expanded?'expanded':'folded');
+   assert.equal(await page.locator('.world__travel-toggle').getAttribute('aria-expanded'),'false');
+ };
+ await toggleSide(true);await shot('sidebar');
+ await toggleSide(false);
  await menu();await shot('menu');
  await tap('.world__travel-toggle');
  await tap('.chart-shortcut');
  await page.locator('.travel-chart canvas[data-painted=true]').waitFor();
  await shot('chart');
  assert.equal(await page.locator('.world__ledger').count(),0);
- await tap('.world__log-switch button:last-child');
+ await tap('.world__log-switch button:has-text("手记")');
  await shot('journal');
  assert.equal(await page.locator('.world__ledger button:disabled').count(),0);
+ // Confirm the optional study route remains available in both adventure slots.
+ await tap('.world__preferences summary');
+  const returnLink=page.locator('.world__preferences a[href="#/start"]');
+  await returnLink.waitFor({state:'visible'});
+  assert.equal(await returnLink.innerText(),'返回启程页');
+  assert.doesNotMatch(await page.locator('.world__preferences').innerText(),/智识学习|实验室|模型训练/);
+ await tap('.world__preferences summary');
  await tap('.world__log-switch button:first-child');
  await tap('.rpg-close[aria-label="关闭旅图"]');
  await page.keyboard.press('m');
@@ -136,7 +160,9 @@ try{
      await page.setViewportSize({width,height:width===568?320:width===667?375:430});
      await shot('explore-'+width);
      await menu();await shot('menu-'+width);await tap('.world__travel-toggle');
-     await tap('.chart-shortcut');await shot('chart-'+width);
+     await tap('.chart-shortcut');
+     await page.locator('.travel-chart canvas[data-painted=true]').waitFor();
+     await shot('chart-'+width);
      await page.keyboard.press('Escape');
    }
    await page.setViewportSize(viewport);
@@ -150,8 +176,15 @@ try{
    await shot('restored');
  }
  const shells=report.layouts.flatMap(l=>l.glass.map(s=>({...s,field:l.field}))).filter(s=>/world__log$|^dialog\b/.test(s.name));
- assert.ok(shells.length>=2 && shells.every(s=>s.field ?
-   s.fill.includes(s.name.includes('world__log')?'23, 46, 69':'21, 51, 76') : s.fill.includes('rgba(76, 48, 29, 0.82)')),JSON.stringify(shells));
+ // The chart is a full-screen relief over ocean blue. The journal and
+ // companion book use different paintings under the same translucent glaze.
+ assert.ok(shells.some(s=>s.tab==='chart') && shells.some(s=>s.tab==='journal') && shells.some(s=>s.roster),JSON.stringify(shells));
+ assert.ok(shells.length>=2 && shells.every(s=>{
+   if(s.tab==='chart')return s.relief && s.color==='rgb(44, 131, 148)' && s.fill==='none';
+   const scene=s.tab==='journal'?'starfall-lake':s.roster?'first-light':null;
+   return scene && s.fill.includes('/art/panels/'+scene+'.webp') &&
+     s.fill.includes('linear-gradient(121deg') && s.fill.includes('linear-gradient(123deg');
+ }),JSON.stringify(shells));
  assert.deepEqual(report.errors,[]);
  assert.deepEqual(report.layouts.filter(l=>l.hidden.length).map(l=>[l.id,l.hidden]),[]);
  if(!desktop){

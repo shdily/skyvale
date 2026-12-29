@@ -34,6 +34,19 @@ export interface MoveDef {
   note: string;
 }
 
+/** 新地区的原生资料。作战仍使用物种表中的三系属性、六项种族值与捕获系数。 */
+export interface NativeSpecies {
+  regionId: string;
+  form: string;
+  element: string;
+  rarity: string;
+  level: readonly [number, number];
+  baseStats: { hp: number; atk: number; def: number; spd: number };
+  catchRate: number;
+  /** 身体全长（米），与站立或伏地时的高度分开记录。 */
+  lengthM?: number;
+}
+
 export interface ExpandedSpecies {
   id: string;
   name: string;
@@ -52,17 +65,15 @@ export interface ExpandedSpecies {
   evolveLevel: number | null;
   evolveItem: string | null;
   eggGroup: string;
+  /** 身高（米）。 */
   height: number;
+  /** 体重（千克）。 */
   weight: number;
   catchRate: number;
+  native?: NativeSpecies;
 }
 
-interface RawSpecies {
-  name: string; dex: number; rarity: string; element: string; shape: string; accent: string;
-  role: string; desc: string; habitat: string; stats: BaseStats; moves: string[]; signature: string;
-  evolvesTo: string | null; evolveLevel: number | null; evolveItem: string | null;
-  eggGroup: string; height: number; weight: number; catchRate: number;
-}
+type RawSpecies = Omit<ExpandedSpecies, 'id' | 'rarity' | 'element'> & { rarity: string; element: string };
 
 const raw = config as unknown as {
   meta: { version: number; levelCap: number; eggSteps: number; minBreedLevel: number; rarityOrder: string[]; rarityLabels: Record<string, string>; items: Record<string, string> };
@@ -81,15 +92,23 @@ export const EXPANDED_SPECIES: readonly ExpandedSpecies[] = Object
   .sort((a, b) => a.dex - b.dex);
 
 const byId = new Map(EXPANDED_SPECIES.map(s => [s.id, s]));
+// Keep the original table order. Breeding and combat use the first lineage,
+// while the dex can show every route converging on the same species.
+const parentsById = new Map<string, string[]>();
+for (const [id, species] of Object.entries(raw.species)) {
+  if (!species.evolvesTo) continue;
+  const parents = parentsById.get(species.evolvesTo) ?? [];
+  parents.push(id);
+  parentsById.set(species.evolvesTo, parents);
+}
 
 export function expandedSpeciesById(id: string | null | undefined): ExpandedSpecies | undefined {
   return id ? byId.get(id) : undefined;
 }
 
-export function speciesChain(id: string): string[] {
-  const rootId = baseOf(id);
+function evolutionPath(id: string): string[] {
   const chain: string[] = [];
-  let cur: string | undefined = rootId;
+  let cur: string | undefined = id;
   while (cur && chain.length < 8) {
     chain.push(cur);
     cur = expandedSpeciesById(cur)?.evolvesTo ?? undefined;
@@ -97,13 +116,35 @@ export function speciesChain(id: string): string[] {
   return chain;
 }
 
+export function speciesChain(id: string): string[] {
+  return evolutionPath(baseOf(id));
+}
+
+/** 图鉴展示全部经过当前物种的进化路线。 */
+export function speciesChains(id: string): string[][] {
+  if (!byId.has(id)) return [];
+  const branches: string[][] = [];
+  function expand(path: string[]) {
+    const parents = parentsById.get(path[0]);
+    if (!parents || path.length >= 8) {
+      branches.push(path);
+      return;
+    }
+    for (const parent of parents) {
+      if (!path.includes(parent)) expand([parent, ...path]);
+    }
+  }
+  expand(evolutionPath(id));
+  return branches;
+}
+
 export function baseOf(id: string): string {
   let cur = id;
   let guard = 0;
   while (guard++ < 8) {
-    const parent = Object.entries(raw.species).find(([, s]) => s.evolvesTo === cur);
+    const parent = parentsById.get(cur)?.[0];
     if (!parent) break;
-    cur = parent[0];
+    cur = parent;
   }
   return cur;
 }
@@ -232,6 +273,15 @@ export function expProgress(exp: number): { level: number; intoNext: number; nex
   return { level, intoNext: exp - floorExp, nextAt: nextExp - floorExp };
 }
 
+// The original curve capped the index and denominator at 51, even for
+// No.052–064. Later editions use an existing peer in each rarity tier
+// (砂翎鸥 / 流锦鲤 / 斩潮鲨 / 星棱灵兽) to keep the same 6% ceiling.
+const BATTLE_XP_SCALE = 51;
+const BATTLE_XP_PEER: Record<Rarity, number> = { common: 26, rare: 36, epic: 45, legendary: 55 };
+const battleXpPeers = new Map(
+  EXPANDED_SPECIES.filter(s => s.dex > 64).map(s => [s.dex, BATTLE_XP_PEER[s.rarity]]),
+);
+
 export function battleExpGain(defeatedDex: number, defeatedLevel: number): number {
   // Only the defeated creature sets the payout. Revisiting a low-level meadow
   // cannot scale rewards with a high-level lead. Keep saved XP thresholds intact.
@@ -239,8 +289,9 @@ export function battleExpGain(defeatedDex: number, defeatedLevel: number): numbe
   const step = Math.min(level, LEVEL_CAP - 1);
   const needed = expToLevel(step + 1) - expToLevel(step);
   const wins = 4 + 6 * Math.pow((level - 1) / (LEVEL_CAP - 1), 1.5);
-  const dex = Number.isFinite(defeatedDex) ? Math.min(EXPANDED_SPECIES.length, Math.max(1, defeatedDex)) : 1;
-  return Math.round(needed / wins * (1 + .06 * dex / EXPANDED_SPECIES.length));
+  const peer = battleXpPeers.get(defeatedDex) ?? defeatedDex;
+  const dex = Number.isFinite(peer) ? Math.min(BATTLE_XP_SCALE, Math.max(1, peer)) : 1;
+  return Math.round(needed / wins * (1 + .06 * dex / BATTLE_XP_SCALE));
 }
 
 /* ---------------- Species Moves ---------------- */

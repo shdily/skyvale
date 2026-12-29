@@ -17,7 +17,7 @@ import { clampBond, writeSharedBond } from './bondSystem';
 export type QuestMetric = 'touch' | 'gift' | 'train' | 'feed' | 'play' | 'battle';
 
 export const QUEST_METRIC_LABELS: Readonly<Record<QuestMetric, string>> = {
-  touch: '触摸互动', gift: '赠送礼物', train: '参加特训', feed: '喂养', play: '一起玩耍', battle: '一起战斗',
+  touch: '触摸互动', gift: '赠送礼物', train: '灵能研习', feed: '喂养', play: '一起玩耍', battle: '一起战斗',
 };
 
 export interface QuestReward {
@@ -62,10 +62,10 @@ export const QUEST_CHAINS: readonly QuestChain[] = [
   },
   {
     id: 'training-star',
-    name: '训练新星',
-    desc: '在特训中打磨能力，成为训练新星',
+    name: '研习新星',
+    desc: '每次灵能研习都计入总数，按顺序领取奖励',
     quests: [
-      { id: 'train-1', chainId: 'training-star', index: 0, name: '初次特训', desc: '完成 2 次灵能研习', metric: 'train', target: 2, reward: { cores: 25, bond: 3 } },
+      { id: 'train-1', chainId: 'training-star', index: 0, name: '初次研习', desc: '累计完成 2 次灵能研习', metric: 'train', target: 2, reward: { cores: 25, bond: 3 } },
       { id: 'train-2', chainId: 'training-star', index: 1, name: '勤学苦练', desc: '累计完成 8 次灵能研习', metric: 'train', target: 8, reward: { cores: 45, bond: 5, foods: { 'honey-cake': 2 } } },
       { id: 'train-3', chainId: 'training-star', index: 2, name: '意志试炼', desc: '累计完成 20 次灵能研习', metric: 'train', target: 20, reward: { cores: 80, bond: 10 } },
     ],
@@ -73,6 +73,8 @@ export const QUEST_CHAINS: readonly QuestChain[] = [
 ];
 
 const ALL_QUESTS: readonly QuestDef[] = QUEST_CHAINS.flatMap((chain) => chain.quests);
+const TRAINING_QUESTS = ALL_QUESTS.filter(quest => quest.metric === 'train');
+const TRAINING_GOAL = Math.max(...TRAINING_QUESTS.map(quest => quest.target));
 
 export function questById(id: string): QuestDef | undefined {
   return ALL_QUESTS.find((quest) => quest.id === id);
@@ -86,6 +88,8 @@ export interface DiaryEntry {
 }
 
 export interface QuestState {
+  /** 已计入委托的研习次数，封顶于末档。旧档缺省时按分段进度迁移。 */
+  trainingCredit: number;
   /** questId → 已完成进度（封顶 target）。 */
   progress: Record<string, number>;
   /** questId → 完成日期（存在即已完成）。 */
@@ -97,7 +101,7 @@ export interface QuestState {
 export const DIARY_MAX = 60;
 
 export function emptyQuestState(): QuestState {
-  return { progress: {}, completed: {}, diary: [] };
+  return { progress: {}, completed: {}, diary: [], trainingCredit: 0 };
 }
 
 function todayKey(): string {
@@ -105,11 +109,32 @@ function todayKey(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-/** 迁移/容错读取任务状态。 */
-export function readQuestState(raw: unknown): QuestState {
+/** 旧档的个体实绩可能比委托进度多（延后领奖、第二次写入中断）。 */
+function recordedSessions(training: unknown): number {
+  const metas = (training as { metas?: unknown } | undefined)?.metas;
+  if (!metas || typeof metas !== 'object' || Array.isArray(metas)) return 0;
+  let count = 0;
+  for (const meta of Object.values(metas)) {
+    const value = meta?.totalSessions;
+    if (Number.isSafeInteger(value) && value > 0) count += value;
+    if (count >= TRAINING_GOAL) return TRAINING_GOAL;
+  }
+  return count;
+}
+
+function setTrainingCredit(state: QuestState, total: number): void {
+  state.trainingCredit = Math.min(total, TRAINING_GOAL);
+  for (const quest of TRAINING_QUESTS) {
+    if (state.trainingCredit || quest.id in state.progress) {
+      state.progress[quest.id] = Math.min(quest.target, state.trainingCredit);
+    }
+  }
+}
+
+/** 迁移仅读取已有证据，保留完成日期，不自动发奖。 */
+export function readQuestState(raw: unknown, training?: unknown): QuestState {
   const state = emptyQuestState();
-  if (!raw || typeof raw !== 'object') return state;
-  const source = raw as Record<string, unknown>;
+  const source = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
   if (source.progress && typeof source.progress === 'object') {
     for (const quest of ALL_QUESTS) {
       const value = (source.progress as Record<string, unknown>)[quest.id];
@@ -130,6 +155,21 @@ export function readQuestState(raw: unknown): QuestState {
         && typeof (entry as DiaryEntry).day === 'string' && typeof (entry as DiaryEntry).text === 'string')
       .slice(0, DIARY_MAX);
   }
+  // 旧制按领奖后新做的次数逐段计数；新版的三个进度条共享同一总数，不能再求和。
+  const saved = source.trainingCredit;
+  let credit = 0;
+  if (typeof saved === 'number' && Number.isSafeInteger(saved) && saved >= 0) {
+    credit = saved;
+  } else {
+    for (const quest of TRAINING_QUESTS) {
+      if (state.completed[quest.id]) credit += quest.target;
+      else {
+        credit += state.progress[quest.id] ?? 0;
+        break;
+      }
+    }
+  }
+  setTrainingCredit(state, Math.max(credit, recordedSessions(training)));
   return state;
 }
 
@@ -139,7 +179,8 @@ function readGameRecord(): Record<string, unknown> {
 }
 
 export function getQuestState(): QuestState {
-  return readQuestState(readGameRecord().petQuest);
+  const record = readGameRecord();
+  return readQuestState(record.petQuest, record.petTraining);
 }
 
 function commitQuest(state: QuestState, apply?: (record: Record<string, unknown>) => void): void {
@@ -181,12 +222,26 @@ export function questViews(state: QuestState): QuestView[] {
 
 /* ---------------- 进度上报与领取 ---------------- */
 
-/**
- * 上报进度：所有「进行中且计量匹配」的任务同时累加（封顶 target）。
- * 由互动/训练/战斗系统调用；返回受影响的任务 id 列表。
- */
+/** 由调用者在同一笔存档写入中提交。此时个体实绩已包含本次研习，不能再叠加一次。 */
+export function applyTrainingProgress(record: Record<string, unknown>, amount = 1): string[] {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return [];
+  const state = readQuestState(record.petQuest);
+  const before = state.trainingCredit;
+  setTrainingCredit(state, Math.max(before + amount, recordedSessions(record.petTraining)));
+  if (before === state.trainingCredit) return [];
+  record.petQuest = state;
+  return TRAINING_QUESTS.filter(quest => quest.target > before).map(quest => quest.id);
+}
+
+/** 研习全程累计，其他任务仅在解锁后计数。 */
 export function reportQuestProgress(metric: QuestMetric, amount: number): string[] {
   if (!Number.isFinite(amount) || amount <= 0) return [];
+  if (metric === 'train') {
+    const record = readGameRecord();
+    const touched = applyTrainingProgress(record, Math.floor(amount));
+    if (touched.length) writeSaveRecord('game', record);
+    return touched;
+  }
   const state = getQuestState();
   const touched: string[] = [];
   for (const def of ALL_QUESTS) {

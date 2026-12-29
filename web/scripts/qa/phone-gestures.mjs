@@ -13,10 +13,17 @@ try{
   const {GroundTravelController}=await vite.ssrLoadModule('/world/render/GroundTravelController.ts');
   for(const reduceMotion of [false,true]){
     const captures=new Set();
+    let rejected,revoked;
     const canvas=Object.assign(new EventTarget(),{
       hasPointerCapture:id=>captures.has(id),
-      setPointerCapture:id=>captures.add(id),
-      releasePointerCapture:id=>captures.delete(id),
+      setPointerCapture(id){
+        if(id===rejected)throw new DOMException('Touch ended','NotFoundError');
+        captures.add(id);
+      },
+      releasePointerCapture(id){
+        captures.delete(id);
+        if(id===revoked)throw new DOMException('Capture revoked','NotFoundError');
+      },
     });
     const camera=new THREE.PerspectiveCamera(46,844/390,.5,1500);
     const actor=new GroundTravelController({camera,domElement:canvas,reduceMotion,visibleGround:()=>0});
@@ -54,6 +61,42 @@ try{
     assert(!captures.size);
     fire('pointermove',10,90);
     assert.equal(actor.orbitYaw,origin);
+    // The browser can lose focus without sending either finger's pointerup.
+    for(const event of ['blur','pagehide']){
+      for(revoked of [10,11]){
+        actor.setMoveInput(.2,.8);
+        actor.setSprintInput(true);
+        fire('pointerdown',10,58);fire('pointerdown',11,253);
+        assert.equal(captures.size,2);
+        window.dispatchEvent(new Event(event));
+        assert(!captures.size);
+        assert.equal(actor.pointer,null);
+        assert.equal(actor.pinch,null);
+        assert.equal(actor.touchMove.lengthSq(),0);
+        assert.equal(actor.touchSprint,false);
+        fire('pointermove',10,90);fire('pointermove',11,198);
+        assert.equal(actor.orbitYaw,origin);
+        assert.equal(actor.zoom,selected);
+      }
+    }
+    revoked=undefined;
+    for(rejected of [3,4]){
+      fire('pointerdown',3,80);
+      if(rejected===4){
+        fire('pointerdown',4,370);
+        assert.equal(actor.pointer,3);
+        assert.equal(actor.pinch,null);
+        fire('pointerup',3);
+      }
+      assert(!captures.size);
+      fire('pointerdown',8,210);
+      assert.equal(actor.pointer,8);
+      assert.equal(actor.pinch,null);
+      assert(captures.has(8));
+      fire('pointerup',8);
+      assert(!captures.size);
+    }
+    rejected=undefined;
     fire('pointerdown',12,518);fire('pointermove',12,435);
     assert(Math.abs(actor.orbitYaw-origin)>.2);
     fire('pointerup',12);
@@ -112,7 +155,7 @@ try{
       assert.ok(Math.abs(actor.tilt-(pan?pitch:.14))<1e-5);
     }
     actor.dispose();
-    report.push({reduceMotion,selected,gestures:8,blur:true,restore:true,stepRange});
+    report.push({reduceMotion,selected,gestures:8,blur:true,pagehide:true,captureFailures:2,revocations:4,restore:true,stepRange});
   }
   console.log(report);
 }finally{

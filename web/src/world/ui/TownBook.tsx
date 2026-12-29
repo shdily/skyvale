@@ -4,14 +4,16 @@ import { Dialog } from '@/ui/components';
 import { FRONTIER_SITES } from '../graph/outerRanges';
 import { CITY_STOPS, SERVICE_NAME, type CityKey, type CityStop, type Service } from '../graph/cityGuide';
 import { ROAMING_SPOTS } from '../render/roamingCatalog';
-import { expandedSpeciesById } from '../rpg/petStats';
+import { EXPANDED_SPECIES, expandedSpeciesById } from '../rpg/petStats';
 import {
   ALL_SEALS, TOWN_SEALS, CROWN_SEALS, FESTIVAL_GOODS, PAID_ONCE, dayPaid, readTownLife, taskNeed, visitRecord,
   type Commission, type FestivalGood, type RunId, type StreetGame, type TownLife,
 } from '../rpg/townLife';
-import { regionById } from '../rpg/wildEncounter';
+import {
+  ENCOUNTER_REGIONS, FIELD_REGIONS, TIME_SLOT_LABELS, WILD_WEATHER_LABELS, fieldAffinity, regionById,
+} from '../rpg/wildEncounter';
 import { todayKey } from '../state/dailyQuests';
-import { itemById } from '../state/items';
+import { countItem, ITEM_STACK_MAX, itemById } from '../state/items';
 import { CityMap } from './CityMap';
 import { SpeciesPortrait } from './SpeciesPortrait';
 import { TownChallenges } from './TownChallenges';
@@ -123,7 +125,7 @@ export function TownBook({game,initial,gate1,gate2,onClose,onGo,onVisit,onStart,
           <button type="button" key={key} aria-pressed={key===side} onClick={()=>switchSide(key)}>
             <MenuIcon name={icon}/>{name}</button>)}</nav>
         {side==='fauna' ? <FieldBook book={b} game={game} gate1={gate1} gate2={gate2} onVisit={onVisit}/>
-          : side==='tokens' ? <FestivalShop book={b} note={note} redeem={redeem}/>
+          : side==='tokens' ? <FestivalShop book={b} inventory={game.inventory} note={note} redeem={redeem}/>
           : <div className="city-pair">
             <CityMap spot={spot} choose={choose} book={b} feet={initial.feet}/>
             <section className="city-tale" aria-label="当前委托" data-job={job}>
@@ -167,16 +169,23 @@ export function TownBook({game,initial,gate1,gate2,onClose,onGo,onVisit,onStart,
   </Dialog>;
 }
 
-function FestivalShop({book,note,redeem}:{book:TownLife;note?:string;redeem:(item:FestivalGood)=>void}) {
+function FestivalShop({book,inventory,note,redeem}:{
+  book:TownLife;inventory:GameSnapshot['inventory'];note?:string;redeem:(item:FestivalGood)=>void;
+}) {
+  const hasFullStack = FESTIVAL_GOODS.some(({id}) => countItem(inventory,id) >= ITEM_STACK_MAX);
   return <>
-    <p className="city-receipt" role="status">{note??'首次交付每份委托可得 3 张集市券。小游戏和送信每天还可领取一次报酬。'}</p>
+    <p className="city-receipt" role="status">{note ?? (hasFullStack
+      ? '有道具已满。可到伙伴中心的商店卖出多余道具，再回来兑换。'
+      : '首次交付每份委托可得 3 张集市券。小游戏和送信每天还可领取一次报酬。')}</p>
     <div className="festival-stalls">{FESTIVAL_GOODS.map(({id,cost})=>{
       const item=itemById(id)!;
+      const full=countItem(inventory,id)>=ITEM_STACK_MAX;
       return <article key={id}>
         <VoyageIcon name={item.type==='capture'?'call':item.type==='heal'?'assist':'flight'}/>
         <section><strong>{item.name}</strong><small>{item.desc}</small></section>
-        <button type="button" disabled={book.tickets<cost} aria-label={'兑换'+item.name+'，需要'+cost+'张集市券'}
-          onClick={()=>redeem(id)}>{cost} 券兑换</button>
+        <button type="button" disabled={full || book.tickets<cost}
+          aria-label={full?item.name+'已满':'兑换'+item.name+'，需要'+cost+'张集市券'}
+          onClick={()=>redeem(id)}>{full?'已满':cost+' 券兑换'}</button>
       </article>;
     })}</div>
   </>;
@@ -198,27 +207,41 @@ const sites=ROAMING_SPOTS.map(spot=>{
     spot,
   };
 }).sort((a,b)=>a.level-b.level||Number(a.secondary)-Number(b.secondary));
-const total=new Set(ROAMING_SPOTS.map(spot=>spot.speciesId)).size;
+// Observation points name a likely resident. The individual we actually met
+// can belong to any field region, including those without a fixed map label.
+const roamingRegions=FIELD_REGIONS.filter(region=>!ENCOUNTER_REGIONS.some(r=>r.id===region.id));
 function FieldBook({book,game,gate1,gate2,onVisit}:Pick<Props,'game'|'gate1'|'gate2'|'onVisit'>&{book:TownLife}) {
   const [unseen,filter]=useState(false);
+  const observed=new Set(book.sightings);
   return <>
     <div className="city-species"><div>
-      <strong>野外观察 <b>{book.sightings.length} / {total}</b></strong>
-      <small>靠近精灵互动即可记录，观察两种可向商会交付。</small>
+      <strong>野外观察 <b>{observed.size} / {EXPANDED_SPECIES.length}</b></strong>
+      <small>同一地点会遇见不同精灵。靠近并互动，观察两种可向商会交付。</small>
     </div><button type="button" aria-pressed={unseen} onClick={()=>filter(v=>!v)}>只看未观察</button></div>
-    <div className="festival-stalls" key={String(unseen)}>{sites.filter(({spot})=>!unseen||!book.sightings.includes(spot.speciesId))
+    <div className="festival-stalls" key={String(unseen)}>{sites.filter(({spot})=>!unseen||!observed.has(spot.speciesId))
       .map(({spot,level,species,place,secondary})=>{
         const locked=place.sectorId==='sector-deep'&&!gate2?'银叶渡门':place.sectorId==='sector-arch'&&!gate1?'听风渡门':
           game.level<level?'Lv.'+level:'';
         return <article key={spot.id}>
           <i style={{background:species.accent+'33'}}><SpeciesPortrait speciesId={spot.speciesId}/></i>
-          <section><strong>{species.name}{book.sightings.includes(spot.speciesId)?' ✓':''}</strong>
+          <section><strong>{species.name}{observed.has(spot.speciesId)?' ✓':''}</strong>
             <small>{place.name} · {place.hint||(secondary?'沿路深入':'路口附近')}</small></section>
           <button type="button" disabled={!!locked} aria-label={'前往'+place.name+'寻找'+species.name}
             onClick={()=>onVisit({...spot,sectorId:place.sectorId,name:place.name+' · '+species.name})}>{locked||'去寻找'}</button>
         </article>;
       })}
-      {unseen&&book.sightings.length===total && <p>所有野外伙伴都观察过了！</p>}
+      {roamingRegions.map(region=>{
+        const count=region.slots.filter(slot=>observed.has(slot.speciesId)).length;
+        if(unseen&&count===region.slots.length)return null;
+        const affinity=fieldAffinity(region.id);
+        const hints=[affinity?.time&&TIME_SLOT_LABELS[affinity.time],
+          affinity?.weather&&WILD_WEATHER_LABELS[affinity.weather]].filter(Boolean);
+        return <article key={region.id}>
+          <section><strong>{region.name} · {count} / {region.slots.length}</strong>
+            <small>漫游偶遇 · 偏好{hints.join('、')}</small></section>
+        </article>;
+      })}
+      {unseen&&observed.size===EXPANDED_SPECIES.length && <p>所有野外精灵都观察过了！</p>}
     </div>
   </>;
 }

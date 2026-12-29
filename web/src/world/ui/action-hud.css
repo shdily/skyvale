@@ -1,0 +1,524 @@
+/* Brass bezels, engraved enamel and cut gems. Keep the middle of the stage
+   transparent. The native top layer leaves earlier dialogs inert. */
+dialog.action-hud {
+  --night:#10293a;
+  --ivory:#fff4d5;
+  --mint:#89ffe0;
+  --gilt:#ffda8b;
+  --ink:#1b3c4c;
+  --plate:linear-gradient(135deg,#25526be8,#11283cf2 70%);
+  --rim:inset 0 0 0 1px #0d293e,0 2px 0 #08192da8;
+  --base:clamp(44px,11vmin,66px);
+  --scale:1;
+  --gap:clamp(5px,1.5vmin,10px);
+  --inset:clamp(8px,2.5vmin,24px);
+  --cap:clamp(46px,11.8vmin,62px);
+  --stick:clamp(86px,23vmin,134px);
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  padding:0;
+  border:0;
+  color:var(--ivory);
+  background:transparent;
+  font:650 14px/1.32 var(--font-sans, sans-serif);
+  font-variant-numeric:tabular-nums;
+  overflow:hidden;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+}
+.action-hud::backdrop {background:transparent}
+.action-hud[data-scale="1.1"] {--scale:1.1}
+.action-hud[data-scale="1.2"] {--scale:1.2;--gap:clamp(5px,1.2vmin,10px)}
+.ah-arena {--size:calc(var(--base) * var(--scale))}
+.action-hud :is(.ah-arena,.ah-veil) {
+  position:absolute;
+  inset:max(var(--inset),env(safe-area-inset-top)) max(var(--inset),env(safe-area-inset-right))
+    max(var(--inset),env(safe-area-inset-bottom)) max(var(--inset),env(safe-area-inset-left));
+}
+.action-hud :is(.ah-arena,.ah-card):focus {outline:none}
+.action-hud button {
+  min-width:44px;
+  min-height:44px;
+  padding:0;
+  color:inherit;
+  touch-action:manipulation;
+}
+.action-hud button:focus-visible {outline:3px solid #ffca59;outline-offset:2px}
+.action-hud button:disabled {cursor:default;opacity:.72}
+.action-hud :is(button,header)>svg {width:24px;height:24px;flex-shrink:0}
+.action-hud [data-element=风] {--tint:var(--mint);--stone:#257366}
+.action-hud [data-element=潮] {--tint:#99deff;--stone:#225f8f}
+.action-hud [data-element=岩] {--tint:#ffdc93;--stone:#91572c}
+
+.ah-arena,.ah-arena button {touch-action:none}
+.ah-arena button {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  border:1px solid var(--gilt);
+  background:var(--plate);
+  box-shadow:var(--rim);
+  border-radius:14px 6px;
+}
+.ah-top {
+  position:absolute;
+  inset:0 0 auto;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) var(--cap) minmax(0,1fr);
+  gap:var(--gap);
+  height:var(--cap);
+  pointer-events:none;
+}
+.ah-top button {
+  pointer-events:auto;
+  height:var(--cap);
+  border-radius:50%;
+  color:var(--gilt);
+  gap:1px;
+}
+.ah-top button small {font-size:11px;line-height:1}
+.action-hud .ah-top button>svg {height:19px}
+.ah-vitals {
+  --fill:var(--mint);
+  position:relative;
+  align-self:start;
+  width:min(100%,308px);
+  padding:5px 10px;
+  height:var(--cap);
+  display:grid;
+  align-content:center;
+  gap:3px;
+  border:1px solid #a8e6d2bf;
+  background:var(--plate);
+  box-shadow:var(--rim);
+  border-radius:5px 19px 5px 9px;
+}
+.ah-vitals[data-side=foe] {
+  --fill:#ff9b89;
+  justify-self:end;
+  border-radius:19px 5px 9px 5px;
+  border-color:#ffd3a9d9;
+}
+.ah-vitals>div:first-child,.ah-effects {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  line-height:1.15;
+}
+.ah-vitals :is(b,small,span),.ah-feats>* {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ah-vitals b {font-size:clamp(12px,3.3vmin,16px)}
+.ah-vitals>div:first-child span {flex:none;color:var(--tint);font-size:12px}
+.ah-vitals>div:first-child small {margin-left:auto;color:var(--ivory);font-size:12px}
+.ah-track {
+  position:relative;
+  display:block;
+  height:clamp(6px,1.5vmin,10px);
+  background:#07192a;
+  border-radius:2px;
+}
+.ah-track i,.ah-warning i {
+  position:absolute;
+  inset:0;
+  background:var(--fill,var(--mint));
+  transform-origin:left;
+  border-radius:inherit;
+}
+.ah-track i+i {top:43%;background:var(--gilt)}
+.ah-track--minor {height:3px;--fill:#70d4ff}
+[data-side=foe] .ah-track--minor {--fill:#ffe0ab}
+.ah-effects {
+  position:absolute;
+  top:calc(100% + 3px);
+  left:0;
+  max-width:100%;
+  background:#10293ad6;
+  padding:3px 6px;
+  border-radius:5px;
+  font-size:11px;
+}
+.ah-effects small {font-size:inherit;color:#b8eeff;flex:none}
+[data-side=foe] .ah-effects {left:auto;right:0}
+[data-side=foe] .ah-effects small {color:var(--gilt)}
+.ah-warning {
+  position:absolute;
+  top:calc(100% + 26px);
+  right:0;
+  max-width:100%;
+  padding:5px 11px 8px;
+  background:#681e2bf2;
+  color:#ffefc6;
+  border:1px solid #ffb275;
+  border-radius:12px 3px;
+  overflow:hidden;
+}
+.ah-warning b {display:block;font-size:clamp(12px,3vmin,16px)}
+.ah-warning i {top:auto;height:4px;background:#ffce6e}
+.ah-warning:has(b:empty) {display:none}
+.action-hud[data-contrast=high] {
+  --plate:#061c2c;
+  --ivory:#fffff5;
+  --gilt:#ffe568;
+  --mint:#85fff5;
+}
+.action-hud[data-contrast=high] .ah-warning {
+  color:#fff9d9;
+  background:#230e1d;
+  border:2px solid #fff7e6;
+  box-shadow:0 0 0 2px #301326;
+}
+.action-hud[data-contrast=high] .ah-warning b::before {content:"! ";color:#ffeb51}
+.action-hud[data-contrast=high] .ah-warning i {background:#ffeb51;height:6px}
+.action-hud[data-contrast=high] .ah-effects {background:#061c2c}
+
+.ah-team {
+  position:absolute;
+  display:flex;
+  top:calc(var(--cap) + 26px);
+  left:0;
+  gap:4px;
+}
+.ah-team button {
+  width:clamp(44px,9vmin,56px);
+  aspect-ratio:1;
+  border-radius:50% 50% 10px 10px;
+  border-color:var(--tint);
+  background:var(--stone);
+}
+.ah-team button:disabled {background:var(--night)}
+.ah-crest {width:83%;height:76%;min-height:0;display:grid;place-items:center}
+.ah-crest svg {width:100%;height:100%}
+.ah-crest b {font:700 22px/1 "STKaiti","KaiTi",serif}
+.ah-team .ah-track {width:78%;height:4px;overflow:hidden}
+.ah-feats {
+  position:absolute;
+  left:0;
+  top:calc(var(--cap) + clamp(76px,11vmin,92px));
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:3px;
+  max-width:46%;
+  pointer-events:none;
+}
+.ah-feats>* {
+  padding:3px 7px;
+  background:#0d293ddd;
+  color:var(--mint);
+  border-radius:8px 3px;
+  font-size:12px;
+  font-style:normal;
+}
+.ah-feats b {color:var(--gilt);font-size:clamp(14px,3.6vmin,22px)}
+.ah-feats em {background:#fff2c8;color:#133a48}
+.ah-feats>:empty {display:none}
+
+/* One control surface per pointer. The thumb alone moves inside the track. */
+.action-hud__stick {
+  position:absolute;
+  left:0;
+  bottom:0;
+  width:var(--stick);
+  height:var(--stick);
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  background:#10293a7d;
+  border:2px solid #fff0bca6;
+  box-shadow:inset 0 0 0 6px #081c2a52;
+  cursor:grab;
+}
+.action-hud__stick::before {
+  content:"";
+  position:absolute;
+  inset:12%;
+  border:1px dashed #feebc190;
+  border-radius:50%;
+}
+.action-hud__stick i {
+  width:45%;
+  height:45%;
+  background:linear-gradient(150deg,#ffffec,#ccddbf 72%,#7eb2aa);
+  border-radius:50%;
+  border:2px solid #ffecbd;
+  box-shadow:0 2px 0 2px #10324492;
+  display:grid;
+  place-items:center;
+}
+.action-hud__stick i::before {
+  content:"";
+  width:28%;
+  aspect-ratio:1;
+  transform:rotate(45deg);
+  border:2px solid #32777f;
+}
+.action-hud__stick span {
+  position:absolute;
+  bottom:2px;
+  font-size:11px;
+  letter-spacing:.07em;
+  background:#10293add;
+  padding:2px 6px;
+  border-radius:5px;
+}
+.ah-hand,.ah-skills {
+  position:absolute;
+  right:0;
+  bottom:0;
+  display:flex;
+  align-items:center;
+  gap:var(--gap);
+}
+.ah-skills {
+  --skill-width:max(52px,var(--size));
+  bottom:calc(var(--size) + var(--gap));
+  /* Keep the three core actions nearest the attacking thumb. If the
+     loadout would cross the stick, move the entire set up one row. */
+  max-width:calc(100% - var(--stick) - 4px);
+  flex-direction:row-reverse;
+  flex-wrap:wrap-reverse;
+}
+.ah-skill-row {display:flex;gap:var(--gap);flex:none}
+/* Move hit regions with their labels. Neither the glyphs nor the joystick
+   input axes are reflected. */
+.action-hud[data-hand=left] .action-hud__stick {left:auto;right:0}
+.action-hud[data-hand=left] :is(.ah-hand,.ah-skills) {left:0;right:auto;flex-direction:row-reverse}
+.action-hud[data-hand=left] .ah-skills {flex-direction:row}
+.action-hud[data-hand=left] .ah-skill-row {flex-direction:row-reverse}
+:is(.ah-hand,.ah-skills) button {
+  width:var(--size);
+  height:var(--size);
+  font-size:clamp(11px,2.8vmin,14px);
+  line-height:1.12;
+  gap:2px;
+}
+.action-hud :is(.ah-hand,.ah-skills) button>svg {
+  width:clamp(18px,4.9vmin,29px);
+  height:clamp(18px,4.9vmin,29px);
+  color:var(--tint,var(--gilt));
+}
+.ah-skills button {
+  width:var(--skill-width);
+  display:grid;
+  grid-template:minmax(0,1fr) auto / minmax(0,1fr);
+  justify-items:center;
+  padding-block:1px 3px;
+  gap:0;
+  font-size:clamp(11px,calc((var(--skill-width) - 8px) / 4),14px);
+  background:linear-gradient(155deg,var(--stone),#0c263bed 80%);
+  border-color:var(--tint);
+}
+.ah-skills button>svg {grid-area:1/1;max-height:100%}
+.ah-skills button>i:empty {display:none}
+.ah-skills span {
+  display:block;
+  grid-area:2/1;
+  max-width:calc(100% - 2px);
+  line-height:1.08;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.ah-skills [data-long] span {text-wrap:balance}
+.ah-hand [data-action=dodge] {--tint:var(--mint);background:#185b66ef}
+.ah-hand [data-action=attack] {
+  --tint:#783c1b;
+  width:calc(2 * var(--size) + var(--gap));
+  background:linear-gradient(153deg,#ffefb2,#ffbe68);
+  color:#522c1c;
+  border-radius:24px 9px;
+  flex-direction:row;
+  gap:5px;
+  font-weight:800;
+}
+.ah-arena kbd {
+  position:absolute;
+  z-index:1;
+  top:-3px;
+  left:-2px;
+  min-width:15px;
+  padding:1px 3px;
+  border-radius:4px;
+  color:var(--ivory);
+  background:#0c2336;
+  font:700 11px/1.1 var(--font-sans,sans-serif);
+}
+:is(.ah-skills,.ah-hand) button>i:not(:empty) {
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  background:#071e34e0;
+  border-radius:inherit;
+  color:var(--ivory);
+  font-size:15px;
+  font-style:normal;
+}
+.ah-skills button>i:not(:empty) {
+  position:relative;
+  grid-area:1/1;
+  place-self:stretch;
+  border-radius:10px 4px;
+  font-size:14px;
+  line-height:1;
+}
+.ah-arena button:is(:active,[data-held]):enabled {
+  box-shadow:inset 0 0 0 3px #fff8bb,0 2px 0 #08202f;
+}
+@media (hover:hover) and (pointer:fine) {
+  .ah-arena button:hover:enabled {border-color:#fff5be;box-shadow:inset 0 0 0 1px #ffe5a4,0 2px 0 #163143}
+}
+@media (pointer:coarse), (hover:none) {
+  .ah-arena kbd,.action-hud__stick span {display:none}
+}
+@media (max-width:539px) and (min-height:481px),(max-width:389px) {
+  .action-hud .ah-arena {
+    --base:clamp(44px,13vw,60px);
+    --gap:5px;
+    --stick:clamp(82px,24vw,106px);
+  }
+  .ah-vitals {padding-inline:6px}
+  .ah-vitals>div:first-child {gap:3px}
+  .ah-vitals>div:first-child small {font-size:10px;flex:none}
+  .ah-top button {font-size:11px}
+  .ah-effects {font-size:10px}
+  .ah-team {top:calc(var(--cap) + 68px)}
+  .ah-feats {top:calc(var(--cap) + 122px);max-width:100%}
+  .ah-arena .ah-skills {inset:auto 0 0;max-width:none;justify-content:center}
+  .action-hud[data-hand=left] .ah-skills {right:0}
+  .ah-arena[data-extended] {--lift:calc(var(--size) + var(--gap))}
+  .ah-arena[data-extended] .ah-skill-row {flex-basis:100%;justify-content:center}
+  .ah-hand {bottom:calc(var(--size) + 16px + var(--lift,0px))}
+  .ah-hand [data-action=attack] {
+    width:var(--size);
+    flex-direction:column;
+    gap:2px;
+    border-radius:14px 6px;
+  }
+  .action-hud__stick {bottom:calc(var(--size) + 10px + var(--lift,0px))}
+}
+@media (max-width:359px) {
+  .action-hud[data-scale="1.2"] .ah-arena {--stick:72px;--gap:4px}
+}
+@media (min-width:390px) and (max-width:510px) and (max-height:480px) {
+  .ah-warning {max-width:min(100%,calc(100vw - 2 * var(--inset) - 240px));padding-inline:5px}
+}
+@media (min-width:390px) and (max-height:430px) {
+  .action-hud[data-hand=left] .ah-feats {left:auto;right:0;justify-content:flex-end}
+}
+
+/* Preserve the board and the touch targets while the notes or inventory
+   scroll. Only the paused pages get a full-screen wash. */
+.action-hud:not([data-view=battle])::backdrop {background:#061b2ca8}
+.ah-veil {display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+.ah-card {
+  width:min(506px,100%);
+  min-width:0;
+  max-height:100%;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr);
+  border:2px solid #e6b96f;
+  border-radius:17px 6px;
+  box-shadow:0 0 0 3px #10293a,0 4px 0 3px #06182fb8;
+  background:#fff4d8;
+  color:var(--ink);
+  overflow:hidden;
+}
+.ah-card header {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:12px 16px;
+  background:linear-gradient(125deg,#12344a,#165a60);
+  color:var(--ivory);
+  border-bottom:2px solid #ddae69;
+}
+.ah-card header svg {color:var(--gilt)}
+.ah-card header h2 {font:750 21px/1.2 "STKaiti","KaiTi",serif;flex:none;letter-spacing:.05em}
+.ah-card header span {margin-left:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#ffde9e}
+.ah-card footer {
+  display:flex;
+  justify-content:flex-end;
+  gap:8px;
+  border-top:1px solid #e7c697;
+  padding:10px 14px;
+}
+.ah-card footer button {
+  border-radius:13px 4px;
+  border:1px solid #b4925c;
+  padding:5px 17px;
+  background:#fffae8;
+  font-weight:750;
+}
+.ah-card footer button:last-child {background:#176265;color:#fff4d8;box-shadow:var(--rim)}
+.ah-card footer [data-action$=flee] {color:#9a3a25}
+.ah-card footer button:disabled {background:#516265}
+.ah-card footer button:enabled:active {box-shadow:inset 0 0 0 2px #e5b473}
+.ah-card :is(button,.ah-scroll):focus-visible {outline:3px solid #f59937;outline-offset:-4px}
+.ah-scroll,.ah-list {overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.ah-scroll {line-height:1.55;padding:16px 18px}
+.ah-notes>p {margin-bottom:6px}
+.ah-notes h3 {font-size:15px;margin-top:16px;color:#176265}
+.ah-notes>div {display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #63401230}
+.ah-notes svg {width:24px;flex-shrink:0;color:#14676c}
+.ah-notes small {display:block;color:#65503c;font-size:13px}
+.ah-case {
+  display:grid;
+  grid-template-columns:42% minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  padding:0;
+  min-height:0;
+  overflow:hidden;
+}
+.ah-case>* {padding:10px}
+.ah-list {background:#eddbb9}
+.ah-list button {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  width:100%;
+  padding:5px 8px;
+  border-radius:9px 4px;
+}
+.ah-list button[aria-pressed=true] {background:#195963;color:var(--ivory)}
+.ah-list button small {font-size:13px}
+.ah-detail {overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.ah-detail p {margin:7px 0}
+.ah-detail strong {color:#176265}
+.ah-record {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ah-record p {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:5px;
+  padding:12px;
+  border-bottom:1px solid #dec598;
+  color:#714421;
+}
+.ah-record b {font-size:21px;color:#105a63}
+@media (max-height:430px),(max-width:419px) {
+  .ah-card {font-size:13px}
+  .ah-card header {gap:6px;padding:8px 10px}
+  .ah-card header h2 {font-size:18px}
+  .ah-card footer {padding:7px;gap:6px}
+  .ah-card footer button {padding-inline:12px}
+  .ah-case>* {padding:6px}
+  .ah-list button {padding-inline:4px}
+  .ah-record {gap:4px;padding:10px}
+  .ah-record p {padding:6px}
+  .ah-record b {font-size:18px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .ah-card {animation:ah-open .15s ease-out}
+}
+@keyframes ah-open {from {opacity:.65;transform:translateY(5px)}}

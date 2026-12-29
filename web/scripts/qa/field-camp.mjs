@@ -94,6 +94,8 @@ assert.equal(current().daycare.totalHatched,2);
 assert.equal(current().instances.at(-1).speciesId,'fluff-sparrow');
 assert.equal(new Set(current().instances.map(p=>p.uid)).size,roster.ROSTER_BOX_CAP);
 
+// Camp tracking uses the original six regions. Field encounters also cover the regional species.
+assert.equal(wild.ENCOUNTER_REGIONS.length,6);
 let species = 0;
 for(const region of wild.ENCOUNTER_REGIONS) {
   for(const slot of region.slots) {
@@ -117,4 +119,4 @@ walk.interrupt();
 walk.sample(0,0,.05);
 assert.equal(walk.takeSteps(),15);
 assert.equal(walk.steps,0);
-console.log('PASS wardrobe persistence, first supplies, 51 species × 4 time slots, field encounters, party, egg inheritance, full storage, travel distance');
+console.log('PASS wardrobe persistence, first supplies, camp tracking in 6 regions (51 species × 4 time slots), field encounters, party, egg inheritance, full storage, travel distance');

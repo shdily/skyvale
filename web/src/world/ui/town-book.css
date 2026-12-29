@@ -219,7 +219,8 @@
   .city-map button.city-pin {
     & span { width:30px; height:30px; }
     & .voyage-icon { width:22px; height:22px; }
-    & b { top:calc(50% + 13px); font-size:11px; padding:2px 5px; }
+    & b { top:calc(50% + 13px); font-size:11px; padding:2px 5px; pointer-events:none; }
+    &[data-stop=outpost] b { top:auto; bottom:calc(50% + 13px); }
     &:not([aria-pressed=true]) b { display:none; }
   }
   .city-seals {

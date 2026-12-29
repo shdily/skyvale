@@ -114,6 +114,11 @@ function mountStudio(canvas: HTMLCanvasElement,
     frame = requestAnimationFrame(draw);
     if (!state.choice) return;
     if (framed !== state.choice) resize();
+    // An old preview can still own an asynchronously linking program.
+    // Complete its readiness check before actorFor releases that material.
+    if (time < deadline && renderer.info.programs?.some(program =>
+        (program as { isReady?: () => boolean }).isReady?.() === false)) return;
+    deadline = 0;
     const actor = actorFor(state.choice);
     if (!actor.ready) return;
     if (warming !== actor) {
@@ -126,11 +131,6 @@ function mountStudio(canvas: HTMLCanvasElement,
         return;
       }
     }
-    // Like the world renderer, poll here so closing the panel also stops
-    // polling without touching programs on a disposed WebGL context.
-    if (time < deadline && renderer.info.programs?.some(program =>
-        (program as { isReady?: () => boolean }).isReady?.() === false)) return;
-    deadline = 0;
     if (reduceMotion && !state.dirty && state.pose === 'idle') return;
     const dt = Math.min(.05, (time - last) / 1000);
     last = time;

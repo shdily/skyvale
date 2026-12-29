@@ -23,7 +23,7 @@ try{
     results.push(row);
     page.on('request',r=>{if(r.resourceType()==='document' && r.frame()===page.mainFrame())row.documents++});
     page.on('pageerror',e=>row.errors.push(e.message.replace(/https?:\S+/g,'<asset>').slice(0,180)));
-    page.on('console',m=>{if(/GL_INVALID|SHADER ERROR|context lost/i.test(m.text()))row.errors.push(m.text().slice(0,140))});
+    page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|SHADER ERROR|context lost/i.test(m.text()))row.errors.push(m.text().slice(0,140))});
     await page.addInitScript(deny=>{
       if(deny)for(const flag of ['fullscreenEnabled','webkitFullscreenEnabled'])
         Object.defineProperty(document,flag,{get:()=>false});
@@ -51,7 +51,7 @@ try{
     };
     const drag=async(label,count)=>{
       await page.evaluate(()=>{
-        const canvas=[...document.querySelectorAll('canvas')].sort((a,b)=>b.width*b.height-a.width*a.height)[0];
+        const canvas=document.querySelector('.world__canvas canvas');
         const s=window.sweep={canvas,heading:window.__worldPerf.heading,turn:0,frames:[],loads:0,moves:window.touchStats.moves,blocked:window.touchStats.cancelled};
         let last=performance.now();
         const track=()=>{
@@ -84,7 +84,7 @@ try{
         const times=s.frames.slice(1).sort((a,b)=>a-b);
         return {...window.touchStats,moves:window.touchStats.moves-s.moves,blocked:window.touchStats.cancelled-s.blocked,
           turn:s.turn,frames:times.length,p50:times[Math.floor(times.length*.5)],p95:times[Math.floor(times.length*.95)],
-          max:times.at(-1),loads:s.loads,attached:s.canvas.isConnected,
+          max:times.at(-1),loads:s.loads,attached:s.canvas.isConnected&&s.canvas===document.querySelector('.world__canvas canvas'),
           size:[s.canvas.width,s.canvas.height],scroll:[scrollX,scrollY]};
       });
       row.drag.push({label,...res});
@@ -117,10 +117,12 @@ try{
       await shot('jump');
       await wait(()=>!window.__worldPerf.jumping);
       const starter=one('.field-pet[data-member=foundation]');
+      if(!await starter.isVisible())await one('.field-party__fold[aria-expanded=false]').tap();
       if(await starter.getAttribute('aria-pressed')!=='true'){
         await starter.tap();
         await page.waitForTimeout(650);
       }
+      assert.equal(await starter.getAttribute('aria-pressed'),'true');
       await one('.field-bearing').tap();
       await one('.travel-chart canvas[data-painted=true]').waitFor();
       const pin=one('[data-site="vista-golden-rim"]');
@@ -146,9 +148,11 @@ try{
       assert.equal(row.from.z,row.to.z);
       assert.ok(row.from.y>row.to.y);
       assert.equal(row.documents,1);
-      await page.evaluate(()=>{location.hash='#/start';});
-      await wait(()=>document.querySelector('.journey-start') && !document.fullscreenElement && !document.querySelector('.world__canvas') &&
+      await page.getByRole('button',{name:'展开菜单',exact:true}).tap();
+      await page.getByRole('button',{name:'开始界面',exact:true}).tap();
+      await wait(()=>location.hash==='#/start' && document.querySelector('.journey-start [data-mode="study"]') && !document.fullscreenElement && !document.querySelector('.world__canvas') &&
         !document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover'));
+      assert.equal(row.documents,1);
       assert.deepEqual(row.errors,[]);
       row.passed=true;
       console.log(host,'landed',row.to.x,row.to.y,row.to.z);

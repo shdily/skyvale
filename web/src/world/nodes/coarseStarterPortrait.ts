@@ -22,7 +22,7 @@ export function starterPortrait(body: THREE.Group) {
     parent.add(m);
     return m;
   };
-  part(head, unpackMesh(pets.cubHead), 'starter-mask', [0,0,0]);
+  const mask = part(head, unpackMesh(pets.cubHead), 'starter-mask', [0,0,0]);
   const gaze = part(head, unpackMesh(pets.cubGaze,{ iris:'#28dacc' }), 'starter-gaze', [0,.037,0]);
   const pinna = unpackMesh(pets.cubEar);
   const ears = [-1,1].map(side => {
@@ -31,5 +31,5 @@ export function starterPortrait(body: THREE.Group) {
     return ear;
   });
   const brush = part(body, unpackMesh(pets.cubTail), 'starter-tail', [0,.731,-.796]);
-  return { head, ears, gaze, brush, paint };
+  return { head, mask, ears, gaze, brush, paint };
 }

@@ -1,5 +1,6 @@
 // Run in web with node --single-threaded scripts/qa/filtered-light.mjs.
 // Uses the real Three objects and records submissions without a GL context.
+import {displayPigment} from './regression/display-pigment.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
@@ -292,10 +293,7 @@ function film(c) {
   }
   v.applyMatrix3(outset);
   v.fromArray(v.toArray().map(x=>Math.max(0,x)**2.2)).applyMatrix3(srgb).clampScalar(0,1);
-  const l=.2126*v.x+.7152*v.y+.0722*v.z,lo=Math.min(...v.toArray()),hi=Math.max(...v.toArray());
-  const sat=Math.min(.34,.96*lo/(l-lo+.00001),.96*(1-hi)/(hi-l+.00001));
-  const shade=1-T.MathUtils.smoothstep(l,0,.22);
-  const rgb=v.toArray().map((x,i)=>T.MathUtils.clamp(x+(x-l)*sat+[.001,.002,.004][i]*shade,0,1));
+  const rgb=displayPigment(v.toArray());
   return new T.Color(...rgb).convertLinearToSRGB().toArray().map(x=>Math.round(x*255));
 }
 const ramp=[0,.015,.18,.5,1,1.45,2,3.1,4.5,6].map(x=>film([x,x,x])[1]);

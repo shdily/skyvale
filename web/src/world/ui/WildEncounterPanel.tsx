@@ -48,6 +48,16 @@ function starText(stars: number): string {
   return '★'.repeat(stars) + '☆'.repeat(6 - stars);
 }
 
+// Options are ordered by strength. Never spend a rare bell or seal by default.
+function defaultItem(items: ReturnType<typeof captureItemOptions>) {
+  return items.find(item => item.id === 'bell-resonance') ?? items.find(item => item.id === BARE_HAND_ID)!;
+}
+
+/** A fleeing encounter pauses on the broken seal before its terminal frame. */
+export function captureInputLocked(flow: CaptureFlow, result: ReturnType<typeof resolveCapture> | null) {
+  return flow.phase !== 'idle' && (flow.phase !== 'broken' || !!result?.fled);
+}
+
 export function WildEncounterPanel({
   encounter, inventory, currentHp, maxHp, onOutcome, onClose, onExplore, onBattle, boxFull,
 }: WildEncounterPanelProps) {
@@ -55,7 +65,9 @@ export function WildEncounterPanel({
   const region = regionById(encounter.regionId);
 
   const items = useMemo(() => captureItemOptions(inventory), [inventory]);
-  const [itemId, setItemId] = useState<string>(() => items[0]?.id ?? BARE_HAND_ID);
+  const [choice, setChoice] = useState<string>();
+  const selected = items.find(item => item.id === choice) ?? defaultItem(items);
+  const itemId = selected.id;
   const [flow, setFlow] = useState<CaptureFlow>(IDLE_CAPTURE_FLOW);
   const [message, setMessage] = useState<string | null>(null);
   const resolveRef = useRef<ReturnType<typeof resolveCapture> | null>(null);
@@ -65,24 +77,17 @@ export function WildEncounterPanel({
   onOutcomeRef.current = onOutcome;
   const encounterRef = useRef(encounter);
   encounterRef.current = encounter;
-  const itemIdRef = useRef(itemId);
-  itemIdRef.current = itemId;
+  const thrown = useRef<string | null>(null);
 
   // Inventory is refreshed after a catch. Only a new encounter may reset its terminal state.
   useEffect(() => {
     setFlow(IDLE_CAPTURE_FLOW);
+    setChoice(undefined);
     setMessage(null);
     resolveRef.current = null;
     reportedRef.current = false;
+    thrown.current = null;
   }, [encounter]);
-  useEffect(() => {
-    if (flow.phase !== 'idle' && flow.phase !== 'broken') return;
-    setItemId(prev => {
-      if (prev === BARE_HAND_ID) return prev;
-      const available = captureItemOptions(inventory);
-      return available.some(option => option.id === prev) ? prev : available[0]?.id ?? BARE_HAND_ID;
-    });
-  }, [encounter, inventory, flow.phase]);
 
   const hp = Math.max(0, Math.min(currentHp ?? maxHp ?? 1, maxHp ?? 1));
   const hpMax = Math.max(1, maxHp ?? 1);
@@ -94,6 +99,13 @@ export function WildEncounterPanel({
     [encounter, hp, hpMax, itemId],
   );
   const tier = captureOddsTier(chance);
+  const percent = `${Number((chance * 100).toFixed(1))}%`;
+  const cheaper = items.slice().reverse().find(option => option.multiplier < selected.multiplier
+    && captureChanceForSpecies(encounter.speciesId, {
+      hp, maxHp: hpMax, level: encounter.level, itemId: option.id,
+    }) >= chance);
+  const hint = itemId === BARE_HAND_ID ? '徒手不消耗道具。'
+    : `${cheaper ? `${cheaper.name}把握相同。` : ''}成功才消耗${selected.name} ×1。`;
 
   // 动画驱动器：按阶段时长逐步推进状态机；终态只上报一次。
   useEffect(() => {
@@ -103,12 +115,13 @@ export function WildEncounterPanel({
     const timer = window.setTimeout(() => {
       const next = advanceCaptureFlow(flow, resolve);
       if (next === flow) return; // 终态停住（broken 未逃跑等待下一次投掷）
+      if (next.phase === 'broken' && !resolve.fled) thrown.current = null;
       setFlow(next);
       if ((next.outcome === 'caught' || next.outcome === 'fled') && !reportedRef.current) {
         reportedRef.current = true;
         const current = encounterRef.current;
         const name = expandedSpeciesById(current.speciesId)?.name ?? '它';
-        const outcome = captureOutcomeFrom(next, current.speciesId, current.level, itemIdRef.current);
+        const outcome = captureOutcomeFrom(next, current.speciesId, current.level, thrown.current ?? BARE_HAND_ID);
         if (outcome) {
           setMessage(outcome.result === 'caught'
             ? `收服了 ${name}！图鉴已记录。`
@@ -121,11 +134,9 @@ export function WildEncounterPanel({
   }, [flow]);
 
   function handleThrow() {
-    if (!species || boxFull || reportedRef.current) return;
-    // 动画进行中禁止再次投掷；broken（未逃跑）允许重新投掷。
-    if (flow.phase !== 'idle' && flow.phase !== 'broken') return;
-    const option = items.find(entry => entry.id === itemId);
-    if (option && option.id !== BARE_HAND_ID && option.count <= 0) return;
+    if (!species || boxFull || reportedRef.current || thrown.current) return;
+    if (captureInputLocked(flow, resolveRef.current)) return;
+    thrown.current = itemId;
     const seed = (Date.now() ^ Math.imul(encounter.seed, 2654435761)) >>> 0;
     resolveRef.current = resolveCapture(chance, seed, { rarity: species.rarity, level: encounter.level });
     reportedRef.current = false;
@@ -134,7 +145,7 @@ export function WildEncounterPanel({
   }
 
   const terminal = flow.outcome === 'caught' || flow.outcome === 'fled';
-  const busy = flow.phase === 'throw' || flow.phase === 'wobble';
+  const busy = captureInputLocked(flow, resolveRef.current);
 
   return (
     <section className="wild-encounter" data-phase={flow.phase} aria-label={`野外遭遇 ${species?.name ?? ''}`}>
@@ -201,10 +212,8 @@ export function WildEncounterPanel({
       {!terminal && (
         <>
           <div className="wild-encounter__odds" aria-live="polite">
-            收服把握：<b data-tone={tier.tone}>{tier.label}</b>
-            <span className="wild-encounter__odds-hint">
-              先削弱它、或换更高级的捕捉道具，成功率会更高。
-            </span>
+            收服把握：<b data-tone={tier.tone}>{tier.label} · {percent}</b>
+            <span className="wild-encounter__odds-hint">{hint}{onBattle && chance < .95 && '先应战，获胜后更易收服。'}</span>
           </div>
 
           <div className="wild-encounter__items" role="group" aria-label="选择捕捉道具">
@@ -213,9 +222,10 @@ export function WildEncounterPanel({
                 key={option.id}
                 type="button"
                 className="wild-encounter__item"
+                data-item={option.id}
                 aria-pressed={itemId === option.id}
                 disabled={busy || option.count <= 0}
-                onClick={() => setItemId(option.id)}
+                onClick={() => setChoice(option.id)}
               >
                 <span className="wild-encounter__item-name">{option.name}</span>
                 <span className="wild-encounter__item-count">
@@ -229,7 +239,7 @@ export function WildEncounterPanel({
           <footer className="wild-encounter__actions">
             {onBattle && <Button variant="subtle" data-partner-battle="" disabled={busy} onClick={onBattle}>与伙伴并肩应战</Button>}
             <Button variant="primary" disabled={busy || boxFull} onClick={handleThrow}>
-              {itemId === BARE_HAND_ID ? '徒手捕捉' : `投掷${items.find(o => o.id === itemId)?.name ?? '道具'}`}
+              {itemId === BARE_HAND_ID ? '徒手捕捉' : `投掷${selected.name}`}
             </Button>
           </footer>
         </>

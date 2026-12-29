@@ -20,9 +20,9 @@ Skyvale is an open-source 3D adventure RPG. In Adventure mode, the default mode,
 
 Pick up a letter at Homeward Market and ride through the streets with your companion. In Cloud Crown, take off from the falconry and fly through eight golden rings.
 
-The two towns have 62 residents and 12 commissions between them. Look for 51 species at [68 wildlife observation spots](./docs/contracts/names.md#野外出没地). Some spirits appear only at a particular time of day or in the right weather.
+The two towns have 62 residents and 12 commissions between them. The field guide covers 87 wild species across nine regions. The town handbook suggests [68 places to look](./docs/contracts/names.md#野外出没地) for 51 of them and lists the preferred conditions for 36 more from the forest, desert and snowfields. The spirits you meet can change with the terrain, time of day and weather.
 
-Open **旅行行囊 → 伙伴** to see the companion roster (伙伴名册). On your current companion’s card, choose **互动**. You can pet them (抚摸), offer fruit (递果子), high-five (击掌) or cheer them on (加油). The traveller and the companion move independently and respond to each other.
+On safe ground outside combat or a trial, open **旅行行囊 → 伙伴** to see the companion roster (伙伴名册). To switch companions, select **设为同行** first. Tap **互动** on the current companion’s card to pet them (抚摸), offer fruit (递果子), high-five (击掌) or cheer them on (加油). The traveller and companion respond to each other. Tap **×** (结束互动) or press `Esc` to close.
 
 Choose **乘风飞行** to fly side by side (伴飞), **展开护罩** for a protective shield (协防), or **协力追击** for a follow-up attack. Each fighter keeps their own resonance when you switch. At three points, they can use a **Resonance Art** (共鸣技). See the [companion and battle guide](./docs/progress/fusion.md) for controls and checks.
 
@@ -76,9 +76,19 @@ Use the address printed by Vite. These shortcuts work on the default port, 5173.
 | Explore with the gates open. Some encounters still require a minimum level. | [Playtest](http://127.0.0.1:5173/?playtest=1#/world) |
 | Go straight to an experiment | [Two moons](http://127.0.0.1:5173/#/lab?tab=moons) · [Attention](http://127.0.0.1:5173/#/lab?tab=attention) · [Autograd](http://127.0.0.1:5173/#/lab?tab=autograd) · [Pipeline](http://127.0.0.1:5173/#/pipeline) |
 
-**On desktop**, move with `W A S D` and drag to look around. Press `E` to use your current companion’s ability. With a flight companion, press `E` to take off, hold Space to climb and press `E` again to land.
+#### Movement and flight
 
-**On a phone**, turn to landscape. Touch the lower left to anchor the joystick, drag to walk and release to stop. The next touch sets a new centre. Swipe on the right to look around and pinch to zoom.
+Use landscape orientation on phones. For free flight, choose a companion with **乘风飞行** and wait for at least 15% stamina. The controls below use the default key bindings.
+
+| Action | Touch | Physical keyboard and mouse |
+| --- | --- | --- |
+| Move and look around | Touch the lower left to anchor the joystick and drag to steer. Swipe on the right to turn the camera and pinch to zoom. | Move with `W A S D` or the arrow keys. Drag to look around. |
+| Take off or land | Tap **乘风飞行** to launch, then **降落** to land. | Press `E` to use your companion’s ability. Press it again in flight to land. |
+| Boost in flight | Tap **加速** once to lock boost on. Tap again to release it. | Hold `Shift` to boost. |
+| Climb or dive | Hold **升空** to climb or **俯冲** to dive. | Hold `Space` to climb. Hold `Q` or `Ctrl` to dive. |
+| Interact nearby | Tap the action prompt beside a person or object. | Press `F` when the prompt appears. |
+
+On foot, releasing the joystick stops movement. In flight, touch and keyboard inputs are independent. Releasing the stick, an altitude button or `Shift` leaves touch boost locked. Landing, switching away from the game or rotating the screen clears the lock.
 
 ![The touch joystick held forward while the player pans towards the harbour on a landscape phone layout](./docs/showcase/journey/touch.png)
 

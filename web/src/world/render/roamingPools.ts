@@ -4,7 +4,7 @@ import { FieldRig, blush, cream, glass, gold, hide, ink, jewel, pair, silk, tau,
  * lighter streak on the cheek curls back to the gills of the wave form. */
 export function frog(m:FieldRig){
   const coat='#2bad9d',deep='#0d546e',bright=m.light;
-  const body=m.joint(0,[0,.148,0],(bone,t)=>{
+  const body=m.part('chest',0,[0,.148,0],(bone,t)=>{
     bone.scale.y=1+.036*Math.sin(t*4.6);
     bone.rotation.z=.053*Math.sin(t*2.6);
   });
@@ -52,12 +52,14 @@ export function frog(m:FieldRig){
     for(let j=0;j<3;j++){
       const bubble=m.joint(body,[.526,.482,.186],(bone,t)=>{
         const p=(t*.479+.34*j)%1;
-        bone.position.set(.516+.14*Math.sin(3*p),.458+.704*p,.29+.044*Math.sin(9*p));
+        bone.position.set(.516+.14*Math.sin(3*p),.458-.148+.704*p,.29+.044*Math.sin(9*p));
         bone.scale.setScalar(Math.sin(Math.PI*p));
       });
       const r=.048+.022*j;
-      m.oval(bubble,'#92eaf2',[0,0,0],[r,r,r],undefined,glass);
-      m.oval(bubble,cream,[-.259*r,.446*r,.825*r],[r*.283,r*.287,r*.083]);
+      // FieldRig vertices use rest space even on moving joints. Centre each
+      // bubble at its cheek pivot so it cannot extend the sole below the toes.
+      m.oval(bubble,'#92eaf2',[.526,.482,.186],[r,r,r],undefined,glass);
+      m.oval(bubble,cream,[.526-.259*r,.482+.446*r,.186+.825*r],[r*.283,r*.287,r*.083]);
     }
   }
 }
@@ -67,7 +69,7 @@ export function snail(m:FieldRig){
   m.range=.175; m.shadow=.66;
   m.loft(0,bright,[[0,0,0,0],[0,.012,-.049,.38,.551,cream],[0,.085,-.043,.426,.622],
     [0,.193,-.01,.367,.539],[0,.245,.009,.218,.344],[0,.286,.094,0]]);
-  const shell=m.joint(0,[0,.236,-.179],(bone,t)=>{
+  const shell=m.part('shell',0,[0,.236,-.179],(bone,t)=>{
     bone.rotation.z=.072*Math.sin(t*2.173);
   });
   m.oval(shell,deep,[0,.548,-.132],[.45,.449,.305]);
@@ -95,7 +97,7 @@ export function snail(m:FieldRig){
   m.eyes(face,.15,.358,.54,.093,deep,.394);
   m.smile(face,.264,.575,.061);
   for(const s of pair){
-    const antenna=m.joint(face,[s*.187,.467,.212],(bone,t)=>{
+    const antenna=m.part('ear',face,[s*.187,.467,.212],(bone,t)=>{
       bone.rotation.z=.188*Math.sin(t*2.57+s);
       bone.rotation.x=.12*Math.sin(1.92*t);
     });

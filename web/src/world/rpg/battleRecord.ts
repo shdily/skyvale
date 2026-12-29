@@ -1,7 +1,10 @@
+import type { TrainerBattle, TrainerBeat } from './trainerBattle';
+import type { ActionMatch, ActionResult, ActionStart } from '../combat/actionTypes';
+
 /**
  * 对战记录系统：历史回放、数据统计与对战成就。
  *
- * - 每条记录保存逐回合可回放的 steps（文本 + 伤害 + 行动方）。
+ * - 每条记录保存可回放的 steps。实时战斗记录模拟秒数，旧记录保留回合序号。
  * - 记录库为不可变集合，追加时封顶 MAX_RECORDS 条（FIFO 淘汰最旧）。
  * - 统计：胜率、连胜/最佳连胜、宠物使用率与 MVP 次数、模式分布。
  * - 成就：基于统计的确定性判定（纯函数）。
@@ -13,7 +16,9 @@ export type BattleMode = 'trainer' | 'pvp';
 
 /** 回放中的单步：可脱离原始战斗状态独立重放。 */
 export interface ReplayStep {
-  turn: number;
+  turn?: number;
+  seconds?: number;
+  actor?: string;
   side: 'player' | 'rival';
   text: string;
   damage: number;
@@ -27,7 +32,8 @@ export interface BattleRecord {
   won: boolean;
   startedAt: number;
   endedAt: number;
-  turns: number;
+  turns?: number;
+  seconds?: number;
   /** 出战宠物 id 列表。 */
   teamIds: readonly string[];
   steps: readonly ReplayStep[];
@@ -65,9 +71,94 @@ export function appendRecord(store: RecordStore, record: BattleRecord): RecordSt
   return { records: overflow > 0 ? records.slice(overflow) : records };
 }
 
+/** One request per mounted panel. A rejected launch or stale callback must
+ * never write rewards, fatigue, ladder changes or another replay. */
+export function createActionRequest() {
+  let pending: object | null = null;
+  return {
+    get busy() { return pending !== null; },
+    cancel() { pending = null; },
+    start(start: ActionStart, match: ActionMatch, settle: (result: ActionResult) => void): boolean {
+      if (pending) return false;
+      const token = {};
+      pending = token;
+      let accepted: boolean | undefined;
+      let early: ActionResult | undefined;
+      const finish = (result: ActionResult) => {
+        if (pending !== token) return;
+        if (accepted === undefined) { early ??= result; return; }
+        if (!accepted) return;
+        pending = null;
+        settle(result);
+      };
+      try {
+        accepted = start(match, finish);
+      } finally {
+        if (!accepted) pending = null;
+      }
+      if (early) finish(early);
+      return accepted;
+    },
+  };
+}
+
+export function recordAction(
+  mode: BattleMode, opponent: string, startedAt: number, result: ActionResult,
+  ranking?: Pick<BattleRecord, 'ratingDelta' | 'mvp'>,
+): BattleRecord {
+  const record = makeRecord({
+    mode, opponent, startedAt, endedAt: Date.now(), won: result.outcome === 'won', seconds: result.seconds,
+    teamIds: result.team.map(pet => pet.id),
+    steps: (result.moments ?? []).map(m => ({
+      seconds: m.seconds, actor: m.actor, side: m.side === 'player' ? 'player' : 'rival', text: m.text, damage: m.damage,
+    })),
+    ...ranking,
+  });
+  writeStore(appendRecord(readStore(), record));
+  return record;
+}
+
+/** 记录实际播放的训练师回合。中途退出不提交，胜负都进入本机回放，不改排位分。 */
+export function startTrainerLog(initial: TrainerBattle) {
+  const steps: ReplayStep[] = [];
+  const startedAt = Date.now();
+  let current = initial;
+  let saved = false;
+  return {
+    addTurn(beats: readonly TrainerBeat[]) {
+      if (saved || current.result !== 'choose' || !beats.length) return;
+      const next = beats[beats.length - 1].state;
+      if (next.trainer.id !== current.trainer.id || next.turn !== current.turn + 1) return;
+      // Both sides use 'switch'. Only a player swap changes the player's
+      // active index on the first beat, before the opponent acts.
+      beats.forEach((beat, index) => {
+        const swap = beat.source === 'switch' && index === 0 && beat.state.playerActive !== current.playerActive;
+        steps.push({
+          turn: current.turn,
+          side: swap || beat.source === 'player' ? 'player' : 'rival',
+          text: beat.text, damage: beat.damage,
+        });
+      });
+      current = next;
+    },
+    finish(result: TrainerBattle): BattleRecord | null {
+      if (saved || result !== current || !steps.length || result.result === 'choose') return null;
+      saved = true;
+      const record = makeRecord({
+        mode: 'trainer', opponent: result.trainer.name, won: result.result === 'won',
+        startedAt, endedAt: Date.now(), turns: result.turn - 1,
+        teamIds: result.team.map(pet => pet.id), steps,
+      });
+      writeStore(appendRecord(readStore(), record));
+      return record;
+    },
+  };
+}
+
 /** 回放：按时间顺序返回可逐步渲染的步骤。 */
 export function replaySteps(record: BattleRecord): readonly ReplayStep[] {
-  return [...record.steps].sort((a, b) => a.turn - b.turn);
+  const time = (step: ReplayStep) => step.seconds ?? step.turn ?? 0;
+  return [...record.steps].sort((a, b) => time(a) - time(b));
 }
 
 /* --------------------------------------------------------------- 统计 */

@@ -1,4 +1,5 @@
 // From web/: node scripts/qa/hd-live.mjs dist ../.cache/release/hd-live.json desktop
+// Append --lods to require fresh, settled main-camera draws for both LODs of every model.
 // Dedicated production diagnostic. Keep separate from frame-budget runs.
 import assert from 'node:assert/strict';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -6,9 +7,10 @@ import { dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { installHdProbe } from './hd-live-probe.mjs';
-import { contactLimitM, evaluateLive, fieldPlan, summarizeMotion } from './hd-live-checks.mjs';
+import { contactLimitM, evaluateLive, fieldPlan, fieldReplay, summarizeMotion } from './hd-live-checks.mjs';
 
 const [input='dist',out='../.cache/release/hd-live.json',mode='desktop']=process.argv.slice(2);
+const checkBoth=process.argv.slice(5).includes('--lods');
 assert(['desktop','touch'].includes(mode),'Expected desktop or touch');
 const dist=resolve(input),touch=mode==='touch';
 const viewport=touch ? {width:932,height:430} : {width:1920,height:1080};
@@ -32,10 +34,11 @@ const nextFrames=async count=>{
   const start=await page.evaluate(()=>window.__hdLive.frame);
   await page.waitForFunction(end=>window.__hdLive.frame>=end,start+count);
 };
-const waitVisible=async (id,after,timeout=12000)=>{
+const waitVisible=async (id,after,timeout=12000,spotId)=>{
   try {
-    await page.waitForFunction(({id,after})=>window.__hdLive.first.some(r=>r.id===id && r.lastPassed>after),
-      {id,after},{timeout});
+    await page.waitForFunction(({id,after,spotId})=>window.__hdLive.first.some(r=>r.id===id &&
+      (!spotId || (r.role==='roaming' && r.spotId===spotId)) && r.lastPassed>after),
+      {id,after,spotId},{timeout});
     return true;
   } catch (error) {
     if (error.name!=='TimeoutError') throw error;
@@ -129,7 +132,7 @@ async function motion(label) {
   if (moving) await page.waitForTimeout(850);
 }
 
-async function wardrobe() {
+async function wardrobe(onChange) {
   const open=page.locator('.traveller-open');
   const grid=page.locator('.traveller-picker__grid button');
   const show=async()=>{
@@ -161,18 +164,20 @@ async function wardrobe() {
       return hero && live.first.some(r=>r.id===hero.id && r.lastPassed>start);
     },{before,start},{timeout:25000});
     const after=await currentHero();
-    report.changes.push({before,after,index:choice.i});
+    if (onChange) await onChange(after);
+    else report.changes.push({before,after,index:choice.i});
   }
 }
 
-async function visit({id,kind,x,z,yaw,y}) {
+async function visit({id,kind,x,z,yaw,y,spotId},record=true) {
   const start=await phaseAt(kind+'-'+report.trips.length);
   const gap=['boss','enemy','guardian'].includes(kind) ? 13 : kind==='sky' ? 0 : 4.2;
   const dx=1.5*Math.cos(yaw)+gap*Math.sin(yaw), dz=-1.5*Math.sin(yaw)+gap*Math.cos(yaw);
-  await page.evaluate(([x,z,yaw,kind])=>{
+  await page.evaluate(([x,z,yaw,kind,weather])=>{
+    if (kind==='roaming') window.__worldSetWeather(weather);
     window.__worldPlacePlayer(x,z,yaw,kind==='sky' ? -.18 : .12,kind==='sky' ? 10.5 : 6);
-  },[x+dx,z+dz,yaw,kind]);
-  let visible=await waitVisible(id,start,3000);
+  },[x+dx,z+dz,yaw,kind,fieldReplay.weather]);
+  let visible=await waitVisible(id,start,3000,spotId);
   if (!visible) {
     // A second, oblique approach avoids a building or the player's back
     // covering the target. Use the normal scene cameras and actor scheduler.
@@ -181,18 +186,18 @@ async function visit({id,kind,x,z,yaw,y}) {
       if (kind==='sky') window.__worldFrameCamera([x+3,y+7,z],[x,y+15,z-49]);
       else window.__worldPlacePlayer(x+5,z-1,Math.PI/2,.16,7);
     },{x,y,z,kind});
-    visible=await waitVisible(id,switched,3500);
+    visible=await waitVisible(id,switched,3500,spotId);
   }
   let target;
   if (!visible) {
-    target=await page.evaluate(id=>window.__hdLive.locate(id),id);
+    target=await page.evaluate(({id,spotId})=>window.__hdLive.locate(id,spotId),{id,spotId});
     if (target?.active && target.center?.every(Number.isFinite)) {
       const switched=await phaseAt(phase+'-focus');
       await page.evaluate(([x,y,z])=>window.__worldFrameCamera([x+3,y+1.1,z+3],[x,y,z]),target.center);
-      visible=await waitVisible(id,switched,2500);
+      visible=await waitVisible(id,switched,2500,spotId);
     }
   }
-  report.trips.push({id,kind,visible,target});
+  if (record) report.trips.push({id,kind,visible,target,spotId,start});
 }
 
 async function readResult() {
@@ -223,8 +228,8 @@ try {
   const base='http://127.0.0.1:'+server.httpServer.address().port+'/';
   browser=await chromium.launch({channel:'chrome'});
   page=await browser.newPage({viewport,screen:viewport,isMobile:touch,hasTouch:touch,deviceScaleFactor:touch ? 3 : 1});
-  // Use the regular dawn population rules. Only Date is fixed, so the
-  // renderer, game delta, input and asynchronous GPU queries run normally.
+  // Fix the calendar and the one field seed. Math.random, the renderer,
+  // game delta, input and asynchronous GPU queries run normally.
   await page.clock.setFixedTime(new Date('2026-04-02T06:20:00'));
   page.setDefaultTimeout(25000);
   page.on('pageerror',e=>report.errors.push(phase+' '+e.message.slice(0,400)));
@@ -244,6 +249,12 @@ try {
     if (!loaded.has(id)) loaded.set(id,new Set());
     loaded.get(id).add(lod);
   });
+  const replayField=plan.trips.some(t=>t.kind==='roaming');
+  if (replayField) await page.addInitScript(seed=>{
+    let calls=0;
+    window.__worldFieldSeed=()=>{ calls++; return seed; };
+    window.__hdFieldSeedCalls=()=>calls;
+  },fieldReplay.seed);
   await page.addInitScript(installHdProbe,models);
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.__worldPerf?.active>0 &&
@@ -262,10 +273,14 @@ try {
   report.hardware=!!report.gpu && !/swiftshader|llvmpipe|software|basic render|warp|lavapipe/i.test(report.gpu) &&
     /nvidia|intel|radeon|amd|apple|adreno|mali|powervr/i.test(report.gpu);
   assert(report.hardware,'Hardware WebGL2 unverified');
+  if (replayField) {
+    report.fieldReplay={...fieldReplay,calls:await page.evaluate(()=>window.__hdFieldSeedCalls())};
+    assert(report.fieldReplay.calls>0,'World did not consume the field replay seed');
+  }
   const clockMenu=page.locator('.world__travel-toggle').first();
   if (await clockMenu.getAttribute('aria-expanded')!=='true') await clockMenu.click();
   await page.locator('#world-weather-actions button[data-clock="dawn"]').click();
-  await page.waitForFunction(()=>window.__worldPerf.clock==='dawn');
+  await page.waitForFunction(clock=>window.__worldPerf.clock===clock,fieldReplay.clock);
   await nextFrames(6);
   report.initialHero=await currentHero();
   await pier();
@@ -297,7 +312,7 @@ try {
   }
   if (plan.mount) await page.evaluate(id=>{ window.__worldShowPet(id); },plan.mount);
   for (const trip of plan.trips) {
-    if (await page.evaluate(id=>window.__hdLive.first.some(r=>r.id===id && r.passed),trip.id)) {
+    if (trip.kind!=='roaming' && await page.evaluate(id=>window.__hdLive.first.some(r=>r.id===id && r.passed),trip.id)) {
       report.trips.push({kind:trip.kind,id:trip.id,visible:true,observedEarlier:true});
     } else await exercise(trip.kind,()=>visit(trip));
   }
@@ -306,6 +321,21 @@ try {
   await page.waitForFunction(()=>window.__hdLive.drain()===0,null,{timeout:10000});
   await readResult();
   report.gate=evaluateLive(report,models,plan);
+  if (checkBoth) {
+    const {sweepDetails,checkDetails}=await import('./hd-live-lods.mjs');
+    report.originalGate=report.gate;
+    const attempts=report.detailDraws=[];
+    await sweepDetails({page,models,plan,phaseAt,nextFrames,pier,wardrobe,visit,exercise,attempts});
+    await phaseAt('detail-finish');
+    await nextFrames(5);
+    await page.waitForFunction(()=>window.__hdLive.drain()===0,null,{timeout:10000});
+    await readResult();
+    const after=evaluateLive(report,models,plan);
+    report.detailGate=checkDetails(report.first,models,attempts);
+    const gates=[report.originalGate,after,report.detailGate];
+    report.gate={...after,pass:gates.every(g=>g.pass),issues:[...new Set(gates.flatMap(g=>g.issues))]};
+    console.log('Settled LOD pairs',report.detailGate.visible,'/',report.detailGate.expected);
+  }
   if (!report.gate.pass) console.error('HD live diagnostics',JSON.stringify({
     browser:report.errors.slice(0,6),webgl:report.glErrors.slice(0,6),probe:report.probeErrors.slice(0,6),
     missed:report.trips.filter(t=>!t.visible),unmapped:plan.unmapped,

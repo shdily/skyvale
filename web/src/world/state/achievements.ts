@@ -91,10 +91,10 @@ export interface AchievementDef {
 
 export const ACHIEVEMENT_DEFS: readonly AchievementDef[] = [
   /* 收集类 */
-  { id: 'acc-collect-5', name: '初识伙伴', desc: '收集 5 只伙伴（含初始伙伴）', icon: '🐾', category: 'collect', title: '见习收藏家', reward: 50, target: 5, measure: (m) => m.companionCount },
-  { id: 'acc-collect-10', name: '群岛收藏家', desc: '收集 10 只伙伴', icon: '🎒', category: 'collect', title: '资深收藏家', reward: 100, target: 10, measure: (m) => m.companionCount },
-  { id: 'acc-collect-13', name: '图鉴全集', desc: '收集全部 13 只伙伴', icon: '📜', category: 'collect', title: '图鉴大师', reward: 200, target: MODEL_COMPANIONS.length, measure: (m) => m.companionCount },
-  { id: 'acc-elements-3', name: '三元同行', desc: '风、潮、岩属性伙伴各收集 3 只', icon: '🌀', category: 'collect', title: '三元训练家', reward: 120, target: 3, measure: (m) => Math.min(m.elementCounts['风'], m.elementCounts['潮'], m.elementCounts['岩']) },
+  { id: 'acc-collect-5', name: '初识伙伴', desc: '收集 5 位旅途伙伴（含初始伙伴）', icon: '🐾', category: 'collect', title: '见习收藏家', reward: 50, target: 5, measure: (m) => m.companionCount },
+  { id: 'acc-collect-10', name: '群岛收藏家', desc: '收集 10 位旅途伙伴', icon: '🎒', category: 'collect', title: '资深收藏家', reward: 100, target: 10, measure: (m) => m.companionCount },
+  { id: 'acc-collect-13', name: '旅伴齐聚', desc: `集齐 ${MODEL_COMPANIONS.length} 位旅途伙伴`, icon: '📜', category: 'collect', title: '图鉴大师', reward: 200, target: MODEL_COMPANIONS.length, measure: (m) => m.companionCount },
+  { id: 'acc-elements-3', name: '三元同行', desc: '风、潮、岩属性的旅途伙伴各收集 3 位', icon: '🌀', category: 'collect', title: '三元训练家', reward: 120, target: 3, measure: (m) => Math.min(m.elementCounts['风'], m.elementCounts['潮'], m.elementCounts['岩']) },
   /* 战斗类 */
   { id: 'acc-first-win', name: '首次净化', desc: '赢得第一场对战', icon: '⚔', category: 'battle', title: '新晋训练家', reward: 30, target: 1, measure: (m) => m.defeatedCount },
   { id: 'acc-streak-5', name: '五连净化', desc: '达成 5 场连胜', icon: '🔥', category: 'battle', title: '连胜强者', reward: 80, target: 5, measure: (m) => m.bestWinStreak },

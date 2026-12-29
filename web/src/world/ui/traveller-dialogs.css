@@ -1,0 +1,148 @@
+@import './traveller-pages.css';
+@import './traveller-field.css';
+
+/* A travelling atlas. Only material and ink change here. The original
+   components own their measured rows, hit areas, scrolling and focus. */
+:root[data-surface=game] {
+  --folio-night:#102d40;
+  --folio-lagoon:#0b484e;
+  --folio-gilt:#ffe0a1;
+  --folio-copper:#b78443;
+  --folio-title:#fff5d8;
+  --folio-paper:#f7eed9;
+  --folio-card:#fffaed;
+  --folio-well:#e8dcc2;
+  --folio-ink:#193441;
+  --folio-quiet:#48575b;
+  --folio-brown:#784216;
+  --folio-sea:#095953;
+  --folio-action:#0b5b59;
+  --folio-hover:#064748;
+  --folio-pressed:#08383d;
+  --folio-sel:#f9df9d;
+  --folio-jade:#d4e9db;
+  --folio-coral:#f5d6bd;
+  --folio-danger:#962f24;
+  --folio-rule:#ae916859;
+  --folio-rim:0 0 0 2px #102d40,0 0 0 3px #c49355,0 3px 0 3px #092433;
+  --folio-bevel:inset 0 1px #ffffff51,inset 0 -2px #041f2f36;
+  --folio-stitch:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='5' viewBox='0 0 72 5'%3E%3Cpath fill='%23946332' d='M0 0h72v5H0z'/%3E%3Cpath stroke='%23e7bd79' d='M0 1.5h31m10 0h31M0 4.5h72'/%3E%3Cpath stroke='%23d39b54' d='M8 1v2m7-2v2m7-2v2m28-2v2m7-2v2m7-2v2'/%3E%3Cpath fill='%23fff1b3' d='M31 2l5-2 5 2-5 2z'/%3E%3C/svg%3E");
+  /* A cut brass insert. The contour behind the letters is intentionally
+     fine, even when the title wraps over the mountain pass. */
+  --folio-pass:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='208' height='46' viewBox='0 0 208 46' fill='none' stroke='%23ffe1a0' opacity='.13'%3E%3Ccircle cx='129' cy='25' r='19'/%3E%3Ccircle cx='129' cy='25' r='16' stroke-dasharray='1 3'/%3E%3Cpath d='M8 42l26-9 10 2 16-10 8 4 23-20 7 7 6-2 22 18 17-17 8 6 11-11 20 20 14-4 11 8M52 42l39-33-7 18 11-8 15 14m-33 8 18-10 13 5 9-2 9-2 12 7 24-29-8 19 12-8 13 15M20 17q8 0 11 4 1-4 7-5m4-9q5 0 7 3 1-3 6-3'/%3E%3C/svg%3E");
+  --folio-star:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10.5' fill='%23143944' stroke='%23e6b96e'/%3E%3Cpath fill='%23cb8c44' d='M6 6l10 6 10-6-6 10 6 10-10-6-10 6 6-10z'/%3E%3Cpath fill='%23ffe6a8' d='M16 0l3.4 12.6L32 16l-12.6 3.4L16 32l-3.4-12.6L0 16l12.6-3.4z'/%3E%3Cpath fill='%23e49e4c' d='M16 16V0l3.4 12.6zM16 16h16l-12.6 3.4zM16 16v16l-3.4-12.6zM16 16H0l12.6-3.4z'/%3E%3Cpath fill='%230d6961' stroke='%23fff4cc' d='M16 11l5 5-5 5-5-5z'/%3E%3C/svg%3E");
+  --folio-ferrule:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='44' viewBox='0 0 13 44'%3E%3Cpath fill='%23a87740' d='M0 44V5l2 6v19l3 6v6l5 2z'/%3E%3Cpath fill='%23ffdd8a' d='M0 28l3 8-3 6z'/%3E%3C/svg%3E");
+  --folio-heading:var(--folio-stitch) left bottom repeat-x,
+    var(--folio-pass) right 44px center / auto 100% no-repeat,
+    linear-gradient(108deg,#102d40f7,#0a4045e9 66%,#112f40f5);
+  --folio-page:var(--folio-ferrule) left bottom no-repeat,var(--folio-paper);
+  /* The two painted spreads share a translucent paper wash and a warm
+     underpainting, visible while the local landscape is being decoded. */
+  --folio-wash:linear-gradient(121deg,#f5e4bfed,#fff6dff2 46%,#f5e9cde3);
+  --folio-board:linear-gradient(123deg,#e8cc97,#f8efdb 45%,#bcd3bf);
+}
+
+/* The shop has its own painted frame. Keep inherited variables on the
+   surface, never on body, since the portal also serves the study routes. */
+:root[data-surface=game] body:has(.world.world--adventure) > .overlay:not(:has(.ec-shop-head)) {
+  background:#071e30a6;
+  & > .dialog[role=dialog] {
+    --voyage-ink:var(--folio-ink);
+    --voyage-muted:var(--folio-quiet);
+    --voyage-gold:var(--folio-brown);
+    --voyage-line:var(--folio-rule);
+    --voyage-card:var(--folio-card);
+    --voyage-selected:var(--folio-sel);
+    --voyage-action:var(--folio-action);
+    --pc-ink:var(--folio-ink);
+    --pc-dim:var(--folio-quiet);
+    --pc-gold:var(--folio-brown);
+    --pc-line:var(--folio-rule);
+    --pc-sea:var(--folio-sea);
+    --pc-wave:var(--folio-action);
+    --paper:var(--folio-ink);
+    --brass:var(--folio-brown);
+    --text:var(--folio-ink);
+    --text-1:var(--folio-ink);
+    --text-2:var(--folio-quiet);
+    --text-3:var(--folio-quiet);
+    --muted:var(--folio-quiet);
+    --accent:var(--folio-brown);
+    --accent-strong:var(--folio-brown);
+    --cyber:var(--folio-sea);
+    --cyber-soft:var(--folio-jade);
+    --honey:var(--folio-sel);
+    --line:var(--folio-rule);
+    --line-strong:#94764497;
+    --line-faint:#94764430;
+    --surface-1:var(--folio-card);
+    --surface-2:var(--folio-sel);
+    --surface-sunken:var(--folio-well);
+    --world-glass:var(--folio-card);
+    --world-glass-quiet:var(--folio-well);
+    --c-danger:var(--folio-danger);
+    --c-reward:var(--folio-brown);
+    --c-val:var(--folio-sea);
+    --card-lift:none;
+    --gold-lift:none;
+    color:var(--folio-ink);
+    color-scheme:light;
+    background:var(--folio-page);
+    border-color:var(--folio-gilt);
+    box-shadow:var(--folio-rim);
+    scrollbar-color:#947652 var(--folio-paper);
+    &::before {background:none;}
+    & > .dialog__body {background:none;}
+    & > .dialog__foot {
+      background:var(--folio-well);
+      border-color:var(--folio-rule);
+      color:var(--folio-ink);
+    }
+    & > .dialog__head {
+      --folio-focus:var(--folio-gilt);
+      color:var(--folio-title);
+      background:var(--folio-heading),var(--pc-scene,var(--landscape,none)) center 40% / cover,var(--folio-night);
+      & .dialog__title {
+        color:var(--folio-title);
+        text-shadow:none;
+        &::before {clip-path:none;background:var(--folio-star) center / contain no-repeat;}
+      }
+      & .dialog__eyebrow {
+        color:var(--folio-gilt);
+        & :is(b,strong,.pc__totals,.pet-dex__eyebrow,.city-stock,.city-progress) {color:var(--folio-title);}
+      }
+      & .icon-btn {
+        color:var(--folio-title);
+        background:none;
+        box-shadow:none;
+        &:enabled:is(:hover,:focus-visible) {color:var(--folio-gilt);background-color:#042634;}
+        &:enabled:active {color:var(--folio-title);background-color:#062931;}
+      }
+    }
+    & :is(button,input,select,textarea,[tabindex]):focus-visible {
+      outline:2px solid var(--folio-focus,var(--folio-action));
+      outline-offset:-2px;
+    }
+    & :is(input,select,progress) {accent-color:var(--folio-action);}
+    & :is(.btn,.ec-btn,.prk-btn,.pc__tab,.dialog__head .icon-btn) {
+      transition:none;
+    }
+  }
+}
+
+/* Reserve motion for pointer feedback. Opening never delays the
+   prepared roster, the return-focus target or a paused game frame. */
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  :root[data-surface=game][data-motion=full] body:has(.world.world--adventure) >
+  .overlay:not(:has(.ec-shop-head)) > .dialog[role=dialog] :is(.btn,.ec-btn,.prk-btn,.pc__tab,.dialog__head .icon-btn) {
+    transition:color 110ms ease-out,background-color 110ms ease-out;
+  }
+}
+
+/* Reduced-transparency and high-contrast modes keep the same geometry. */
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-surface=game] {--folio-heading:var(--folio-stitch) left bottom repeat-x,linear-gradient(#102d40,#102d40);}
+}
+@media (forced-colors:active) {
+  :root[data-surface=game] {--folio-focus:Highlight;}
+}

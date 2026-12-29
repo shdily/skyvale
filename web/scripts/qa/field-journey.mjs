@@ -1,8 +1,8 @@
 // From web/: node scripts/qa/field-journey.mjs dist ../.cache/release/journey.json desktop
-// A fresh, real adventure. Only the existing world placement and camera hooks
-// shorten travel. All actions, rewards, phase changes and saves go through the UI.
+// A fresh adventure. Pin the public field seed and weather for first contact.
+// Capture rolls, controls, rewards and IndexedDB stay live.
 import assert from 'node:assert/strict';
-import {access,mkdir,writeFile} from 'node:fs/promises';
+import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {chromium} from 'playwright';
 import {preview} from 'vite';
@@ -21,8 +21,15 @@ const book='.treasure-book',prompt='.world__interact-prompt',wild='.wild-encount
 const ability='.world__companion-actions .world__companion-ability';
 const dial='.world__travel-toggle',hud='.wild-meet-hud:not([hidden])';
 const fireworks='云冠王城 · 星羽礼花';
+const {species:visitors}=JSON.parse(await readFile(new URL('../../src/world/rpg/petSpeciesExpanded.json',import.meta.url),'utf8'));
+assert.equal(Object.keys(visitors).length,87);
+// At Lv.1 the first update is at the edge of the sunset belt (-65,-18)
+// during the day. It rolls the two dry meadow spots before any UI action.
+// The rebalanced pool needs a new journey seed to retain both visitors and IV total 222.
+const replay=report.fieldReplay={seed:12802,first:'mist-butterfly',second:'dew-snail'};
 const dawn={spot:'dawn-grass:mist-butterfly',x:-64,z:-28};
 const sparrow={spot:'dawn-grass:fluff-sparrow',x:-57,z:-34};
+const morning={spot:'market-slope:chime-bud',x:-357,z:272,landing:[-357,275,0,.075,6]};
 const night={spot:'orchard-moon:dream-moth',x:-425,z:391};
 // Approach along the pier, looking west through the gate. Walking south of the
 // ramp makes the collision solver relocate the player beyond the 3.55 m reach.
@@ -64,12 +71,14 @@ async function openGame(reload=false) {
   const session=await page.evaluate(()=>{
     const root=document.querySelector('.world'),{gl,gpu}=window.__THREE_DEVTOOLS__.journey;
     return {gpu,gl,tier:root.dataset.assetTier,mode:root.dataset.gameMode,playtest:root.dataset.playtest==='true',
-      coarse:matchMedia('(pointer:coarse)').matches,clock:window.__worldPerf.clock};
+      coarse:matchMedia('(pointer:coarse)').matches,clock:window.__worldPerf.clock,
+      fieldSeedCalls:window.__journeySeedCalls()};
   });
   report.sessions.push(session);
   assert(session.mode==='adventure' && !session.playtest && ['oss','hd-only'].includes(session.tier),
     'Requires a production adventure build');
   assert.equal(session.coarse,touch,'Wrong input profile');
+  assert(session.fieldSeedCalls>0,'World did not consume the field replay seed');
   assert(/^WebGL 2/.test(session.gl) && /nvidia|intel|radeon|amd|apple|adreno|mali|powervr/i.test(session.gpu)
     && !/swiftshader|llvmpipe|software|basic render|warp|lavapipe/i.test(session.gpu),'Hardware WebGL2 required');
   assert.equal(session.tier,report.sessions[0].tier);
@@ -349,6 +358,51 @@ async function finishAtlas(row) {
 }
 
 const badgeFor=({spot})=>el(hud+'[data-spot="'+spot+'"]');
+async function sighting(site) {
+  const badge=badgeFor(site);
+  await badge.waitFor();
+  const {spot,species,shiny,title,level}=await badge.evaluate(node=>({
+    ...node.dataset,title:node.querySelector('.wild-meet-hud__lock > span:first-child').innerText,
+    level:Number(node.querySelector('.wild-meet-hud__level').innerText.replace('Lv.','')),
+  }));
+  assert.equal(spot,site.spot);
+  assert(Object.hasOwn(visitors,species),'Unknown live visitor at '+spot);
+  const name=visitors[species].name;
+  assert(['true','false'].includes(shiny));
+  assert.equal(title,(shiny==='true'?'✦ 异色 ':'')+name,'Name and visitor ID disagree');
+  assert(Number.isInteger(level) && level>0);
+  return {spot,species,name,level,shiny:shiny==='true'};
+}
+function sameIndividual(before,after,encounter=false) {
+  const keys=['spot','species','name','level','shiny'];
+  if(encounter) keys.push('ivLabel','ivTotal','sky');
+  for(const key of keys) {
+    assert.notEqual(before[key],undefined,'Missing '+key);
+    assert.equal(after[key],before[key],'Visitor changed: '+key);
+  }
+}
+async function weather(value) {
+  await page.evaluate(v=>window.__worldSetWeather(v,true),value);
+  await wait(v=>window.__worldPerf.weather===v && document.querySelector('.world').dataset.weather===v,value);
+  await frames(5);
+}
+async function leaveSighting(site) {
+  // Leave both streaming ranges. Returning immediately preserves the
+  // individual, while releasing its mesh, aim and sneaking controls.
+  await place(-256,117.25);
+  await wait(()=>!window.__THREE_DEVTOOLS__.journey.active.present);
+  assert(!await badgeFor(site).isVisible(),'Unloaded visitor still has a label');
+}
+async function sampleVisitor(site,hd=false) {
+  await watch(site.spot,'wild');
+  const individual=await sighting(site);
+  // The existing depth probe counts a skinned draw only for the primary
+  // mist-butterfly target. Verify the actual rolled species independently.
+  if(hd) assert.equal(individual.species,replay.first);
+  const geometry=await visibleSample(hd && report.tier==='hd-only');
+  sameIndividual(individual,await sighting(site));
+  return {...individual,geometry};
+}
 async function approach(site,hd=false) {
   await place(...(site.landing??[site.x+1.2,site.z+2.9]));
   const {x,z}=await position();
@@ -356,19 +410,20 @@ async function approach(site,hd=false) {
   assert(distance<3.55,'Outside interaction radius '+site.spot+' at '+distance.toFixed(3)+' m');
   // Start the query after arrival so a frame left over from the prior
   // vantage point cannot satisfy the new visibility assertion.
-  await watch(site.spot,'wild');
-  const badge=badgeFor(site);
-  await badge.waitFor();
-  const geometry=await visibleSample(hd && report.tier==='hd-only');
-  const name=(await badge.locator('.wild-meet-hud__lock > span:first-child').innerText()).replace(/^✦\s*异色\s*/, '');
-  const level=Number((await badge.locator('.wild-meet-hud__level').innerText()).replace('Lv.',''));
-  assert(name && Number.isInteger(level) && level>0);
-  return {spot:site.spot,species:site.spot.split(':')[1],name,level,distance,
-    shiny:await badge.getAttribute('data-shiny')==='true',geometry};
+  return {...await sampleVisitor(site,hd),distance};
 }
 async function observe(row) {
+  row.spawn=await position();
+  assert(row.spawn.clock==='day' && Math.hypot(row.spawn.x+65,row.spawn.z+18)<.65,'Unexpected start of replay');
+  assert.equal(await el('.world').getAttribute('data-weather'),'sunset');
   await clock('dawn');
+  await weather('clear');
   row.target=await approach(dawn,true);
+  await meet(row.target,'白天');
+  assert.equal(row.target.sky,'落日');
+  assert.equal(row.target.level,2);
+  assert.equal(row.target.ivTotal,222,'Wrong first meadow roll');
+  await closeDialog(wild);
   const badge=badgeFor(dawn),lock=badge.locator('.wild-meet-hud__lock'),quiet=badge.locator('.wild-meet-hud__quiet');
   const other=badgeFor(sparrow);
   assert.equal(await lock.getAttribute('aria-pressed'),'false');
@@ -391,14 +446,44 @@ async function observe(row) {
   await el(prompt).filter({hasText:/接近/}).waitFor();
   row.unlockedPrompt=await el(prompt).innerText();
   assert(!row.unlockedPrompt.includes(row.target.name));
-  await approach(dawn,true);
+  assert(row.unlockedPrompt.includes(visitors[replay.second].name),'Wrong neighbouring visitor');
+  row.neighbour=await approach(sparrow);
+  assert.equal(row.neighbour.species,replay.second);
+  // A fresh day/rain roll from this same seed yields a different species.
+  // Keep the visitor in range throughout the switch and compare its IVs.
+  await clock('day');
+  sameIndividual(row.target,await approach(dawn,true));
   await hit(lock);
   await hit(quiet);
-  await clock('day');
-  await wait(()=>!window.__THREE_DEVTOOLS__.journey.active.present);
-  assert(!await badge.isVisible(),'Dawn-only target remained during the day');
+  await weather('rain');
+  row.rain=await sampleVisitor(dawn,true);
+  sameIndividual(row.target,row.rain);
+  assert.equal(await lock.getAttribute('aria-pressed'),'true');
+  assert.equal(await quiet.getAttribute('aria-pressed'),'true');
+  await badge.locator('.wild-meet-hud__aim').waitFor();
+  await meet(row.rain,'白天');
+  sameIndividual(row.target,row.rain,true);
+  await closeDialog(wild);
+  await weather('clear');
+  row.day=await sampleVisitor(dawn,true);
+  sameIndividual(row.target,row.day);
+  await meet(row.day,'白天');
+  sameIndividual(row.target,row.day,true);
+  await closeDialog(wild);
+  await hit(lock);
+  await hit(quiet);
+  assert.equal(await lock.getAttribute('aria-pressed'),'true');
+  assert.equal(await quiet.getAttribute('aria-pressed'),'true');
+  await leaveSighting(dawn);
   await clock('dawn');
+  // Visit an unstreamed low-rank spot to verify the new dawn roll as well
+  // as the original daytime visitor still present on the return journey.
+  row.morning=await approach(morning);
+  await meet(row.morning,'黎明');
+  assert.equal(row.morning.sky,'晨雾');
+  await closeDialog(wild);
   row.returned=await approach(dawn,true);
+  sameIndividual(row.target,row.returned);
   assert.equal(await lock.getAttribute('aria-pressed'),'false');
   assert.equal(await quiet.getAttribute('aria-pressed'),'false');
 }
@@ -411,13 +496,15 @@ async function meet(target,timeLabel) {
   assert(label.includes(target.name),'Encounter changed species');
   assert.equal(Number(label.match(/Lv\.(\d+)/)?.[1]),target.level);
   assert.equal(await el('.wild-meet-panel').getAttribute('data-shiny')==='true',target.shiny);
+  target.sky=await el('.wild-meet-panel__sky span').innerText();
   target.ivLabel=await el(wild+' .we-badge--iv').getAttribute('title');
   target.ivTotal=aptitudeBadge(target.ivLabel);
 }
 async function encounter(row) {
   const target=row.individual=await approach(dawn,true);
   await hit(badgeFor(dawn).locator('.wild-meet-hud__lock'));
-  await meet(target,'黎明');
+  await meet(target,'白天');
+  sameIndividual(report.stages.find(s=>s.name==='wild-lock').target,target,true);
   const before=await position();
   await page.keyboard.down('w');
   try {await page.waitForTimeout(320);} finally {await page.keyboard.up('w');}
@@ -430,15 +517,16 @@ async function encounter(row) {
 async function capture(row) {
   // Let real throws resolve with the live clock. A fled animal retires for
   // 35 seconds. Move to another available individual instead of resetting it.
-  const candidates=[dawn,sparrow,{spot:'quay-field:chime-bud',x:-46,z:3},
-    {spot:'market-slope:chime-bud',x:-357,z:272},{spot:'north-orchard:dew-snail',x:-369,z:329}];
+  const candidates=[[dawn,'白天'],[sparrow,'白天'],[{spot:'quay-field:chime-bud',x:-46,z:3},'白天'],
+    [morning,'黎明'],[{spot:'north-orchard:dew-snail',x:-369,z:329},'黎明']];
   const before=await saved();
   row.attempts=[];
-  for(const site of candidates) {
+  for(const [site,time] of candidates) {
     const target=await approach(site,site===dawn);
     const attempt={target,throws:[]};
     row.attempts.push(attempt);
-    await meet(target,'黎明');
+    await meet(target,time);
+    if(site===dawn) sameIndividual(report.stages.find(s=>s.name==='wild-encounter').individual,target,true);
     for(let i=0;i<10;i++) {
       const throwButton=el(wild+'__actions').getByRole('button',{name:/^投掷|^徒手捕捉/});
       const item=await throwButton.innerText();
@@ -485,11 +573,16 @@ async function daylight(row) {
   await frames(5);
   assert(!await el(wild).isVisible(),'Level gate bypassed');
   await clock('night');
-  await wait(()=>!window.__THREE_DEVTOOLS__.journey.active.present);
-  assert(!await badgeFor(dusk).isVisible());
+  row.afterDark=await sampleVisitor(dusk);
+  sameIndividual(row.dusk,row.afterDark);
+  await el(prompt).filter({hasText:row.dusk.name}).waitFor();
+  assert.equal(await el(prompt).innerText(),row.levelGate);
+  await leaveSighting(dusk);
   row.night=await approach(night);
   await meet(row.night,'夜晚');
   await closeDialog(wild);
+  await place(-65,-18,1.51,-.15,9.7);
+  await clock('day');
 }
 async function citizen(row) {
   await clock('night');
@@ -565,17 +658,24 @@ async function run() {
   page.on('response',r=>{
     if (r.url().startsWith(base) && r.status()>=400) report.errors.push(phase+' HTTP '+r.status()+' '+r.request().resourceType());
   });
+  await page.addInitScript(seed=>{
+    let calls=0;
+    window.__worldFieldSeed=()=>{calls++;return seed;};
+    window.__journeySeedCalls=()=>calls;
+  },replay.seed);
   await page.addInitScript(installJourneyProbe);
   await openGame();
   await stage('atlas',initialAtlas);
-  for(const site of harbor) await stage(site.id,row=>visitSite(site,row));
-  await stage('rings',rings);
-  await stage('air-input',altitude);
-  await stage('region',finishAtlas);
+  // Verify the first streamed individuals before later trips can expire
+  // them or increase the traveller rank.
   await stage('wild-lock',observe);
   await stage('wild-encounter',encounter);
   await stage('capture',capture);
   await stage('dusk-night',daylight);
+  for(const site of harbor) await stage(site.id,row=>visitSite(site,row));
+  await stage('rings',rings);
+  await stage('air-input',altitude);
+  await stage('region',finishAtlas);
   await stage('citizen',citizen);
   await stage('salute',salute);
   await stage('reload',reload);

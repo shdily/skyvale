@@ -249,7 +249,8 @@ async function run(api, file, restoredFile) {
       : league.beginGymChallenge(gym.id, before, options);
     const { session: intro } = ok(start);
     assert.equal(intro.phase, 'intro');
-    league.recordGymAttempt(gym.id);
+    assert.equal(league.recordGymAttempt(intro), true);
+    assert.equal(league.recordGymAttempt(structuredClone(intro)), false);
     assert.equal(league.claimGymVictory(intro), null);
     const locked = api.gymRules.ruleForGym(gym.id).flags?.noSwitch;
     let session = league.confirmGymBattle(intro);
@@ -276,7 +277,8 @@ async function run(api, file, restoredFile) {
     }
     if (lose) {
       assert.equal(session.phase, 'defeat');
-      league.recordGymDefeat(gym.id);
+      assert.equal(league.recordGymDefeat(session), true);
+      assert.equal(league.recordGymDefeat(structuredClone(session)), false);
       game.recordBattleLoss();
       assert.equal(league.claimGymVictory(session), null);
       assert.equal(snap().winStreak, 0);
@@ -288,8 +290,14 @@ async function run(api, file, restoredFile) {
       return session;
     }
     assert.equal(session.phase, 'victory', gym.id);
+    const wrongGym = league.GYMS.find(other => other.id !== gym.id);
+    assert.equal(league.claimGymVictory({ ...session, gymId: wrongGym.id }), null);
     const result = league.claimGymVictory(session);
     assert.equal(result.firstClear, !repeat);
+    assert.equal(result.title, repeat ? null : gym.reward.title);
+    const paid = structuredClone(main());
+    assert.equal(league.claimGymVictory(structuredClone(session)), null);
+    assert.deepEqual(main(), paid, 'Replaying the final turn cannot award another victory');
     assert.equal(result.coresGained, repeat ? Math.round(gym.reward.cores * .35) : gym.reward.cores);
     assert.equal(result.badgeGranted, repeat ? null : gym.badge);
     assert.equal(result.shardsGained, (2 + league.gymBadgeIndex(gym.badge)) * (repeat ? 1 : 2));
@@ -303,12 +311,40 @@ async function run(api, file, restoredFile) {
     assert.equal(saved.bestTurns, result.bestTurns);
     assert.equal(saved.attempts, saved.clears + saved.defeats);
     if (!repeat) report.gyms.push({ id: gym.id, turns: result.turns, shards: result.shardsGained });
+    return session;
   }
 
   const enemies = rpgContent.WORLD_ENEMIES;
   const bosses = enemies.filter(enemy => enemy.isBoss);
   assert.equal(bosses.length, 3);
   assert.equal(league.GYMS.length, 8);
+  // Exercise every out-of-order badge set against each level threshold.
+  for (let mask = 0; mask < 256; mask++) {
+    const gymBadges = Object.fromEntries(league.BADGE_ORDER.map((id, i) => [id, !!(mask & (1 << i))]));
+    for (const [i, gym] of league.GYMS.entries()) {
+      const prefix = (1 << i) - 1;
+      for (let level = 1; level <= 4; level++) {
+        const expected = (mask & prefix) === prefix && level >= 1 + Math.floor(i / 2);
+        assert.equal(league.checkGymPrerequisites(gym.id, { gymBadges, level }).ok, expected,
+          gym.id + ' level ' + level + ' mask ' + mask);
+      }
+    }
+  }
+  assert.equal(league.beginGymChallenge('gym-ember', { ...snap(), gymBadges: { tide: true } }).ok, false);
+  for (const trainer of api.trainerBattle.TRAINERS) {
+    for (const [level, defeatedEnemies, unlocked] of [
+      [1, {}, trainer.type === 'gym'],
+      [1, { 'gym-leaf': true, 'wanderer-deep': false, 'boss-nan-hydra': true }, trainer.type === 'gym'],
+      [1, { 'npc-gym-wind': true }, true],
+      [1, { [trainer.id]: true }, true],
+      [2, {}, true],
+    ]) {
+      const state = { ...snap(), level, defeatedEnemies };
+      assert.equal(api.trainerAI.trainerUnlock(trainer, state).unlocked, unlocked);
+      assert.equal(!!api.trainerBattle.beginTrainerBattle(trainer.id, state), unlocked);
+      assert.equal(!!api.trainerAI.beginTrainerBattleExtended(trainer.id, state), unlocked);
+    }
+  }
   assert.deepEqual(snap().companions, { foundation: 1 });
   assert.equal(snap().level, 1);
   assert.equal(game.refineCompanion('moss').ok, false);
@@ -327,6 +363,52 @@ async function run(api, file, restoredFile) {
     assert.deepEqual(league.ownedBadgeList(legacy), []);
     assert.equal(migrated.game.evolveCompanion('foundation').ok, false);
     assert.deepEqual(migrated.save.readSaveRecord('game').companionTraining.foundation, history);
+    // Old saves retained different parts of the same win. None should
+    // get a second first-win bonus, even when the record is incomplete.
+    const old = { xp: 5200, cores: 100, upgrades: { cannon: 4, shield: 4 },
+      companions: { foundation: 3, moss: 3, echo: 3 }, battleOrder: ['foundation', 'moss', 'echo'] };
+    const mg = migrated.gymChallenge;
+    const previous = [
+      { gymBadges: { leaf: true } },
+      { defeatedEnemies: { 'gym-leaf': true } },
+      { gymProgress: { 'gym-leaf': { attempts: 1, clears: 1, defeats: 0, bestTurns: 4 } } },
+    ];
+    for (const history of previous) {
+      migrated.save.writeSaveRecord('game', { ...old, ...history });
+      migrated.game.refreshGameState();
+      const state = migrated.game.getGameSnapshot();
+      assert.deepEqual(mg.ownedBadgeList(state), ['leaf']);
+      assert.equal(mg.gymProgressViews(state)[0].cleared, true);
+      assert.equal(migrated.badgeSystem.badgeWallEntries(state)[0].owned, true);
+      assert.equal(mg.checkGymPrerequisites('gym-ember', state).ok, true);
+      const begin = () => ok(mg.beginGymChallenge('gym-leaf', migrated.game.getGameSnapshot(), { seed: 11 })).session;
+      const cancelled = begin();
+      assert.ok(mg.recordGymAttempt(cancelled));
+      const play = intro => {
+        let session = mg.confirmGymBattle(intro);
+        while (session.phase === 'battle' && session.battle.turn <= 60) {
+          const ally = session.battle.team[session.battle.playerActive];
+          const skill = ['fusion', 'signature', 'resonance', 'pulse'].find(id => challengeMoves.challengeMoveReady(ally, id));
+          session = mg.stepGymChallenge(session, skill).session;
+        }
+        assert.equal(session.phase, 'victory');
+        return session;
+      };
+      const current = begin();
+      assert.ok(mg.recordGymAttempt(current));
+      assert.equal(mg.claimGymVictory(play(cancelled)), null, 'An abandoned attempt was superseded');
+      const victory = play(current);
+      const paid = mg.claimGymVictory(victory);
+      assert.deepEqual([paid.firstClear, paid.coresGained, paid.shardsGained, paid.title, paid.badgeGranted],
+        [false, 21, 2, null, null]);
+      assert.equal(mg.claimGymVictory(structuredClone(victory)), null);
+      const after = migrated.game.getGameSnapshot();
+      assert.deepEqual([after.xp, after.cores, after.inventory['skill-shard']], [5212, 121, 2]);
+      assert.ok(after.gymBadges.leaf && after.defeatedEnemies['gym-leaf']);
+      assert.equal(after.gymProgress['gym-leaf'].clears, 2);
+      assert.equal(after.gymProgress['gym-leaf'].attempts, 3);
+      if (history.gymProgress) assert.equal(after.gymProgress['gym-leaf'].bestTurns, 4);
+    }
     report.legacy = true;
   } finally {
     await migrated.save.appSave.close();
@@ -545,7 +627,7 @@ async function run(api, file, restoredFile) {
     if (league.GYMS[index + 1]) assert.equal(league.beginGymChallenge(league.GYMS[index + 1].id, snap()).ok, false);
     challenge(gym, { previous: index === 0 ? defeat : undefined });
   }
-  challenge(league.GYMS[0], { repeat: true });
+  const rematchSession = challenge(league.GYMS[0], { repeat: true });
   assert.deepEqual(league.ownedBadgeList(snap()), league.GYMS.map(g => g.badge));
   assert.equal(report.gyms.reduce((sum, gym) => sum + gym.shards, 0), 88);
   await checkpoint('gyms');
@@ -559,6 +641,9 @@ async function run(api, file, restoredFile) {
     assert.equal(fight.team.length, 3);
     assert.equal(fight.team[1].name, battle.prepareFighter(snap(), 'foundation').name);
     assert.deepEqual(trainerAI.playTravellerTurn(fight, { swap: 7 }), []);
+    const log = matches.startTrainerLog(fight);
+    assert.equal(log.finish(fight), null);
+    const priorRecords = matches.readStore().records.length;
     while (fight.result === 'choose' && fight.turn < 60) {
       const active = travellers.activePet(fight);
       const action = fight.turn === 1 ? { swap: 1 }
@@ -566,6 +651,7 @@ async function run(api, file, restoredFile) {
       const copy = structuredClone(fight);
       const forecast = trainerAI.forecastTravellerAction(fight, action);
       const beats = trainerAI.playTravellerTurn(fight, action);
+      log.addTurn(beats);
       const next = beats.at(-1).state;
       assert.deepEqual(fight, copy);
       assert.equal(next.turn, fight.turn + 1);
@@ -579,6 +665,21 @@ async function run(api, file, restoredFile) {
       fight = next;
     }
     assert.equal(fight.result, 'won', definition.id);
+    const record = log.finish(fight);
+    assert.equal(log.finish(fight), null);
+    assert.equal(matches.readStore().records.length, priorRecords + 1);
+    assert.equal(record.mode, 'trainer');
+    assert.equal(record.opponent, definition.name);
+    assert.equal(record.won, true);
+    assert.equal(record.turns, fight.turn - 1);
+    assert.equal(record.ratingDelta, undefined);
+    assert.deepEqual(record.teamIds, fight.team.map(pet => pet.id));
+    assert.equal(record.steps[0].side, 'player');
+    assert.equal(record.steps[0].damage, 0);
+    assert.ok(record.steps.some(step => step.side === 'rival' && step.damage > 0));
+    assert.ok(record.steps.some(step => step.side === 'rival' && step.text.startsWith(definition.name + ' 派出 ')));
+    assert.equal(record.steps.at(-1).turn, record.turns);
+    assert.deepEqual(matches.replaySteps(matches.readStore().records.at(-1)), record.steps);
     const rewards = travellers.trainerRewards(fight);
     for (const pet of fight.team) if (pet.hp < pet.max) petPark.recordBattleWear(pet.id, pet.max - pet.hp);
     const before = snap();
@@ -595,6 +696,27 @@ async function run(api, file, restoredFile) {
   for (const travellerDef of travellers.TRAINERS) traveller(travellerDef);
   assert.equal(report.trainers.length, 6);
   traveller(travellers.TRAINERS[0], true);
+  // An exit before the final beat has no record. A loss counts once and
+  // never changes rating. Use a single starter against a full opposing team.
+  const novice = { ...snap(), companions: { foundation: 1 }, level: 1, cannonDamage: 20,
+    activeCompanion: 'foundation', battleOrder: ['foundation'] };
+  let rival = trainerAI.beginTrainerBattleExtended('npc-gym-wind', novice);
+  const abandoned = matches.startTrainerLog(rival);
+  const firstTurn = trainerAI.playTravellerTurn(rival, 'pulse');
+  abandoned.addTurn(firstTurn);
+  assert.equal(abandoned.finish(firstTurn.at(-1).state), null);
+  assert.equal(matches.readStore().records.length, 7);
+  const defeatLog = matches.startTrainerLog(rival);
+  while (rival.result === 'choose' && rival.turn < 60) {
+    const beats = trainerAI.playTravellerTurn(rival, 'pulse');
+    defeatLog.addTurn(beats);
+    rival = beats.at(-1).state;
+  }
+  assert.equal(rival.result, 'lost');
+  assert.equal(defeatLog.finish(rival).won, false);
+  assert.equal(defeatLog.finish(rival), null);
+  assert.equal(ranking.readProfile(), null);
+  assert.equal(matches.computeStats(matches.readStore()).trainerGames, 8);
   await checkpoint('travellers');
 
   const arenaFrame = b => ({ team: b.player.team, playerActive: b.player.active,
@@ -669,7 +791,12 @@ async function run(api, file, restoredFile) {
     assert.deepEqual(reopened.battleRecord.readStore(), matches.readStore());
     const stats = matches.computeStats(matches.readStore());
     assert.equal(stats.pvpGames, 2);
-    assert.equal(stats.wins, 1);
+    assert.equal(stats.trainerGames, 8);
+    assert.equal(stats.total, 10);
+    assert.equal(stats.wins, 8);
+    assert.equal(matches.readStore().records.filter(record => record.mode === 'pvp' && record.won).length, 1);
+    report.records = { pvp: stats.pvpGames, trainer: stats.trainerGames, wins: stats.wins };
+    assert.equal(ranking.readProfile().wins, 1);
     report.checkpoints.push('arena');
   } finally {
     await reopened.save.appSave.close();
@@ -781,6 +908,8 @@ async function run(api, file, restoredFile) {
     assert.deepEqual(cold.save.readSaveRecord('game'), original);
     assert.deepEqual(cold.roster.getRoster(), roster.getRoster());
     assert.deepEqual(cold.gymChallenge.readGymProgress(), league.readGymProgress());
+    assert.equal(cold.gymChallenge.claimGymVictory(structuredClone(rematchSession)), null);
+    assert.deepEqual(cold.save.readSaveRecord('game'), original);
     report.checkpoints.push('import');
   } finally {
     await cold.save.appSave.close();

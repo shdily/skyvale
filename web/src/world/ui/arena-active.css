@@ -1,0 +1,16 @@
+/* Native action dialog owns all controls. Preserve the initiating panel and
+   its pending settlement until the result has been acknowledged. */
+body[data-sky-action] .overlay,
+.world[data-action-arena] > :not(.world__canvas):not(.world__context-note) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.world[data-action-arena] .world__canvas {
+  filter: none;
+  opacity: 1;
+}
+.world__sky-altitude {
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+  color:#fff3c5;
+}

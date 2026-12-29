@@ -10,6 +10,11 @@ const pi=Math.PI;
 // The apprentice hull on trestles in the east is a smaller version of the
 // fishing skiffs in the western bay. Local bow faces +Z.
 export function fishingBoat(c:Craft,waterline:number,scale:number,dye:string) {
+  const steps = assembleFishingBoat(c, waterline, scale, dye);
+  while (!steps.next().done) { /* synchronous entry */ }
+}
+
+export function* assembleFishingBoat(c:Craft,waterline:number,scale:number,dye:string): Generator<void, void> {
   const p=(x:number,y:number,z:number):Point=>[scale*x,waterline+scale*y,scale*z];
   const beam=(colour:string,a:Point,b:Point,d:number)=>c.beam(colour,a,b,d*scale);
   const rail=(t:number,s:number,u:number):Point=>{
@@ -18,6 +23,7 @@ export function fishingBoat(c:Craft,waterline:number,scale:number,dye:string) {
     return p(s*w,-.57+1.41*u+(.36*t*t+.22*bow)*(.5+.5*u),t*3.99);
   };
   for(let i=0;i<10;i++) {
+    yield;
     const a=i*.2-1,b=a+.2;
     for(const s of [-1,1]){
       for(const [lo,hi,colour] of [[0,.43,ink],[.43,.81,dye],[.81,.94,cream],[.94,1,oak]] as const){
@@ -30,11 +36,13 @@ export function fishingBoat(c:Craft,waterline:number,scale:number,dye:string) {
     c.panel(oak,WOOD,rail(a,-1,.48),rail(a,1,.48),rail(b,1,.48),rail(b,-1,.48));
   }
   for(const s of [-1,1]){
+    yield;
     c.panel(oak,WOOD,rail(s,-1,0),rail(s,1,0),rail(s,1,1),rail(s,-1,1));
     beam(ink,rail(s,-1,1),rail(s,1,1),.114);
     beam('#ce8851',rail(s*.41,-1,.863),rail(s*.41,1,.863),.241);
     beam(ink,p(0,5.67,.37),rail(s,0,1),.038);
   }
+  yield;
   beam(oak,p(0,.022,.37),p(0,6.39,.37),.139);
   beam(oak,p(0,1.56,-2.89),p(0,1.21,.54),.11);
   beam(oak,p(0,5.93,.44),p(0,4.98,-1.49),.12);
@@ -49,11 +57,13 @@ export function fishingBoat(c:Craft,waterline:number,scale:number,dye:string) {
       return p(.14+.72*Math.sin(pi*u)*Math.sin(pi*v),bottom+(top-bottom)*v,.32+s*(.198+u*edge));
     };
     for(let j=0;j<8;j++)for(let i=0;i<6;i++) {
+      if (i === 0) yield;
       const l=i/6,r=(i+1)/6,a=j/8,b=(j+1)/8;
       const tint = j===0||j===6 ? dye : i%2 ? cream : '#f9eac9';
       // The foresail narrows to a single point at the upper batten.
       c.panel(tint,FABRIC,at(l,a),at(r,a),at(r,b),s>0 && j===7 ? undefined : at(l,b));
     }
+    yield;
     for(const u of [0,1])beam(trim,at(u,0),at(u,1),.032);
     beam(oak,at(1,0),rail(s,0,1),.049);
     beam('#de9850',at(0,0),p(0,1.31,.37),.045);
@@ -74,12 +84,14 @@ export function fishingBoat(c:Craft,waterline:number,scale:number,dye:string) {
   // Tied cork floats along the gunwales and a creel just aft of the mast.
   for(const s of [-1,1]){
     for(let j=-2;j<=2;j++){
+      yield;
       const t=j*.17;
       const [x,y,z]=rail(t,s,1);
       beam(ink,[x,y,z],[x+.113*s*scale,y-.278*scale,z],.036);
       c.jewel(j%2 ? vermilion : trim,x+.113*s*scale,y-.31*scale,z,.133*scale);
     }
   }
+  yield;
   c.taper('#ac5c34',...p(0,.573,-.684),scale*.416,.818*scale,WOOD);
   for(let j=0;j<3;j++)c.column(ink,...p(0,.22+j*.322,-.684),scale*(.435-.052*j),.067*scale);
   c.jewel(lamp,...p(.036,1.654,3.67),.182*scale,.308*scale,.182*scale,LAMP);
@@ -115,7 +127,7 @@ function waterLily(c:Craft,x:number,z:number,r:number,angle:number,bloom:boolean
   c.jewel(trim,x,.189,z,.073,.086,.073,LAMP);
 }
 
-function swan(c:Craft,x:number,z:number,size:number,turn:number) {
+function* swan(c:Craft,x:number,z:number,size:number,turn:number) {
   const point=(u:number,y:number,v:number):Point=>[x+u*size,y*size,z+v*size];
   const feather='#fff9e0',frost='#f0f0ff';
   const oval=(u:number,y:number,v:number,w:number,h:number,d:number)=>{
@@ -131,8 +143,10 @@ function swan(c:Craft,x:number,z:number,size:number,turn:number) {
       }
     }
   };
+  yield;
   oval(0,.201,0,1.068,.453,.503);
   for(const side of [-1,1]){
+    yield;
     for(let i=0;i<8;i++){
       const u=.71-.119*i,v=side*(.282+.214*Math.sin(i*.39)),h=.63+.21*Math.sin(i*.43);
       const heel=point(u,.31,v),tip=point(u-.741,h+.02,v*.764);
@@ -142,6 +156,7 @@ function swan(c:Craft,x:number,z:number,size:number,turn:number) {
       c.panel(frost,0,heel,arch,point(u-.52,.416,0));
     }
   }
+  yield;
   c.panel(feather,0,point(-.32,.23,-.32),point(-1.36,.71,0),point(-.32,.23,.32));
   // Taper the neck along its S curve so the neck and head remain one silhouette.
   const neck=[[.59,.37,.24],[.728,.7,.184],[.68,.94,.127],[.52,1.267,.109],[.551,1.5,.113],[.735,1.612,.168]];
@@ -153,11 +168,13 @@ function swan(c:Craft,x:number,z:number,size:number,turn:number) {
     for(let j=0;j<6;j++)c.panel(feather,0,at(i-1,j),at(i-1,j+1),at(i,j+1),at(i,j));
   }
   const v=turn*.17;
+  yield;
   oval(.777,1.593,v,.27,.182,.198);
   c.jewel('#ff9447',...point(1.092,1.524,v),.248*size,.081*size,.101*size);
   c.jewel(ink,...point(1.01,1.59,v),.075*size,.066*size,.105*size);
   for(const side of [-1,1])c.jewel(ink,...point(.926,1.627,v+.14*side),.046*size);
   for(const r of [1.25,1.72]){
+    yield;
     const edge=(a:number,t:number)=>point(t*Math.cos(a)*1.186,.081,t*Math.sin(a)*.681);
     for(let i=0;i<18;i++){
       const a=i*pi/9;
@@ -167,9 +184,10 @@ function swan(c:Craft,x:number,z:number,size:number,turn:number) {
   }
 }
 
-function hangingVines(c:Craft) {
+function* hangingVines(c:Craft) {
   for(const s of [-1,1])for(let j=2;j<BOARDS-1;j++){
     if(j%7===0 || (c.compact && j%2))continue;
+    yield;
     const x=(j-BOARDS/2)*BOARD_PITCH,z=s*(RAIL_OFFSET+.258);
     const y=bridgeJointY(j)-.118;
     let prev:Point=[x,y,z-.134*s];
@@ -192,11 +210,18 @@ function hangingVines(c:Craft) {
 /** Water objects are entirely off walking surfaces. The spars also have
  * clearance volumes so a glider cannot land on an empty sail. */
 export function watersideLife(place:PlaceProp,ground:HeightAt,compact:boolean,obstacles:Footprint[]) {
+  const steps = assembleWatersideLife(place, ground, compact, obstacles);
+  while (!steps.next().done) { /* synchronous entry */ }
+}
+
+export function* assembleWatersideLife(place:PlaceProp,ground:HeightAt,compact:boolean,obstacles:Footprint[]): Generator<void, void> {
   for(const [index,[x,z,scale,yaw]] of [[-113,1.56,1.23,.019],[-91.22,-8.27,.827,-.144]].entries()) {
+    yield;
     const boat=new Craft(compact);
-    fishingBoat(boat,0,scale,index?vermilion:teal);
+    yield* assembleFishingBoat(boat,0,scale,index?vermilion:teal);
     // The line ends remain inside the oak piles throughout the small tidal roll.
     for(const s of [-1,1]){
+      yield;
       const dx=(index ? -94.24 : QUAY_POSTS.first-(s===1?5:6)*QUAY_POSTS.stride)-x;
       const dz=(index ? -9+s*5 : QUAY_POSTS.axis-2.58)-z;
       const reach=dx*Math.cos(yaw)-dz*Math.sin(yaw),run=dz*Math.cos(yaw)+dx*Math.sin(yaw);
@@ -207,6 +232,7 @@ export function watersideLife(place:PlaceProp,ground:HeightAt,compact:boolean,ob
       for(let j=0;j<7;j++)boat.beam('#deae77',line(j/7),line((j+1)/7),.043);
       boat.jewel(trim,...tied,.085);
     }
+    yield;
     const part=place(index?'收网渔船':'晨汐帆船',boat,x,WATER_LEVEL,z);
     const m=part.mesh;
     m.rotation.y=yaw;
@@ -222,16 +248,20 @@ export function watersideLife(place:PlaceProp,ground:HeightAt,compact:boolean,ob
   const blooms=new Craft(compact);
   for(const [i,[x,z]] of [[215,-47.4],[233,-48.6],[204,-54.3],[238,-53.6],[217,-49.5],[210,-53.8]].entries()){
     for(let j=0;j<(compact?10:17);j++){
+      yield;
       const t=j*2.4+i*1.54,r=.82*Math.sqrt(j);
       const u=x+1.31*r*Math.cos(t),v=z+.66*r*Math.sin(t);
       if(ground(u,v)>WATER_LEVEL-.28)continue;
       waterLily(blooms,u-224,v+50,.352+.141*Math.sin(i+2*j),t,j%4===0);
     }
   }
+  yield;
   place('镜湖睡莲',blooms,224,WATER_LEVEL,-50);
+  yield;
   const birds=new Craft(compact);
-  swan(birds,0,0,1,1);
-  swan(birds,-2.93,-1.49,.89,-1);
+  yield* swan(birds,0,0,1,1);
+  yield* swan(birds,-2.93,-1.49,.89,-1);
+  yield;
   const pair=place('镜湖天鹅',birds,222,WATER_LEVEL,-54.34);
   pair.animate=time=>{
     const phase=time*.097;
@@ -240,7 +270,9 @@ export function watersideLife(place:PlaceProp,ground:HeightAt,compact:boolean,ob
     p.rotation.y=Math.atan2(3.11*Math.sin(phase),6.1*Math.cos(phase));
   };
 
+  yield;
   const vines=new Craft(compact);
-  hangingVines(vines);
+  yield* hangingVines(vines);
+  yield;
   place('白汀藤桥',vines,BRIDGE_X,0,BRIDGE_Z);
 }

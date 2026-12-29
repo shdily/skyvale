@@ -49,6 +49,18 @@ export function companionPower(pet: CompanionDefinition, rank: number, _history?
     accuracy: 1,
   };
 }
+/** The island guide gains range from the first seven restored ruins.
+ * Migrated marks count once. New study activity cannot extend a flight. */
+export function fieldCompanionPower(pet: CompanionDefinition, rank: number, stage: number | undefined,
+                                    litRuins: Readonly<Record<string, boolean>> = {}) {
+  const power = companionPower(pet, rank, undefined, 0, stage);
+  if (pet.id === FOUNDATION_ID) {
+    const restored = Object.values(litRuins).filter(mark => mark === true).length;
+    power.flightDistance += 1.5 * Math.min(7, restored);
+  }
+  return power;
+}
+
 
 export const COMPANION_ABILITY_LABELS: Record<CompanionAbility, string> = {
   assist: '协力追击',

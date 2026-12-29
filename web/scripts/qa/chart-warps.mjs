@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 // Compare the character's actual feet against map content, independently of
 // the UI closing. Mirrors the public approach distances, never writes a pose.
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:[
-  "export {ADVENTURE_CAMPS, ADVENTURE_GATES} from './src/world/render/adventureLocations'",
+  "export {ADVENTURE_CAMPS, ADVENTURE_GATES, HARBOR_MEADOW} from './src/world/render/adventureLocations'",
   "export {WORLD_ISLANDS} from './src/world/graph/worldContent'",
   "export {CITY_WARP} from './src/world/graph/windReach'",
   "export {SETTLEMENTS, FRONTIER_SITES} from './src/world/graph/outerRanges'",
@@ -28,6 +28,8 @@ function target(id,{x,z},reach){
 for(const [id,camp] of Object.entries(map.ADVENTURE_CAMPS))target(id,camp,4.5);
 map.ADVENTURE_GATES.forEach((gate,i)=>target('gate-'+i,gate,7.5));
 target(map.CITY_WARP.id,map.CITY_WARP.landing,.16);
+// The meadow has a fixed outdoor landing, like authored town entrances.
+target(map.HARBOR_MEADOW.id,map.HARBOR_MEADOW,.32);
 for(const fort of map.HALL_STOPS)target(fort.id,fort.landing,.32);
 for(const town of map.SETTLEMENTS)target(town.id,town.landing,.32);
 for(const view of [...map.EXPEDITION_PLACES,...map.FRONTIER_SITES])target(view.id,view,4);
@@ -45,6 +47,9 @@ function landing(id,after){
 }
 
 const [url,out,mode] = process.argv.slice(2);
+const entry = new URL(url);
+entry.searchParams.set('playtest',mode==='playtest'?'1':'0');
+entry.hash='/world';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(url).hostname));
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome'});
@@ -66,7 +71,7 @@ try {
   });
   page.on('pageerror',e=>data.errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')data.errors.push(m.text().slice(0,450))});
-  await page.goto(url+'#/world');
+  await page.goto(entry.href);
   await page.waitForFunction(()=>window.__worldShaderWarmupDone && window.__worldPerf && !document.querySelector('.world__loading'),null,{timeout:90000});
   // Use a separate invocation: sampling skews time and should not be used
   // for the normal map travel numbers. CDP timestamps are monotonic.
@@ -149,8 +154,13 @@ try {
         await pin.focus();
         await pin.press('Enter');
       }
-      const btn=page.locator('.travel-chart__actions button').last();
-      const name=await page.locator('.travel-chart__destination strong').innerText();
+      const detail=page.locator('.travel-chart__destination[data-place="'+id+'"]');
+      await detail.waitFor();
+      const btn=detail.locator(id.startsWith('sector-')?'.travel-chart__actions button':'.travel-chart__warp');
+      assert.equal(await btn.count(),1,id+' must offer its own travel action');
+      assert.ok(await btn.isEnabled(),id);
+      const name=await detail.locator('strong').innerText();
+      assert.equal(await pin.getAttribute('aria-label'),'标记 · '+name,id);
       const before=await position();
       // Observe the click and the next display callbacks. These are travel UI
       // timings, not the HDR submit measurements taken by harbor-performance.
