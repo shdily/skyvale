@@ -27,10 +27,14 @@ const pending = new Map<Promise<void>, () => void>();
 
 function runtime(): Promise<HdPool> {
   const generation = epoch;
-  return loading ??= import('./hdPool').then(({ HdPool }) => {
+  if (loading) return loading;
+  const request = import('./hdPool').then(({ HdPool }) => {
     if (epoch !== generation) throw new Error('HD session closed');
     return pool = new HdPool();
   });
+  loading = request;
+  request.catch(() => { if (loading === request) loading = undefined; });
+  return request;
 }
 
 function reportFailure(id: string, reason: unknown) {
@@ -86,10 +90,17 @@ function findView(root: Object3D): HdView {
 }
 
 /** Preflight before a world renderer exists. All bytes pass C1 before parsing. */
-export function prepareHd(id: string): Promise<void> {
+export function prepareHd(id: string, scope: 'world' | 'preview' = 'world', signal?: AbortSignal): Promise<void> {
   if (ASSET_TIER === 'oss') return Promise.resolve();
   const model = getHdModel(id);
-  return model ? track(id, runtime().then(p => p.prepare(model))) : Promise.resolve();
+  if (!model) return Promise.resolve();
+  // The picker owns its retry and cancellation UI. Its speculative choice
+  // shares bytes with live actors but cannot block or fail a running game.
+  if (scope === 'preview') {
+    return runtime().then(p => signal?.aborted ? undefined : p.prepare(model, signal))
+      .catch(error => { if (!signal?.aborted) throw error; });
+  }
+  return track(id, runtime().then(p => p.prepare(model)));
 }
 
 export function acquireHd(id: string, parent: Object3D): HdHandle | undefined {

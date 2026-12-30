@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { ARENA_RADIUS, type ActionEvent, type ActionMove, type ActionState,
-  type Body, type Bolt, type Cast, type Side } from './actionTypes';
+import type { ActionEvent, ActionMove, ActionState, Body, Bolt, Cast, Side } from './actionTypes';
 
 const TAU = Math.PI*2;
 const MAX_BOLTS = 16;
@@ -20,10 +19,12 @@ const ward = ink(0x3952a3,0x80eaff,0xfff5ca);
 const life = ink(0x167461,0x92ed75,0xf7ffca);
 const gold = ink(0xc87023,0xffcf55,0xfffdd3);
 const veil = ink(0x624ba2,0xb1a1ff,0xf0fbff);
-const safeRadius = new THREE.Sphere(new THREE.Vector3(0,1,0),ARENA_RADIUS*2+2);
+type Ground = (x:number,z:number)=>number;
+type Supported = (x:number,z:number)=>boolean;
+type Emitter = (side:Side,out:THREE.Vector3,move:ActionMove)=>boolean;
 
-// One quad per locked cast or moving projectile. Parameters stay in metres
-// all the way to the fragment so that perspective never widens a thin tell.
+// Keep the collision metric in the horizontal plane. The same shader works
+// across every triangle on a slope, even as a projectile shortens its path.
 const DISK=0, ARC=1, LINE=2, DASH=3, SHOT=4, FLYING=5, SUPPORT=6;
 const FIELD_STRIDE = 15;
 const fieldVertex = `
@@ -31,16 +32,12 @@ const fieldVertex = `
   attribute vec4 timing;    // shape, fraction, sin(half angle), cos(half angle)
   attribute vec4 tint;
   varying vec4 vFoot, vTime, vTint;
-  varying vec2 vArena;
   void main() {
     vFoot=footprint; vTime=timing; vTint=tint;
-    vArena=position.xz;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   }`;
 const fieldFragment = `
   varying vec4 vFoot, vTime, vTint;
-  varying vec2 vArena;
-  uniform float arena;
   void main() {
     float mode=vTime.x, phase=vTime.y, reach=vFoot.z, side=vFoot.w;
     vec2 p=vFoot.xy;
@@ -56,7 +53,6 @@ const fieldFragment = `
     } else {
       d=side-length(vec2(p.x,p.y-clamp(p.y,0.,reach)));
     }
-    d=min(d,arena-length(vArena));
     float aa=clamp(fwidth(d),.012,.095);
     if(d<0.) discard;
     // Coral is reserved for enemy damage. The moving leading edge and
@@ -90,42 +86,84 @@ const fieldFragment = `
     float alpha=(flying ? .06:.105)+.052*danger+.102*fill+.18*head;
     alpha=mix(alpha,.91,glow);
     if(mode>5.5) alpha*=.78;
-    vec3 colour=mix(hue,tip,key*.42+needle*.57);
+    // A dark outer stroke against snow, a luminous core against grass.
+    vec3 colour=mix(hue,tip,.28*rim+.52*needle);
+    colour=mix(colour,mix(vec3(.025,.088,.13),vec3(.24,.012,.03),danger),key*.84);
     colour=mix(colour,vTint.rgb,mark*.38);
     gl_FragColor=vec4(colour,alpha*smoothstep(0.,aa*.6,d));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 
-class Fields {
-  private readonly data = new THREE.InterleavedBuffer(
-    new Float32Array((MAX_BOLTS+2)*4*FIELD_STRIDE),FIELD_STRIDE).setUsage(THREE.DynamicDrawUsage);
-  readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
-    vertexShader:fieldVertex, fragmentShader:fieldFragment, uniforms:{arena:{value:ARENA_RADIUS}},
-    depthWrite:false, transparent:true, side:THREE.DoubleSide, forceSinglePass:true,
-  }));
-  count=0;
+// Locked aims and complete projectile paths are stationary in world space.
+// Sample once per cast/bolt. On later frames slide the leading edge through
+// the cached rows, keeping the collision centre at the simulation position.
+class FieldGrid {
+  key?:Cast|Bolt;
+  rows=1;
+  cols=1;
+  length=0;
+  readonly heights:Float32Array;
+  constructor(size:number) {this.heights=new Float32Array(size);}
+}
 
-  constructor() {
+class Fields {
+  private readonly data:THREE.InterleavedBuffer;
+  private readonly indices:THREE.BufferAttribute;
+  private readonly grids:FieldGrid[];
+  private readonly resolution:number;
+  private readonly step:number;
+  private readonly ground?:Ground;
+  private readonly supported?:Supported;
+  readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
+    vertexShader:fieldVertex, fragmentShader:fieldFragment,
+    depthWrite:false, transparent:true, side:THREE.DoubleSide, forceSinglePass:true,
+    polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
+  }));
+  private vertices=0;
+  n=0;
+
+  constructor(compact:boolean,ground?:Ground,supported?:Supported) {
+    this.ground=ground;
+    this.supported=supported;
+    this.resolution=compact?24:32;
+    this.step=compact ? .64:.48;
+    const row=this.resolution+1, cast=row*row, shot=row*(compact?5:7);
+    const max=2*cast+MAX_BOLTS*shot;
+    this.grids=Array.from({length:2+MAX_BOLTS},(_,i)=>new FieldGrid(i<2?cast:shot));
+    this.data=new THREE.InterleavedBuffer(new Float32Array(max*FIELD_STRIDE),FIELD_STRIDE)
+      .setUsage(THREE.DynamicDrawUsage);
+    this.indices=new THREE.BufferAttribute(new Uint16Array(max*6),1).setUsage(THREE.DynamicDrawUsage);
     const g=this.mesh.geometry;
     g.setAttribute('position',new THREE.InterleavedBufferAttribute(this.data,3,0));
     g.setAttribute('footprint',new THREE.InterleavedBufferAttribute(this.data,4,3));
     g.setAttribute('timing',new THREE.InterleavedBufferAttribute(this.data,4,7));
     g.setAttribute('tint',new THREE.InterleavedBufferAttribute(this.data,4,11));
-    const index=[];
-    for(let i=0;i<(MAX_BOLTS+2)*4;i+=4) index.push(i,i+1,i+2,i+2,i+1,i+3);
-    g.setIndex(index);
+    g.setIndex(this.indices);
     this.mesh.name='action-fields';
     this.mesh.renderOrder=4;
   }
 
-  add(side:Side,m:ActionMove,x:number,z:number,tx:number,tz:number,phase:number,flying=false) {
-    if(this.count>=MAX_BOLTS+2) return;
+  reset() {this.vertices=this.n=0;}
+
+  private tri(a:number,b:number,c:number,step:number) {
+    const out=this.data.array;
+    const y=out[a*FIELD_STRIDE+1], u=out[b*FIELD_STRIDE+1], v=out[c*FIELD_STRIDE+1];
+    // Never stitch an overpass to the bank below it.
+    if(Math.max(y,u,v)-Math.min(y,u,v)>step)return;
+    const ix=this.indices.array;
+    ix[this.n++]=a;ix[this.n++]=b;ix[this.n++]=c;
+  }
+
+  add(key:Cast|Bolt,tx:number,tz:number,phase:number,slot:number) {
+    const {move:m,side}=key, flying=slot>=2;
+    let {x,z}=key;
     const shape=m.shape;
     const length=Math.hypot(tx-x,tz-z);
     const dx=length>=1e-8?(tx-x)/length:0, dz=length>=1e-8?(tz-z)/length:side==='foe'?1:-1;
-    // A zero-length strike at the arena wall uses the engine's point fallback.
+    // A blocked ray on the field cannot hit, even at zero distance.
     const point=length<1e-8 && shape!=='bolt' && shape!=='guard' && shape!=='heal';
+    if(this.ground && length<1e-8 && shape!=='disk' && shape!=='guard' && shape!=='heal')return;
     const type=flying?FLYING:shape==='disk'||point?DISK:shape==='arc'?ARC:shape==='line'?LINE:
       shape==='dash'?DASH:shape==='bolt'?SHOT:SUPPORT;
     const half=(m.angle??Math.PI)*.5, s=Math.sin(half), c=Math.cos(half);
@@ -138,22 +176,53 @@ class Fields {
     const width=type===ARC?reach*(c>0?s:1):type===DISK||type===SUPPORT?reach:radius;
     if(!(width>0 && front>back)) return;
     if(type===DISK) {x=tx;z=tz;}
-    let i=this.count++*4*FIELD_STRIDE;
+    const grid=this.grids[slot], fresh=grid.key!==key;
+    if(fresh) {
+      grid.key=key;
+      grid.length=front-back;
+      if(this.ground || this.supported) {
+        const across=flying?(this.resolution===24?4:6):this.resolution;
+        // Even subdivisions include the centreline on a narrow bridge.
+        grid.cols=Math.min(across,2*Math.ceil(width/this.step));
+        grid.rows=Math.min(this.resolution,Math.ceil(grid.length/this.step));
+      }
+    }
+    const {rows,cols,heights}=grid;
+    const dv=grid.length/rows, du=2*width/cols;
+    const first=Math.max(0,Math.floor((grid.length-(front-back))/dv));
+    const maxStep=.14+1.45*Math.hypot(du,dv);
+    const offset=side==='foe' ? .061:.048;
     const out=this.data.array;
-    for(let j=0;j<4;j++) {
-      const u=(j&1)?width:-width,v=(j&2)?front:back;
-      out[i++]=x+dx*v-dz*u; out[i++]=side==='foe' ? .035:.025; out[i++]=z+dz*v+dx*u;
-      out[i++]=u;out[i++]=v;out[i++]=reach;out[i++]=radius;
-      out[i++]=type;out[i++]=phase;out[i++]=s;out[i++]=c;
-      out[i++]=palette.body.r;out[i++]=palette.body.g;out[i++]=palette.body.b;
-      out[i++]=side==='foe'&&type!==SUPPORT?1:0;
+    for(let j=first;j<=rows;j++) {
+      const v=front-(rows-j)*dv;
+      for(let k=0;k<=cols;k++) {
+        const u=k*du-width, px=x+dx*v-dz*u, pz=z+dz*v+dx*u;
+        const cell=j*(cols+1)+k;
+        if(fresh)heights[cell]=this.supported && !this.supported(px,pz) ? NaN : this.ground?.(px,pz)??0;
+        const y=heights[cell], d=this.vertices++;
+        let i=d*FIELD_STRIDE;
+        out[i++]=px; out[i++]=(Number.isFinite(y)?y:0)+offset; out[i++]=pz;
+        out[i++]=u;out[i++]=v;out[i++]=reach;out[i++]=radius;
+        out[i++]=type;out[i++]=phase;out[i++]=s;out[i++]=c;
+        out[i++]=palette.body.r;out[i++]=palette.body.g;out[i++]=palette.body.b;
+        out[i++]=side==='foe'&&type!==SUPPORT?1:0;
+        if(j===first || !k)continue;
+        const a=d-cols-2,b=a+1,h=d-1;
+        const va=Number.isFinite(heights[cell-cols-2]),vb=Number.isFinite(heights[cell-cols-1]);
+        const vh=Number.isFinite(heights[cell-1]),vd=Number.isFinite(y);
+        if(vb && vh) {
+          if(va)this.tri(a,b,h,maxStep);
+          if(vd)this.tri(h,b,d,maxStep);
+        } else if(va && vd) {
+          if(vb)this.tri(a,b,d,maxStep);
+          if(vh)this.tri(a,d,h,maxStep);
+        }
+      }
     }
   }
 
   flush() {
-    this.mesh.visible=this.count>0;
-    this.mesh.geometry.setDrawRange(0,this.count*6);
-    upload(this.data,this.count*4*FIELD_STRIDE);
+    submit(this.mesh,this.data,this.indices,this.vertices,this.n);
   }
 }
 
@@ -162,6 +231,26 @@ function upload(buffer:THREE.InterleavedBuffer|THREE.BufferAttribute, size:numbe
   if(!size)return;
   buffer.addUpdateRange(0,size);
   buffer.needsUpdate=true;
+}
+
+// Only published vertices participate in culling. The fight can move an
+// arbitrary distance from the entry position, including downhill.
+function submit(mesh:THREE.Mesh,data:THREE.InterleavedBuffer,indices:THREE.BufferAttribute,
+    count:number,n:number) {
+  mesh.visible=n>0;
+  mesh.geometry.setDrawRange(0,n);
+  upload(data,n?count*data.stride:0);
+  upload(indices,n);
+  if(!n)return;
+  const bounds=mesh.geometry.boundingSphere!, array=data.array;
+  let lx=Infinity,ly=Infinity,lz=Infinity,hx=-Infinity,hy=-Infinity,hz=-Infinity;
+  for(let i=0;i<count*data.stride;i+=data.stride) {
+    const x=array[i],y=array[i+1],z=array[i+2];
+    lx=Math.min(lx,x);ly=Math.min(ly,y);lz=Math.min(lz,z);
+    hx=Math.max(hx,x);hy=Math.max(hy,y);hz=Math.max(hz,z);
+  }
+  bounds.center.set((lx+hx)*.5,(ly+hy)*.5,(lz+hz)*.5);
+  bounds.radius=.01+Math.hypot(hx-lx,hy-ly,hz-lz)*.5;
 }
 
 // All aerial marks share one indexed colour buffer. Thin strokes have three
@@ -173,11 +262,17 @@ class Facets {
   private readonly data:THREE.InterleavedBuffer;
   private readonly indices:THREE.BufferAttribute;
   private readonly max:number;
+  private readonly ground?:Ground;
+  private readonly supported?:Supported;
+  private readonly floors:Float32Array;
   count=0;
   n=0;
 
-  constructor(compact:boolean) {
+  constructor(compact:boolean,ground?:Ground,supported?:Supported) {
+    this.ground=ground;
+    this.supported=supported;
     this.max=compact?6144:10240;
+    this.floors=new Float32Array(this.max);
     this.data=new THREE.InterleavedBuffer(new Float32Array(this.max*7),7).setUsage(THREE.DynamicDrawUsage);
     this.indices=new THREE.BufferAttribute(new Uint16Array(this.max*4),1).setUsage(THREE.DynamicDrawUsage);
     this.mesh.name='action-facets';
@@ -190,23 +285,37 @@ class Facets {
 
   room(vertices:number) {return this.count+vertices<=this.max;}
 
-  vertex(x:number,y:number,z:number,c:THREE.Color,a:number) {
+  vertex(x:number,y:number,z:number,c:THREE.Color,a:number,absolute=false) {
     const v=this.data.array;
+    const floor=this.supported && !this.supported(x,z) ? NaN : this.ground?.(x,z)??0;
+    this.floors[this.count]=floor;
     let i=this.count++*7;
-    v[i++]=x;v[i++]=Math.max(.045,y);v[i++]=z;
+    const base=Number.isFinite(floor)?floor:0;
+    v[i++]=x;v[i++]=Math.max(base+.045,absolute?y:base+y);v[i++]=z;
     v[i++]=c.r;v[i++]=c.g;v[i++]=c.b;v[i]=clamp(a);
   }
 
+  private cliff(a:number,b:number) {
+    const rise=Math.abs(this.floors[a]-this.floors[b])-.2;
+    if(rise<=0)return false;
+    const v=this.data.array,dx=v[a*7]-v[b*7],dz=v[a*7+2]-v[b*7+2];
+    return rise*rise>2.25*(dx*dx+dz*dz);
+  }
+
   tri(a:number,b:number,c:number) {
+    if(this.ground || this.supported) {
+      const f=this.floors;
+      if(!Number.isFinite(f[a]+f[b]+f[c]) || this.cliff(a,b) || this.cliff(a,c) || this.cliff(b,c))return;
+    }
     const t=this.indices.array;
     t[this.n++]=a;t[this.n++]=b;t[this.n++]=c;
   }
 
-  stroke(x:number,y:number,z:number,wx:number,wy:number,wz:number,c:Ink,a:number,first:boolean) {
+  stroke(x:number,y:number,z:number,wx:number,wy:number,wz:number,c:Ink,a:number,first:boolean,absolute=false) {
     const i=this.count;
-    this.vertex(x-wx,y-wy,z-wz,c.shade,0);
-    this.vertex(x,y,z,c.light,a);
-    this.vertex(x+wx,y+wy,z+wz,c.body,a*.15);
+    this.vertex(x-wx,y-wy,z-wz,c.shade,0,absolute);
+    this.vertex(x,y,z,c.light,a,absolute);
+    this.vertex(x+wx,y+wy,z+wz,c.body,a*.15,absolute);
     if(!first) {
       this.tri(i-3,i,i-2);this.tri(i,i+1,i-2);
       this.tri(i-2,i+1,i-1);this.tri(i-1,i+1,i+2);
@@ -214,19 +323,19 @@ class Facets {
   }
 
   arc(x:number,z:number,r:number,y:number,start:number,sweep:number,width:number,rise:number,
-      c:Ink,a:number,n:number) {
+      c:Ink,a:number,n:number,absolute=false) {
     if(!this.room((n+1)*3)) return;
     const loop=Math.abs(sweep)>=TAU-.001;
     for(let i=0;i<=n;i++) {
       const t=i/n,theta=start+sweep*t,s=Math.sin(theta),co=Math.cos(theta);
       const taper=loop?1:Math.sin(t*Math.PI),w=width*taper;
-      this.stroke(x+s*r,y+rise*t,z+co*r,s*w,w*.38,co*w,c,a*taper,i===0);
+      this.stroke(x+s*r,y+rise*t,z+co*r,s*w,w*.38,co*w,c,a*taper,i===0,absolute);
     }
   }
 
   // Two faceted pyramids sharing an oblique girdle. Orient to the velocity
   // instead of billboarding, so the tip stays on the projectile in a pan.
-  crystal(x:number,y:number,z:number,dx:number,dy:number,dz:number,w:number,c:Ink,a:number) {
+  crystal(x:number,y:number,z:number,dx:number,dy:number,dz:number,w:number,c:Ink,a:number,absolute=false) {
     if(!this.room(6))return;
     const h=Math.hypot(dx,dz), length=Math.hypot(h,dy);
     if(length<1e-5)return;
@@ -234,12 +343,12 @@ class Facets {
     const mx=x+.42*dx,my=y+.42*dy,mz=z+.42*dz;
     const bx=sz*dy*w/length, by=h*w/length, bz=-sx*dy*w/length;
     const i=this.count;
-    this.vertex(x,y,z,c.shade,a*.44);
-    this.vertex(x+dx,y+dy,z+dz,c.light,a);
-    this.vertex(mx+sx*w,my,mz+sz*w,c.body,a*.74);
-    this.vertex(mx+bx,my+by,mz+bz,c.light,a);
-    this.vertex(mx-sx*w,my,mz-sz*w,c.body,a*.8);
-    this.vertex(mx-bx,my-by,mz-bz,c.shade,a*.53);
+    this.vertex(x,y,z,c.shade,a*.44,absolute);
+    this.vertex(x+dx,y+dy,z+dz,c.light,a,absolute);
+    this.vertex(mx+sx*w,my,mz+sz*w,c.body,a*.74,absolute);
+    this.vertex(mx+bx,my+by,mz+bz,c.light,a,absolute);
+    this.vertex(mx-sx*w,my,mz-sz*w,c.body,a*.8,absolute);
+    this.vertex(mx-bx,my-by,mz-bz,c.shade,a*.53,absolute);
     for(let j=0;j<4;j++) {
       const b=i+2+j,d=i+2+((j+1)&3);
       this.tri(i,b,d);this.tri(i+1,d,b);
@@ -247,15 +356,13 @@ class Facets {
   }
 
   flush() {
-    this.mesh.visible=this.n>0;
-    this.mesh.geometry.setDrawRange(0,this.n);
-    upload(this.data,this.count*7);
-    upload(this.indices,this.n);
+    submit(this.mesh,this.data,this.indices,this.count,this.n);
   }
 }
 
 type Kind=ActionEvent['kind']|'release';
 class Mark {
+  readonly source=new THREE.Vector3();
   kind:Kind='info';
   side:Side='player';
   move?:ActionMove;
@@ -263,12 +370,14 @@ class Mark {
   age=0; life=0;
 }
 class Forecast {
+  readonly source=new THREE.Vector3();
   move?:ActionMove;
   x=0;z=0;tx=0;tz=0;
   active=-1;
   left=0;
 }
 class Wake {
+  readonly source=new THREE.Vector3();
   bolt?:Bolt;
   x=0;z=0;
   seen=0;
@@ -276,27 +385,33 @@ class Wake {
 
 export class ActionEffects {
   readonly group=new THREE.Group();
-  private readonly fields=new Fields();
+  private readonly fields:Fields;
   private readonly facets:Facets;
   private readonly marks:Mark[];
   private readonly plans=[new Forecast(),new Forecast()];
   private readonly wakes=Array.from({length:MAX_BOLTS},()=>new Wake());
   private readonly compact:boolean;
   private readonly fighterHeight?:(side:Side)=>number;
+  private readonly ground?:Ground;
+  private readonly emitter?:Emitter;
   private reduced=false;
   private clock=0;
   private serial=0;
   private dead=false;
 
-  constructor(compact:boolean, fighterHeight?:(side:Side)=>number) {
+  constructor(compact:boolean, fighterHeight?:(side:Side)=>number,ground?:Ground,
+      supported?:Supported,emitter?:Emitter) {
     this.compact=compact;
     this.fighterHeight=fighterHeight;
-    this.facets=new Facets(compact);
+    this.ground=ground;
+    this.emitter=emitter;
+    this.fields=new Fields(compact,ground,supported);
+    this.facets=new Facets(compact,ground,supported);
     this.marks=Array.from({length:compact?16:24},()=>new Mark());
     this.group.name='action-effects';
     for(const mesh of [this.fields.mesh,this.facets.mesh]) {
       mesh.visible=false;
-      mesh.geometry.boundingSphere=safeRadius.clone();
+      mesh.geometry.boundingSphere=new THREE.Sphere();
       mesh.geometry.setDrawRange(0,0);
       mesh.raycast=()=>{};
       mesh.layers.enable(1);
@@ -337,10 +452,29 @@ export class ActionEffects {
     this.mark(e.kind,e.side,e.x,e.z,duration,e.move);
   }
 
-  private cast(cast:Cast) {
+  private floor(x:number,z:number) {
+    const y=this.ground?.(x,z)??0;
+    return Number.isFinite(y)?y:0;
+  }
+
+  private source(side:Side,body:Body,move:ActionMove,out:THREE.Vector3) {
+    if(this.emitter?.(side,out,move) && Number.isFinite(out.x+out.y+out.z))return;
+    const h=this.fighterHeight?.(side);
+    const chest=h && Number.isFinite(h) && h>0 ? h*.61:.9;
+    out.set(body.x,this.floor(body.x,body.z)+chest,body.z);
+  }
+
+  private cast(cast:Cast,source:THREE.Vector3) {
     const {move,side,x,z,tx,tz}=cast;
     const phase=move.windup>0?clamp(cast.elapsed/move.windup):1;
-    this.fields.add(side,move,x,z,tx,tz,phase);
+    this.fields.add(cast,tx,tz,phase,side==='player'?0:1);
+    // The hand or muzzle follows the pose. The warning underneath remains
+    // at the original locked aim, even during a running attack.
+    const tint=move.shape==='heal'?life:move.shape==='guard'?ward:elements[move.element];
+    const angle=Math.atan2(tx-source.x,tz-source.z);
+    const size=(move.id==='resonance' ? .185:.119)*(.64+.59*phase);
+    this.facets.crystal(source.x,source.y,source.z,Math.sin(angle)*size*2.1,size*.52,
+      Math.cos(angle)*size*2.1,size,tint,.68+.31*phase,true);
     if(move.id!=='resonance')return;
     const c=elements[move.element], spin=this.reduced?0:phase*2.2;
     for(let j=0;j<3;j++) {
@@ -356,36 +490,49 @@ export class ActionEffects {
     if(cast) {
       plan.move=cast.move;plan.x=cast.x;plan.z=cast.z;plan.tx=cast.tx;plan.tz=cast.tz;
       plan.left=cast.move.windup-cast.elapsed;plan.active=body.active;
-      this.cast(cast);
+      this.source(side,body,cast.move,plan.source);
+      this.cast(cast,plan.source);
     } else if(plan.move) {
       const m=plan.move;
       if(plan.active===body.active && body.recovery>0 && body.stun<=0 && plan.left<=dt+.021 &&
-          m.shape!=='bolt' && m.shape!=='guard' && m.shape!=='heal') {
+          m.shape!=='bolt' && m.shape!=='guard' && m.shape!=='heal' &&
+          (!this.ground || m.shape==='disk' || Math.hypot(plan.tx-plan.x,plan.tz-plan.z)>1e-8)) {
         const impact=this.mark('release',side,plan.x,plan.z,m.id==='resonance' ? .63:.34,m);
         impact.tx=plan.tx;impact.tz=plan.tz;
+        // A dash has already moved the caster to the far end on this tick.
+        if(m.shape==='dash')impact.source.copy(plan.source);
+        else this.source(side,body,m,impact.source);
       }
       plan.move=undefined;
     }
   }
 
-  private bolt(b:Bolt) {
+  private bolt(b:Bolt,body:Body) {
     if(!(b.remaining>0)) return;
     const speed=Math.hypot(b.vx,b.vz);
     if(!(speed>1e-6)) return;
     const {move,x,z}=b;
-    this.fields.add(b.side,move,x,z,x+b.vx*b.remaining,z+b.vz*b.remaining,0,true);
-    let w=this.wakes[0];
+    let slot=0;
     for(let i=0;i<MAX_BOLTS;i++) {
       const probe=this.wakes[i];
-      if(probe.bolt===b){w=probe;break;}
-      if(probe.seen<w.seen)w=probe;
+      if(probe.bolt===b){slot=i;break;}
+      if(probe.seen<this.wakes[slot].seen)slot=i;
     }
-    if(w.bolt!==b){w.bolt=b;w.x=x;w.z=z;}
+    this.fields.add(b,x+b.vx*b.remaining,z+b.vz*b.remaining,0,slot+2);
+    const w=this.wakes[slot];
+    if(w.bolt!==b) {
+      w.bolt=b;w.x=x;w.z=z;
+      this.source(b.side,body,move,w.source);
+    }
     w.seen=this.serial;
     const dx=b.vx/speed,dz=b.vz/speed;
     const n=this.compact?8:13, wind=move.element==='风',stone=move.element==='岩';
     const c=elements[move.element], width=Math.min(.32,move.radius*.36);
-    const tail=Math.min(this.reduced ? .56:speed*.135,.29+Math.hypot(x-w.x,z-w.z));
+    const distance=Math.hypot(x-w.x,z-w.z);
+    const limit=this.reduced ? .56:speed*.135;
+    const tail=Math.min(limit,.29+distance);
+    const link=1-clamp(distance/limit);
+    const start=w.source, altitude=start.y-this.floor(start.x,start.z);
     const twist=this.reduced?0:this.clock*9;
     const batch=this.facets;
     // The leading jewel stays above the centre of the hit disc, even on
@@ -398,9 +545,10 @@ export class ActionEffects {
         const spread=j*width*(.32+t*.75);
         const lateral=wind?spread*1.42:stone?spread:spread*Math.sin(angle);
         const h=wind?j*.12*Math.sin(t*Math.PI):stone?j*.08:spread*Math.cos(angle);
-        const size=width*(1-t)*.57;
-        batch.stroke(x-dx*tail*t-dz*lateral,.83+h,z-dz*tail*t+dx*lateral,
-          -dz*size,size*.73,dx*size,c,.87*(1-t*t),i===0);
+        const join=link*t, size=width*((1-t)*.57+join*.23);
+        const px=x-dx*tail*t-dz*lateral,pz=z-dz*tail*t+dx*lateral;
+        batch.stroke(px+(start.x-px)*join,(.83+h)*(1-join)+altitude*join,pz+(start.z-pz)*join,
+          -dz*size,size*.73,dx*size,c,.87*(1-t*t)+join*.48,i===0);
       }
     }
     if(!this.reduced)for(let i=0;i<(this.compact?3:6);i++) {
@@ -432,7 +580,7 @@ export class ActionEffects {
     }
   }
 
-  private status(body:Body, side:Side) {
+  private status(body:Body, side:Side, observer:Body) {
     const pet=body.team[body.active];
     if(!pet || pet.hp<=0)return;
     const radius=pet.boss?1.46:1.02;
@@ -442,16 +590,23 @@ export class ActionEffects {
       // Sample only while stunned, after the current rig has posed. The
       // fallback clears the 4.6 m projection plus a winged actor's lift.
       const height=this.fighterHeight?.(side) || (pet.boss ? 5.2 : 1.48);
-      const y=Math.max(1.12,height+.16), r=Math.min(1.08,.49+.12*height);
+      // On a giant, orbit the stagger indicator around the exposed front
+      // of its chest. A marker over its crown is outside a melee camera.
+      const span=Math.hypot(observer.x-body.x,observer.z-body.z);
+      const near=height>6 && body.hull && span>.01 ? body.hull : 0;
+      const face=near ? (near+1.55)/span : 0;
+      const cx=body.x+(observer.x-body.x)*face, cz=body.z+(observer.z-body.z)*face;
+      const y=this.floor(cx,cz)+(near?3.15:Math.max(1.12,height+.16));
+      const r=near ? .68 : Math.min(1.08,.49+.12*height);
       const size=Math.min(.53,.32+.044*height);
       for(let j=0;j<3;j++){
         const a=j*TAU/3+spin*2.1;
-        const x=body.x+Math.sin(a)*r,z=body.z+Math.cos(a)*r;
+        const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;
         // Tilt the long axis into the camera plane. A short transverse
         // facet keeps each star readable even when motion is disabled.
-        this.facets.crystal(x,y,z+size*.27,0,size*.82,-size*.54,size*.31,gold,.98);
-        this.facets.crystal(x-size*.45,y+size*.36,z,size*.9,0,0,size*.15,gold,.94);
-        this.facets.arc(body.x,body.z,r,y+.04,a-1.35,.98,.048,.035,gold,.82,this.compact?4:7);
+        this.facets.crystal(x,y,z+size*.27,0,size*.82,-size*.54,size*.31,gold,.98,true);
+        this.facets.crystal(x-size*.45,y+size*.36,z,size*.9,0,0,size*.15,gold,.94,true);
+        this.facets.arc(cx,cz,r,y+.04,a-1.35,.98,.048,.035,gold,.82,this.compact?4:7,true);
       }
     }
     if(body.invincible) this.facets.arc(body.x,body.z,radius,.13,0,TAU,.105,0,veil,.83,24);
@@ -521,6 +676,23 @@ export class ActionEffects {
     const g=this.facets, n=this.compact?20:32;
     const travel=this.reduced ? .7:ease(t);
     const dir=Math.atan2(m.tx-m.x,m.tz-m.z);
+    // A short taper joins the actual emitter to the crest. Keep its height
+    // relative to the path so a ridge cannot swallow the middle of a strike.
+    const src=m.source, disk=move.shape==='disk';
+    const span=move.shape==='arc'? .53+.47*travel:1;
+    const dx=m.x+(m.tx-m.x)*span-src.x, dz=m.z+(m.tz-m.z)*span-src.z;
+    const len=Math.hypot(dx,dz);
+    const steps=Math.max(3,Math.min(n,Math.ceil(len/.48)));
+    if(t<.56 && g.room(3*(steps+1))) {
+      const y=src.y-this.floor(src.x,src.z), end=disk ? .095:.48;
+      const glow=(1-t/.56)*(this.reduced ? .65:.94);
+      for(let i=0;i<=steps;i++) {
+        const u=i/steps, bell=Math.sin(Math.PI*u), w=(ultimate ? .14:.087)*(.55+bell);
+        const rise=disk?Math.min(1.35,len*.18):.17;
+        g.stroke(src.x+dx*u,y+(end-y)*u+rise*bell,src.z+dz*u,
+          Math.cos(dir)*w,w*.42,-Math.sin(dir)*w,c,glow,i===0);
+      }
+    }
     if(move.shape==='line'||move.shape==='dash') {
       this.dash(m,travel,a,c);
       if(ultimate) {
@@ -624,7 +796,8 @@ export class ActionEffects {
     this.reduced=reduced;
     this.clock=state.time;
     this.serial++;
-    this.fields.count=this.facets.count=this.facets.n=0;
+    this.fields.reset();
+    this.facets.count=this.facets.n=0;
     for(let i=0;i<this.marks.length;i++){
       const m=this.marks[i];
       if(m.age<m.life)m.age+=step;
@@ -632,9 +805,12 @@ export class ActionEffects {
     if(!state.result) {
       this.follow(state.player,'player',this.plans[0],step);
       this.follow(state.foe,'foe',this.plans[1],step);
-      for(let i=0;i<state.bolts.length && i<MAX_BOLTS;i++)this.bolt(state.bolts[i]);
-      this.status(state.player,'player');
-      this.status(state.foe,'foe');
+      for(let i=0;i<state.bolts.length && i<MAX_BOLTS;i++) {
+        const b=state.bolts[i];
+        this.bolt(b,state[b.side]);
+      }
+      this.status(state.player,'player',state.foe);
+      this.status(state.foe,'foe',state.player);
     } else {
       // A lethal strike clears both casts on the very same simulation tick.
       // Retain its outgoing crest, but never leave a danger field after play.
@@ -649,7 +825,7 @@ export class ActionEffects {
     }
     this.fields.flush();
     this.facets.flush();
-    this.group.visible=this.fields.count+this.facets.n>0;
+    this.group.visible=this.fields.n+this.facets.n>0;
   }
 
   dispose() {

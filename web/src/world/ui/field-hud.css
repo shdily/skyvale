@@ -197,7 +197,9 @@
     -webkit-tap-highlight-color:transparent;
     &:focus-visible { outline:2px solid #f4c878; outline-offset:-2px; }
   }
-  & :is(.world__companion-actions,.room-tools,.world__hud-actions,.adventure-controls) button:enabled:active .voyage-icon,
+  /* Keep the enamel paths at their native size while pressed. A one-pixel
+     key travel reuses the icon raster on the first sprint or dodge. */
+  & :is(.world__companion-actions,.room-tools,.world__hud-actions,.adventure-controls) button:enabled:active .voyage-icon { translate:0 1px; }
   & .field-pet:active .party-medallion { scale:.91; }
   & .world__key-hint { display:none; }
 

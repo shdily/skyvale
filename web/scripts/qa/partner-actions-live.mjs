@@ -547,16 +547,21 @@ async function selfTest(report) {
       const seat=group(avatar,'hd-attachment-socket_seat');
       const saddle=group(partner,hd?'hd-attachment-socket_saddle':'starter-saddle');
       saddle.position.y=hd?1:0;
+      const limb=hd?mesh.skeleton.bones[0]:group(partner,'starter-left-wing');
       hips.position.y=1.105;
       seat.position.set(0,1,.2);
       probe.watch({id,tier,action,uid:pet?.uid,shiny:!!pet?.shiny});
       for (const phase of [.04,.2,.35,.5,.65,.8,.94]) {
         original.__worldPerf={partnerId:still?null:id,partnerUid:pet?.uid??null,partnerShiny:!!pet?.shiny,
-          partnerAction:still?null:action,partnerAbility:still?null:action,partnerPhase:phase,
+          partnerAction:still||action==='flight'?null:action,partnerAbility:still?null:action,partnerPhase:phase,
+          x:phase*21,z:0,
           gliding:action==='flight',travellerVisible:true,companionVisible:true};
         const move=Math.min(1,Math.sin(phase*Math.PI)*1.55);
         if (action==='ride') partner.position.set(0,0,.2);
-        else if (action==='flight') partner.position.set(3.9+.05*move,.83,.70);
+        else if (action==='flight') {
+          partner.position.set(0,0,.2);
+          limb.rotation.x=.36*move;
+        }
         else if (still) partner.position.set(2.05,0,.45);
         else partner.position.set((pet?1.6:1)-.5*move,0,.2);
         if (fault==='wrong-side') partner.position.x-=1.35;
@@ -573,7 +578,7 @@ async function selfTest(report) {
         const gap=fault==='far'?.045:action==='feed'?.009:.004;
         forearm.position.copy(aim).add(new T.Vector3(0,.4,.04+gap));
         if (hd) right.position.set(-.25+.12*move,1,0);
-        else left.position.copy(aim).add(new T.Vector3(0,0,.04+gap));
+        else left.position.copy(aim).add(new T.Vector3(action==='flight'?.11*move:0,0,.04+gap));
         if (fault==='stale') point.z+=.000002;
         if (fault==='outside') point.x+=.30;
         if (fault!=='absent') partner.userData.partnerContact={target:mesh.uuid,point,
@@ -611,6 +616,14 @@ async function selfTest(report) {
       reject(()=>gate({...clean,actions:actions.filter((_,i)=>i!==2)}));
       reject(()=>gate({...clean,actions:actions.map(c=>c.action==='rest'?{...c,scale:.55}:c)}));
       reject(()=>gate({...clean,actions:actions.map(c=>c.action==='flight'?{...c,scale:.74}:c)}));
+      for (const breakRide of [
+        f=>{f.mount.fill(0);},f=>{f.seat[1]=.6;},f=>{f.gliding=false;},
+        f=>{f.pet[0]=2;},f=>{f.distance=1;},f=>{f.landing=true;},
+      ]) {
+        const unmounted=structuredClone(script.find(c=>c.action==='flight'));
+        unmounted.frames.forEach(breakRide);
+        reject(()=>reviewCue(unmounted));
+      }
       const warped=structuredClone(script[1]);
       warped.frames[2].axes[1]*=.99;
       reject(()=>reviewCue(warped));

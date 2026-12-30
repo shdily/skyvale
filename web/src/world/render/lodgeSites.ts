@@ -206,10 +206,19 @@ export function lodgeShelterShader() {
   const within=(a:LodgeSite)=>{
     const relative='(p.xz-vec2('+f(a.x)+','+f(a.z)+'))';
     const local=a.lake?'mat2('+[a.c,a.s,-a.s,a.c].map(f).join(',')+')*'+relative:relative;
-    return 'if(p.y<'+f(a.top+.08)+'&&all(lessThan(abs('+local+'),vec2('+f(a.half+.3)+','+f(a.d+.28)+'))))return true;';
+    return '(p.y<'+f(a.top+.08)+'&&all(lessThan(abs('+local+'),vec2('+f(a.half+.3)+','+f(a.d+.28)+'))))';
   };
   const rows=Object.entries(ADVENTURE_CAMPS).map(([id,camp])=>
-    'if(abs(p.x-('+f(camp.x)+'))<31.){'+CAMP_HOMES.filter(a=>a.sector===id).map(within).join('\n')+'}');
-  return 'bool underLodge(vec3 p){if(p.z< -110.){'+within(LAKE_HOME)+'}else if(p.z> -5.&&p.z<35.){'
-    +rows.join('\n')+'}return false;}';
+    'if(!sheltered && abs(p.x-('+f(camp.x)+'))<31.) sheltered='+
+      (CAMP_HOMES.filter(a=>a.sector===id).map(within).join(' || ') || 'false')+';');
+  return `
+    bool underLodge(vec3 p) {
+      bool sheltered = false;
+      if (p.z < -110.) {
+        sheltered = ${within(LAKE_HOME)};
+      } else if (p.z > -5. && p.z < 35.) {
+        ${rows.join('\n')}
+      }
+      return sheltered;
+    }`;
 }

@@ -51,7 +51,8 @@ class ProgramPage extends THREE.Scene {
  * Restore the target before yielding control back to a live render loop. */
 export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camera, world: THREE.Scene,
                               target: THREE.WebGLRenderTarget | null, root: THREE.Object3D = world,
-                              onDrawable?: (node: THREE.Object3D, visible: boolean) => void) {
+                              onDrawable?: (node: THREE.Object3D, visible: boolean) => void,
+                              programOwner?: THREE.Mesh) {
   const page = new ProgramPage();
   page.fog = world.fog;
   page.background = world.background;
@@ -62,7 +63,7 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
   const meshes: THREE.Object3D[] = [];
   const stack: THREE.Object3D[] = [];
   const visible: boolean[] = [];
-  let crown: THREE.Mesh | undefined;
+  const casterPrograms = new Map<string, THREE.Mesh>();
   let visits = 0;
   function* collect(start: THREE.Object3D, gatherMeshes: boolean) {
     stack.push(start);
@@ -76,12 +77,16 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
         // Materials may be shared across thousands of independent geometries.
         onDrawable?.(node,lit);
         if (include(node, seen)) meshes.push(node);
-        // The elder trees use ordinary meshes, unlike the instanced grove
-        // casters prepared by prepareShadows. Keep just one real owner so
-        // the tiny PCF draw can find its linked program by material identity.
-        if (!crown && root === world && node.castShadow && node.constructor === THREE.Mesh &&
-            node.customDepthMaterial instanceof THREE.MeshDepthMaterial &&
-            node.customDepthMaterial.customProgramCacheKey() === 'painterly-crown-depth') crown = node;
+        // The elder trees and the flocks have ordinary mesh casters with
+        // custom vertices. Birds may first become visible far from spawn.
+        // Their PCF programs need the original depth material, without fog.
+        if (root === world && node.castShadow && node.constructor === THREE.Mesh &&
+            node.customDepthMaterial instanceof THREE.MeshDepthMaterial) {
+          const key = node.customDepthMaterial.customProgramCacheKey();
+          if ((key === 'painterly-crown-depth' || key === 'cliff-flock-depth') && !casterPrograms.has(key)) {
+            casterPrograms.set(key, new THREE.Mesh(node.geometry,node.customDepthMaterial));
+          }
+        }
       }
       if (lit || gatherMeshes) {
         for (let j = node.children.length - 1; j >= 0; j--) {
@@ -107,12 +112,12 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
   yield* collect(world, world === root);
   if (root !== world) yield* collect(root, true);
   else if (renderer.shadowMap?.enabled && page.lights.some(light => light.castShadow && camera.layers.test(light.layers))) {
-    if (crown?.customDepthMaterial && renderer.shadowMap.type === THREE.PCFShadowMap) {
+    if (casterPrograms.size && renderer.shadowMap.type === THREE.PCFShadowMap) {
       // ShadowMap passes a null scene. Use the same lights without carrying
       // over HDR fog or environment. The world keeps both resource lifetimes.
       const shadow = new ProgramPage();
       shadow.lights.push(...page.lights);
-      shadow.drawables.push(new THREE.Mesh(crown.geometry,crown.customDepthMaterial));
+      shadow.drawables.push(...casterPrograms.values());
       compile(shadow);
       yield;
     }
@@ -124,6 +129,7 @@ export function* compilePages(renderer: THREE.WebGLRenderer, camera: THREE.Camer
     renderer.compile(new THREE.Object3D(), camera, world);
     yield;
   }
+  if (programOwner) meshes.push(programOwner);
   for (let i = 0; i < meshes.length;) {
     const end = Math.min(i + 3, meshes.length);
     while (i < end) page.drawables.push(meshes[i++]);

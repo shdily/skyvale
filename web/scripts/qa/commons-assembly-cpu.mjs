@@ -28,6 +28,7 @@ registerHooks({
   },
 });
 const { AdventureCommons } = await import('@/world/render/AdventureCommons');
+const { CampPaving } = await import('@/world/render/CampPaving');
 const { sampleContinentHeight } = await import('@/world/render/macroTerrain');
 const { ADVENTURE_CAMPS } = await import('@/world/render/adventureLocations');
 const { CAMP_HOMES, LANDING } = await import('@/world/render/lodgeSites');
@@ -124,11 +125,49 @@ const originals = [
   '432f8b70c35b6599378960c56dd3b59908249204cc199e502339c7abee374fda',
   '02654372566664dd9035808ce206315ce73d0129309581b373ee88814ff56458',
 ];
-const current = [
+const beforeRims = [
   '75b6ae65caa4b9e2064629730e51ace160bb9abc8a0f79c8a9d73df77a889672',
   '7fc6747a5ab582547ec131a8a4527d2d4879d5a11664fc2b700d6d76cb353d7d',
 ];
+const beforeWindows = [
+  'fd6f01792324dcfa2008c6ccb41245d24fcacee4e00cb59314e25078cf81c9ad',
+  '677f2b2e5bfb44684e365d80f8b677430ded0e032e9b25f4f7b2b18674f842cd',
+];
+const current = [
+  '66f34f70a8c4ed5065708322cdd5c97afe33f14bee58660ab712ddb6a71fdf50',
+  '2ac5523033e1d6ad738833e2a83a44db9989245ab5da7e5520bab97d1989e925',
+];
 const walkways = '36e3b94f695a39f2d68273d9672ba73de54ebc6d3d35972510d76fc3b7616b09';
+
+// Select the standard window on the same nursery, at its original site.
+// The shared source of the three boxes is still used by the other lodges.
+function plainWindows(compact) {
+  const index = CAMP_HOMES.findIndex(home => home.id === 'sector-start-nest');
+  assert.ok(index >= 0);
+  const site = CAMP_HOMES[index];
+  CAMP_HOMES[index] = { ...site, id: 'plain-window-reference' };
+  try { return new AdventureCommons(sampleContinentHeight, compact); }
+  finally { CAMP_HOMES[index] = site; }
+}
+
+// Restore only the two side rings between the four sole and four table
+// triangles. Every original UV, cap and measured foot height stays live.
+function untreatedCamp(compact) {
+  const lay = CampPaving.prototype.lay;
+  let count = 0;
+  CampPaving.prototype.lay = function (slab, top) {
+    const sides = ['position', 'normal', 'color'].map(key => slab.attributes[key].array.subarray(12*3, 84*3));
+    const original = sides.map(a => a.slice());
+    lay.call(this, slab, top);
+    sides.forEach((a, i) => a.set(original[i]));
+    count++;
+  };
+  try {
+    const camp = plainWindows(compact);
+    assert.equal(count, 3 * 51);
+    return camp;
+  } finally { CampPaving.prototype.lay = lay; }
+}
 
 // Only the core height changes. All dressed courses, UVs along the long
 // axis, pigments, normals, plan and index data retain their original bytes.
@@ -313,9 +352,17 @@ for (const compact of [false, true]) {
   const mode = Number(compact);
   assert.equal(data.hash, current[mode]);
   assert.equal(data.lane, walkways);
-  const { prior, anchors } = beforeFootings(instance);
-  assert.deepEqual(prior, { ...data, hash: originals[mode] });
-  rejectDrift(instance, anchors[0], originals[mode]);
+  const plain = plainWindows(compact);
+  try { assert.deepEqual(signature(plain), { ...data, hash: beforeWindows[mode] }); }
+  finally { plain.dispose(); }
+  const untreated = untreatedCamp(compact);
+  try {
+    assert.deepEqual(signature(untreated), { ...data, hash: beforeRims[mode] });
+    const { prior, anchors } = beforeFootings(untreated);
+    assert.deepEqual(prior, { ...data, hash: originals[mode] });
+    rejectDrift(untreated, anchors[0], originals[mode]);
+    assert.deepEqual(signature(untreated), { ...data, hash: beforeRims[mode] });
+  } finally { untreated.dispose(); }
   assert.deepEqual(signature(instance), data);
   const sync = new AdventureCommons(sampleContinentHeight, compact);
   assert.deepEqual(signature(sync), data);
@@ -336,6 +383,6 @@ const end = report[0].cold.steps - 1;
 const stops = [0, 1, 9, 30, 180, .17 * end, .27 * end, .42 * end, .96 * end, .99 * end, end];
 const checks = stops.map(stop => cancellation(Math.floor(stop)));
 checks.push(cancellation(0, 14));
-console.log(JSON.stringify({ status: 'PASS', report, historical: 2, rejectedChanges: 8,
+console.log(JSON.stringify({ status: 'PASS', report, historical: 6, rejectedChanges: 8,
   cancellations: checks.length - 1, injectedErrors: 1,
   releases: checks.reduce((sum, c) => sum + c.releases, 0) }));

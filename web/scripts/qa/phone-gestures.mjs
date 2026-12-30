@@ -11,14 +11,18 @@ globalThis.window=new EventTarget();
 const report=[];
 try{
   const {GroundTravelController}=await vite.ssrLoadModule('/world/render/GroundTravelController.ts');
+  const {watchPlayInput}=await vite.ssrLoadModule('/world/ui/playInput.ts');
+  const orientation=new EventTarget();
+  window.matchMedia=()=>orientation;
+  globalThis.document=new EventTarget();
   for(const reduceMotion of [false,true]){
     const captures=new Set();
-    let rejected,revoked;
+    let rejected,revoked,silent;
     const canvas=Object.assign(new EventTarget(),{
       hasPointerCapture:id=>captures.has(id),
       setPointerCapture(id){
         if(id===rejected)throw new DOMException('Touch ended','NotFoundError');
-        captures.add(id);
+        if(id!==silent)captures.add(id);
       },
       releasePointerCapture(id){
         captures.delete(id);
@@ -47,6 +51,7 @@ try{
         assert(actor.zoom>=5.2&&actor.zoom<selected);
         fire('pointermove',2,515);
         assert(Math.abs(actor.zoom-selected)<1e-6);
+        if(end==='lostpointercapture')captures.delete(first);
         fire(end,first);
         fire('pointermove',3-first,first===1?515:315);
         assert.equal(actor.orbitYaw,origin);
@@ -97,6 +102,109 @@ try{
       assert(!captures.size);
     }
     rejected=undefined;
+    // Some WebViews silently ignore capture once the finger has left.
+    // Without a terminal event, the very next touch must still start a pan.
+    for(silent of [3,4]){
+      fire('pointerdown',3,80);
+      if(silent===4) {
+        fire('pointerdown',4,370);
+        assert.equal(actor.pointer,3);
+        assert.equal(actor.pinch,null);
+        fire('pointerup',3);
+      }
+      assert.equal(actor.pointer,null);
+      fire('pointerdown',8,210);
+      assert.equal(actor.pointer,8);
+      assert.equal(actor.pinch,null);
+      assert(captures.has(8));
+      fire('pointerup',8);
+      assert(!captures.size);
+    }
+    silent=undefined;
+    // The WebView can silently drop a drag, then reuse its id with implicit
+    // capture already active. A late loss belongs to the previous gesture.
+    actor.setMoveInput(0,1);
+    for(const next of [5,6]){
+      fire('pointerdown',5,300);
+      fire('pointermove',5,200);
+      captures.clear();
+      const yaw=actor.orbitYaw;
+      if(next===5)captures.add(next);
+      fire('pointerdown',next,500);
+      fire('pointermove',next,450);
+      assert.ok(Math.abs(actor.orbitYaw-yaw-.2)<1e-6,'new drag used stale coordinates or became a pinch');
+      fire('lostpointercapture',5);
+      fire('pointermove',next,400);
+      assert.ok(Math.abs(actor.orbitYaw-yaw-.4)<1e-6,'late loss cancelled a new drag');
+      assert.equal(actor.zoom,selected);
+      assert.equal(actor.touchMove.y,1);
+      fire('pointerup',next);
+      assert(!captures.size);
+    }
+    // Either pinch contact can disappear between consecutive move events.
+    // Only the surviving finger may turn, starting from its latest point.
+    for(const lost of [1,2]){
+      fire('pointerdown',1,300);
+      fire('pointerdown',2,500);
+      fire('pointermove',1,320);
+      fire('pointermove',2,520);
+      const yaw=actor.orbitYaw,zoom=actor.zoom;
+      fire('pointerdown',3,680);
+      fire('pointermove',3,390);
+      assert(!captures.has(3));
+      captures.delete(lost);
+      if(lost===1)fire('pointermove',lost,720);
+      assert.equal(actor.orbitYaw,yaw);
+      assert.equal(actor.zoom,zoom,'revoked touch still changed zoom');
+      fire('pointermove',3-lost,lost===1?420:220);
+      assert.ok(Math.abs(actor.orbitYaw-yaw-.4)<1e-6);
+      assert.equal(actor.zoom,zoom);
+      assert.equal(actor.touchMove.y,1);
+      fire('pointerup',3-lost);
+      assert(!captures.size);
+    }
+    // WorldPage also sees contacts that end on the HUD or start a new
+    // action there. They must not leave a phantom pinch on the canvas.
+    const stop=watchPlayInput(()=>actor.releaseControls(),id=>actor.syncPointerCapture(id));
+    const outside=(type,pointerId)=>window.dispatchEvent(Object.assign(new Event(type),{pointerId}));
+    const begin=(id,x)=>{outside('pointerdown',id);fire('pointerdown',id,x);};
+    const end=id=>{fire('pointerup',id);outside('pointerup',id);};
+    begin(21,300);
+    begin(22,500);
+    outside('pointerdown',31);
+    outside('pointerup',31);
+    assert.equal(actor.pointer,21);
+    assert.equal(actor.pinch?.id,22);
+    end(21);
+    const yaw=actor.orbitYaw;
+    fire('pointermove',22,470);
+    assert.ok(Math.abs(actor.orbitYaw-yaw-.12)<1e-6,'normal release interrupted the other thumb');
+    end(22);
+    assert(!captures.size);
+    for(const type of ['pointerdown','pointerup','pointercancel']){
+      begin(21,300);
+      begin(22,500);
+      captures.clear();
+      outside(type,type==='pointerdown'?31:21);
+      assert.equal(actor.pointer,null,'stale camera finger after '+type+' outside canvas');
+      assert.equal(actor.pinch,null);
+      assert.equal(actor.touchMove.y,1);
+    }
+    for(const interrupt of ['orientationchange','visibilitychange','change']){
+      actor.setMoveInput(0,1);
+      begin(21,300);
+      begin(22,500);
+      document.hidden=interrupt==='visibilitychange';
+      const target=document.hidden?document:interrupt==='change'?orientation:window;
+      target.dispatchEvent(new Event(interrupt));
+      document.hidden=false;
+      assert(!captures.size);
+      assert.equal(actor.touchMove.lengthSq(),0);
+      assert.equal(actor.pointer,null);
+      assert.equal(actor.pinch,null);
+    }
+    stop();
+    actor.placeAt(-22.35,40.5,origin);
     fire('pointerdown',12,518);fire('pointermove',12,435);
     assert(Math.abs(actor.orbitYaw-origin)>.2);
     fire('pointerup',12);
@@ -155,7 +263,8 @@ try{
       assert.ok(Math.abs(actor.tilt-(pan?pitch:.14))<1e-5);
     }
     actor.dispose();
-    report.push({reduceMotion,selected,gestures:8,blur:true,pagehide:true,captureFailures:2,revocations:4,restore:true,stepRange});
+    report.push({reduceMotion,selected,gestures:8,blur:true,pagehide:true,captureFailures:4,revocations:4,
+      dragRestarts:2,pinchRecoveries:2,outsideReleases:3,displayInterruptions:3,restore:true,stepRange});
   }
   console.log(report);
 }finally{

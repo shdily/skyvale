@@ -32,7 +32,8 @@ Date.now=()=>clock;
 try {
   const save=await load('app/appSave');
   const game=await load('app/gameState');
-  const { listShop,buyItem,listSellable,sellItem,isProtectedItem,listFullStacks,sellFromFullStack,useItemInBattle }=
+  const { listShop,buyItem,listSellable,sellItem,isProtectedItem,listFullStacks,sellFromFullStack,useItemInBattle,
+    refillPlaytestSupplies }=
     await load('world/state/inventory');
   const { listItems,itemById,ITEM_STACK_MAX,countItem,STATUS_LABELS }=await load('world/state/items');
   const { FORAGE_SITES:sites }=await load('world/graph/forageSites');
@@ -103,7 +104,8 @@ try {
   const quoted=menu().recipes.find(row=>row.id==='heal-mid');
   quoted.needs[0].count=0;
   quoted.fee=0;
-  reject(()=>craftItem(quoted.id));
+  if (demo) assert.ok(craftItem(quoted.id).ok);
+  else reject(()=>craftItem(quoted.id));
   assert.equal(menu().recipes.find(row=>row.id===quoted.id).needs[0].count,2);
   for (const count of [0,-1,1.3,NaN,Infinity,100,Number.MAX_SAFE_INTEGER+1]) {
     reject(()=>buyItem('shop-herbs','mistleaf',count));
@@ -128,8 +130,37 @@ try {
     reject(()=>sellFromFullStack(id,1));
   }
   assert.deepEqual(sellFromFullStack('dust-exp',10),{ok:true,earned:demo?0:100,remaining:89});
-  reject(()=>buyItem('shop-herbs','mistleaf',1));
-  if (!demo) {
+  if (demo) {
+    const before=writes;
+    const full=buyItem('shop-herbs','mistleaf',1);
+    assert.ok(full.ok && full.received===0);
+    assert.ok(craftItem('heal-low').ok);
+    assert.ok(refillPlaytestSupplies().ok);
+    assert.equal(writes,before,'full stacks must not cause repeated writes');
+    assert.equal(held('mistleaf'),ITEM_STACK_MAX);
+    seed({'heal-low':99,'heal-high':55,'pattern-rock':2,'skill-shard':1});
+    const old=structuredClone(raw()),updates=writes;
+    assert.ok(refillPlaytestSupplies().ok);
+    assert.equal(writes,updates+1,'refill must be a single transaction');
+    const expected={...all(30),'heal-low':99,'heal-high':55};
+    assert.deepEqual(raw(),{...old,inventory:expected},'nothing outside inventory may change');
+    assert.ok(refillPlaytestSupplies().ok);
+    assert.equal(writes,updates+1,'refill must be idempotent');
+    await reload();
+    assert.deepEqual(raw().inventory,expected);
+    for (const id of ['sky-plume','sea-tear','dragon-scale','pattern-rock','dust-exp','skill-shard']) {
+      assert.equal(held(id),30,id);
+    }
+    for (const {shop,listings} of listShop()) for (const {item,owned} of listings) {
+      const claim=buyItem(shop.id,item.id,99,owned);
+      assert.ok(claim.ok);
+      assert.equal(held(item.id),Math.max(owned,89));
+      assert.equal(claim.received,held(item.id)-owned);
+      assert.equal(raw().cores,0);
+    }
+  } else {
+    reject(()=>refillPlaytestSupplies());
+    reject(()=>buyItem('shop-herbs','mistleaf',1));
     seed({mistleaf:4},0);
     reject(()=>buyItem('shop-herbs','mistleaf'));
     seed(all(99),Number.MAX_SAFE_INTEGER);
@@ -142,46 +173,75 @@ try {
   assert.equal(sites.length,49);
   assert.equal(new Set(sites.map(s=>s.id)).size,sites.length);
   const first=sites.find(s=>s.id==='forage-harbor-01');
-  seed({[first.itemId]:100-first.count});
-  reject(()=>gatherHerb(first.id));
-  assert.ok(!menu().gathered.includes(first.id));
-  seed({[first.itemId]:99-first.count});
-  assert.ok(gatherHerb(first.id).ok);
-  assert.equal(held(first.itemId),99);
-  seed();
-  for (const site of sites.slice(0,4)) assert.ok(gatherHerb(site.id).ok);
-  const starter=menu();
-  assert.equal(starter.recipes.filter(r=>!r.reputation).length,8);
-  assert.ok(craftItem('heal-low',1,0).ok);
-  const stale=starter.orders[0];
-  stale.needs.length=0;
-  stale.cores=Number.MAX_SAFE_INTEGER;
-  const current=menu().orders[0];
-  assert.ok(current.needs.length>0);
-  assert.ok(fulfillOrder(starter.orders[0].id).ok);
-  assert.equal(raw().cores,current.cores);
-  assert.equal(menu().reputation,1);
-  seed();
-  for (const site of sites) {
-    const before=held(site.itemId);
-    assert.ok(gatherHerb(site.id).ok,site.id);
-    assert.equal(held(site.itemId),before+site.count);
-    reject(()=>gatherHerb(site.id));
+  if (demo) {
+    seed();
+    for (const site of sites) {
+      const before=held(site.itemId);
+      assert.ok(gatherHerb(site.id).ok,site.id);
+      assert.ok(gatherHerb(site.id).ok,site.id);
+      assert.equal(held(site.itemId),Math.min(89,before+site.count*2));
+    }
+    await reload();
+    assert.deepEqual(raw().trade,readTradeLedger());
+    assert.deepEqual(menu().gathered,[]);
+    seed({[first.itemId]:99});
+    const before=writes;
+    assert.ok(gatherHerb(first.id).ok);
+    assert.equal(held(first.itemId),99);
+    assert.equal(writes,before);
+    seed({[first.itemId]:88});
+    const stamp=menu().orders[0].id;
+    save.writeSaveRecord('game',{...raw(),trade:{...readTradeLedger(),gathered:[first.id],completed:[stamp]}});
+    game.refreshGameState();
+    assert.equal(menu().gathered.length,0);
+    assert.ok(gatherHerb(first.id).ok);
+    assert.equal(held(first.itemId),89);
+    const record=structuredClone(raw());
+    assert.ok(fulfillOrder(stamp).ok);
+    assert.ok(fulfillOrder(stamp).ok);
+    assert.deepEqual(raw(),record);
+  } else {
+    seed({[first.itemId]:100-first.count});
+    reject(()=>gatherHerb(first.id));
+    assert.ok(!menu().gathered.includes(first.id));
+    seed({[first.itemId]:99-first.count});
+    assert.ok(gatherHerb(first.id).ok);
+    assert.equal(held(first.itemId),99);
+    seed();
+    for (const site of sites.slice(0,4)) assert.ok(gatherHerb(site.id).ok);
+    const starter=menu();
+    assert.equal(starter.recipes.filter(r=>!r.reputation).length,8);
+    assert.ok(craftItem('heal-low',1,0).ok);
+    const stale=starter.orders[0];
+    stale.needs.length=0;
+    stale.cores=Number.MAX_SAFE_INTEGER;
+    const current=menu().orders[0];
+    assert.ok(current.needs.length>0);
+    assert.ok(fulfillOrder(starter.orders[0].id).ok);
+    assert.equal(raw().cores,current.cores);
+    assert.equal(menu().reputation,1);
+    seed();
+    for (const site of sites) {
+      const before=held(site.itemId);
+      assert.ok(gatherHerb(site.id).ok,site.id);
+      assert.equal(held(site.itemId),before+site.count);
+      reject(()=>gatherHerb(site.id));
+    }
+    await reload();
+    assert.equal(menu().gathered.length,49);
+    const leapStart=clock;
+    clock+=1000;
+    assert.equal(menu().day,'2028-02-29');
+    assert.equal(menu().gathered.length,0);
+    assert.ok(gatherHerb(first.id).ok);
+    clock+=86400000;
+    assert.equal(menu().day,'2028-03-01');
+    assert.ok(gatherHerb(first.id).ok);
+    await reload();
+    clock=leapStart;
+    assert.equal(menu().gathered.length,49);
+    reject(()=>gatherHerb(first.id));
   }
-  await reload();
-  assert.equal(menu().gathered.length,49);
-  const leapStart=clock;
-  clock+=1000;
-  assert.equal(menu().day,'2028-02-29');
-  assert.equal(menu().gathered.length,0);
-  assert.ok(gatherHerb(first.id).ok);
-  clock+=86400000;
-  assert.equal(menu().day,'2028-03-01');
-  assert.ok(gatherHerb(first.id).ok);
-  await reload();
-  clock=leapStart;
-  assert.equal(menu().gathered.length,49);
-  reject(()=>gatherHerb(first.id));
   const malformed=readTradeLedger({day:todayKey(),reputation:-1,gathered:[first.id,first.id,'bad'],
     completed:['bad'],past:{unknown:{'2028-02':1},[first.id]:{'2028-13':3,'2028-02':2**30}}});
   assert.deepEqual(malformed,{day:todayKey(),reputation:0,gathered:[first.id],completed:[]});
@@ -192,7 +252,7 @@ try {
   for (let d=0;d<60;d++,clock+=86400000) {
     const a=menu(),b=menu();
     assert.deepEqual(a.orders,b.orders);
-    assert.deepEqual(a.orders.map(o=>o.reputation),[1,2,3]);
+    assert.deepEqual(a.orders.map(o=>o.reputation),demo?[0,0,0]:[1,2,3]);
     calendar.add(a.orders.map(o=>o.title).join('/'));
     for (const order of a.orders) {
       assert.ok(order.ready && !order.done && order.story.length>12);
@@ -216,17 +276,25 @@ try {
       const inv={...raw().inventory};
       assert.ok(fulfillOrder(o.id).ok);
       earned+=o.cores;
-      for (const n of o.needs) assert.equal(held(n.itemId),inv[n.itemId]-n.count);
-      reject(()=>fulfillOrder(o.id));
+      if (demo) {
+        assert.ok(fulfillOrder(o.id).ok);
+        assert.deepEqual(raw().inventory,inv);
+      } else {
+        for (const n of o.needs) assert.equal(held(n.itemId),inv[n.itemId]-n.count);
+        reject(()=>fulfillOrder(o.id));
+      }
     }
     await reload();
-    assert.equal(menu().reputation,6*(d+1));
+    assert.equal(menu().reputation,demo?0:6*(d+1));
     assert.equal(raw().cores,earned);
-    assert.ok(menu().orders.every(o=>o.done && !o.ready));
+    assert.ok(menu().orders.every(o=>demo ? !o.done && o.ready : o.done && !o.ready));
   }
   clock=Date.parse('2028-12-31T15:59:59Z');
-  for (const o of firstDay) reject(()=>fulfillOrder(o.id));
-  assert.equal(menu().reputation,18);
+  for (const o of firstDay) {
+    if (demo) assert.ok(fulfillOrder(o.id).ok);
+    else reject(()=>fulfillOrder(o.id));
+  }
+  assert.equal(menu().reputation,demo?0:18);
   const futureRaw=readTradeLedger({day:'2099-03-01',gathered:[first.id],completed:['2099-03-01:local'],reputation:3});
   assert.equal(futureRaw.gathered.length,0);
   const future=readTradeLedger(futureRaw,'2099-03-01');
@@ -241,6 +309,25 @@ try {
     const marketCost=r.needs.reduce((sum,n)=>sum+prices.get(n.itemId)*n.count,r.fee);
     const price=prices.get(r.itemId)*r.count;
     assert.ok(price>marketCost && (demo||marketCost>price/2),r.id+' craft and resell');
+    if (demo) {
+      seed();
+      const free=menu().recipes.find(row=>row.id===r.id);
+      assert.deepEqual([free.fee,free.reputation,free.reason,free.max],[0,0,undefined,99]);
+      assert.ok(craftItem(r.id,2,0).ok);
+      reject(()=>craftItem(r.id,2,0));
+      assert.deepEqual(raw().inventory,{[r.itemId]:2*r.count});
+      assert.equal(raw().cores,0);
+      seed({...materials,[r.itemId]:88});
+      assert.ok(craftItem(r.id,99).ok);
+      assert.deepEqual(raw().inventory,{...materials,[r.itemId]:89});
+      assert.equal(raw().cores,0);
+      seed({[r.itemId]:99});
+      const before=writes;
+      assert.ok(craftItem(r.id,99).ok);
+      assert.equal(held(r.itemId),99);
+      assert.equal(writes,before);
+      continue;
+    }
     if (r.reputation) {
       seed(materials,100,r.reputation-1);
       reject(()=>craftItem(r.id));

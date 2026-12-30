@@ -1,5 +1,6 @@
+import { FlightSeat } from './FlightSeat';
 import * as THREE from 'three';
-import { CompanionRoam, type CompanionRange } from './CompanionRoam';
+import { CompanionRoam, CompanionStride, type CompanionRange } from './CompanionRoam';
 import { companionSweepClear } from './companionSpace';
 import type { PartnerAction } from './partnerActions';
 import { PartnerReactions } from './partnerReactions';
@@ -33,6 +34,7 @@ const WING_HINGE_AXIS = new THREE.Vector3(0, 0, 1);
 /** Animated field and shoulder familiar, with visual differences by species and evolution stage. */
 export class ModelCompanion {
   readonly roam = new CompanionRoam();
+  private readonly stride = new CompanionStride();
   readonly group = new THREE.Group();
   private readonly wings: { mesh: THREE.Mesh; side: number; beat: number }[] = [];
   private readonly eyes: THREE.Mesh[] = [];
@@ -58,6 +60,12 @@ export class ModelCompanion {
   private checkedFlank?: 'field' | 'paused';
 
   get hd(): HdHandle | undefined { return this.actor?.handle; }
+  private readonly seat = new FlightSeat();
+
+  seatForFlight(reduced:boolean):number {
+    return this.seat.place(this.group,this.hd,this.body.height,
+      reduced ? 0 : this.bank,reduced ? 0 : .034*Math.sin(this.wingPhase-.57));
+  }
   get partnerAction() { return this.response.action; }
   get partnerPhase() { return this.response.progress; }
 
@@ -139,6 +147,7 @@ export class ModelCompanion {
     this.wings.length = this.eyes.length = 0;
     this.tail = undefined;
     this.roam.reset();
+    this.stride.reset();
     this.haloRing.clear();
     if (!pet || pet.id === 'foundation') return;
 
@@ -294,7 +303,7 @@ export class ModelCompanion {
 
   update(dt: number, flying: boolean, reducedMotion: boolean, phoneEscort = false,
     range?: CompanionRange, speed = 0, surface?: Surface, immersion = 0, held?: {x:number;z:number}): void {
-    if (this.disposed || !this.group.visible) {this.roam.reset(); this.response.reset(); return;}
+    if (this.disposed || !this.group.visible) {this.roam.reset(); this.stride.reset(); this.response.reset(); return;}
     this.response.restore();
     // Formation changes still need travel time with ornamental motion off.
     // A zero-time call explicitly places the initial pose for portraits.
@@ -311,7 +320,7 @@ export class ModelCompanion {
       this.wingPhase += dt*frequency*(4.6+air*6.4+this.speedBlend*.89);
     }
     const t = reducedMotion ? 0 : this.time;
-    const orbit = Math.sin(t*.63);
+    const orbit = !flying && this.actor?.grounded ? 0 : Math.sin(t*.63);
     const hover = reducedMotion ? 0 : lift*Math.sin(this.wingPhase-.57);
     const side = Math.max(1.12, .88 + this.body.radius, .86 + .73*this.body.front);
     const following = side + (phoneEscort ? .12 : 0) + orbit*.085;
@@ -342,7 +351,7 @@ export class ModelCompanion {
     this.roam.step(this.group.parent,this.group.position,
       flying || reducedMotion || this.response.active ? undefined : range,dt,speed,!ground,this.body);
     const lean = reducedMotion ? 0 : this.speedBlend*.19 + .034*Math.sin(t*2.25);
-    const sway = reducedMotion ? 0 : .074*Math.sin(t*1.64)*(1-air);
+    const sway = reducedMotion || ground ? 0 : .074*Math.sin(t*1.64)*(1-air);
     const heading = (this.group.parent?.rotation.y ?? 0) + this.roam.turning;
     const delta = heading - this.previousHeading;
     const steering = !reducedMotion && Number.isFinite(delta) && dt>0 ?
@@ -369,9 +378,13 @@ export class ModelCompanion {
     }
     if (this.actor) {
       // Public familiars are centred on their torso. HD rigs have a foot origin.
+      if (ground && !air && !immersion && !held && !this.response.active && this.roam.activity==='following') {
+        speed=this.stride.follow(this.group,this.body,space,dt,reducedMotion);
+      } else this.stride.reset();
       if (ground) {
         this.group.rotation.x = this.group.rotation.z = 0;
-        this.actor.settle(this.group, ground);
+        if (immersion || air) this.actor.settle(this.group,ground);
+        else this.stride.settle(this.group,ground,this.actor.model.heightM);
         this.group.position.y = THREE.MathUtils.lerp(this.group.position.y,airborneY,air) + waterLift;
       }
       if (this.response.active) this.actor.resumeAfterGesture();

@@ -1,7 +1,8 @@
+import { CylinderGeometry } from 'three';
 import { OBSERVATORY_OFFSET } from '../graph/outerRanges';
 import { Craft, LAMP, STONE, TILE, type Point } from './marketCraft';
 import { islandFir } from './painterly/islandTrees';
-import { brass, circle, fireflies, ivory, lantern, litGold, midnight, pi, tau, type ScenicPlan } from './farScenery';
+import { brass, circle, fireflies, ivory, litGold, midnight, pi, tau, type ScenicPlan } from './farScenery';
 import { addGlacier, type IceSpire } from './glacierIce';
 import { skyWhale } from './skyWhale';
 
@@ -14,6 +15,41 @@ function evergreens(plan:ScenicPlan,sites:number[][]) {
   }
 }
 
+// A snow cap, rolled copper lip and amber glass taper into a three-sided
+// ice drop. Share the rounded upper glass across all eighteen lanterns.
+function snowLantern(c:Craft,glass:CylinderGeometry,x:number,y:number,z:number,gold:boolean,turn:number){
+  const r=gold?.33:.47;
+  const ring=(width:number,height:number)=>Array.from({length:6},(_,i)=>
+    circle(x,y+r*height,z,r*width,turn+i*pi/3));
+  // Reuse the cylinder's Float32 rim when cutting the adjacent panels.
+  // Recomputing these corners in doubles can leave a one-ULP crack.
+  const p=glass.attributes.position,co=r*Math.cos(turn),si=r*Math.sin(turn),h=y+.19*r;
+  const rim=(row:number)=>Array.from({length:6},(_,i):Point=>{
+    const j=i+row*(glass.parameters.radialSegments+1),u=p.getX(j),v=p.getZ(j);
+    return [co*u+si*v+x,r*p.getY(j)+h,co*v-si*u+z];
+  });
+  const roof:Point=[x,y+1.16*r,z], tip:Point=[x,y-2.03*r,z];
+  const eave=ring(.96,.76),neck=rim(0),belly=rim(1);
+  const heel=ring(.52,-.82),bead=ring(.19,-1.17);
+  c.plant(glass,gold?'#ffdf82':'#ff9754',LAMP,x,h,z,r,r,r,turn);
+  for(let i=0;i<6;i++){
+    const j=(i+1)%6;
+    c.panel(i%3===0?'#b5d9ef':i%3===1?'#eefbff':'#d4ecfa',0,eave[i],eave[j],roof);
+    c.panel(i%2?'#925336':'#d88941',0,neck[i],neck[j],eave[j],eave[i]);
+    const shade=gold?(i%2?litGold:'#ffad39'):(i%2?'#ff7039':'#e64a2a');
+    c.panel(shade,LAMP,heel[i],heel[j],belly[j],belly[i]);
+  }
+  // Each pair of glass panes terminates in one brass tooth. The icicle
+  // shares its edge with the socket instead of intersecting a solid cap.
+  for(let i=0;i<6;i+=2){
+    const k=(i+2)%6;
+    c.panel('#774437',0,bead[i],heel[i+1],heel[i]);
+    c.panel(brass,0,bead[i],bead[k],heel[i+1]);
+    c.panel('#aa5929',0,bead[k],heel[k],heel[i+1]);
+    c.panel(i===0?'#ffedb4':i===2?'#79bdde':'#d2faff',0,tip,bead[k],bead[i]);
+  }
+}
+
 export function snowGrove(plan:ScenicPlan){
   const trees=[[-7,1,14],[7,-3,16],[-9,-12,19],[7,-16,13],[-4,-25,16],[4,-32,24],
     [-14,8,17],[16,7,12],[-14,-5,10],[18,-11,22],[-17,-21,18],[14,-27,16],
@@ -22,6 +58,7 @@ export function snowGrove(plan:ScenicPlan){
   // Pairs of pine trunks support the festoons, not invisible poles.
   plan.paint.push(scene=>{
     const c=scene.fixed;
+    const glass=new CylinderGeometry(.61,.89,.74,6,1,true);
     for(let row=0;row<3;row++){
       const [ax,az]=trees[2*row],[bx,bz]=trees[2*row+1];
       const span=(t:number):Point=>[ax+(bx-ax)*t,8.3+row*.86-9.2*t*(1-t),az+(bz-az)*t];
@@ -30,9 +67,10 @@ export function snowGrove(plan:ScenicPlan){
         if(i%2===0||i<2||i>14)continue;
         const [x,y,z]=span(i/16),len=.54+.3*Math.sin(1.7*i);
         c.beam(brass,[x,y,z],[x,y-len,z],.039);
-        lantern(c,x,y-len-.34,z,i%4===1?.33:.47,i%4===1?litGold:'#ff7845');
+        snowLantern(c,glass,x,y-len-.34,z,i%4===1,i*.41+row*.73);
       }
     }
+    glass.dispose();
     fireflies(scene,'#ffd474',3,-9);
   });
 }

@@ -166,6 +166,34 @@ try{
     else if(i%3===2)drain();
   }
   drain();
+  // Travel at both frame budgets, comparing each ordered list with the
+  // synchronous reference for the main camera and its water reflection.
+  const liveP95={};
+  for (const [label,speed,hz,frames,rotate,ceiling] of [
+    ['run',10.2,60,192,0,10],['air',18.5,40,128,0,32],
+    ['turn',10.2,60,180,.017,18],['pan',0,60,144,.037,8],
+    ['reverse',-10.2,40,128,0,6],
+  ]) {
+    let x=startX,z=startZ,direction=yaw;
+    pose(x,z,direction);
+    bake(growth);drain();draw(mirror);draw(camera);
+    const live=[];
+    for(let i=0;i<frames;i++){
+      direction+=rotate;
+      x-=Math.sin(direction)*speed/hz;
+      z-=Math.cos(direction)*speed/hz;
+      const before=counts.live;
+      pose(x,z,direction);
+      draw(mirror);draw(camera);
+      live.push(counts.live-before);
+      const start=time;
+      if(pending.size)tick();
+      time=start+1000/hz;
+    }
+    liveP95[label]=live.sort((a,b)=>a-b)[Math.floor(frames*.95)];
+    assert(liveP95[label]<=ceiling,label+' synchronous sample regression: '+liveP95[label]);
+    drain();
+  }
   bake(growth);tick();
   bake(new Float32Array(growth.length));tick();
   draw(mirror);draw(camera);
@@ -186,7 +214,7 @@ try{
   const late=new MeadowWarmup({camera,renderer});
   late.add(()=>0);late.bake();assert.equal(pending.size,1);
   stream.dispose();late.track(camera,true);assert.equal(pending.size,0);late.dispose();
-  console.log(JSON.stringify({passes,draws,instances:total,opening,ticks,simulatedPeakMs:+peak.toFixed(3),
+  console.log(JSON.stringify({passes,draws,instances:total,opening,ticks,liveP95,simulatedPeakMs:+peak.toFixed(3),
     checks:['budget','context-lost-resume','stationary','camera-motion','seams','teleports','revision','dispose']}));
 }finally{
   globalThis.performance=clock;

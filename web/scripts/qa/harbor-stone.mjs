@@ -2,9 +2,11 @@
 // packet drives horizon culling. It never selects a landmark revision.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {replayDenseDeck} from './harbor-beams.mjs';
 
 // Each row is runtime, compact, review. The original and bevelled rows
-// have the same non-arch bytes. The last row also seats the volcanic sheet.
+// have the same non-arch bytes. Grading seats the volcanic sheet. Only the
+// two non-compact decks have straight stock, so no compact alias is valid.
 const modes=['runtime','compact','review'];
 const totals={
   original:[
@@ -22,6 +24,11 @@ const totals={
     '18c26820871d13c2e06ad8b09c397318ded1672d550d17c9ec8e96b41053a89c',
     '3cadaa3f82e4779f00cc9aae9e2d7856c31904151c1e93f1b5370796d96c71bd',
   ],
+  straight:[
+    'b9492ee258272d0cc57439121bbf0854f293f305cd8073d0e920dc0cdf573cce',
+    null,
+    '3bada765941cc902b7d7297bc1d458a82a1596873bdbc2945cab4561917ed03d',
+  ],
 };
 const fixed=[
   'a9b182179149888e0a08373e1eaf96eb169e83ca52e4418a4c7934ba5f595591',
@@ -32,6 +39,11 @@ const fixedGraded=[
   '1ad8ae8deef7c4aec85fd31c95838a2e82960196e50c264a3cfa84dadc4bf23c',
   '53bd7b14e11eb98146fe06ccc6d61b9e9bc02ffd27fdb48f921f5021ea90663d',
   'b3f6109048b605eb98b20e17e73690fcd0f047a964b0ef727fef684263926ad2',
+];
+const fixedStraight=[
+  '05597f5ae3e3b3bcc549ce6b9a5f6d54b282bc4c2c9c7486f0f29982f5c1bc03',
+  null,
+  '378cfef9ec49c59dfdb3263f0be26ba0712ad0ec1a05896dfb86c229e737c80b',
 ];
 
 // Three sector batches follow the independent gate. Before bevelling each
@@ -53,7 +65,7 @@ function digest(stage,audit=false,reference){
   const stone=audit?createHash('sha256'):null;
   const cuts=[];
   stage.group.traverse(o=>{
-    const g=reference?.mesh===o?reference.geometry:o.geometry;
+    const g=reference?.get(o)??o.geometry;
     const metadata=JSON.stringify([o.type,o.name,o.children.length,o.visible,o.castShadow,o.receiveShadow,
       o.matrixWorld.elements,g?.drawRange,o.count,o.material?.customProgramCacheKey()]);
     hash.update(metadata);
@@ -71,7 +83,8 @@ function digest(stage,audit=false,reference){
 export const bytesOfStage=stage=>digest(stage).signature;
 
 function verifyDigest(record,revision,i){
-  assert.equal(record.rest,(revision==='graded'?fixedGraded:fixed)[i],'non-arch landmark data');
+  const other=revision==='straight'?fixedStraight:revision==='graded'?fixedGraded:fixed;
+  assert.equal(record.rest,other[i],'non-arch landmark data');
   assert.equal(record.stone,revision==='original'?
     'e1172d4f81fc36b3a47d0c3226368eeb625f72048afbc50ca34e3187bfec6201':
     'd9930d41488e4420661fdb1ce41051d066113f3f445c2ef8e4664d421a7014de',
@@ -82,7 +95,7 @@ function verifyDigest(record,revision,i){
 // Reference K43 directly, using the pre-court mountain profile on the same
 // grid. Replaying its geometry must recover the full earlier scene, including
 // draws and material state. The live mesh is never swapped or mutated.
-async function checkCourt(stage,load,i,onReference){
+async function checkCourt(stage,load,i,onReference,deck){
   const {createMountainRidge}=await load('mountainRidge');
   const {sampleContinentHeight}=await load('macroTerrain');
   const {clipRidge}=await load('harborRanges');
@@ -132,9 +145,10 @@ async function checkCourt(stage,load,i,onReference){
       normals++;
     }
     assert.equal(normals,compact?48:198);
-    const reference={mesh,geometry:a};
+    const reference=new Map(deck);
+    reference.set(mesh,a);
     verifyDigest(digest(stage,true,reference),'bevelled',i);
-    onReference?.(reference);
+    onReference?.(reference,'bevelled');
     console.log('replayed pre-grade landmarks',modes[i],{heights:moved.size,normals});
   }finally{
     before.geometry.dispose();
@@ -148,9 +162,10 @@ export async function inspectStone(stage,mode,load,onReference){
   stage.group.updateMatrixWorld(true);
   const record=digest(stage,true);
   const graded=typeof stage.ridgeHeightAt==='function';
-  const revision=topology(record.cuts,graded);
+  const stone=topology(record.cuts,graded);
   const request=process.argv.find(s=>s.startsWith('--expect-landmarks='));
-  if(request)assert.equal(revision,request.split('=')[1],'wrong landmark revision');
+  if(request)assert.equal(stone,request.split('=')[1],'wrong landmark revision');
+  const revision=graded&&mode!=='compact'?'straight':stone;
   verifyDigest(record,revision,i);
 
   // Negative controls on independent copies. No topology, material or
@@ -161,8 +176,24 @@ export async function inspectStone(stage,mode,load,onReference){
   assert.throws(()=>verifyDigest({...record,rest:''},revision,i),/non-arch landmark data/);
   assert.throws(()=>verifyDigest({...record,stone:''},revision,i),/voussoir buffers/);
   assert.throws(()=>verifyDigest({...record,signature:''},revision,i),/combined landmark stage/);
-  if(graded)await checkCourt(stage,load,i,onReference);
   const count=blocks.reduce((sum,n)=>sum+n,0);
+  let vertices=count*4,triangles=count*16;
+  if(revision==='straight'){
+    // Galleons also carry deck material. The fixed pier is a direct child.
+    const deck=stage.sectors[0].group.children.find(o=>o.name==='landmark-harborDeck');
+    const before=await replayDenseDeck(load,deck.material);
+    try{
+      const reference=new Map([[deck,before]]);
+      const historical=digest(stage,true,reference);
+      verifyDigest(historical,'graded',i);
+      assert.throws(()=>verifyDigest(record,'graded',i),/non-arch landmark data/);
+      assert.throws(()=>verifyDigest(historical,'straight',i),/non-arch landmark data/);
+      onReference?.(reference,'graded');
+      vertices-=before.attributes.position.count-deck.geometry.attributes.position.count;
+      triangles-=(before.index.count-deck.geometry.index.count)/3;
+      await checkCourt(stage,load,i,onReference,reference);
+    }finally{before.dispose();}
+  }else if(graded)await checkCourt(stage,load,i,onReference);
   console.log('verified landmarks',mode,revision,record.signature);
-  return {revision,signature:record.signature,vertices:count*4,triangles:count*16};
+  return {revision,signature:record.signature,vertices,triangles};
 }

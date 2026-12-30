@@ -270,6 +270,14 @@ export function installPassProfiler({limit=90}) {
         return 'warmup.clear';
       if(!active && !target && !view.isPerspectiveCamera && !material?.uniforms?.tDrawn)
         return 'warmup.screen';
+      // The mobile post chain primes only a single pixel on the real
+      // output surface. Keep that draw in the warmup costs, separate
+      // from full presentation and from unknown default-buffer draws.
+      if(!active && !rows.length && !hdr && !target && view.type==='Camera' &&
+          material?.uniforms?.tDrawn?.value?.isRenderTargetTexture && r.getScissorTest()){
+        const clip=r.getScissor({copy:v=>v});
+        if(clip.x===0 && clip.y===0 && clip.z===1 && clip.w===1)return 'warmup.tone';
+      }
       if(!target && hdr && material?.uniforms?.tDrawn?.value===hdr)return 'tone';
       if(!view.isPerspectiveCamera && target) {
         const up=material?.defines?.KAWASE_UP===1;

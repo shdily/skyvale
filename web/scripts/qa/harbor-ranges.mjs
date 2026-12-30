@@ -91,7 +91,7 @@ scene.add(stage.group);
 scene.updateMatrixWorld(true);
 // Pin the combined stage before any range, mirror or shadow mutations.
 const {signature}=await inspectStone(stage,compact?'compact':'runtime',load);
-const [dawn,,tide]=stage.sectors.map(s=>s.group);
+const [dawn,lake,tide]=stage.sectors.map(s=>s.group);
 const deck=dawn.children.find(m=>m.name==='landmark-harborDeck');
 const pitch=new THREE.OrthographicCamera(-1000,1000,1000,-1000,.1,1500);
 pitch.position.set(0,500,0);pitch.up.set(0,0,-1);pitch.lookAt(0,0,0);pitch.updateMatrixWorld(true);
@@ -183,7 +183,7 @@ function checkTriangles(m,c,horizon) {
   }
 }
 
-let packed=false;
+let packed=false, transfers=0;
 const uploads=new WeakMap();
 function masonry(group,c,horizon,pending) {
   const source=group.children.find(m=>m.isInstancedMesh&&m.material.customProgramCacheKey()==='painted-building-piece');
@@ -226,6 +226,7 @@ function masonry(group,c,horizon,pending) {
       packed=true;
       assert(!pending && count<source.count);
       for(const attr of [object.instanceMatrix,object.instanceColor,object.geometry.attributes.aLook]) {
+        if(!uploads.has(attr)||attr.updateRanges.length)transfers++;
         const copy=uploads.get(attr)??attr.array.slice();
         for(const {start,count:n} of attr.updateRanges)copy.set(attr.array.subarray(start,start+n),start);
         const end=count*attr.itemSize;
@@ -393,10 +394,14 @@ if(flags.includes('--warm') || flags.includes('--timing')) {
 if(flags.includes('--warm'))checkLifecycle();
 const boot=test('opening',dawn,camera);
 if(!compact)assert(boot.before>boot.after+25000);
-test('opening reflection',dawn,virtual,true);
+const wide=test('opening reflection',dawn,virtual,true);
+assert.deepEqual(wide.now,wide.was,'a full harbor view must keep the intact tower');
 setPassWindow(virtual,new THREE.Vector4(110,30,420,230),896,504);
-test('cropped reflection',dawn,virtual,true);
+const narrow=test('cropped reflection',dawn,virtual,true);
+assert(narrow.now[0]>0 && narrow.now[0]<narrow.was[0]/4 && narrow.now[1]===1,
+  'the cropped harbor should retain a single ordered subset');
 resetPassWindow(virtual);
+assert.deepEqual(test('restored reflection',dawn,virtual,true).now,wide.now,'stale harbor crop');
 renderer.extensions=basic;
 test('no multi-draw',dawn,camera);
 renderer.extensions=multi;
@@ -441,6 +446,39 @@ assert(creek.after<creek.before && creek.now[0]<=creek.was[0]);
 resetPassWindow(rain);
 place(161,78,-Math.PI/2,.11,10);
 test('moving bridge',tide,camera);
+// Adjacent raster heights round the wet creek's top edge differently. At
+// this aspect the 32-stone bounds alone used to jump to the entire fort.
+// Repeat each crop through a shadow refresh, and switch back on the same
+// mirror camera to exercise the previous upload and the short final leaves.
+const priorAspect=camera.aspect;
+camera.aspect=932/430;
+camera.updateProjectionMatrix();
+place(154.5,78,-Math.PI/2,.11,10);
+const phone=mirrorCamera(camera);
+window.begin(camera,WATER_LEVEL);
+assert(window.includeCreek(cells,1));
+const counts=new Map();
+for(const height of [177,178,178,177]) {
+  const buffer={width:384,height,scissor:new THREE.Vector4()};
+  window.write(buffer);
+  setPassWindow(phone,buffer.scissor,buffer.width,height);
+  const before=transfers, prior=counts.get(height);
+  const shot=test('phone creek '+height,tide,phone,true);
+  assert(shot.now[0]>0 && shot.now[0]<=shot.was[0]*.75 && shot.now[1]===1,
+    'creek crop fell back to the whole fort at height '+height);
+  if(prior)assert.deepEqual(shot.now,prior,'stale creek crop');
+  if(height===178 && prior)assert.equal(transfers,before,'unchanged creek re-uploaded data');
+  counts.set(height,shot.now);
+}
+assert.notDeepEqual(counts.get(177),counts.get(178),'creek did not cross a course boundary');
+const priorTransfers=transfers;
+const unaffected=test('lake outside refinement',lake,phone,true);
+assert(unaffected.was[0]>0);
+assert.deepEqual(unaffected.now,unaffected.was,'unrelated landmark changed its page selection');
+assert.equal(transfers,priorTransfers,'unrelated landmark gained a colour proxy');
+resetPassWindow(phone);
+camera.aspect=priorAspect;
+camera.updateProjectionMatrix();
 assert(packed,'ridge did not exercise the ordered packer');
 assert.equal(bytesOfStage(stage),signature,'authored buffers or draw state changed');
 console.log(compact?'compact':'full',atlas?'terrain atlas':'ridge fixture','omitted triangles checked',checked,signature);

@@ -138,29 +138,52 @@ const TAU=Math.PI*2;
 const tint=new THREE.Color();
 const edgeA=new THREE.Vector3(),edgeB=new THREE.Vector3();
 
+// One lazy 48 KiB page holds 256 complete quads. Each attribute occupies a
+// contiguous range, so mesh() copies it directly into an exact-sized buffer.
+const pageSize=1024;
+const normalAt=3*pageSize, tintAt=6*pageSize, uvAt=9*pageSize, brushAt=11*pageSize;
+
 /** Indexed faces preserve the hard turn at every fitted slab, roof rib and facet. */
 export class CourtBuilder {
-  private pos:number[]=[];
-  private normal:number[]=[];
-  private color:number[]=[];
-  private uv:number[]=[];
-  private finish:number[]=[];
-  private idx:number[]=[];
+  private readonly pages:Float32Array[]=[];
+  private readonly palette=new Map<string,THREE.Color>();
+  private vertices=0;
+  private space=THREE.ColorManagement.workingColorSpace;
+  private managed=THREE.ColorManagement.enabled;
 
   quad(a:Point,b:Point,c:Point,d:Point,color:string,finish:number,u=0,v=0,w=1,h=1) {
-    const start=this.finish.length;
-    tint.set(color);
+    // The largest palace batch has 37 colours. Only cache literal dyes
+    // on this builder, and never reuse them across colour space changes.
+    if(this.space!==THREE.ColorManagement.workingColorSpace || this.managed!==THREE.ColorManagement.enabled){
+      this.palette.clear();
+      this.space=THREE.ColorManagement.workingColorSpace;
+      this.managed=THREE.ColorManagement.enabled;
+    }
+    const cached=this.palette.get(color);
+    if(cached) tint.copy(cached);
+    else {
+      tint.set(color);
+      if(this.palette.size<48 && /^#[0-9a-f]{6}$/i.test(color)) this.palette.set(color,tint.clone());
+    }
+    const start=this.vertices%pageSize;
+    if(start===0) this.pages.push(new Float32Array(pageSize*12));
+    const data=this.pages[this.pages.length-1];
+    // Preserve double precision through the cross product, including
+    // vertices separated by less than one float at large world positions.
     edgeA.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     edgeB.set(d[0]-a[0],d[1]-a[1],d[2]-a[2]);
     edgeA.cross(edgeB).normalize();
-    for(const p of [a,b,c,d]){
-      this.pos.push(p[0],p[1],p[2]);
-      this.normal.push(edgeA.x,edgeA.y,edgeA.z);
-      this.color.push(tint.r,tint.g,tint.b);
-      this.finish.push(finish);
+    for(let i=0;i<4;i++){
+      const p=i===0?a:i===1?b:i===2?c:d;
+      const j=start+i,k=j*3;
+      data[k]=p[0]; data[k+1]=p[1]; data[k+2]=p[2];
+      data[normalAt+k]=edgeA.x; data[normalAt+k+1]=edgeA.y; data[normalAt+k+2]=edgeA.z;
+      data[tintAt+k]=tint.r; data[tintAt+k+1]=tint.g; data[tintAt+k+2]=tint.b;
+      data[uvAt+j*2]=i===0||i===3?u:u+w;
+      data[uvAt+j*2+1]=i<2?v:v+h;
+      data[brushAt+j]=finish;
     }
-    this.uv.push(u,v,u+w,v,u+w,v+h,u,v+h);
-    this.idx.push(start,start+1,start+2,start,start+2,start+3);
+    this.vertices+=4;
   }
 
   // An upward profile faces out. Moving inwards along the profile caps a ledge.
@@ -169,7 +192,8 @@ export class CourtBuilder {
     const step=TAU/count;
     const point=(i:number,p:Profile):Point=>{
       const a=phase+step*i;
-      const r=Math.max(.001,p[0])*(1+rough*(.58*Math.cos(7*a+.7)+.28*Math.sin(11*a-.52)+.14*Math.sin(3*a+p[1]*.8)));
+      const r=Math.max(.001,p[0])*(rough===0 ? 1 :
+        1+rough*(.58*Math.cos(7*a+.7)+.28*Math.sin(11*a-.52)+.14*Math.sin(3*a+p[1]*.8)));
       return [x+Math.sin(a)*r,y+p[1],z+Math.cos(a)*r];
     };
     const span=step*Math.max(...profile.map(p=>p[0]));
@@ -177,8 +201,12 @@ export class CourtBuilder {
     for(let j=1;j<profile.length;j++){
       const a=profile[j-1],b=profile[j];
       const rise=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      let lower=point(0,a),upper=point(0,b);
       for(let i=0;i<count;i++){
-        this.quad(point(i,a),point(i+1,a),point(i+1,b),point(i,b),color,finish,span*i,course,span,rise);
+        const next=point(i+1,a),head=point(i+1,b);
+        this.quad(lower,next,head,upper,color,finish,span*i,course,span,rise);
+        lower=next;
+        upper=head;
       }
       course+=rise;
     }
@@ -190,12 +218,27 @@ export class CourtBuilder {
 
   mesh(material:THREE.Material,name:string){
     const g=new THREE.BufferGeometry();
-    g.setIndex(this.idx);
-    g.setAttribute('position',new THREE.Float32BufferAttribute(this.pos,3));
-    g.setAttribute('normal',new THREE.Float32BufferAttribute(this.normal,3));
-    g.setAttribute('tint',new THREE.Float32BufferAttribute(this.color,3));
-    g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uv,2));
-    g.setAttribute('aBrush',new THREE.Float32BufferAttribute(this.finish,1));
+    const n=this.vertices;
+    // As in BufferGeometry.setIndex(array), 65535 is reserved for restart.
+    const indices=n<65536 ? new THREE.Uint16BufferAttribute(n*1.5,1) : new THREE.Uint32BufferAttribute(n*1.5,1);
+    const idx=indices.array;
+    for(let i=0,j=0;i<n;i+=4,j+=6){
+      idx[j]=idx[j+3]=i; idx[j+1]=i+1; idx[j+2]=idx[j+4]=i+2; idx[j+5]=i+3;
+    }
+    g.setIndex(indices);
+    const attribute=(key:string,start:number,size:number)=>{
+      const attr=new THREE.Float32BufferAttribute(n*size,size);
+      for(let i=0;i<this.pages.length;i++){
+        const count=Math.min(n-i*pageSize,pageSize)*size;
+        attr.array.set(this.pages[i].subarray(start,start+count),i*pageSize*size);
+      }
+      g.setAttribute(key,attr);
+    };
+    attribute('position',0,3);
+    attribute('normal',normalAt,3);
+    attribute('tint',tintAt,3);
+    attribute('uv',uvAt,2);
+    attribute('aBrush',brushAt,1);
     g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,material);
     mesh.name=name;

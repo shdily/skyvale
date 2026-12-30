@@ -230,6 +230,7 @@ async function run() {
   const { PartnerScene } = await load('render/partnerScene');
   const { GestureCamera } = await load('render/gestureCamera');
   const { ActionArena } = await load('combat/ActionArena');
+  const { FieldSurface } = await load('combat/fieldSurface');
   const { fieldMatch,wildMatch } = await load('combat/actionMatches');
   const { beginWorldBattle,spawnWildFoe,applyWorldRewards }=await load('combat/worldBattle');
   const { beginBattle } = await load('combat/petBattle');
@@ -263,7 +264,7 @@ async function run() {
     combat:{update:noop,spawnRingPulse:noop,spawnSeededBurst:noop}, groves:{canopyInView:()=>false},
     companionReadyAt:0, companionGuardUntil:0, saveCheckpoint:noop, townTrail:{},trial:{} };
   const twins = [1,2].map(n => ({...newPet('mist-fox',n,{shiny:n===1}),uid:'pet-'+n}));
-  const flyer=MODEL_COMPANIONS.find(p=>p.ability==='flight');
+  const flyer=MODEL_COMPANIONS.find(p=>p.ability==='flight' && p.id!==FOUNDATION_ID);
   const game = { activeCompanion:'moss', companions:{moss:2,shale:2,foundation:2,[flyer.id]:2},
     evolutionStages:{}, roster:{instances:twins}, companionCooldownScale:1, litRuins:{},
     travellerId:'rowan',completed:{},level:1,maxShield:100,cannonDamage:16 };
@@ -277,6 +278,7 @@ async function run() {
     reportQuestProgress:noop,setBattleWeaken:noop,
     PARTNER_ACTION_SECONDS,releaseFieldTouch,companionById,evolutionAbility,FOUNDATION_ID,expandedSpeciesById,
     inferRole,readRoster,fieldCompanionPower,FIELD_TRIALS,ActionArena,fieldMatch,beginBattle,game,
+    THREE,FieldSurface,roamingSource:{current:null},
     worldRef:{current:world},modalOpenRef:{current:false},phaseRef:{current:'cruising'},
     containerRef:{current:{focus:()=>calls.focus++}},rosterOpen:{current:false},otherInputLock:{current:false},
     duelView,transfer,scenePrepared,roomPartner:null,captureVisible:false,capturePet:undefined,ready:true,
@@ -307,7 +309,7 @@ async function run() {
       const value = typeof next === 'function' ? next(visit) : next;
       if (value !== visit) { visit=value; dirty=true; }
     },
-    companionFeedback:{update:noop,updateAssist:noop}, audio:{cue:noop},setRiding:noop,
+    companionFeedback:{update:noop,updateAssist:noop}, audio:{cue:noop},setRiding:noop,setPreviewUid:noop,
     setRoomPartner:noop,closeRoster:noop,toast:noop,setLogOpen:noop,dispatch:noop,leaveField:noop,
     setLockedTarget:noop,recordBattleLoss:()=>calls.loss++,purifySanctuaryElite:noop,
     handleCombatVictory:()=>{calls.won++;world.lockedEnemyId=null;},
@@ -335,11 +337,12 @@ async function run() {
     partnerScene.restore();
     const dt=1/25;
     if (move) cruise.update(dt);
-    const air=cruise.companionFlying, riding=cruise.riding;
+    const air=cruise.companionFlying, riding=air || cruise.riding;
+    const onFox=riding && (!air || world.foundationEquipped || !pet.group.visible);
     hero.updateGround(dt,cruise.getVisualPlayerPosition(feet),cruise.playerYaw+Math.PI,
       cruise.telemetry,air || cruise.jumping,world.companionGuardUntil>performance.now(),riding,cruise.immersion);
     pet.update(dt,air,false,false,undefined,cruise.telemetry.speed,cruise,cruise.immersion,partnerScene.slotFor(pet));
-    mount.update(dt,world.foundationEquipped || riding,riding,air,cruise.telemetry.speed,false,cruise,
+    mount.update(dt,world.foundationEquipped || onFox,onFox,air,cruise.telemetry.speed,false,cruise,
       cruise.immersion,undefined,partnerScene.slotFor(mount));
     if (riding) api.placeRider(world);
     api.advancePartner(world,dt,false);
@@ -485,7 +488,7 @@ async function run() {
 
   // Pause the exact controller state the modal would freeze. Touch actions
   // have a ground constraint, greetings and guard signals are not hand targets.
-  for (const mode of ['jump','glide']) {
+  for (const mode of ['jump','glide','glide-fox']) {
     if (mode==='jump') {
       care('feed');
       frames(12);
@@ -494,18 +497,25 @@ async function run() {
       frame(true);
       returned('jump interrupted feed');
     } else {
-      equip(flyer.id);
+      const fox=mode==='glide-fox';
+      equip(fox?FOUNDATION_ID:flyer.id);
       world.companionReadyAt=0;
       api.useCompanionAbility(false);
       assert(cruise.gliding);
       frames(6,true);
-      assert.equal(hero.partner.action,'flight');
-      assert(hero.partner.active);
+      // Flight is a seated mount pose. It must not leave a play/care
+      // gesture running, or put the flying companion beside the rider.
+      assert(!hero.partner.active && !pet.partnerAction);
+      assert.equal(mount.group.visible,fox);
+      assert.equal(pet.group.visible,!fox);
+      assert(hero.saddle===1);
+      const carrier=fox?mount:pet;
+      assert(Math.abs(carrier.group.position.x)<.1 && Math.abs(carrier.group.position.z-(fox ? .18 : 0))<.1);
       frames(20,true);
     }
     assert(!api.canMeetOnFoot(cruise));
     rejectTouch(mode);
-    if (mode==='glide') {
+    if (mode.startsWith('glide')) {
       assert(cruise.landGlide());
       assert(cruise.landing);
       rejectTouch('landing');
@@ -664,17 +674,19 @@ async function run() {
     assert(view.travellerVisible);
     assert.equal(view.partner.id,view.state.player.team[view.state.player.active].id);
     assert.equal(view.root.getObjectByName('arena-player').userData.active,view.state.player.active);
-    // The field remains mounted below this arena. Only the arena's own
-    // guide should be in the camera frustum.
+    assert.equal(view.guide,hero);
+    assert.equal(hero.group.parent,scene);
+    assert(view.root.position.distanceTo(cruise.getPlayerPosition())<1e-6);
+    assert.equal(view.root.getObjectByName('凌风斗场'),undefined);
+    if(view.state.match.mode==='field') assert(!unit.group.visible,'duplicate field foe');
+    assert(!mount.group.visible && !pet.group.visible && !visitor.group.visible,'duplicate follower');
     const frustum=new THREE.Frustum().setFromProjectionMatrix(
       new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     hero.group.updateWorldMatrix(true,true);
     view.root.updateWorldMatrix(true,true);
-    const duplicate=[];
-    hero.group.traverseVisible(n=>{
-      if(n.isMesh && frustum.intersectsObject(n))duplicate.push(n.name || n.type);
-    });
-    assert.equal(duplicate.length,0,'field actors in arena '+JSON.stringify({n:duplicate.slice(0,5),hero:hero.group.position,cam:camera.position,origin:view.root.position}));
+    let visibleParts=0;
+    hero.group.traverseVisible(n=>{ if(n.isMesh && frustum.intersectsObject(n)) visibleParts++; });
+    assert(visibleParts>0,'traveller left the field camera');
     assert(frustum.intersectsBox(new THREE.Box3().setFromObject(view.guide.group)));
     quiet('arena');
     assert(!visitor.present && !world.scenePartner);
@@ -740,8 +752,16 @@ async function run() {
     assert.equal(world.lockedEnemyId,null);
     assert(!view.command({kind:'skill',index:0}));
     assert.equal(view.takeResult(),undefined);
-    assert(camera.position.equals(savedCamera.position)&&camera.quaternion.equals(savedCamera.quaternion));
-    assert(cruise.getPlayerPosition().equals(feet));
+    const moved=(view.state.match.mode==='field'||view.state.match.mode==='wild') &&
+      ['won','fled'].includes(view.state.result) && view.position.distanceTo(feet)>1e-5;
+    if (moved) {
+      assert(cruise.getPlayerPosition().distanceTo(view.position)<.001,label+' snapped to encounter start');
+      const heading=cruise.headingYaw;
+      assert(-Math.sin(heading)*view.forward.x-Math.cos(heading)*view.forward.z>.99999,label+' reversed view');
+    } else {
+      assert(camera.position.equals(savedCamera.position)&&camera.quaternion.equals(savedCamera.quaternion));
+      assert(cruise.getPlayerPosition().equals(feet));
+    }
     frame();
     assert(hero.group.visible);
     returned(label);

@@ -682,6 +682,12 @@ export class PartnerReactions {
   }
 
   pose(actor: HdPet, dt: number, reduced: boolean, roam: CompanionRoam, speed: number, flying: boolean) {
+    // A direct hit or greeting can bypass the usual gait update right
+    // when a mount lands. Keep the flight clock independent of the clip.
+    if (actor.grounded) {
+      const meta = actor.handle.root.userData;
+      meta.hdAirTime = flying ? Math.min(1,(meta.hdAirTime ?? 0) + dt) : undefined;
+    }
     if (this.impact && this.remaining > 0 && actor.model.clips.includes(this.impact)) {
       this.remaining = Math.max(0, this.remaining - dt);
       // Direct takes bypass HdPet's gait cursor. Invalidate a frozen idle

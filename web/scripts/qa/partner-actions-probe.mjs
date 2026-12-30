@@ -217,12 +217,16 @@ export function installPartnerProbe() {
     const basis=inv.clone().multiply(pet.matrixWorld).elements;
     frame.axes=[0,4,8].map(i=>Math.hypot(basis[i],basis[i+1],basis[i+2]));
     frame.scale=pet.scale.y;
-    if (record.id==='foundation' && (record.action==='ride' || record.action==='rest')) {
+    if (record.id==='foundation' && ['ride','rest','flight'].includes(record.action)) {
       const saddle=joint(pet,hd?'hd-attachment-socket_saddle':'starter-saddle');
       const seat=hd ? joint(avatar,'hd-attachment-socket_seat') : hips;
       if (saddle && seat) {
         const top=saddle.position.clone().set(0,hd?0:1,0).applyMatrix4(saddle.matrixWorld);
         frame.seat=vec(world(seat).sub(top));
+        if (record.action==='flight') {
+          const limb=joint(pet,hd?'head':'starter-left-wing');
+          if (limb) frame.mount=[...vec(top.applyMatrix4(inv)),...vec(local(limb)),...vec(limb.quaternion)];
+        }
       }
     }
     if (frame.phase<.28 || frame.phase>.72 || !['pet','feed','highFive'].includes(record.action)) return;
@@ -277,7 +281,10 @@ export function installPartnerProbe() {
       const p=window.__worldPerf, record=state.active;
       if (!p || !record || record.ended || record.frames.length>=360) return;
       const staticPose=['ride','rest'].includes(record.action);
-      if (!staticPose && p.partnerAction!==record.action) {
+      // Flight is a continuous mounted state. Follow the first 18 metres of
+      // actual horizontal travel, including takeoff, independent of FPS.
+      const flight=record.action==='flight';
+      if (flight ? !p.gliding || p.landing || p.partnerAbility!=='flight' : !staticPose && p.partnerAction!==record.action) {
         if (record.frames.length) record.ended=true;
         return;
       }
@@ -300,6 +307,11 @@ export function installPartnerProbe() {
         visitor:!!actor.getObjectByName('visiting-partner')?.visible,
         avatar:{draws:0,passed:0}, partner:{draws:0,passed:0},
       };
+      if (flight) {
+        record.start ??= [p.x,p.z];
+        frame.distance=Math.hypot(p.x-record.start[0],p.z-record.start[1]);
+        if (frame.distance>=18) record.ended=true;
+      }
       record.frames.push(frame);
       const mark=touches(record.action) && apex(frame)?pet.userData.partnerContact:undefined;
       return {record,frame,actor,avatar,pet,camera,rt,hd,bodies:new Set(),mark,targets:[],gloves:[]};
@@ -438,16 +450,30 @@ export function reviewCue(record) {
     }
     return result;
   }
-  const apex=pair.filter(f=>f.phase>=.28 && f.phase<=.72);
-  const phase=pair.map(f=>f.phase);
-  check(apex.length>0 && phase[0]<.43 && phase.at(-1)>.60 &&
-    phase.every((p,i)=>Number.isFinite(p) && p>=0 && p<=1 && (!i || p>=phase[i-1])),'missing action phases');
   const range=key=>Math.max(...pair.map(f=>Math.hypot(...f[key].map((x,i)=>x-pair[0][key][i]))));
   result.handTravel=+range('hands').toFixed(4);
   result.partnerTravel=+range('pet').toFixed(4);
   result.partnerTurn=+range('turn').toFixed(4);
+  check(result.handTravel>.032,'traveller pose frozen '+result.handTravel);
+  if (action==='flight') {
+    check(pair.length>=6 && pair[0].distance<3 && pair.at(-1).distance>=16 &&
+      frames.at(-1).distance>=18 && !record.misses,'incomplete mounted flight');
+    check(frames.every(f=>f.gliding && !f.landing && f.ability==='flight' &&
+      f.siblings && f.id===id && f.seat?.length===3 && Math.abs(f.seat[1])<.22 &&
+      Math.hypot(f.seat[0],f.seat[2])<.32 && radius(f)<.38 &&
+      (!hd || Math.hypot(...f.seat)<.001)),'unseated in flight');
+    check(pair.every(f=>f.mount?.length===10 && f.mount.every(Number.isFinite)),'missing mount motion');
+    result.mountMotion=+range('mount').toFixed(4);
+    result.distance=+frames.at(-1).distance.toFixed(2);
+    result.maxSeatGap=+Math.max(...frames.map(f=>Math.hypot(...f.seat))).toFixed(5);
+    check(result.mountMotion>.035,'frozen flying mount');
+    return result;
+  }
+  const apex=pair.filter(f=>f.phase>=.28 && f.phase<=.72);
+  const phase=pair.map(f=>f.phase);
+  check(apex.length>0 && phase[0]<.43 && phase.at(-1)>.60 &&
+    phase.every((p,i)=>Number.isFinite(p) && p>=0 && p<=1 && (!i || p>=phase[i-1])),'missing action phases');
   result.phase=[phase[0],phase.at(-1)];
-  check(result.handTravel>.032,'traveller pose frozen');
   check(result.partnerTravel>.035 || result.partnerTurn>.025,'partner pose frozen');
   if (['pet','feed','highFive'].includes(action)) {
     const gaps=apex.map(f=>f.gap).filter(Number.isFinite).sort((a,b)=>a-b);
@@ -472,10 +498,7 @@ export function reviewCue(record) {
     check(c.minMm>=0 && c.medianMm<=15 && c.maxMm<=22 && c.aimMaxMm<=25,
       'palm missed target '+JSON.stringify(c));
   }
-  if (['flight','assist','guard'].includes(action)) {
-    check(apex.some(f=>f.ability===action),'missing ability');
-    if (action==='flight') check(apex.some(f=>f.gliding && radius(f)>1),'missing escort flight');
-  }
+  if (['assist','guard'].includes(action)) check(apex.some(f=>f.ability===action),'missing ability');
   return result;
 }
 

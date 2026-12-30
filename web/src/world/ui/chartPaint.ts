@@ -83,9 +83,16 @@ function* paperNoise(roll:()=>number){
   return texture;
 }
 
-// Both the worker and the fallback stop at the same brush boundaries.
-// Never change the order of calls to roll() when splitting a stage.
-export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, water}: ReliefInput) {
+// The terrain pass uses only typed arrays. WebKit can run it in a worker
+// even where a 2D OffscreenCanvas isn't available. Keep the brush state
+// so that the exact same trees and wave strokes can be inked afterwards.
+export interface TerrainPass {
+  bands: Uint8ClampedArray[];
+  texture: Float32Array;
+  seed: number;
+}
+
+export function* paintTerrain({data, cols, rows, origin, width, depth, water}: ReliefInput, ctx?: Pen) {
   let seed=92;
   function roll() { seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296; }
   const texture=yield* paperNoise(roll);
@@ -117,14 +124,19 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
         -clamp((horizon[now+x]-h)*.09)*.31;
     }
   }
-  // Reuse one strip. A full-size ImageData would add another 14 MB and
-  // require one uninterruptible putImageData on the fallback UI thread.
-  let relief=ctx.createImageData(W,CHART_BAND_ROWS);
+  // Reuse one strip for a local canvas. A canvas-free worker instead
+  // transfers ownership of each finished strip without an extra copy.
+  const bands: Uint8ClampedArray[]=[];
+  let local=ctx?.createImageData(W,CHART_BAND_ROWS);
+  let rgba=local?.data ?? new Uint8ClampedArray(4*W*CHART_BAND_ROWS);
   for(let py=0;py<H;py++) {
     if (py % 4 === 0) yield;
     const bandY=py%CHART_BAND_ROWS;
-    if (!bandY && H-py<CHART_BAND_ROWS) relief=ctx.createImageData(W,H-py);
-    const rgba=relief.data;
+    if (!bandY && (py || H<CHART_BAND_ROWS)) {
+      const rows=Math.min(CHART_BAND_ROWS,H-py);
+      if (ctx && local?.height!==rows) local=ctx.createImageData(W,rows);
+      rgba=local?.data ?? new Uint8ClampedArray(4*W*rows);
+    }
     let k=bandY*W*4;
     const z=startZ+py*stepZ,j=z|0,g=z-j,row=j*cols,grainRow=(py&511)<<9;
     const northern=clamp((-310-north-py*chartDepth/H)/194);
@@ -157,10 +169,29 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
       }
       rgba[k]=red+salt;rgba[k+1]=green+salt;rgba[k+2]=blue+salt;rgba[k+3]=255;
     }
-    if (bandY+1===relief.height) {
+    if (bandY+1===CHART_BAND_ROWS || py+1===H) {
       yield;
-      ctx.putImageData(relief,0,py-bandY);
+      if (ctx && local) ctx.putImageData(local,0,py-bandY);
+      else bands.push(rgba);
     }
+  }
+  return {bands,texture,seed};
+}
+
+export function* paintRelief(ctx:Pen,input: ReliefInput, terrain?:TerrainPass) {
+  const {data,cols,rows,origin,width,depth,water}=input;
+  const base=terrain ?? (yield* paintTerrain(input,ctx));
+  let {seed}=base;
+  const {texture}=base;
+  function roll() { seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296; }
+  const dx=(cols-1)/width,dz=(rows-1)/depth;
+  const startX=(west-origin+width/2)*dx,startZ=(north+depth/2)*dz;
+  const stepX=chartWidth*dx/W,stepZ=chartDepth*dz/H;
+  // The source is already resident on the UI thread. Sample just the
+  // grove sites with the same Float32 rounding as the full terrain pass.
+  function heightAt(x:number,y:number) {
+    const i=4*(Math.round(startZ+y*stepZ)*cols+Math.round(startX+x*stepX));
+    return Math.fround((256*data[i]+data[i+1])*185/65535-10-water);
   }
   ctx.lineJoin=ctx.lineCap='round';
   const draw=(path:string,fill:string,stroke='',line=1)=>{
@@ -184,7 +215,7 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
   for(let n=0;n<8500;n++){
     if(n%8===0)yield;
     const x=roll()*W,y=roll()*H;
-    const height=heights[Math.round(startZ+y*stepZ)*cols+Math.round(startX+x*stepX)];
+    const height=heightAt(x,y);
     const wet=texture[((y&511)<<9)+(x&511)];
     if(height<-.24 && roll()<.5) {
       ctx.strokeStyle='#f4fff381';ctx.lineWidth=.7+roll()*.8;
@@ -195,7 +226,7 @@ export function* paintRelief(ctx:Pen,{data, cols, rows, origin, width, depth, wa
     const radius=2.3+roll()*3.1;
     for(let j=0;j<5;j++){
       const cx=x+(roll()-.5)*radius*3.8,cy=y+(j-2)*radius*.66;
-      if(heights[Math.round(startZ+cy*stepZ)*cols+Math.round(startX+cx*stepX)]>3)
+      if(heightAt(cx,cy)>3)
         crown(cx,cy,radius*(.55+roll()*.65),summer);
     }
   }

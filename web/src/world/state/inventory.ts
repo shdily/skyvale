@@ -66,6 +66,30 @@ export function getHeldItems(): Record<string, string> {
 
 /* ------------------------------------------------------------ 发放与消耗 */
 
+export const PLAYTEST_REFILL = 30;
+
+// Leave ten places for quest drops. Never shrink an older, fuller stack.
+export function supplyRoom(owned: number): number {
+  return Math.max(0, ITEM_STACK_MAX - (playtest ? 10 : 0) - owned);
+}
+
+/** One explicit transaction in the isolated playtest save, including reward-only gear. */
+export function refillPlaytestSupplies() {
+  if (!playtest) return { ok: false, message: '仅自由试玩可用。' };
+  const game = readGameRecord();
+  const inventory = readInventory(game.inventory);
+  let changed = 0;
+  for (const { id } of listItems()) {
+    if (countItem(inventory, id) >= PLAYTEST_REFILL) continue;
+    inventory[id] = PLAYTEST_REFILL;
+    changed++;
+  }
+  if (changed) writeGameRecord({ ...game, inventory });
+  return { ok: true, message: changed
+    ? `已将 ${changed} 种试用品补至 ${PLAYTEST_REFILL} 件。`
+    : `每种试用品都已备足 ${PLAYTEST_REFILL} 件。` };
+}
+
 /** 发放道具（任务/战斗奖励入口），返回发放后的背包。 */
 export function grantItems(entries: Partial<Record<ItemId, number>>): Inventory {
   const game = readGameRecord();
@@ -145,7 +169,7 @@ export function listShop(shopId?: string): { shop: ShopDef; listings: ShopListin
 
 /** 用回响碎片购买道具；playtest 模式免费。 */
 export function buyItem(shopId: string, itemId: string, count = 1, expectedOwned?: number):
-  { ok: boolean; reason?: string; coresLeft?: number } {
+  { ok: boolean; reason?: string; coresLeft?: number; received?: number } {
   const shop = SHOPS.find(entry => entry.id === shopId);
   const entryDef = shop?.entries.find(entry => entry.itemId === itemId);
   if (!shop || !entryDef || !isItemId(itemId)) return { ok: false, reason: '商店没有这件商品' };
@@ -158,6 +182,11 @@ export function buyItem(shopId: string, itemId: string, count = 1, expectedOwned
   const inv = readInventory(game.inventory);
   const owned = countItem(inv, itemId);
   if (expectedOwned !== undefined && expectedOwned !== owned) return { ok:false, reason:'持有数量已变化，请重新确认。' };
+  if (playtest) {
+    const received = Math.min(amount, supplyRoom(owned));
+    if (received) writeGameRecord({ ...game, inventory: addItem(inv, itemId, received) });
+    return { ok: true, coresLeft: game.cores ?? 0, received };
+  }
   if (owned + amount > ITEM_STACK_MAX) {
     return { ok: false, reason: `背包放不下（单种上限 ${ITEM_STACK_MAX}）` };
   }
@@ -165,11 +194,11 @@ export function buyItem(shopId: string, itemId: string, count = 1, expectedOwned
   if (!Number.isSafeInteger(cores) || cores < 0 || !Number.isSafeInteger(total)) {
     return { ok:false, reason:'碎片余额或价格无效。' };
   }
-  if (!playtest && cores < total) return { ok: false, reason: `回响碎片不足（需要 ${total}，当前 ${cores}）` };
-  if (!playtest) game.cores = cores - total;
+  if (cores < total) return { ok: false, reason: `回响碎片不足（需要 ${total}，当前 ${cores}）` };
+  game.cores = cores - total;
   game.inventory = addItem(inv, itemId, amount);
   writeGameRecord(game);
-  return { ok: true, coresLeft: playtest ? cores : cores - total };
+  return { ok: true, coresLeft: cores - total };
 }
 
 /** A full stack can block a one-time treasure even for items absent from

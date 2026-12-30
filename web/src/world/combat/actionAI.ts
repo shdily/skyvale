@@ -1,5 +1,5 @@
 import { playerMoves } from './actionMoves';
-import { ARENA_RADIUS, type ActionMove, type ActionState, type FighterSeed } from './actionTypes';
+import { strikeOffset, type ActionMove, type ActionState, type FighterSeed } from './actionTypes';
 
 type Technique = Omit<ActionMove, 'id' | 'element'>;
 type Style = 'hunter' | 'sentry' | 'caster' | 'flanker';
@@ -128,12 +128,12 @@ function opponentStyle(seed:FighterSeed, skills:readonly ActionMove[]):Style {
   return 'caster';
 }
 
-/** Plan from observable arena state only. The simulation owns cooldowns,
+/** Plan from observable combat state only. The simulation owns cooldowns,
  * locked casts and recovery. Calling this twice on the same tick is safe. */
-export function enemyPlan(state:ActionState, sequence:number):{x:number;z:number;index:number;delay:number} {
+export function enemyPlan(state:ActionState, sequence:number, obscured=false, retreatSpeed=0):{x:number;z:number;index:number;delay:number} {
   const {foe,player,match} = state;
   const unit = foe.team[foe.active];
-  if (!unit || unit.hp<=0 || state.result || foe.cast || foe.recovery>0 || foe.stun>0) {
+  if (!unit || unit.hp<=0 || state.result || foe.cast || foe.stun>0) {
     return {x:0,z:0,index:-1,delay:0};
   }
   const named = pattern(unit);
@@ -143,12 +143,14 @@ export function enemyPlan(state:ActionState, sequence:number):{x:number;z:number
   const enraged = boss && unit.hp*2<=unit.max;
   const trained = match.mode==='gym' || match.mode==='trainer' || match.mode==='pvp';
   const dx=player.x-foe.x, dz=player.z-foe.z;
-  const distance = Math.hypot(dx,dz);
-  const forwardX = distance>1e-6 ? dx/distance : 0;
-  const forwardZ = distance>1e-6 ? dz/distance : 1;
+  const centers = Math.hypot(dx,dz);
+  const distance = Math.max(0,centers-strikeOffset(foe));
+  const forwardX = centers>1e-6 ? dx/centers : 0;
+  const forwardZ = centers>1e-6 ? dz/centers : 1;
   const hand = ((match.seed + foe.active + sequence + unit.id.length) & 1) ? -1 : 1;
   const wave = Math.sin(state.time*1.7+unit.id.length+foe.active);
-  const gap = style==='hunter' ? 2.15 : style==='sentry' ? 3.25 : style==='flanker' ? 4.1 : 6.6;
+  const chasing = retreatSpeed>2 && !player.dodge;
+  const gap = style==='hunter' ? 2.15 : style==='sentry' ? 3.25 : style==='flanker' || enraged ? 4.1 : 6.6;
   let approach = Math.max(-.68, Math.min(1,(distance-gap)*.68));
   let side = hand*(style==='flanker' ? 1.14 : style==='caster' ? .88 : style==='sentry' ? .31 : .47);
   side *= .85+.15*wave;
@@ -170,12 +172,26 @@ export function enemyPlan(state:ActionState, sequence:number):{x:number;z:number
       if (!sequence || (move.shape==='heal'
         ? unit.hp>unit.max*.36 : unit.shield>0 || unit.hp>unit.max*.68)) continue;
     } else {
+      if (obscured) continue;
       if (move.id==='resonance' && (sequence<2 || unit.hp>unit.max*.55)) continue;
       const range = reach(move);
       longest = Math.max(longest, range);
-      if (distance>range || (move.shape==='dash' && distance<1.65)) continue;
+      if (distance>range || (move.shape==='dash' && !chasing && distance<1.65)) continue;
+      // Running targets may be well out of range before a slow attack
+      // lands. Close the gap and prefer techniques with enough reach.
+      if (chasing && distance>1) {
+        // A retreating target must still be reachable at the very end
+        // of a bolt's flight. A disk's centre is already fixed at cast.
+        const flight = move.shape==='bolt' ? range / (move.speed ?? 18) : 0;
+        const margin = move.shape==='disk' ? Math.min(range-distance,move.radius) : range-distance;
+        if (retreatSpeed * (move.windup + flight) > margin) continue;
+      }
     }
     let score = 1-((i-preferred+n)%n)/n;
+    if (chasing && !support) {
+      const margin=reach(move) - distance - retreatSpeed * move.windup;
+      if (margin>0) score+=3;
+    }
     if (i===preferred) score+=1.7;
     if (move.shape==='heal') score+=2.05;
     if (move.shape==='arc' && distance<2.7) score+=.55;
@@ -201,14 +217,20 @@ export function enemyPlan(state:ActionState, sequence:number):{x:number;z:number
     }
     index=-1;
   }
-  let x=forwardX*approach-forwardZ*side, z=forwardZ*approach+forwardX*side;
-  // Slide away from the outer wall before a retreat turns into a dead stop.
-  const radius=Math.hypot(foe.x,foe.z);
-  if (radius>ARENA_RADIUS-1.75) {
-    const nx=foe.x/radius, nz=foe.z/radius;
-    const push=Math.max(0,x*nx+z*nz+.52*(radius-ARENA_RADIUS+1.75));
-    x-=nx*push; z-=nz*push;
+  if (chasing && distance>.9) {
+    // Move directly into reach if the traveller is opening the gap. The
+    // warning itself is never redirected to predict the next input.
+    approach=1;
+    side*=.06;
   }
+  if (obscured) {
+    // Commit to one side of cover until a clear attack line reopens. Do
+    // not keep backing up to a ranged fighter's preferred gap behind a wall.
+    approach = 1;
+    side = hand * (distance > 10 ? .35 : 1.2);
+  }
+  if (foe.recovery>0) index=-1;
+  const x=forwardX*approach-forwardZ*side, z=forwardZ*approach+forwardX*side;
   const length=Math.hypot(x,z);
   const pause = enraged ? .29 : boss ? .52 : trained ? .44 : match.mode==='wild' ? .77 : .63;
   const delay = pause + .07*(sequence%3) + (style==='sentry' ? .1 : 0);

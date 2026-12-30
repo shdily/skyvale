@@ -7,7 +7,7 @@ import { createWorldServer } from './world-test-server.mjs';
 const vite=await createWorldServer();
 const load=path=>vite.ssrLoadModule('/world/'+path+'.ts');
 try {
-  const {FAR_SITES,FRONTIER_TRAILS,FRONTIER_BOUNDS}=await load('graph/outerRanges');
+  const {FAR_SITES,FRONTIER_TRAILS,FRONTIER_BOUNDS,OBSERVATORY_OFFSET}=await load('graph/outerRanges');
   const {FarRanges}=await load('render/FarRanges');
   const {FrontierLandmarks}=await load('render/FrontierLandmarks');
   const {GroundTravelController}=await load('render/GroundTravelController');
@@ -28,7 +28,14 @@ try {
     const older=new FrontierLandmarks(visibleGround,compact);
     const areas=new FarRanges(visibleGround,compact);
     const camera=new PerspectiveCamera(49,compact?844/390:16/9,.1,1500);
-    const domElement=Object.assign(new EventTarget(),{setPointerCapture(){},hasPointerCapture(){return false;}});
+    // Input verifies capture on every move. Model independent fingers and
+    // their release, including a browser revoking capture without pointerup.
+    const captures=new Set();
+    const domElement=Object.assign(new EventTarget(),{
+      setPointerCapture(id){captures.add(id);},
+      hasPointerCapture(id){return captures.has(id);},
+      releasePointerCapture(id){captures.delete(id);},
+    });
     const actor=new GroundTravelController({camera,domElement,reduceMotion:true,
       visibleGround,groveTop:(x,z,pad)=>groves.obstacleTop(x,z,pad)});
     if(compact)actor.usePhoneCamera();
@@ -129,10 +136,62 @@ try {
     }));
     const start=range();
     touch('pointerdown',1,200);touch('pointerdown',2,400);
-    touch('pointermove',2,403);actor.update(1/60);
-    assert.ok(range()<start && range()>start-.6,'pinch jump');
-    touch('pointerup',2,403);touch('pointerup',1,200);
-    console.log({compact,frames,metres:Math.round(distance),maxDraws,maxTriangles,disposals});
+    assert.deepEqual([...captures],[1,2]);
+    let previous=start,maxPinch=0;
+    for(let x=403;x<=418;x+=3) {
+      touch('pointermove',2,x);
+      actor.update(1/60);
+      const next=range();
+      assert.ok(next<previous && next>previous-.6,'pinch jump '+[previous,next]);
+      maxPinch=Math.max(maxPinch,previous-next);
+      previous=next;
+    }
+    touch('pointerup',2,418);
+    assert.deepEqual([...captures],[1]);
+    touch('pointerup',1,200);
+    assert.equal(captures.size,0);
+    touch('pointerdown',1,200);touch('pointerdown',2,400);
+    captures.delete(2);
+    touch('pointermove',2,431);actor.update(1/60);
+    assert.ok(Math.abs(range()-previous)<1e-6,'retired finger changed the lens');
+    touch('pointercancel',1,200);
+    assert.equal(captures.size,0);
+
+    // Hold forward for the entire sequence. Relaunch immediately on landing
+    // without restoring a checkpoint or moving the camera between jumps.
+    let jumps=0,minRise=Infinity;
+    const ice=FAR_SITES.find(s=>s.id==='ice-arch');
+    const wall=areas.obstacles.find(o=>o.x===vista.x && o.z===vista.z-OBSERVATORY_OFFSET);
+    assert(wall);
+    for(const hz of [24,60])for(const site of [ice,vista]) {
+      const tunnel=site===ice,label=site.id+' '+hz+'Hz';
+      assert.ok(actor.restoreGroundPosition(site.x,site.z,site.yaw),label);
+      actor.setMoveInput(0,1);
+      actor.setSprintInput(!tunnel);
+      for(let i=0;i<(tunnel?8:4);i++) {
+        const from=actor.getPlayerPosition();
+        assert.ok(actor.jump() && actor.jumping,label+' takeoff '+i);
+        assert.ok(!actor.jump(),label+' double jump');
+        let peak=from.y;
+        for(let tick=0;actor.jumping && tick<hz*2;tick++) {
+          actor.update(1/hz);
+          const p=actor.getPlayerPosition();
+          assert.ok(p.y>=visibleGround(p.x,p.z)-.001 && actor.isFree(p.x,p.z),label+' collision '+p.toArray());
+          if(!tunnel)assert.ok(p.z>=wall.z+wall.radius+.45-1e-6,label+' crossed wall');
+          peak=Math.max(peak,p.y);
+        }
+        const feet=actor.getPlayerPosition();
+        assert.ok(!actor.jumping && Math.abs(feet.y-visibleGround(feet.x,feet.z))<.001,label+' landing '+feet.toArray());
+        assert.ok(peak-from.y>1.3,label+' short jump '+(peak-from.y));
+        if(tunnel)assert.ok(feet.z<from.z-3.5,label+' stopped '+feet.toArray());
+        minRise=Math.min(minRise,peak-from.y);
+        jumps++;
+      }
+      const end=actor.getPlayerPosition();
+      if(tunnel)assert.ok(end.z<ice.z-28,label+' incomplete passage');
+      else assert.ok(end.z<wall.z+wall.radius+.65,label+' stopped before contact '+end.toArray());
+    }
+    console.log({compact,frames,metres:Math.round(distance),maxDraws,maxTriangles,disposals,maxPinch,jumps,minRise});
     areas.dispose();older.dispose();groves.dispose();terrain.dispose();actor.dispose();
   }
 }finally{await vite.close();}

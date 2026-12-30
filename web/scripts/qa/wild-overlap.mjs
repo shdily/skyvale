@@ -14,7 +14,8 @@ const hook=registerHooks({
     return next(id,context);
   },
 });
-const {placeWildLabel}=await import('../../src/world/ui/WildMeetHud.ts');
+const {placeWildLabel,WildMeetHud}=await import('../../src/world/ui/WildMeetHud.ts');
+const {EXPANDED_SPECIES}=await import('../../src/world/rpg/petStats.ts');
 hook.deregister();
 
 const rect=(x,y,w,h)=>({left:x,top:y,right:x+w,bottom:y+h});
@@ -72,4 +73,175 @@ for(const [width,height] of profiles) {
   }
 }
 assert(result.previouslyBlocked>500 && result.unchanged>500 && result.minGap>=8);
-console.log(JSON.stringify({pass:true,profiles:profiles.length,...result}));
+
+// Deliver only real size changes or first observations. An unconditional
+// callback every frame would mask a missed invalidation on same-size text.
+function exerciseHud(withResize){
+  const original=new Map(['document','window','getComputedStyle','MutationObserver','ResizeObserver']
+    .map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  let resize,changes,reads=0,deliveries=0;
+  class TrackedTarget extends EventTarget {
+    listeners=new Set();
+    addEventListener(type,fn){super.addEventListener(type,fn);this.listeners.add(fn);}
+    removeEventListener(type,fn){super.removeEventListener(type,fn);this.listeners.delete(fn);}
+  }
+  const viewport=new TrackedTarget(),offsetX=27,offsetY=15;
+  class Element extends TrackedTarget {
+    nodeType=1; children=[]; style={}; dataset={}; attrs={}; hidden=false;
+    append(...nodes){for(const node of nodes){this.children.push(node);node.parentElement=this;}}
+    remove(){const list=this.parentElement.children;list.splice(list.indexOf(this),1);this.parentElement=null;}
+    contains(node){return node===this||this.children.some(child=>child.contains(node));}
+    setAttribute(key,value){this.attrs[key]=value;}
+    click(){this.dispatchEvent(new Event('click'));}
+    bounds(x,y,width,height){this.box={...rect(offsetX+x,offsetY+y,width,height),width,height};}
+    layout(){
+      for(let n=this;n;n=n.parentElement)if(n.hidden)return {...rect(0,0,0,0),width:0,height:0};
+      return this.box;
+    }
+    getBoundingClientRect(){reads++;return this.layout();}
+  }
+  class Resize {
+    sizes=new Map();
+    constructor(callback){resize=this;this.callback=callback;}
+    observe(node){if(!this.sizes.has(node))this.sizes.set(node,null);}
+    unobserve(node){this.sizes.delete(node);}
+    disconnect(){this.sizes.clear();}
+    flush(){
+      const entries=[];
+      for(const [target,last] of this.sizes){
+        const {width,height}=target.layout();
+        if(last && last.width===width && last.height===height)continue;
+        const contentRect={width,height};
+        this.sizes.set(target,contentRect);
+        entries.push({target,contentRect});
+      }
+      if(entries.length){deliveries++;this.callback(entries);}
+      return entries.length;
+    }
+  }
+  class Changes {
+    constructor(callback){changes=this;this.callback=callback;}
+    observe(node,options){assert(options.childList&&options.subtree);this.host=node;}
+    disconnect(){this.host=null;}
+    notify(target,addedNodes=[],removedNodes=[]){
+      if(this.host?.contains(target))this.callback([{target,addedNodes,removedNodes}]);
+    }
+  }
+  Object.assign(globalThis,{document:{createElement:()=>new Element()},window:viewport,
+    getComputedStyle:node=>node.style,MutationObserver:Changes,ResizeObserver:withResize?Resize:undefined});
+  try {
+    const host=new Element(),canvas={closest:selector=>selector==='.world'?host:null};
+    const buttons=[],sneak=[];
+    host.clientWidth=800;host.clientHeight=400;host.bounds(0,0,800,400);
+    host.querySelector=selector=>buttons.find(b=>selector==='.'+b.className)??null;
+    host.querySelectorAll=selectors=>buttons.filter(b=>selectors.includes('.'+b.className));
+    let sight={spot:{id:'first',placeName:'shore'},individual:{speciesId:EXPANDED_SPECIES[0].id,level:4,seed:11},
+      head:{x:0,y:0},body:{x:.25,y:.25}};
+    const pets={observe:()=>sight,sneaking:false,setSneaking(value){this.sneaking=value;},
+      setLock(id){this.lockedId=id;return true;}};
+    const hud=new WildMeetHud(pets,{},canvas,value=>sneak.push(value));
+    const [layer]=host.children,[badge,aim]=layer.children,[lock,quiet,note]=badge.children;
+    assert.equal(viewport.listeners.size,withResize?0:1);
+    assert.equal(lock.listeners.size+quiet.listeners.size,2);
+    layer.bounds(0,0,800,400);badge.bounds(0,0,170,40);note.bounds(0,0,210,26);
+    const frame=(enabled=true)=>hud.update({},enabled);
+    const draw=(x,y)=>{
+      const before=reads;
+      frame();
+      if(resize){
+        assert.equal(reads,before,'forced layout from update');
+        assert(resize.flush()>0,'missing resize delivery');
+      }
+      assert(reads>before,'visible badge was not measured');
+      assert.equal(badge.style.transform,'translate('+x+'px,'+y+'px) translate(-50%,-100%)');
+    };
+    assert(layer.hidden);
+    draw(400,193);
+    assert(!layer.hidden&&changes.host===host);
+    const initialReads=reads;
+    changes.notify(lock,[new Element()]);
+    changes.notify(host,[{nodeType:3}]);
+    for(let i=0;i<20;i++)frame();
+    assert.equal(resize?.flush()??0,0);
+    assert.equal(reads,initialReads,'stable frames must reuse measured controls');
+
+    // A late React prompt overlaps the unchanged badge. Its replacement
+    // has the same size, but occupies another part of the screen.
+    const prompt=new Element();
+    prompt.className='world__interact-prompt';prompt.bounds(335,175,130,44);
+    buttons.push(prompt);host.append(prompt);changes.notify(host,[prompt]);
+    draw(400,167);
+    if(resize)assert(resize.sizes.has(prompt));
+    // The same mounted control can wrap after a font or orientation change.
+    // The fallback receives a window resize instead of a per-node delivery.
+    prompt.bounds(335,161,130,58);
+    if(!resize)viewport.dispatchEvent(new Event('resize'));
+    draw(400,153);
+    prompt.bounds(335,175,130,44);
+    if(!resize)viewport.dispatchEvent(new Event('resize'));
+    draw(400,167);
+    const replacement=new Element();
+    replacement.className=prompt.className;replacement.bounds(335,290,130,44);
+    buttons[0]=replacement;prompt.remove();host.append(replacement);
+    changes.notify(host,[replacement],[prompt]);
+    if(resize)assert(!resize.sizes.has(prompt)&&resize.sizes.has(replacement));
+    draw(400,193);
+    const label=lock.children[0].textContent;
+    replacement.bounds(335,160,130,44);
+    sight.individual.seed++;
+    draw(400,152);
+    assert.equal(lock.children[0].textContent,label);
+    replacement.bounds(335,120,130,44);
+    sight.spot.id='second';
+    draw(400,212);
+    assert.equal(layer.dataset.spot,'second');
+    lock.click();quiet.click();
+    assert.equal(pets.lockedId,'second');assert(!note.hidden&&!aim.hidden);
+    draw(400,238);
+    assert.equal(aim.style.transform,'translate(500px,150px) translate(-50%,-50%)');
+    note.bounds(0,0,210,32);
+    if(!resize)viewport.dispatchEvent(new Event('resize'));
+    draw(400,244);
+    const beforeHide=reads;
+    frame(false);
+    assert(layer.hidden&&!changes.host&&!pets.lockedId&&!pets.sneaking);
+    assert.deepEqual(sneak,[true,false]);
+    if(resize)assert(!resize.sizes.has(replacement));
+    host.clientWidth=676;host.clientHeight=360;
+    host.bounds(0,0,676,360);layer.bounds(0,0,676,360);
+    replacement.bounds(30,90,130,44);
+    if(resize)resize.flush();else viewport.dispatchEvent(new Event('resize'));
+    assert.equal(reads,beforeHide,'hidden label forced layout');
+    draw(338,173);
+    assert(note.hidden && aim.hidden && changes.host===host);
+    host.clientWidth=720;host.clientHeight=400;
+    host.bounds(0,0,720,400);layer.bounds(0,0,720,400);
+    if(!resize)viewport.dispatchEvent(new Event('resize'));
+    draw(360,193);
+    const saved=sight;
+    sight=null;frame();assert(layer.hidden&&!changes.host);
+    sight=saved;draw(360,193);
+    // A temporarily collapsed world must not retain an active target.
+    host.clientWidth=0;host.bounds(0,0,0,400);
+    if(resize)resize.flush();else viewport.dispatchEvent(new Event('resize'));
+    frame();assert(layer.hidden&&!changes.host);
+    host.clientWidth=720;host.bounds(0,0,720,400);
+    if(resize)resize.flush();else viewport.dispatchEvent(new Event('resize'));
+    draw(360,193);
+    hud.dispose();
+    assert(!host.contains(layer)&&!changes.host);
+    assert.equal(viewport.listeners.size+lock.listeners.size+quiet.listeners.size,0);
+    if(resize)assert.equal(resize.sizes.size,0);
+    const after=reads;
+    lock.click();quiet.click();viewport.dispatchEvent(new Event('resize'));resize?.flush();
+    assert.equal(reads,after);assert(!pets.sneaking&&!pets.lockedId);
+    return {measureReads:reads,deliveries};
+  } finally {
+    for(const [k,descriptor] of original){
+      if(descriptor)Object.defineProperty(globalThis,k,descriptor);
+      else delete globalThis[k];
+    }
+  }
+}
+const observer=exerciseHud(true),fallback=exerciseHud(false);
+console.log(JSON.stringify({pass:true,profiles:profiles.length,...result,observer,fallback}));

@@ -15,6 +15,39 @@ type FullscreenDoc = Document & {
 
 export const phonePortrait = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
 
+// The native curtain and the renderer must change together, including when
+// a fixed camera closes without a media-query change.
+const portraitPresentations = new Set<symbol>();
+const orientationChecks = new Set<VoidFunction>();
+let orientationRequest = 0;
+
+export function watchLandscapePause(portrait: MediaQueryList, apply: (paused: boolean) => void) {
+  const sync = () => apply(portrait.matches && !portraitPresentations.size);
+  orientationChecks.add(sync);
+  portrait.addEventListener('change', sync);
+  sync();
+  return () => {
+    portrait.removeEventListener('change', sync);
+    orientationChecks.delete(sync);
+  };
+}
+
+function syncPresentation() {
+  for (const sync of orientationChecks) sync();
+  lockWorldLandscape();
+}
+
+// Owned by the mounted presentation, never by a route or saved preference.
+export function allowPortraitPresentation() {
+  if (!isTouchDevice()) return;
+  const owner = Symbol();
+  portraitPresentations.add(owner);
+  if (portraitPresentations.size === 1) syncPresentation();
+  return () => {
+    if (portraitPresentations.delete(owner) && !portraitPresentations.size) syncPresentation();
+  };
+}
+
 let suppressAuto = false;
 let ownedByWorld = false;
 let inFlight = false;
@@ -65,15 +98,25 @@ export function subscribeWorldFullscreen(listener: () => void): () => void {
 }
 
 export function lockWorldLandscape(): void {
+  const request = ++orientationRequest;
   if (typeof screen === 'undefined') return;
   const orientation = screen.orientation as (ScreenOrientation & {
-    lock?: (mode: 'landscape') => Promise<void>;
+    lock?: (mode: 'landscape' | 'any') => Promise<void>;
   }) | undefined;
-  if (!isWorldApp() && !isWorldFullscreen()) return;
+  const app = isWorldApp();
+  if (!orientation || (!app && !isWorldFullscreen())) return;
+  const free = portraitPresentations.size > 0;
+  const unlock = () => {
+    // An old rejection must not undo the next camera's lock.
+    if (!free || request !== orientationRequest) return;
+    try { orientation.unlock?.(); } catch { /* Native rotation remains available. */ }
+  };
   try {
-    void orientation?.lock?.('landscape').catch(() => undefined);
+    // In the installed app unlock() alone reverts to the landscape manifest.
+    if (free && (!orientation.lock || (!app && typeof orientation.unlock === 'function'))) unlock();
+    else void orientation.lock?.(free ? 'any' : 'landscape').catch(unlock);
   } catch {
-    /* Native rotation remains available. */
+    unlock();
   }
 }
 
@@ -215,6 +258,8 @@ export function enterLandscapePlay() {
     if (disposed || document.hidden || suppressAuto || isFull() || inFlight) return;
     if (event && !event.isTrusted) return;
     if (event?.target instanceof Element && event.target.closest('[data-fullscreen-trigger]')) return;
+    // A re-armed fullscreen request must not consume the share gesture.
+    if (portraitPresentations.size && event?.target instanceof Element && event.target.closest('dialog[open]')) return;
     if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent &&
       (event.pointerType === 'mouse' || (event.pointerType === 'touch' && 'ontouchend' in window))) return;
     if (typeof TouchEvent !== 'undefined' && event instanceof TouchEvent && event.touches.length) return;
@@ -264,8 +309,14 @@ export function enterLandscapePlay() {
     void exitWorldFullscreen(false);
   };
 
+  // The OS can reinstate the app manifest or miss a media query while hidden.
+  const resume = () => {
+    if (!disposed && !document.hidden) syncPresentation();
+  };
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('pageshow', resume);
 
   if (standalone || isFull()) {
     lockWorldLandscape();
@@ -283,6 +334,8 @@ export function enterLandscapePlay() {
     off();
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+    document.removeEventListener('visibilitychange', resume);
+    window.removeEventListener('pageshow', resume);
     stopObserving();
     suppressAuto = false;
     leave();

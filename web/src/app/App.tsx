@@ -12,10 +12,13 @@ import { initAssetRegistry } from '@/world/nodes/assetRegistry';
 import './journey-error.css';
 
 async function openWorld(signal: AbortSignal) {
+  const measureStartup = new URLSearchParams(location.search).get('devicePerf') === '1';
+  if (measureStartup) performance.mark('skyvale:world');
   primeTerrainAtlas(terrainAtlasUrl);
   const [module] = await Promise.all([import('@/world/WorldPage'), initAssetRegistry()]);
   // Wait for both the atlas and the current traveller before first reveal.
   if (!signal.aborted) await Promise.all([settleTerrainAtlas(), module.prepareWorld(signal)]);
+  if (measureStartup && !signal.aborted) performance.mark('skyvale:prepared');
   return module.WorldPage;
 }
 

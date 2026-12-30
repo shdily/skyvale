@@ -468,7 +468,7 @@ export class GrandWorldLandmarks {
       yield;
       const makeBeam = function* (width: number, height: number, length: number) {
         if (compact) return new THREE.BoxGeometry(width, height, length);
-        return yield* harborPlankGeometry.steps(width, height, length, 0.014, undefined, true);
+        return yield* harborPlankGeometry.straightBeam(width, height, length, 0.014);
       };
       const beamSlot = compact ? 'timber' : 'harborDeck';
       const mainRun = Math.abs(main.step) * (main.count - 1) + 0.42;

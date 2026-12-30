@@ -8,9 +8,10 @@ function reset() {
   for (const release of resets.keys()) release();
 }
 
-// A webview can revoke capture without delivering lostpointercapture. Let
-// React handle the target first, then clear only the finger that ended.
-function pointerEnded(event: PointerEvent) {
+// A webview can revoke capture without delivering lostpointercapture or up.
+// Retire a recycled id before its new target takes it, even on a different
+// control. For up/cancel the target must handle the release first.
+function retirePointer(event: PointerEvent) {
   for (const stop of resets.values()) stop?.(event.pointerId);
 }
 
@@ -29,8 +30,9 @@ export function watchPlayInput(release: VoidFunction, end?: (id: number) => void
     window.addEventListener('blur', reset);
     window.addEventListener('pagehide', reset);
     window.addEventListener('orientationchange', reset);
-    window.addEventListener('pointerup', pointerEnded);
-    window.addEventListener('pointercancel', pointerEnded);
+    window.addEventListener('pointerdown', retirePointer, { capture:true });
+    window.addEventListener('pointerup', retirePointer);
+    window.addEventListener('pointercancel', retirePointer);
     document.addEventListener('visibilitychange', visibility);
     document.addEventListener('webglcontextlost', displayLost, true);
   }
@@ -42,8 +44,9 @@ export function watchPlayInput(release: VoidFunction, end?: (id: number) => void
     window.removeEventListener('blur', reset);
     window.removeEventListener('pagehide', reset);
     window.removeEventListener('orientationchange', reset);
-    window.removeEventListener('pointerup', pointerEnded);
-    window.removeEventListener('pointercancel', pointerEnded);
+    window.removeEventListener('pointerdown', retirePointer, { capture:true });
+    window.removeEventListener('pointerup', retirePointer);
+    window.removeEventListener('pointercancel', retirePointer);
     document.removeEventListener('visibilitychange', visibility);
     document.removeEventListener('webglcontextlost', displayLost, true);
   };

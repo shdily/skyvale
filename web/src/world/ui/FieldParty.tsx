@@ -4,6 +4,7 @@ import { companionById, COMPANION_ABILITY_LABELS, type CompanionId } from '../rp
 import type { Feedback } from './CompanionAbilityControls';
 import { PartnerMark, PartyMedallion } from './PartnerMark';
 import { MenuIcon } from './VoyageIcon';
+import { SpeciesPortrait } from './SpeciesPortrait';
 
 const mobile = typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse) and (orientation: landscape)') : null;
 function listen(change: () => void) {
@@ -17,13 +18,15 @@ export function useFieldLayout() {
 interface PartyProps {
   ranks: Readonly<Record<string,number>>;
   active: string | null;
+  visitor?: {id:string;guestLabel?:string};
+  interact?: ()=>void;
   order?: readonly CompanionId[];
   feedback: Feedback;
   switchPet: (id: CompanionId) => boolean;
   roster: () => void;
 }
 
-export function FieldParty({ranks,active,order,feedback,switchPet,roster}:PartyProps) {
+export function FieldParty({ranks,active,order,feedback,switchPet,roster,visitor,interact}:PartyProps) {
   const handheld = useFieldLayout();
   const [tip,setTip] = useState('');
   const [collapsed,setCollapsed] = useState(() => mobile?.matches ?? false);
@@ -46,7 +49,7 @@ export function FieldParty({ranks,active,order,feedback,switchPet,roster}:PartyP
     if (feedback.getFlight().airborne || feedback.getFlight().landing) {
       notify('落地后再换伙伴'); return;
     }
-    if (id === active) { roster(); return; }
+    if (id === active && !visitor) { roster(); return; }
     if (switchPet(id)) {
       const pet = companionById(id)!;
       notify(pet.name+' · '+COMPANION_ABILITY_LABELS[pet.ability]);
@@ -63,10 +66,13 @@ export function FieldParty({ranks,active,order,feedback,switchPet,roster}:PartyP
         <path d="m3 10 5-5 5 5" stroke="#ffdf93" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
       </svg>
     </button>
-    {(collapsed?[guide]:team).map(id=>{
+    {collapsed && visitor ? <button type="button" className="field-pet field-pet--guest" aria-pressed="true"
+      aria-label={'和'+visitor.guestLabel+'互动'} data-hint={visitor.guestLabel+' · 互动'} onClick={interact}>
+      <SpeciesPortrait speciesId={visitor.id}/>
+    </button> : (collapsed?[guide]:team).map(id=>{
       const p=companionById(id)!;
       const slot=team.indexOf(id);
-      const lead=active===id;
+      const lead=!visitor && active===id;
       return <button type="button" key={id} className="field-pet" data-member={id}
         aria-label={collapsed?'查看旅途小队':(lead?'同行中，打开伙伴名册，':'邀请同行，')+p.name+'，'+COMPANION_ABILITY_LABELS[p.ability]}
         data-hint={collapsed?'展开队伍':p.name+' · '+(lead?'打开名册':COMPANION_ABILITY_LABELS[p.ability])}

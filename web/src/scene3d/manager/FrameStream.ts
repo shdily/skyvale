@@ -36,6 +36,8 @@ export class FrameStream {
   begin() { this.sceneReady = true; }
 
   get preparing() { return this.blockers !== 0; }
+  get pendingCount() { return this.jobs.length; }
+  get blockingCount() { return this.blockers; }
 
   /** GL uploads and link polling must stop with the renderer, including jobs
    * added by a decoder while the canvas is lost. Preserve order and blockers. */

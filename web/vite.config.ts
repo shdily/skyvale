@@ -30,10 +30,14 @@ export default defineConfig({
           // Share React with the entry without pulling these illustrations into it.
           if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react';
           if (/\/src\/world\/ui\/(?:VoyageIcon|AtlasMark|SpeciesPortrait|ItemArt)\.tsx$/.test(id)) return 'field-art';
+          if (/\/src\/world\/ui\/(?:atlasBrush|menuTaps|playInput|useTouchAction)\.ts$/.test(id)) return 'field-art';
           // The animation solvers share Three.js math and no world state.
           // Keep these stable when adding new controls to the world page.
-          if (/\/src\/world\/nodes\/(?:hdMotion|hdPetForm|partner(?:Actions|Contact|Reach|Reactions|Signal)|shorePartner|visitorShore|CompanionRoam|saddleDrape)\.ts$/.test(id)) return 'character-motion';
-          if (id.endsWith('/src/world/combat/ActionEffects.ts')) return 'character-motion';
+          if (/\/src\/world\/nodes\/(?:BossMotion|FlightSeat|hdMotion|hdAirPose|hdPetForm|partner(?:Actions|Contact|Reach|Reactions|Signal)|shorePartner|visitorShore|CompanionRoam|saddleDrape)\.ts$/.test(id)) return 'character-motion';
+          // Cloth and the traveller also sample wind and flight dynamics from
+          // landscape. The reusable pose solvers must not import that chunk.
+          if (/\/src\/world\/nodes\/(?:hdTraveller|travelCloth|flightWake)\.ts$/.test(id)) return 'landscape';
+          if (/\/src\/world\/combat\/(?:ActionEffects|FieldCamera|fieldFormation|fieldSurface)\.ts$/.test(id)) return 'character-motion';
           const name = /\/(boss|pets|familiars)\.mesh\.json/.exec(id)?.[1];
           if (name) return 'art-' + name;
           // Pin shared dependencies before moving their consumers. Otherwise
@@ -43,6 +47,8 @@ export default defineConfig({
           if (/\/src\/world\/graph\/(?:worldContent|outerRanges|riverGorges|cityGuide|forageSites|skyCapital|gorgeHydraulics|expeditionLayout|windReach)\.ts$/.test(id)) return 'landscape';
           const file = id.split('/src/world/render/')[1];
           if (!file || file.includes('.worker')) return;
+          // The hidden event's architecture is fetched only beyond its invitation.
+          if (/^rosePalace(?:Data)?\.ts$/.test(file)) return 'rose-palace';
           // Terrain sampling uses the same parcel plans and surfaces as the city.
           if (/^(?:townPlan|townSolids|royalParcels|royalClearance|royalSurface)\.ts$/.test(file)) return 'landscape';
           if (/^(?:RoyalCity|HighCastle|MarketTown|MerchantStalls|royal[A-Z]|townhouseCraft|town[A-Z]|springTrail)/.test(file)) return 'city-art';

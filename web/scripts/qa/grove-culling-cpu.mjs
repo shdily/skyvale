@@ -38,7 +38,7 @@ registerHooks({
     if (url.endsWith('.json')) return {format:'module', shortCircuit:true, source:'export default '+readFileSync(file,'utf8')};
     if (!url.endsWith('.ts')) return next(url, context);
     let source=readFileSync(file,'utf8');
-    if(url.endsWith('groveTiles.ts'))source+='\nexport { plantings };';
+    if(url.endsWith('groveTiles.ts'))source+='\nexport { plantings, PlantingPage };';
     return {format:'module',source:stripTypeScriptTypes(source,{mode:'transform'}),shortCircuit:true};
   },
 });
@@ -48,10 +48,74 @@ const { SANCTUARIES }=await import('@/world/rpg/sanctuaries');
 const { crowdsLodge }=await import('@/world/render/lodgeSites');
 const {primeTerrainAtlas,settleTerrainAtlas,groveMask}=await import('@/world/render/terrainAtlas');
 const {terrainSampler}=await import('@/world/render/terrainSampler');
-const {GroveDraws,plantings}=await import('@/world/render/groveTiles');
+const {GroveDraws,plantings,PlantingPage}=await import('@/world/render/groveTiles');
 const {FrustumScheduler}=await import('@/world/render/FrustumScheduler');
 const {passClip,setPassWindow,resetPassWindow}=await import('@/world/render/passClip');
 const {bindTerrainHorizon,worldHorizonFor,mirrorHorizonFor}=await import('@/world/render/terrainHorizon');
+
+// Only a single bufferSubData span may be queued per attribute. Simulate
+// partial consumption, shrinking draws and interruption before upload().
+function checkPageUploads(coloured) {
+  const tile=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),8);
+  for(let i=0;i<8;i++) {
+    tile.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i+.25,-i,3*i));
+    if(coloured)tile.setColorAt(i,new THREE.Color(i/8,.25,1-i/8));
+  }
+  const page=new PlantingPage(tile), {mesh}=page;
+  function fill(ids,finish=true) {
+    mesh.count=0;
+    for(const i of ids)page.append(tile,i);
+    if(finish)page.upload();
+  }
+  const matrix=mesh.instanceMatrix,tint=mesh.instanceColor;
+  const buffers=new Map();
+  const consume=(attr,start,end)=>{
+    const size=attr.itemSize;
+    const ranges=attr.updateRanges;
+    if(!buffers.has(attr)) {
+      // The first WebGLAttributes allocation copies the complete buffer,
+      // invokes onUploadCallback and does not clear updateRanges itself.
+      buffers.set(attr,attr.array.slice());
+    } else {
+      assert.deepEqual(ranges,[{start:start*size,count:(end-start)*size}]);
+      buffers.get(attr).set(attr.array.subarray(start*size,end*size),start*size);
+      attr.clearUpdateRanges();
+    }
+    attr.onUploadCallback();
+    assert.equal(ranges.length,0);
+  };
+  const verify=()=>{
+    for(const [attr,copy] of buffers) {
+      assert.deepEqual(copy.subarray(0,mesh.count*attr.itemSize),attr.array.subarray(0,mesh.count*attr.itemSize));
+      assert.equal(attr.updateRanges.length,0);
+    }
+  };
+  fill([0,1,2,3,4,5,6,7]);
+  consume(matrix);
+  if(tint)consume(tint);
+  fill([0,1,2,3,4,5,7,6]);
+  if(tint)consume(tint,6,8); // matrix upload was interrupted
+  fill([0,3,2,3]);
+  consume(matrix,1,8);
+  if(tint)consume(tint,1,2);
+  const version=matrix.version;
+  fill([0,3,2,3,4,5,7,6]);
+  assert.equal(matrix.version,version,'an unchanged regrown tail was uploaded twice');
+  verify();
+  fill([0,3,2,3,4,1,7,6],false);
+  fill([0,3,1]);
+  consume(matrix,2,6);
+  if(tint)consume(tint,2,6);
+  fill([0,3,1,3,4,1,7,6]);
+  verify();
+  fill([0,3,1,3,4,1,6,6]);
+  consume(matrix,6,7);
+  if(tint)consume(tint,6,7);
+  verify();
+  mesh.dispose();tile.dispose();tile.geometry.dispose();tile.material.dispose();
+}
+checkPageUploads(false);
+checkPageUploads(true);
 if(process.argv[2]){
   const bytes=readFileSync(process.argv[2]), original=globalThis.fetch;
   globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});
@@ -512,6 +576,131 @@ function benchmark(camera,v) {
   dt.sort((a,b)=>a-b);
   console.log(mirror?'mirror ms':'main ms',{p50:dt[24],p90:dt[44]});
 }
+
+// The compact forest has only one conifer geometry. Compare each colour pass
+// with the same camera and horizon while a pending VSM refresh requires whole
+// trees. GroveRangeProof checks the actual omitted indices, wind and card sizes.
+async function checkCompactMirror() {
+  globalThis.window??=new EventTarget();
+  const {GroundTravelController}=await import('@/world/render/GroundTravelController');
+  const island=new MacroContinentTerrain(lookRain,true,true,false);
+  island.applyLook(lookRain);
+  const visibleGround=renderedGround(island.group);
+  const trees=new PineAndCrystalGroves(true,[],visibleGround,SANCTUARIES,crowdsLodge);
+  assert.equal(trees.coniferCards.length,1);
+  const room=new THREE.Scene();
+  room.add(island.group,trees.group);
+  room.updateMatrixWorld(true);
+  const aspect=932/430, widen=aspect/(16/9);
+  const fov=Math.max(44,Math.atan(Math.tan(49*Math.PI/360)/widen**.35)*360/Math.PI);
+  const phone=new THREE.PerspectiveCamera(fov,aspect,.5,1500);
+  bindTerrainHorizon(phone,island.group);
+  const actor=new GroundTravelController({camera:phone,domElement:new EventTarget(),reduceMotion:true,visibleGround});
+  const water=island.group.getObjectByName('continent-water');
+  water.material.uniforms.uWetnessAmount.value=1;
+  const reference=new GroveDraws(),colour=new GroveDraws();
+  const oracle=new GroveRangeProof(axes,groundAt);
+  const sources=new Map();
+  const uploads=new WeakMap();
+  const bytes={old:0,now:0};
+  function consume(page) {
+    const {mesh}=page;
+    for(const attr of [mesh.instanceMatrix,mesh.instanceColor]) {
+      if(!attr)continue;
+      const count=mesh.count*attr.itemSize;
+      let gpu=uploads.get(attr);
+      if(!gpu) {
+        uploads.set(attr,gpu=attr.array.slice());
+        attr.onUploadCallback();
+      } else if(attr.updateRanges.length) {
+        assert.equal(attr.updateRanges.length,1);
+        const {start,count:n}=attr.updateRanges[0];
+        assert(n>0&&start>=0&&start+n<=count);
+        bytes.old+=4*count;
+        bytes.now+=4*n;
+        gpu.set(attr.array.subarray(start,start+n),start);
+        attr.clearUpdateRanges();
+        attr.onUploadCallback();
+      }
+      assert.deepEqual(gpu.subarray(0,count),attr.array.subarray(0,count),'stale visible planting');
+    }
+  }
+  const crowns=mesh=>mesh.material.customProgramCacheKey()==='painterly-crown-v2';
+  trees.group.traverse(tree=>{
+    if(!plantings.has(tree)||!crowns(tree))return;
+    oracle.register(tree.geometry);
+    sources.set(tree,[tree.geometry,tree.geometry.index,tree.count,tree.instanceMatrix]);
+  });
+  const packet=(pass,c,original)=>{
+    pass.begin();
+    trees.group.traverseVisible(mesh=>{if(mesh.isInstancedMesh)pass.collect(mesh);});
+    try {
+      pass.pack(room,c,c===phone?undefined:phone,!original,original?THREE.VSMShadowMap:THREE.PCFShadowMap,fake);
+      if(!original)for(const page of pass.pages)if(page.mesh.count)consume(page);
+      return pass.pages.filter(({mesh})=>mesh.count&&crowns(mesh));
+    } finally { pass.restore(room); }
+  };
+  const compare=c=>{
+    const frustum=new THREE.Frustum().setFromProjectionMatrix(passClip(new THREE.Matrix4(),c));
+    const base=packet(reference,c,true),selected=packet(colour,c,false);
+    assert(base.every(({mesh})=>mesh.geometry.drawRange.start===0),'shadow refresh clipped a crown');
+    return oracle.compare(base,selected,c,frustum,c!==phone);
+  };
+  try {
+    actor.restoreGroundPosition(154.5,78,-Math.PI/2);
+    actor.frameHallEntrance(.11,10,true);
+    phone.updateMatrixWorld(true);
+    scheduler.beginFrame(phone);
+    trees.update(0,scheduler,false);
+    const primary=compare(phone);
+    assert(primary.n>0 && primary.old===primary.now && primary.draws===primary.oldDraws);
+    const seen=new Map();
+    // An initial selection, recording and replay all use the same camera.
+    for(const height of [177,178,178,178,177]) {
+      const renderer={...fake,getDrawingBufferSize:o=>o.set(384,height)};
+      reflected=undefined;
+      water.onBeforeRender(renderer,room,phone,water.geometry,water.material,water.parent);
+      assert(reflected);
+      const result=compare(reflected);
+      assert(result.n>0 && result.old>result.now,'compact water crop did not exclude any lower cards');
+      assert(result.draws<=result.oldDraws+1,'more than one new upper-crown draw');
+      if(seen.has(height))assert.deepEqual(result,seen.get(height),'stale reflected draw range');
+      else console.log('single-detail reflected crowns',height,result);
+      seen.set(height,result);
+    }
+    assert(oracle.counts.cutByPlane>0 && !oracle.counts.cutByGround && !oracle.counts.whole);
+    console.log('single-detail range proof',oracle.counts);
+    assert.deepEqual(compare(phone),primary,'reflected ranges leaked into the primary camera');
+    const saved=phone.quaternion.clone(),up=new THREE.Vector3(0,1,0);
+    const renderer={...fake,getDrawingBufferSize:o=>o.set(384,177)};
+    for(let i=0;i<8;i++) {
+      phone.rotateOnWorldAxis(up,.01);
+      phone.updateMatrixWorld(true);
+      scheduler.beginFrame(phone);
+      trees.update(0,scheduler,false);
+      reflected=undefined;
+      water.onBeforeRender(renderer,room,phone,water.geometry,water.material,water.parent);
+      assert(reflected);
+      compare(reflected);
+    }
+    phone.quaternion.copy(saved);
+    phone.updateMatrixWorld(true);
+    scheduler.beginFrame(phone);
+    trees.update(0,scheduler,false);
+    assert.deepEqual(compare(phone),primary);
+    assert(bytes.now>0 && bytes.now<bytes.old,'whole pages retransmitted after camera changes');
+    console.log('matrix and tint update bytes',bytes);
+    assert.equal(room.children.length,2);
+  } finally {
+    colour.dispose();reference.dispose();
+    for(const [tile,[geometry,index,count,matrices]] of sources) {
+      assert(tile.geometry===geometry && geometry.index===index && geometry.drawRange.start===0);
+      assert(tile.count===count && tile.instanceMatrix===matrices);
+    }
+    actor.dispose();trees.dispose();island.dispose();
+  }
+}
+
 for(const [name,...v] of basis) {
   console.log(name);
   look(...v);
@@ -532,3 +721,4 @@ draws.dispose();
 nested.dispose();
 grove.dispose();
 terrainModel.dispose();
+await checkCompactMirror();

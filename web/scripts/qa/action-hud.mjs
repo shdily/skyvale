@@ -34,20 +34,20 @@ function load(source, fileName) {
   return out;
 }
 
+const captures = new Map();
 class Target extends EventTarget {
-  captures = new Set();
-  style = {};
+  style = { setProperty(key, value) { this[key] = value; } };
   dataset = {};
   attributes = {};
   setPointerCapture(id) {
     if (this.reject) throw new Error('revoked');
-    this.captures.add(id);
+    captures.set(id, this);
   }
   hasPointerCapture(id) {
     if (this.revoked) throw new Error('pointer ownership unavailable');
-    return this.captures.has(id);
+    return captures.get(id) === this;
   }
-  releasePointerCapture(id) { this.captures.delete(id); }
+  releasePointerCapture(id) { if (this.hasPointerCapture(id)) captures.delete(id); }
   setAttribute(k, v) { this.attributes[k] = v; }
   removeAttribute(k) { delete this.attributes[k]; }
   toggleAttribute(k, b) { if (b) this.setAttribute(k, ''); else this.removeAttribute(k); }
@@ -58,6 +58,7 @@ const snapshot = { inventory: { 'heal-low': 2, 'bell-resonance': 3, 'cure-poison
 modules.set('@/app/gameState', { useGameState: () => snapshot, getGameSnapshot: () => snapshot });
 modules.set('../state/items', load(read('state/items.ts'), 'items.ts'));
 modules.set('../combat/battleItems', load(read('combat/battleItems.ts'), 'battleItems.ts'));
+modules.set('../combat/actionTypes', load(read('combat/actionTypes.ts'), 'actionTypes.ts'));
 modules.set('./playInput', load(read('ui/playInput.ts'), 'playInput.ts'));
 modules.set('zustand', { create(init) {
   const store = createStore(init);
@@ -222,7 +223,7 @@ for (let i = 0; i < 60; i++) fire(window,'pointermove',point(2,50,0));
 assert.equal(stick.reads,1);
 assert.deepEqual(last(),{kind:'move',x:0,z:-1});
 fire(window,'pointerup',point(4));
-stick.captures.delete(2);
+stick.releasePointerCapture(2);
 fire(window,'lostpointercapture',point(2));
 still();
 expectNone(() => input.tick());
@@ -241,8 +242,8 @@ expectNone(() => input.tick());
 // browsers drop a capture silently. The other fingers must remain live.
 press(stick,61,100,50);
 press(attack,62);
-stick.captures.clear();
-attack.captures.clear();
+stick.releasePointerCapture(61);
+attack.releasePointerCapture(62);
 const lost = commands.length;
 for (let i=0;i<60;i++) input.tick();
 const afterLoss = commands.slice(lost);
@@ -253,7 +254,7 @@ assert.equal(stick.firstElementChild.style.transform,'');
 assert(!('data-held' in attack.attributes));
 // A new contact can arrive before even one frame has elapsed.
 press(stick,63,100,50);
-stick.captures.clear();
+stick.releasePointerCapture(63);
 press(stick,64,0,50);
 assert.deepEqual(last(),{kind:'move',x:-1,z:0});
 expectNone(() => fire(window,'pointermove',point(63,100,50)));
@@ -265,36 +266,45 @@ still();
 press(stick,65,50,0);
 press(attack,66);
 press(attack,67);
-attack.captures.delete(66);
+attack.releasePointerCapture(66);
 const beforeTick = commands.length;
 input.tick();
 assert.deepEqual(commands.slice(beforeTick),[{kind:'skill',index:0}]);
-assert(stick.captures.has(65) && attack.captures.has(67));
+assert(stick.hasPointerCapture(65) && attack.hasPointerCapture(67));
 fire(window,'pointerup',point(67));
 expectNone(() => input.tick());
 assert(!('data-held' in attack.attributes));
-stick.captures.clear();
+stick.releasePointerCapture(65);
 fire(window,'pointermove',point(65,100,50));
 still();
 // Reusing an abandoned pointer id for another action must not steal it.
 press(attack,68);
-attack.captures.clear();
+stick.setPointerCapture(68);
+assert(!attack.hasPointerCapture(68));
+fire(window,'lostpointercapture',point(68));
+assert(stick.hasPointerCapture(68));
+assert(!('data-held' in attack.attributes));
+expectNone(() => input.tick());
+stick.releasePointerCapture(68);
+// A delayed loss can also follow an entirely new press using the same id.
+press(attack,68);
+attack.releasePointerCapture(68);
 press(stick,68,100,50);
 fire(window,'lostpointercapture',point(68));
 expectNone(() => input.tick());
 assert.deepEqual(last(),{kind:'move',x:1,z:0});
-stick.captures.clear();
+stick.releasePointerCapture(68);
 press('dodge',69);
 assert.deepEqual(commands.slice(-2),[{kind:'move',x:0,z:0},{kind:'dodge'}]);
 key('KeyW');
 press(stick,70,100,50);
-stick.captures.clear();
+stick.releasePointerCapture(70);
 input.tick();
 assert.deepEqual(last(),{kind:'move',x:0,z:-1});
 up('KeyW');
 still();
 press(attack,71);
-attack.captures.clear();
+attack.releasePointerCapture(71);
 attack.revoked = true;
 expectNone(() => input.tick());
 attack.revoked = false;
@@ -314,7 +324,7 @@ for (const [target,event] of resets) {
   assert.equal(pauses.length,n+1);
   assert.equal(pauses.at(-1),'pause');
   still();
-  assert.equal(stick.captures.size + attack.captures.size,0);
+  assert.equal(captures.size,0);
   expectNone(() => { input.tick(); key('KeyJ',{repeat:true}); });
   input.dispose();
   expectNone(() => { key('KeyA'); fire(target,event); });
@@ -323,6 +333,134 @@ input = start();
 key('Escape');
 assert.equal(pauses.length,resets.length+2);
 input.dispose();
+
+// The free-field camera and the stick must not contend for a contact. Run
+// these through the same element/window capture path as the other controls.
+const deltas = [];
+let toggles = 0;
+Object.assign(loop, {
+  locked:true, bearing:0,
+  look(dx,dy) { deltas.push([dx,dy]); },
+  toggleLock() { this.locked = !this.locked; toggles++; },
+});
+const mouse = {pointerType:'mouse'};
+const drag = (id,x,y,more) => fire(window,'pointermove',point(id,x,y,more));
+const lift = (id,x,y,more) => fire(window,'pointerup',point(id,x,y,{buttons:0,...more}));
+input = start();
+key('KeyF'); key('KeyF',{repeat:true}); up('KeyF');
+assert.equal(toggles,1);
+assert.equal(loop.locked,false);
+assert.match(hints.at(-1), /自由/);
+press('lock',101);
+fire(root,'click',{detail:1,pointerType:'touch'});
+assert.equal(toggles,2);
+assert.equal(loop.locked,true);
+fire(root,'click',{detail:0});
+assert.equal(toggles,3,'assistive activation');
+window.tagName = 'BUTTON';
+expectNone(() => {
+  assert.equal(key('Space').defaultPrevented,false,'preserve a focused button’s native space activation');
+  assert.equal(key('Tab').defaultPrevented,false);
+  assert.equal(key('Enter').defaultPrevented,false);
+  up('Space'); up('Enter'); up('Tab');
+});
+delete window.tagName;
+key('ArrowUp');
+assert.deepEqual(last(),{kind:'move',x:0,z:-1});
+up('ArrowUp'); still();
+expectNone(() => {
+  key('ArrowRight',{shiftKey:true});
+  assert.deepEqual(deltas.at(-1),[8,0]);
+  state.time += .04;
+  input.tick();
+  assert(Math.abs(deltas.at(-1)[0]-21.6)<1e-9);
+  up('ArrowRight',{ctrlKey:true});
+  const n = deltas.length;
+  state.time += .04;
+  input.tick();
+  assert.equal(deltas.length,n,'turn stopped after keyup');
+});
+const started = commands.length;
+const beforePan = deltas.length;
+press(stick,102,50,10);
+press(null,103,200,160);
+press(null,104,30,20);
+drag(104,10,10);
+drag(103,201,161);
+assert.equal(deltas.length,beforePan,'jitter and extra pan finger');
+press(attack,105);
+drag(103,212,154);
+assert.deepEqual(deltas.at(-1),[12,-6]);
+press('dodge',106);
+assert.deepEqual(commands.slice(started),[
+  {kind:'move',x:0,z:-1},{kind:'skill',index:0},{kind:'dodge'},
+],'no frame required before move, strike or dodge');
+assert(attack.hasPointerCapture(105) && root.hasPointerCapture(103) && stick.hasPointerCapture(102));
+lift(105,0,0);
+expectNone(() => input.tick());
+prefs.updateWorldPreferences({touchSensitivity:1.5,sensitivity:.5,invertY:true});
+drag(103,220,150);
+assert.deepEqual(deltas.at(-1),[12,6]);
+drag(103,NaN,Infinity);
+lift(103,222,152);
+assert.deepEqual(deltas.at(-1),[3,-3]);
+assert.equal(deltas.length,beforePan+3);
+assert(captures.size===1 && stick.hasPointerCapture(102));
+lift(102,50,10); still();
+// Pan, tap, sustained left click and secondary button must be disjoint.
+expectNone(() => {
+  press(null,107,20,20,mouse);
+  drag(107,32,12,mouse);
+  lift(107,40,24,mouse);
+  assert.deepEqual(deltas.slice(-2),[[6,-4],[4,6]],'mouse is not inverted');
+  press(null,108,20,20);
+  lift(108,20,20);
+});
+const tapped = commands.length;
+press(null,109,20,20,mouse);
+lift(109,22,21,mouse);
+assert.deepEqual(commands.slice(tapped),[{kind:'skill',index:0}]);
+press(null,110,20,20,mouse);
+state.time += .08;
+expectNone(() => input.tick());
+state.time += .05;
+input.tick();
+assert.equal(commands.length,tapped+2);
+assert('data-held' in attack.attributes);
+drag(110,20,20,{...mouse,button:2,buttons:3});
+assert.equal(last().kind,'dodge');
+assert(root.hasPointerCapture(110));
+lift(110,20,20,mouse);
+expectNone(() => input.tick());
+assert(!('data-held' in attack.attributes));
+press(null,111,20,20,mouse);
+drag(111,20,20,{...mouse,button:2,buttons:3});
+assert.equal(last().kind,'dodge');
+expectNone(() => {
+  lift(111,20,20,mouse);
+  press(null,112,20,20,mouse);
+  root.releasePointerCapture(112);
+  state.time += .25;
+  input.tick();
+  lift(112,45,15,mouse);
+  press(null,113,20,20);
+  fire(window,'pointercancel',point(113,20,20));
+  press(null,114,20,20);
+  root.releasePointerCapture(114);
+  drag(114,60,60);
+  assert.equal(captures.size,0);
+  press(null,115,20,20,mouse);
+  fire(window,'lostpointercapture',point(115,20,20,mouse));
+  assert(root.hasPointerCapture(115),'late loss must not cancel fresh capture');
+  key('Escape');
+  assert.equal(captures.size,0);
+  lift(115,20,20,mouse);
+  input.tick();
+});
+input.dispose();
+assert.equal(deltas.length,beforePan+5,'no ghost look on cancellation');
+prefs.updateWorldPreferences({touchSensitivity:1,sensitivity:1,invertY:false});
+state.time = 1;
 
 function flatten(element) {
   if (Array.isArray(element)) return element.flatMap(flatten);
@@ -337,7 +475,8 @@ for (let count=3;count<=7;count++) {
   const layout = flatten(Controls({s:state}));
   const bar = layout.filter(p => p['data-action'] === 'skill');
   assert.equal(bar.length,count);
-  const notes = textOf(PauseNotes({s:state}));
+  const notes = textOf(PauseNotes({s:state,canAim:true}));
+  assert.match(notes,/Shift.*方向键.*F.*自由瞄准/);
   for (let i=1;i<=count;i++) {
     const slot = bar[i-1], move = equipped[i];
     assert.equal(slot['data-index'],i);
@@ -351,7 +490,11 @@ for (let count=3;count<=7;count++) {
   }
   for (let i=count+1;i<=7;i++) assert(!notes.includes(moves[i].description));
 }
-const controls = flatten(Controls({s:state}));
+assert(!flatten(Controls({s:state})).some(p => p['data-action'] === 'lock'));
+const controls = flatten(Controls({s:state,canAim:true}));
+const lock = controls.find(p => p['data-action'] === 'lock');
+assert.equal(lock['aria-keyshortcuts'],'F');
+assert(controls.some(p => p.id === lock['aria-describedby'] && p['data-read'] === 'direction'));
 assert.equal(controls.filter(p => p['data-action'] === 'skill').length,7);
 assert.equal(controls.filter(p => p['data-action'] === 'partner' && !p.disabled).length,2);
 const readouts = controls.filter(p => p['data-read']).map(p => {
@@ -362,7 +505,9 @@ const readouts = controls.filter(p => p['data-read']).map(p => {
 });
 root.querySelectorAll = () => readouts;
 const get = key => readouts.find(n => n.dataset.read === key);
-const draw = bindReadouts(root);
+const draw = bindReadouts(root,loop);
+loop.locked = true;
+loop.bearing = Math.PI / 2;
 state.foe.cast = { move: moves[0], elapsed: .4 };
 state.player.team[0].cooldowns[2] = .45;
 state.player.team[0].cooldowns[6] = 2.42;
@@ -372,6 +517,25 @@ state.perfect = 2;
 draw(state);
 assert.deepEqual(root.parentElement.dataset, { seconds:'1.00',active:'0',target:'0',activeId:'lead',targetId:'opponent' });
 assert.equal(get('warning').style.transform, 'scaleX(0.5)');
+assert.equal(get('alert').textContent,'对手正在施放'+moves[0].name);
+assert.equal(get('poise').parentElement.attributes['aria-valuenow'],'50');
+assert.equal(get('energy').parentElement.attributes['aria-valuenow'],'10');
+assert.equal(get('skill2').parentElement.style['--remaining'],'46deg');
+assert.equal(get('lock').textContent,'锁定');
+assert.equal(get('lock').parentElement.attributes['aria-pressed'],'true');
+assert.equal(get('direction').textContent,'对手在右侧');
+assert.equal(get('bearing').style.transform,'rotate(90deg)');
+assert('data-away' in get('bearing').attributes);
+loop.locked = false;
+loop.bearing = -Math.PI / 2;
+draw(state);
+assert.equal(get('lock').textContent,'自由');
+assert.equal(get('lock').parentElement.attributes['aria-pressed'],'false');
+assert.equal(get('direction').textContent,'对手在左侧');
+assert.equal(get('bearing').style.transform,'rotate(-90deg)');
+loop.bearing = 0;
+draw(state);
+assert(!('data-away' in get('bearing').attributes));
 assert.equal(get('playerhp').style.transform, 'scaleX(0.5)');
 assert.equal(get('skill2').textContent, '0.5');
 assert.equal(get('skill6').textContent, '2.5');
@@ -389,6 +553,7 @@ state.player.active = 0; state.foe.active = 0;
 state.time += .15;
 draw(state);
 assert.equal(get('cast').textContent,'');
+assert.equal(get('alert').textContent,'');
 assert.equal(get('skill2').textContent,'');
 assert.equal(get('skill6').textContent,'');
 assert.equal(get('skill7').textContent,'');

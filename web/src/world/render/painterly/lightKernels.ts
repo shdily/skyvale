@@ -99,11 +99,14 @@ export const extractGlow = /* glsl */ `
   ${depthGuide}
   uniform sampler2D tDrawn;
   uniform vec2 uBloom;
-  vec4 highlight(ivec2 p, float ref) {
-    p = clamp(p,ivec2(0),textureSize(tDrawn,0)-1);
-    float w = similarity(ref,guide(texelFetch(tDepth,p,0).r));
+  vec4 pigment(ivec2 p) {
     vec3 c = max(texelFetch(tDrawn,p,0).rgb,vec3(0.));
-    float peak = max(c.r,max(c.g,c.b));
+    return vec4(c,max(c.r,max(c.g,c.b)));
+  }
+  vec4 highlight(ivec2 p, vec4 sampleColor, float ref) {
+    float w = similarity(ref,guide(texelFetch(tDepth,p,0).r));
+    vec3 c = sampleColor.rgb;
+    float peak = sampleColor.a;
     float bright = peak-uBloom.x;
     float knee = clamp(bright+.32,0.,.64);
     float v = max(bright,knee*knee/1.28);
@@ -112,9 +115,21 @@ export const extractGlow = /* glsl */ `
   }
   void main() {
     float ref = guide(textureLod(tDepth,vUv,0.).r);
-    ivec2 p = ivec2(floor(vUv * vec2(textureSize(tDrawn,0))-.5));
-    vec4 sum = highlight(p,ref) + highlight(p+ivec2(1,0),ref)
-             + highlight(p+ivec2(0,1),ref) + highlight(p+ivec2(1,1),ref);
+    ivec2 size = textureSize(tDrawn,0);
+    ivec2 p = ivec2(floor(vUv * vec2(size)-.5));
+    ivec2 lo = clamp(p,ivec2(0),size-1), hi = clamp(p+1,ivec2(0),size-1);
+    ivec2 east = ivec2(hi.x,lo.y), north = ivec2(lo.x,hi.y);
+    vec4 a = pigment(lo), b = pigment(east), c = pigment(north), d = pigment(hi);
+    // Below the soft knee each numerator is exactly zero. Keep the guide
+    // for later passes, but skip four depth reads and four logarithms.
+    // A single hot texel still needs all four weights in the denominator.
+    float brightest = max(max(a.a,b.a),max(c.a,d.a));
+    if ((brightest-uBloom.x)+.32 <= 0.) {
+      outC = vec4(0.,0.,0.,ref);
+      return;
+    }
+    vec4 sum = highlight(lo,a,ref) + highlight(east,b,ref)
+             + highlight(north,c,ref) + highlight(hi,d,ref);
     outC = vec4(normalizedLight(sum),ref);
   }
 `;
@@ -154,7 +169,7 @@ export const filmOutput = /* glsl */ `
   uniform sampler2D tDrawn, tGlow, tRays;
   uniform vec3 uSunUv, uSunCol;
   uniform bool uGlow;
-  uniform float uVibrance;
+  uniform float uVibrance, uCourtDay;
   uniform vec2 uBloom;
   #ifdef RESOLVE_CONTOURS
     ${edgeResolve}
@@ -208,6 +223,15 @@ export const filmOutput = /* glsl */ `
     float peak = hi+(hi-l)*(restore+extra);
     float lift = min(.094*uVibrance*pigment*(1.-.7*warm),max(0.,(.991-peak)/(peak+.001)));
     c = (c+(c-l)*(restore+extra))*(1.+lift);
+    // Reflected rose light tends to make the sunlit architecture one tone.
+    // A gentle S-curve separates the tracery from the porcelain. Both ends
+    // are fixed, so fine glints and the deep blue folds keep their detail.
+    if (uCourtDay > .001) {
+      vec3 pastel=clamp(c,0.,1.);
+      float lum=dot(pastel,vec3(.2126,.7152,.0722));
+      vec3 curve=pastel*(1.-pastel)*(pastel-.57);
+      c+=uCourtDay*((.78-.33*warm)*curve + .095*(1.-warm)*(pastel-lum));
+    }
     c += vec3(.001,.002,.004) * (1.-smoothstep(0.,.22,l));
     outC = linearToOutputTexel(vec4(clamp(c,0.,1.),1.));
   }

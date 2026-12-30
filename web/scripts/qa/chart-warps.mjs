@@ -11,6 +11,8 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:[
   "export {ADVENTURE_CAMPS, ADVENTURE_GATES, HARBOR_MEADOW} from './src/world/render/adventureLocations'",
   "export {WORLD_ISLANDS} from './src/world/graph/worldContent'",
   "export {CITY_WARP} from './src/world/graph/windReach'",
+  "export {SKY_STOPS} from './src/world/graph/skyTrail'",
+  "export {RIDGE_HIKE} from './src/world/rpg/ridgeHike'",
   "export {SETTLEMENTS, FRONTIER_SITES} from './src/world/graph/outerRanges'",
   "export {HALL_STOPS} from './src/world/graph/hallStops'",
   "export {EXPEDITION_PLACES} from './src/world/graph/expeditionLayout'",
@@ -47,6 +49,10 @@ function landing(id,after){
 }
 
 const [url,out,mode] = process.argv.slice(2);
+if(mode==='playtest'){
+  for(const site of map.SKY_STOPS)target(site.id,site,.2);
+  for(const site of map.RIDGE_HIKE)target(site.id,site,4);
+}
 const entry = new URL(url);
 entry.searchParams.set('playtest',mode==='playtest'?'1':'0');
 entry.hash='/world';
@@ -83,8 +89,8 @@ try {
     await cdp.send('Profiler.start');
   }
   const position=()=>page.evaluate(()=>{
-    const {x,z,gate1,gate2,sanctuaryId}=window.__worldPerf;
-    return {x,z,gate1,gate2,sanctuaryId};
+    const {x,y,z,gate1,gate2,sanctuaryId,skyHigh}=window.__worldPerf;
+    return {x,y,z,gate1,gate2,sanctuaryId,skyHigh};
   });
   assert.ok((await position()).gate2);
   assert.equal(await page.locator('.world[data-playtest]').count(),mode==='playtest'?1:0);
@@ -138,12 +144,21 @@ try {
       await press(page.locator('.chart-shortcut'));
     }
     await press(page.locator('.travel-chart__tools').getByText(layer,{exact:true}));
+    await page.locator('.travel-chart__pin').first().waitFor({state:'attached'});
   };
-  for(const layer of (repeat||visit)?['远行']:['远行','遗迹','栖地','试炼']){
+  for(const layer of (repeat||visit)?['远行']:['远行','遗迹','栖地','试炼',...(mode==='playtest'?['远足']:[])]){
     await open(layer);
     const route=['sector-deep','dawn-cavern','waterfall-grotto','mirror-illusion','tide-echo-ruins'];
     const ids=visit?route.slice(1):repeat?[...route,...route,...route]:await page.locator('[data-site]').evaluateAll(pins=>pins.map(p=>p.dataset.site));
     for(const id of ids){
+      if(mode!=='playtest' && map.SKY_STOPS.some(p=>p.id===id)){
+        // Check that a fresh adventure still requires a first visit.
+        await open(layer);
+        await page.locator('[data-site="'+id+'"]').press('Enter');
+        assert.ok(await page.locator('.travel-chart__warp').isDisabled());
+        await press(page.locator('.travel-chart__dismiss'));
+        continue;
+      }
       await open(layer);
       const pin=page.locator('[data-site="'+id+'"]');
       if(visit){
@@ -187,6 +202,8 @@ try {
       const closed=await page.locator('#travel-log').waitFor({state:'hidden',timeout:1200}).then(()=>true,()=>false);
       await page.waitForTimeout(repeat?1200:460);
       const after=await position();
+      if(map.SKY_STOPS.some(stop=>stop.id===id)) assert.ok(after.skyHigh && after.y>600,'wrong elevation '+id);
+      else assert.ok(!after.skyHigh,'expected ground travel '+id);
       const issues=(await page.locator('.toast-stack').allInnerTexts()).join(' ');
       const {ticks,tasks,start}=await page.evaluate(()=>{
         const sample=window.chartTravelSample;

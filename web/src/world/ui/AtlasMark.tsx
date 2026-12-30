@@ -1,4 +1,6 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, type CSSProperties } from 'react';
+import { fieldBrush, prepareAtlasBrushes, releaseAtlasBrushes } from './atlasBrush';
+import { deskMarks, MenuIcon, VoyageIcon } from './VoyageIcon';
 
 export type AtlasKind = 'sky'|'hall'|'camp'|'gate'|'grotto'|'view'|'wild'|'trial'|'ruin';
 type MarkProps = {kind: AtlasKind; id: string; chapter?: string | number};
@@ -19,8 +21,42 @@ const settings = {
   trial: ['M32 8 52 6 58 24 53 43 32 59 11 43 6 24 12 6Z', '#ed8e5b', '#b33f42', '#6d2644'],
 } satisfies Record<AtlasKind|'cloud',[string,string,string,string]>;
 
-export const AtlasSettings = memo(function AtlasSettings() {
-  return <svg width="0" height="0" aria-hidden="true" focusable="false" style={{position:'absolute',pointerEvents:'none'}}>
+type Enamel = keyof typeof settings;
+
+export function atlasLabelStyle(): CSSProperties | undefined {
+  const label=fieldBrush('label'), highlight=fieldBrush('highlight');
+  if(!label || !highlight) return;
+  return {
+    '--atlas-label': 'url("'+label.image.src+'")',
+    '--atlas-highlight': 'url("'+highlight.image.src+'")',
+  } as CSSProperties;
+}
+
+
+function Rim({tint}:{tint:Enamel}) {
+  const [rim,,enamel]=settings[tint];
+  return <g data-rim={tint} fill="#fffbee" fillRule="evenodd">
+    <path d={rim} stroke="#fffbee" strokeWidth="6" strokeLinejoin="round"/>
+    <path d={rim} stroke="url(#atlas-brass) #f5c680" strokeWidth="4" strokeLinejoin="round" fill="url(#atlas-brass) #f5c680"/>
+    <path d={rim} fill={'url(#atlas-tint-'+tint+') '+enamel} stroke="#624328" strokeWidth="1.1" strokeLinejoin="round"/>
+  </g>;
+}
+
+export const AtlasSettings = memo(function AtlasSettings({mobile,preview}:{mobile:boolean;preview:boolean}) {
+  const source=useRef<SVGSVGElement>(null);
+  useEffect(()=>{
+    const svg=source.current;
+    if(!mobile || !svg) return;
+    const stop=new AbortController();
+    void prepareAtlasBrushes(svg,stop.signal)
+      .catch(()=>{ /* The original SVG remains available on every engine. */ });
+    return ()=>{
+      stop.abort();
+      releaseAtlasBrushes();
+    };
+  },[mobile,preview]);
+  return <svg ref={source} width="0" height="0" aria-hidden="true" focusable="false"
+    style={{position:'absolute',overflow:'hidden',pointerEvents:'none'}}>
     <defs>
       <linearGradient id="atlas-brass" x2=".3" y2="1">
         <stop stopColor="#fffada"/><stop offset=".29" stopColor="#f7ce89"/>
@@ -33,6 +69,12 @@ export const AtlasSettings = memo(function AtlasSettings() {
           <stop offset="1" stopColor={light}/>
         </radialGradient>)}
     </defs>
+    {mobile && <g data-rim="strike" transform="scale(2)"><VoyageIcon name="call"/></g>}
+    {mobile && <g data-rim="habitat" transform={`scale(${64/24})`}><MenuIcon name="call"/></g>}
+    {mobile && (Object.keys(settings) as Enamel[]).map(tint=><Rim key={tint} tint={tint}/>)}
+    {mobile && preview && deskMarks.map(name=><g key={name} data-rim={'desk-'+name} transform="scale(2)">
+      <VoyageIcon name={name}/>
+    </g>)}
   </svg>;
 });
 
@@ -283,13 +325,13 @@ const sites: Record<string, Inlay> = {
 
 export const AtlasMark = memo(function AtlasMark({kind,id,chapter}:MarkProps) {
   const tint = kind==='sky' && id.startsWith('sky-high-') ? 'cloud' : kind;
-  const [rim,,enamel] = settings[tint];
+  const plate=fieldBrush(tint);
   const art = kind==='ruin' ? undefined : sites[id] ?? byKind[kind];
   return <svg className="atlas-mark" aria-hidden="true" viewBox="0 0 64 64"
     fill="#fffbee" fillRule="evenodd">
-    <path d={rim} stroke="#fffbee" strokeWidth="6" strokeLinejoin="round"/>
-    <path d={rim} stroke="url(#atlas-brass) #f5c680" strokeWidth="4" strokeLinejoin="round" fill="url(#atlas-brass) #f5c680"/>
-    <path d={rim} fill={'url(#atlas-tint-'+tint+') '+enamel} stroke="#624328" strokeWidth="1.1" strokeLinejoin="round"/>
+    {plate && plate.pixels>=48*(window.devicePixelRatio||1)
+      ? <image href={plate.image.src} width="64" height="64"/>
+      : <Rim tint={tint}/>}
     {art ? <>
       <path d={art[0]}/>
       {art[1] && <path d={art[1]} fill="#ffda77"/>}

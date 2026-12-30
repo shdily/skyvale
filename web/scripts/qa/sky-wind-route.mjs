@@ -131,7 +131,7 @@ for(const compact of [false,true]){
   const tick=()=>g.update(dt);
   const wait=s=>{for(let i=0;i<Math.ceil(s*hz);i++)tick()};
   const bearing=(p,to)=>skyBearing(p,g.inSkyCapital,to,g,nearLodge(p.x,p.z));
-  const rings=[],trips=[],rescues=[];
+  const rings=[],trips=[],rescues=[],towerHolds=[];
   let stamps=0;
 
   // Drive only public stick/drag/flight controls after the starting checkpoint.
@@ -209,8 +209,9 @@ for(const compact of [false,true]){
     return p;
   }
 
-  function fly(to,{guided=false,climb=.8,sprint=false,empty=false}={}){
+  function fly(to,{guided=false,climb=.8,sprint=false,empty=false,holdOverTower=false,playtest=false}={}){
     const tag=to.id;
+    g.setFreeTravel(playtest);
     g.releaseControls();
     wait(4.1);
     assert.equal(g.stamina,1);
@@ -230,8 +231,25 @@ for(const compact of [false,true]){
       const ring=g.consumeSkyRingPass();
       if(ring)rings.push([ring.pathId,ring.index]);
     }
+    if(holdOverTower){
+      // The horizontal acceleration after a climb depends on the flight model.
+      // Steer over the real tower first, then climb in place until exhaustion.
+      const above=here();
+      assert.ok(distance(above,to)<.5 && blockedInWindCity(above.x,above.z,.45),'missed tower '+tag);
+      g.releaseControls();
+      g.setClimbing(true);
+      assert.ok(g.climbing && g.stamina>0,'must reach tower before exhaustion');
+      let held=0;
+      for(;held<(glideSeconds(24)+1)*hz && !g.landing;held++){
+        tick();
+        if(!g.landing)assert.ok(distance(here(),above)<.001,'drift over tower '+tag);
+        if(playtest)assert.equal(g.stamina,1,'playtest spent stamina');
+      }
+      if(playtest)assert.ok(g.gliding && !g.landing && !g.skyRescuing,'playtest forced descent');
+      towerHolds.push({playtest,offset:round(distance(above,to)),seconds:round(held/hz),stamina:g.stamina,rescuing:g.skyRescuing});
+    }
     const air=here();
-    if(empty){
+    if(empty || (holdOverTower && !playtest)){
       assert.ok(g.landing && g.stamina===0 && g.skyRescuing,'expected exhausting rescue '+tag+' '+coords(air));
     } else {
       assert.ok(distance(air,to)<(guided ? .65 : .5),'flight missed '+tag+' '+coords(air));
@@ -298,7 +316,7 @@ for(const compact of [false,true]){
     assert.equal(stamps,SKY_ALL);
     walk(relay);
     transfer('down');
-    const exhausted=fly({...east,id:'east-empty'},{empty:true,climb:glideSeconds(24)-.55});
+    const exhausted=fly({...east,id:'east-empty'},{holdOverTower:true,climb:1.2});
     assert.ok(rescues.includes('east-empty') && distance(exhausted,east)>1.39);
     // Outside the lip the body still overlaps the rail, even though a
     // vertical line through its centre would miss the bridge completely.
@@ -321,6 +339,8 @@ for(const compact of [false,true]){
       assert.ok(g.restoreGroundPosition(camp.x+1.65,camp.z+camp.arrivalOffsetZ,0));
       walk(port);
     }
-    console.log({compact,hz,rings,trips,stamps,rescues,rooms:1+LODGES.length,camps:Object.keys(ADVENTURE_CAMPS).length});
+    const freeLanding=fly({...east,id:'east-playtest'},{holdOverTower:true,climb:1.2,playtest:true});
+    assert.ok(rescues.includes('east-playtest') && distance(freeLanding,east)>1.39);
+    console.log({compact,hz,rings,trips,stamps,rescues,towerHolds,rooms:1+LODGES.length,camps:Object.keys(ADVENTURE_CAMPS).length});
   }finally{dispose();}
 }

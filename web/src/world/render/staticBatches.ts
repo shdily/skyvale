@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { passClip, shadowPatches } from './passClip';
 import { worldHorizonFor } from './terrainHorizon';
+import { MirrorPass } from './mirrorHorizon';
 import { addOccluderFaces } from './earlyDepth';
 import { openPage, unpackPage, type PageRanges } from './districtPages';
 
@@ -24,6 +25,16 @@ function makeBatch(size: number, vertices: number, indices: number, material: TH
   const clip = new THREE.Matrix4(), frustum = new THREE.Frustum();
   const translation = new THREE.Matrix4(), offset = new THREE.Vector3(), world = new THREE.Box3();
   batch.perObjectFrustumCulled = true;
+  // BatchedMesh also invokes this callback with a null scene for shadows.
+  // Scope a reflected terrain proof to just the matching colour submission.
+  let mirror: ReturnType<typeof MirrorPass.current>;
+  const draw = batch.onBeforeRender;
+  batch.onBeforeRender = function(renderer, scene, camera, geometry, paint, group) {
+    mirror = scene && paint.depthTest && paint.depthFunc === THREE.LessEqualDepth && !paint.polygonOffset
+      ? MirrorPass.current(renderer,scene,camera) : undefined;
+    try { draw.call(this,renderer,scene,camera,geometry,paint,group); }
+    finally { mirror = undefined; }
+  };
   batch.setCustomSort((list,camera) => {
     // r170 already removed spheres outside the camera. Tighten that test
     // for long streets, the mirror's aperture and the sun's dirty region.
@@ -33,16 +44,17 @@ function makeBatch(size: number, vertices: number, indices: number, material: TH
     const atOrigin = batch.matrixWorld.equals(identity);
     const translated = atOrigin || translation.copyPosition(batch.matrixWorld).equals(batch.matrixWorld);
     const horizon = translated ? worldHorizonFor(camera) : undefined;
+    const reflected = translated ? mirror : undefined;
     const patches = shadowPatches(camera);
-    if ((horizon || patches) && translated && !atOrigin) offset.setFromMatrixPosition(batch.matrixWorld);
+    if ((horizon || reflected || patches) && translated && !atOrigin) offset.setFromMatrixPosition(batch.matrixWorld);
     let keep = 0;
     for (let i = 0; i < list.length; i++) {
       const item = list[i], part = parts.get(item.start)!;
       if (part.source?.visible === false || !frustum.intersectsBox(part.box)) continue;
-      if (horizon || patches) {
+      if (horizon || reflected || patches) {
         const box = atOrigin ? part.box : translated ? world.copy(part.box).translate(offset)
           : world.copy(part.box).applyMatrix4(batch.matrixWorld);
-        if (horizon?.hides(box)) continue;
+        if (horizon?.hides(box) || reflected?.hidesTransient(box)) continue;
         if (patches) {
           let j=0;
           while (j<patches.length && !patches[j].intersectsBox(box)) j++;

@@ -297,18 +297,21 @@ export class StagedBindings {
 /** Estimate the initial view from the authored transform, without updating
  * camera matrices or forcing a complete bounding-sphere scan on the main
  * thread. An off-axis caster near the eye can still feed the first PCF pass. */
-function openingView(camera: THREE.Camera) {
+function openingView(camera: THREE.Camera, compact: boolean) {
   const eye = new THREE.Matrix4().compose(camera.position,camera.quaternion,camera.scale);
   if (camera.parent) eye.premultiply(camera.parent.matrixWorld);
   const origin = new THREE.Vector3().setFromMatrixPosition(eye);
   const clip = new THREE.Frustum().setFromProjectionMatrix(eye.invert().premultiply(camera.projectionMatrix));
   const bounds = new THREE.Sphere(), local = new THREE.Matrix4();
-  return (node: THREE.Mesh) => {
+  return (node: THREE.Mesh | THREE.Line | THREE.Points) => {
     if (!camera.layers.test(node.layers)) return false;
+    if (compact && !node.frustumCulled) return true;
     const g = node.geometry;
-    const known = node instanceof THREE.InstancedMesh ? node.boundingSphere : g.boundingSphere;
+    const known = node instanceof THREE.InstancedMesh || node instanceof THREE.BatchedMesh ?
+      node.boundingSphere : g.boundingSphere;
     if (known) bounds.copy(known);
     else {
+      if (!g.attributes.position?.count || node instanceof THREE.InstancedMesh && !node.count) return false;
       bounds.center.fromBufferAttribute(g.attributes.position,0);
       bounds.radius = 8;
       if (node instanceof THREE.InstancedMesh) {
@@ -323,12 +326,31 @@ function openingView(camera: THREE.Camera) {
   };
 }
 
-/** Warm the largest buffers first encountered by the outdoor shader scan,
- * including currently hidden weather and landmarks. Explicit city and HD
- * requests are always serviced, independently of this speculative allowance. */
+/** On phones, spend the existing allowance on the opening camera first,
+ * then the next camera turn, then hidden weather and landmarks. Explicit
+ * city and HD requests remain independent of the speculative allowance. */
 export function outdoorUploads(uploads: VertexWarmup, compact: boolean, camera?: THREE.Camera) {
-  const opening = camera && openingView(camera);
+  const opening = camera && openingView(camera,compact);
   const bindings = new StagedBindings(uploads);
+  type Source = THREE.Mesh | THREE.Line | THREE.Points;
+  type Queued = { node: Source; geometry: THREE.BufferGeometry; release: VoidFunction };
+  const nearby = new Map<Key,Queued>(), hidden = new Map<Key,Queued>();
+  function defer(node: Source, g: THREE.BufferGeometry, instance: THREE.InstancedMesh | undefined,
+                 visible: boolean) {
+    const key = instance ?? g;
+    if (nearby.has(key) || !visible && hidden.has(key)) return;
+    // A hidden sibling can share a geometry with an off-axis visible one.
+    hidden.get(key)?.release();
+    const waiting = visible ? nearby : hidden;
+    const release = () => {
+      g.removeEventListener('dispose',release);
+      instance?.removeEventListener('dispose',release);
+      waiting.delete(key);
+    };
+    g.addEventListener('dispose',release);
+    instance?.addEventListener('dispose',release);
+    waiting.set(key,{node,geometry:g,release});
+  }
   // This is part of the original byte allowance, not an additional budget.
   let smallSlots = compact ? 12 : 28, smallBytes = (compact ? 320 : 960) * 1024;
   // Match r170 WebGLAttributes: sectors share attribute objects, interleaved
@@ -350,7 +372,7 @@ export function outdoorUploads(uploads: VertexWarmup, compact: boolean, camera?:
     }
     for (const key of candidate) seen.add(key);
   }
-  function queue(node: THREE.Object3D, visible = false) {
+  function queue(node: THREE.Object3D, visible = false, replay = false) {
     if (!(node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) ||
         node instanceof THREE.SkinnedMesh) return;
     const g: THREE.BufferGeometry = node.geometry;
@@ -371,14 +393,37 @@ export function outdoorUploads(uploads: VertexWarmup, compact: boolean, camera?:
     }
     // Even a hidden owner may enter on the first simulation tick. Recording
     // its matrix identity is sufficient; it does not reserve any bytes.
-    if (opening && instance) bindings.observe(instance);
+    if (opening && instance && !replay) bindings.observe(instance);
     if (!bytes || bytes > remaining) return;
     small = bytes < 48 * 1024;
     if (small && (bytes < 1024 || smallSlots < 1 || bytes > smallBytes)) return;
-    const inView = opening && visible && ordinaryMesh(node) && opening(node);
+    const first = compact && !!opening && !replay;
+    const visibleNow = first && visible && opening(node);
+    // Do not let the scene graph order give a hidden district precedence
+    // over the terrain, player surroundings, or a nearby shadow caster.
+    if (first && !small && !visibleNow) {
+      defer(node,g,instance,visible);
+      return;
+    }
+    const inView = !replay && opening && visible && ordinaryMesh(node) && (first ? visibleNow : opening(node));
     if (small && !inView) return;
     if (inView && node instanceof THREE.Mesh) bindings.admit(node);
     void uploads.stage(g,true,instance,accepted);
   }
-  return Object.assign(queue,{bindings});
+  function* finish() {
+    let work = 0;
+    for (const waiting of [nearby,hidden]) {
+      for (const {node,geometry,release} of waiting.values()) {
+        release();
+        // Re-evaluate shared and interleaved buffers against the final
+        // first-view set. Never resurrect a replaced or disposed geometry.
+        if (remaining >= 48 * 1024 && node.geometry === geometry) queue(node,false,true);
+        if (++work % 16 === 0) yield;
+      }
+    }
+  }
+  function cancel() {
+    for (const waiting of [nearby,hidden]) for (const item of waiting.values()) item.release();
+  }
+  return Object.assign(queue,{bindings,finish,cancel});
 }

@@ -224,11 +224,23 @@ const identity = new THREE.Matrix4();
 const clip = new THREE.Matrix4(), view = new THREE.Frustum();
 
 const courseLimit=.75;
+const leafSize=8;
 interface Course {
   page: number;
   box: THREE.Box3;
   first: number;
   end: number;
+  leaves?: THREE.Box3[];
+}
+
+// The closest corner along each inward plane normal certifies that every
+// smaller box is inside. A crossing needs the finer, ordered bounds below.
+function crossesEdge({min,max}:THREE.Box3) {
+  for(const {normal:n,constant} of view.planes) {
+    if(n.x*(n.x>0?min.x:max.x)+n.y*(n.y>0?min.y:max.y)+
+       n.z*(n.z>0?min.z:max.z)+constant<0)return true;
+  }
+  return false;
 }
 
 // WEBGL_multi_draw has no firstInstance. A long view of the fort often has
@@ -315,28 +327,44 @@ class PieceRuns {
   private displayed: THREE.Object3D=this.group;
 
   course(i:number, first:number, center:THREE.Vector3, extent:THREE.Vector3, corner:THREE.Vector3) {
-    if(this.source.count<10000)return;
+    if(!this.refine && this.source.count<10000)return;
     let run=this.courses[this.courses.length-1];
     if(!run || i===first || i-run.first===32) {
       run={first:i,end:i,page:this.pages.length,box:new THREE.Box3()};
       this.courses.push(run);
     }
+    let leaf: THREE.Box3 | undefined;
+    if(this.refine) {
+      const leaves=run.leaves ??= [];
+      leaf=leaves[Math.floor((i-run.first)/leafSize)] ??= new THREE.Box3();
+    }
     run.box.expandByPoint(corner.subVectors(center,extent));
+    leaf?.expandByPoint(corner);
     run.box.expandByPoint(corner.addVectors(center,extent));
+    leaf?.expandByPoint(corner);
     run.end++;
   }
 
   private pack(mirror:boolean, horizon:{hides(box:THREE.Box3):boolean}) {
     const runs=this.intervals!;
     let n=0, kept=0;
-    for(const {first,end,box,page} of this.courses) {
-      if(!this.pages[page].draw || !view.intersectsBox(box) || horizon.hides(box))continue;
-      kept+=end-first;
+    for(const {first,end,box,page,leaves} of this.courses) {
+      if(!this.pages[page].draw || !view.intersectsBox(box))continue;
+      // Keep the deep fort's original 32-stone ridge proof. At the nearby
+      // harbor only refine clipping, with no extra terrain queries.
+      if(this.source.count>=10000 && horizon.hides(box))continue;
+      const split=leaves && leaves.length>1 && crossesEdge(box);
+      for(let i=first;i<end;) {
+        const start=i;
+        i=split?Math.min(i+leafSize,end):end;
+        if(split && !view.intersectsBox(leaves[(start-first)/leafSize]))continue;
+        kept+=i-start;
+        if(n && runs[n-1]===start)runs[n-1]=i;
+        else { runs[n++]=start; runs[n++]=i; }
+      }
       // The cost of compacting and uploading a nearly complete sector
       // would outweigh the small reduction in submitted vertices.
       if(kept>this.source.count*courseLimit)return;
-      if(n && runs[n-1]===first)runs[n-1]=end;
-      else { runs[n++]=first; runs[n++]=end; }
     }
     if(!n)return;
     const pack=mirror ? (this.reflected??=new VisibleCourses(this.source,runs.length))
@@ -344,7 +372,7 @@ class PieceRuns {
     return pack.select(runs,n,kept);
   }
 
-  constructor(private readonly source: THREE.InstancedMesh) {
+  constructor(private readonly source: THREE.InstancedMesh, private readonly refine:boolean) {
     this.geometry = source.geometry;
     this.position = this.geometry.attributes.position;
     this.index = this.geometry.index;
@@ -362,8 +390,13 @@ class PieceRuns {
   }
 
   finishCourses() {
-    if(this.courses.length)this.intervals=new Uint32Array(2*this.courses.length);
-    for(const {box} of this.courses)box.expandByScalar(.05);
+    let capacity=0;
+    for(const {box,leaves} of this.courses) {
+      capacity+=leaves?.length??1;
+      box.expandByScalar(.05);
+      if(leaves)for(const leaf of leaves)leaf.expandByScalar(.05);
+    }
+    if(capacity)this.intervals=new Uint32Array(2*capacity);
   }
 
   add(first: number, end: number, box: THREE.Box3, paint: Float32Array) {
@@ -688,7 +721,8 @@ export class MasonryBatch {
       const local=geometry.boundingSphere!, part=new THREE.Sphere(), matrix=new THREE.Matrix4();
       const sphere=mesh.boundingSphere=new THREE.Sphere();
       const runs = count>=3000 && parent.name.startsWith('landmarks-') &&
-        material.customProgramCacheKey()==='painted-building-piece' ? new PieceRuns(mesh) : undefined;
+        material.customProgramCacheKey()==='painted-building-piece'
+        ? new PieceRuns(mesh,parent.name==='landmarks-dawn'||parent.name==='landmarks-tide') : undefined;
       const paint = runs && new Float32Array(2*count);
       const previous=new THREE.Vector3(), centre=new THREE.Vector3(), origin=new THREE.Vector3();
       const extent=new THREE.Vector3(), corner=new THREE.Vector3();

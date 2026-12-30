@@ -39,17 +39,18 @@ try {
     assert(pose.phase==='climb' && pose.pitch<.65 && pose.verticalSpeed>=10);
     actor.setClimbing(false);
     actor.setSprintInput(true);
-    advance(7*fps,fps);
+    // Cross the same coastline before descending, with the slower mount.
+    advance(13*fps,fps);
     const cruise = actor.getPlayerPosition();
     near(cruise.y,high.y);
-    near(actor.telemetry.speed,24.8);
+    near(actor.telemetry.speed,16.4);
     assert(camera.fov>=55 && camera.fov<=59);
     const sprintFov = camera.fov;
     actor.setDiving(true);
     advance(fps,fps);
     const dive = actor.getPlayerPosition();
     assert(pose.phase==='dive' && pose.pitch>1.25 && pose.verticalSpeed < -18);
-    assert(high.y-dive.y>19 && actor.telemetry.speed>30);
+    assert(high.y-dive.y>19 && actor.telemetry.speed>18 && actor.telemetry.speed<=18.500001);
     assert(camera.fov<=59);
     advance(2*fps,fps);
     const skim = actor.getPlayerPosition();
@@ -83,7 +84,7 @@ try {
     assert(actor.startGlide(24));
     advance(coast,120);
     const anchor=actor.getPlayerPosition();
-    assert(actor.telemetry.speed>12);
+    assert(actor.telemetry.speed>9.7 && actor.telemetry.speed<=9.81);
     const climb=down=>width===1440 ? key(down,' ') : actor.setClimbing(down);
     climb(true);
     assert(actor.climbing);
@@ -148,7 +149,9 @@ try {
     advance(5*fps,fps);
     launch();
     actor.setClimbing(true);
-    advance(294,10); advance(5,120);
+    // At 120 simulation ticks/s, the capped route crosses ring 3 at
+    // tick 1004. Force exhaustion one tick later (landing precedes motion).
+    advance(276,10); advance(3,120);
     actor.setClimbing(false);
     launch();
     const hits=[];
@@ -228,8 +231,10 @@ try {
       if(paused)pilot.unlockInput();
     }
     pilot.setSprintInput(true);
-    fly(80);
+    // Cover the same tower at the new capped sprint speed.
+    fly(121);
     assert(hold.x-pilot.getPlayerPosition().x>30 && pilot.telemetry.boosting);
+    near(pilot.telemetry.speed,16.4);
 
     const land=surface=>{
       const from=pilot.getPlayerPosition(),heading=pilot.headingYaw;

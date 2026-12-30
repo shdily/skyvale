@@ -44,6 +44,9 @@ export class AdventureAudio {
   private routing: { context: RoutableContext; timer: ReturnType<typeof setTimeout> } | null = null;
   private triedOutput = false;
   private ambienceBuffer: AudioBuffer | null = null;
+  private bursts = new Map<AudioBufferSourceNode, () => void>();
+  private nextBurst: Record<string, number> = {};
+  private hidden = false;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
   private effects: GainNode | null = null;
@@ -160,9 +163,10 @@ export class AdventureAudio {
 
   setVolumes(volumes: WorldVolumes): void {
     this.volumes = volumes;
+    if (!volumes.master || !volumes.effects) this.hush();
     if (!this.audio || !this.master || !this.music || !this.effects) return;
     const now = this.audio.currentTime;
-    this.master.gain.setTargetAtTime(volumes.master ** 2, now, 0.045);
+    this.master.gain.setTargetAtTime(this.hidden ? 0 : volumes.master ** 2, now, 0.045);
     this.music.gain.setTargetAtTime(volumes.music ** 2, now, 0.065);
     this.effects.gain.setTargetAtTime(volumes.effects ** 2, now, 0.045);
   }
@@ -202,8 +206,62 @@ export class AdventureAudio {
     this.movement?.thunder(distance);
   }
 
+  // Two bands of the existing wind texture. Schedule the whole shower of
+  // irregular transients on a single gain envelope, never a timer per spark.
+  firework(kind: 'launch' | 'bloom' | 'willow' | 'applause' | 'drum'): void {
+    const a=this.audio, bus=this.effects, buffer=this.ambienceBuffer, voices=this.bursts;
+    if (a?.state!=='running' || !bus || !buffer || this.hidden || document.hidden ||
+        !this.volumes.master || !this.volumes.effects || voices.size>6) return;
+    const t=a.currentTime;
+    if (this.nextBurst[kind]>t) return;
+    this.nextBurst[kind]=t+(kind==='applause' ? .65 : .12);
+    const random=Math.random, scale=1/(1+.16*voices.size);
+    const noise=(from:number,to:number,duration:number,level:number,q=1,count=1)=>{
+      const s=a.createBufferSource(), f=a.createBiquadFilter(), out=a.createGain();
+      s.buffer=buffer;
+      f.type='bandpass';
+      f.Q.value=q;
+      f.frequency.setValueAtTime(from,t);
+      f.frequency.exponentialRampToValueAtTime(to,t+duration*(kind==='drum' ? .27 : 1));
+      let at=t;
+      for(let i=0;i<count;i++){
+        const delay=duration/count*(count===1 ? 1 : .55+.45*random());
+        const top=level*scale*(i ? (.45+.55*random())*(1-i/count) : 1);
+        out.gain.setValueAtTime(0,at);
+        out.gain.linearRampToValueAtTime(top,at+(from<to ? delay*.53 : .003));
+        if (count===1) out.gain.exponentialRampToValueAtTime(top*.35,at+delay*(from<to ? .79 : .32));
+        out.gain.exponentialRampToValueAtTime(.0001,at+delay);
+        at+=delay;
+      }
+      s.connect(f).connect(out).connect(bus);
+      const release=()=>{
+        voices.delete(s);
+        s.onended=null;
+        s.disconnect();
+        f.disconnect();
+        out.disconnect();
+      };
+      voices.set(s,release);
+      s.onended=release;
+      s.start(t,random());
+      s.stop(at+.01);
+    };
+    if (kind==='launch')   { noise(460,2180,.98,.22,5); noise(310,115,.26,.29); }
+    if (kind==='bloom')    { noise(245,68,.83,.47); noise(3270,1330,.79,.14,.7,9); }
+    if (kind==='willow')   { noise(1880,610,1.32,.14,.6); noise(3450,1740,1.57,.099,1,24); }
+    if (kind==='applause') { noise(510,930,.91,.125,.75); noise(1560,940,1.24,.23,.63,14); }
+    if (kind==='drum')     { noise(214,86,.42,.51,1.65); noise(1420,640,.095,.1); }
+  }
+
+  private hush(): void {
+    for (const [s,release] of this.bursts) { s.stop(); release(); }
+    this.nextBurst={};
+  }
+
   setHidden(hidden: boolean): void {
+    this.hidden=hidden;
     if (hidden) {
+      this.hush();
       this.cancelRouting();
       this.movement?.cancel();
     }
@@ -212,6 +270,8 @@ export class AdventureAudio {
   }
 
   dispose(): void {
+    this.hush();
+    this.hidden=false;
     this.cancelRouting();
     this.triedOutput = false;
     this.movement?.dispose();
@@ -250,7 +310,7 @@ export class AdventureAudio {
     this.airFilter.connect(this.air).connect(this.effects);
     const texture = this.ambienceBuffer ?? this.makeAmbience(audio);
     this.movement = new TravelAudio(audio, this.effects, texture, this.airFilter);
-    this.ambienceBuffer = null;
+    this.ambienceBuffer = texture;
     this.setVolumes(this.volumes);
     this.setScene(this.region, this.weather);
   }

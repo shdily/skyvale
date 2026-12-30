@@ -125,9 +125,14 @@ function terrainWorld(compact) {
   const obstacles=[...stations,...landing.obstacles,...falls.obstacles,...commons.obstacles,...frontier.obstacles,...farRanges.obstacles,
     ...citizenObstacles,...springObstacles,...treasure.obstacles,...neighbors,...expedition.obstacles,
     ...rocks.obstacles,...portals.obstacles,...arenas.obstacles,...gates.obstacles];
+  const captures = new Set();
   const actor=new GroundTravelController({
     camera,
-    domElement:Object.assign(new EventTarget(),{setPointerCapture(){},releasePointerCapture(){}}),reduceMotion:!motion,visibleGround:floor,
+    domElement:Object.assign(new EventTarget(),{
+      setPointerCapture(id){ captures.add(id); },
+      hasPointerCapture(id){ return captures.has(id); },
+      releasePointerCapture(id){ captures.delete(id); },
+    }),reduceMotion:!motion,visibleGround:floor,
     portalFloor:(x,z,h)=>landing.heightAt(x,z,portals.floor.standingHeight(x,z,hero.surface.standingHeight(x,z,h))),
     groveTop:(x,z,pad)=>groves.obstacleTop(x,z,pad),
     trunkLimit:(eye,boom)=>groves.trunkLimit(eye,boom),

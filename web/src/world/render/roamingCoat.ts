@@ -108,7 +108,7 @@ const fragment=/* glsl */`
   gl_FragColor=vec4(air(col,vCoatWorld),diffuseColor.a);
 `;
 
-export function roamingCoat(species:ExpandedSpecies) {
+export function roamingCoat(species?:ExpandedSpecies) {
   const material=shadowed(painterlyAir(),{
     key:'painted-roaming-coat',
     vertexPars:varyings+'attribute vec2 coatFlow;',
@@ -124,7 +124,7 @@ export function roamingCoat(species:ExpandedSpecies) {
   const compile=material.onBeforeCompile;
   material.onBeforeCompile=function(shader,renderer) {
     compile.call(this,shader,renderer);
-    shader.uniforms.uCoat={value:coatFamily(species)};
+    shader.uniforms.uCoat={value:species ? coatFamily(species) : 0};
     shader.uniforms.figureExterior=figure.figureOutdoors;
   };
   return material;

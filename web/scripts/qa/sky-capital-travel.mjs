@@ -285,12 +285,13 @@ try {
         near(p.x,order.x);
         near(p.z,order.z);
         near(p.y,jade.y);
-        near(speed,19.8);
+        near(speed,13.6);
       }
       if (mode==='empty') near(g.stamina,0);
       if (mode==='dive') {
-        assert.ok(lowest<high.y-8 && lowest>high.y-10);
-        assert.ok(speed>31.5);
+        // The slower dive reaches the rescue boundary closer to the deck.
+        assert.ok(lowest<high.y-7.5 && lowest>high.y-8.5);
+        assert.ok(speed>18 && speed<=18.500001);
       }
       return { mode,rescue:recovery,y:p.y };
     } finally {g.dispose();}

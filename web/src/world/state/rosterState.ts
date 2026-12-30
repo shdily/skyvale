@@ -21,6 +21,7 @@
  */
 
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
+import { playtest } from '@/app/playtest';
 import { getGameSnapshot, refreshGameState, type GamePersist } from '@/app/gameState';
 import { BARE_HAND_ID } from '@/world/rpg/petCapture';
 import { MODEL_COMPANIONS } from '@/world/rpg/modelCompanions';
@@ -125,6 +126,8 @@ export interface RosterSave {
   v: 1;
   /** 全部野外精灵实例（仓库）。 */
   instances: PetInstance[];
+  /** 试玩伙伴单独落盘。readRoster 将它们合入可操作的实例列表，不占用捕捉和孵化席位。 */
+  previewInstances?: PetInstance[];
   /** 野外出战顺序，空数组表示自动编队。 */
   party: string[];
   /** uid 单调递增序号（确定性 uid 生成用，持久化且永不回退）。 */
@@ -325,7 +328,16 @@ function gameView(record: Record<string, unknown>): GamePersist {
 /** roster 的唯一写入通道：读最新记录 → 挂 roster → 同一事务内应用附加改动 → 落盘 → 刷新快照。 */
 function commitRoster(roster: RosterSave, apply?: (record: Record<string, unknown>) => void): void {
   const record = readGameRecord();
-  record.roster = roster;
+  if (playtest && roster.previewInstances?.length) {
+    // Keep borrowed animals out of the legacy dex's IV recovery input. Use
+    // UID rather than object identity after combat or training replaces a row.
+    const borrowed = new Set(roster.previewInstances.map(pet => pet.uid));
+    record.roster = {
+      ...roster,
+      instances: roster.instances.filter(pet => !borrowed.has(pet.uid)),
+      previewInstances: roster.instances.filter(pet => borrowed.has(pet.uid)),
+    };
+  } else record.roster = roster;
   apply?.(record);
   writeSaveRecord('game', record, true);
   refreshGameState();
@@ -374,9 +386,11 @@ export function readRoster(raw: unknown): RosterSave {
   const seen = new Set<string>();
   const instances: PetInstance[] = [];
   const rawInstances = Array.isArray(source.instances) ? source.instances : [];
+  const preview = playtest && Array.isArray(source.previewInstances) ? source.previewInstances : [];
+  const borrowed = new Set(preview);
   for (const entry of rawInstances) {
     if (instances.length >= ROSTER_BOX_CAP) break;
-    if (!isPlainObject(entry)) continue;
+    if (!isPlainObject(entry) || borrowed.has(entry)) continue;
     const rawUid = typeof entry.uid === 'string' && entry.uid ? entry.uid : '';
     const parsed = readPetInstance(rawUid ? entry : { ...entry, uid: PENDING_UID });
     if (!parsed) continue;
@@ -387,6 +401,18 @@ export function readRoster(raw: unknown): RosterSave {
       if (derived >= seq && derived < Number.MAX_SAFE_INTEGER) seq = derived + 1;
     }
     instances.push({ ...parsed, uid, evs: readEVs(parsed.evs) });
+  }
+  // A malformed preview must never take a UID away from a regular pet.
+  for (const row of preview) {
+    if (!isPlainObject(row) || typeof row.uid !== 'string' || !row.uid || reservedUid(row.uid) || seen.has(row.uid)) continue;
+    const pet = readPetInstance(row);
+    if (!pet) continue;
+    pet.evs = readEVs(pet.evs);
+    seen.add(pet.uid);
+    const n = seqFromUid(pet.uid);
+    if (n >= seq && n < Number.MAX_SAFE_INTEGER) seq = n + 1;
+    (state.previewInstances ??= []).push(pet);
+    instances.push(pet);
   }
   // Reserve every valid UID first. Missing rows may precede the original owner of pet-0.
   seq = availableSeq(seq, seen);
@@ -449,6 +475,13 @@ export function getRoster(): RosterSave {
   return readRoster(readGameRecord().roster);
 }
 
+/** Only caught, hatched and regular gift animals use storage capacity. */
+export function rosterBoxCount(roster: RosterSave): number {
+  if (!playtest || !roster.previewInstances?.length) return roster.instances.length;
+  const borrowed = new Set(roster.previewInstances.map(pet => pet.uid));
+  return roster.instances.reduce((count, pet) => count + Number(!borrowed.has(pet.uid)), 0);
+}
+
 /** 仓库内全部野外精灵实例（EvolutionPanel / PetTrainingPanel 的 pets 数据源）。 */
 export function getRosterPets(): readonly PetInstance[] {
   return getRoster().instances;
@@ -464,6 +497,32 @@ export function fieldParty(roster: RosterSave): PetInstance[] {
 /** 按 uid 取单只实例。 */
 export function getRosterPet(uid: string): PetInstance | undefined {
   return getRoster().instances.find(pet => pet.uid === uid);
+}
+
+/** Borrow a species in the preview save and make it the active field partner.
+ * Existing individuals keep their training, nickname and move bindings.
+ * No encounter, collection, reward, item or quest event is emitted. */
+export function previewWildPet(speciesId: string): { ok: true; pet: PetInstance } | { ok: false; reason: string } {
+  if (!playtest) return { ok: false, reason: '请切换到自由试玩档。' };
+  if (!expandedSpeciesById(speciesId)) return { ok: false, reason: '未知的物种' };
+  const roster = getRoster();
+  const team = fieldParty(roster);
+  let pet = team.find(member => member.speciesId === speciesId)
+    ?? roster.instances.find(member => member.speciesId === speciesId);
+  if (!pet) {
+    const uid = uidOf(roster.seq);
+    const guest = newPet(speciesId, seedFromString('preview|' + speciesId), { level: 15, source: 'gift' });
+    if (!guest) return { ok: false, reason: '未知的物种' };
+    pet = { ...guest, uid };
+    roster.seq = advanceSeq(roster.seq);
+    roster.instances.push(pet);
+    (roster.previewInstances ??= []).push(pet);
+    roster.skills[uid] = createPetSkillSlot(uid, pet);
+  } else if (team[0]?.uid === pet.uid) return { ok: true, pet };
+  const lead = pet.uid;
+  roster.party = [lead, ...team.map(member => member.uid).filter(uid => uid !== lead)].slice(0, ROSTER_PARTY_MAX);
+  commitRoster(roster);
+  return { ok: true, pet };
 }
 
 /**
@@ -486,7 +545,7 @@ export function addRosterPet(pet: PetInstance): { ok: boolean; reason?: string }
   if (!expandedSpeciesById(pet.speciesId)) return { ok: false, reason: '未知的物种' };
   if (typeof pet.uid !== 'string' || !pet.uid || reservedUid(pet.uid)) return { ok: false, reason: '伙伴缺少有效的唯一标识' };
   const roster = getRoster();
-  if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
+  if (rosterBoxCount(roster) >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
   if (roster.instances.some(item => item.uid === pet.uid)) return { ok: false, reason: '这只伙伴已经在仓库里了' };
   const instance: PetInstance = { ...pet, ...readTraits(pet), evs: readEVs(pet.evs) };
   commitRoster({
@@ -537,7 +596,7 @@ export function releaseRosterPet(uid: string): { ok: boolean; reason?: string } 
       party: roster.party.filter(id => id !== uid),
       skills,
       evolution: { bonusMoves, totalEvolved: roster.evolution.totalEvolved },
-      released: roster.released + 1,
+      released: roster.released + (roster.previewInstances?.some(pet => pet.uid === uid) ? 0 : 1),
     },
     (record) => {
       const training = readTrainingState(record.petTraining);
@@ -691,7 +750,7 @@ export function captureWildPet(
 
   const record = readGameRecord();
   const roster = readRoster(record.roster);
-  if (roster.instances.length >= ROSTER_BOX_CAP) {
+  if (rosterBoxCount(roster) >= ROSTER_BOX_CAP) {
     return { ok: false, reason: '伙伴仓库已满，请先放生' };
   }
 
@@ -718,7 +777,7 @@ export function captureWildPet(
 
 /** Catch and hatch both register the skills and the dex in the same save as the instance. */
 function registerPet(roster: RosterSave, created: PetInstance, inventory?: ReturnType<typeof readInventory>, alreadySeen = false) {
-  if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
+  if (rosterBoxCount(roster) >= ROSTER_BOX_CAP) return { ok: false, reason: '伙伴仓库已满，请先放生' };
   const uid = uidOf(roster.seq);
   const instance: PetInstance = {
     ...created,
@@ -777,7 +836,7 @@ export function hatchRosterEgg() {
   const roster = getRoster();
   const { egg } = roster.daycare;
   if (!egg || egg.progress < egg.requiredSteps) return { ok: false, reason: '还没有可以孵化的蛋。' };
-  if (roster.instances.length >= ROSTER_BOX_CAP) return { ok: false, reason: '仓库已满，蛋会留在暖巢里。' };
+  if (rosterBoxCount(roster) >= ROSTER_BOX_CAP) return { ok: false, reason: '仓库已满，蛋会留在暖巢里。' };
   const { hatched } = addEggProgress(egg, 0);
   if (!hatched) return { ok: false, reason: '无法识别这枚蛋。' };
   roster.daycare.egg = undefined;
@@ -1020,7 +1079,7 @@ export function evolveRosterPet(
   const paid = paySkillMaterials(game, consumedToCost(result.consumed));
   commitRoster({ ...roster, instances, skills, evolution }, (next) => {
     const dex = readDexState(next.petDex);
-    if (!dex.entries[evolved.speciesId]?.caught) {
+    if (!roster.previewInstances?.some(pet => pet.uid === uid) && !dex.entries[evolved.speciesId]?.caught) {
       next.petDex = markCaught(dex, evolved.speciesId, {
         level: evolved.level, ivTotal: recordedIVTotal(evolved),
       }).state;

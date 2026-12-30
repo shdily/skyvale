@@ -2,7 +2,7 @@ import { BRAND } from '@/app/brand';
 import { MenuIcon } from './VoyageIcon';
 import {
   appleTouchDevice, exitWorldFullscreen, isWorldApp, isWorldFullscreen, phonePortrait,
-  requestWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen,
+  requestWorldFullscreen, subscribeWorldFullscreen, supportsWorldFullscreen, watchLandscapePause,
 } from './fullscreenPlay';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useToasts } from '@/app/toast';
@@ -18,27 +18,25 @@ export function LandscapePlay({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const query = matchMedia(phonePortrait);
     const dialog = curtain.current!;
-    const sync = () => {
-      if (query.matches) {
+    const stopWatching = watchLandscapePause(query, paused => {
+      if (paused) {
         if (!dialog.open) dialog.showModal();
       } else {
-        dialog.close();
+        if (dialog.open) dialog.close();
         setStarted(true);
       }
-    };
+    });
     const blockKeys = (event: KeyboardEvent) => {
       if (dialog.open) event.stopImmediatePropagation();
     };
     const blockTouchMove = (event: TouchEvent) => {
       if (event.cancelable) event.preventDefault();
     };
-    sync();
-    query.addEventListener('change', sync);
     dialog.addEventListener('touchmove', blockTouchMove, { passive: false });
     window.addEventListener('keydown', blockKeys, true);
     return () => {
+      stopWatching();
       dialog.close();
-      query.removeEventListener('change', sync);
       dialog.removeEventListener('touchmove', blockTouchMove);
       window.removeEventListener('keydown', blockKeys, true);
     };
@@ -83,6 +81,9 @@ export function TravelMenu({ handle, pause }: { handle: React.Ref<MenuHandle>; p
     if (!open) return;
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Element) || event.target.closest('#world-travel-actions,#world-weather-actions')) return;
+      // A second thumb may land on the stick between opening the bag and
+      // tapping its close button. Leave that tap in charge of the menu.
+      if (event.pointerType === 'touch' && event.target.closest('.adventure-controls__stick-zone')) return;
       setOpen(false);
     };
     // A keyboard action resumes the field too. Preserve keyboard navigation

@@ -1,5 +1,5 @@
-import { AtlasMark, AtlasSettings, type AtlasKind } from './AtlasMark';
-import { MenuIcon } from './VoyageIcon';
+import { AtlasMark, atlasLabelStyle, type AtlasKind } from './AtlasMark';
+import { CallIcon, MenuIcon } from './VoyageIcon';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { stationNumber, WORLD_ISLANDS, WORLD_ROUTES, WORLD_SECTORS } from '../graph/worldContent';
 import { EXPEDITION_PLACES } from '../graph/expeditionLayout';
@@ -13,7 +13,7 @@ import { chartX, chartY, prepareTravelChart } from './travelRelief';
 import { chartRegion } from './chartGeography';
 import './travelChart.css';
 
-const layerIcons = {routes:'sail',hike:'hike',ruins:'ruins',wild:'call',trials:'trial'} as const;
+const layerIcons = {routes:'sail',hike:'hike',ruins:'ruins',trials:'trial'} as const;
 const filters = {routes:'远行', hike:'远足', ruins:'遗迹', wild:'栖地', trials:'试炼'} as const;
 type Filter = keyof typeof filters;
 // Lay out labels on the chart, independently of the scroll window. Batch
@@ -98,6 +98,7 @@ interface Props {
   sites: ChartSite[];
   stamps: number;
   origin?: {x:number;z:number};
+  warpAt?: (point: Position)=>void;
   yaw?: number;
   current: string;
 }
@@ -208,7 +209,17 @@ function SiteIndex({sites,origin,pick,close}:Pick<Props,'sites'|'origin'> & {
   </dialog>;
 }
 
-export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
+export function TravelChart({sites,origin,current,stamps,yaw=0,warpAt}:Props) {
+  // Paint the real relief, zoom controls and close button before typesetting
+  // the full set of place names. Cancel the work on a quick double tap.
+  const [marks,setMarks]=useState(false);
+  useLayoutEffect(()=>{
+    let task:number|undefined;
+    const frame=requestAnimationFrame(()=>{
+      task=window.setTimeout(()=>setMarks(true),0);
+    });
+    return ()=>{cancelAnimationFrame(frame);window.clearTimeout(task);};
+  },[]);
   const relief=useRef<HTMLDivElement>(null);
   const scroller=useRef<HTMLDivElement>(null);
   const drag = useRef<{x:number;y:number} | null>(null);
@@ -221,6 +232,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
   const detail=useRef<HTMLElement>(null);
   const readout=useRef<HTMLDivElement>(null);
   const frameRequest=useRef<ChartSite>();
+  const centered=useRef<{layer:Filter;zoom:boolean}>();
   const shifted=useRef(false);
   const [zoom,setZoom]=useState(false);
   const visible=sites.filter(s=>s.layer===layer);
@@ -305,28 +317,28 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
     if (!paper) return;
     // ResizeObserver runs before the first paint, including after switching
     // back from the journal. Do not force another layout during React commit.
-    let firstLayout=true;
+    let firstLayout=centered.current?.layer!==layer || centered.current.zoom!==zoom;
     const watch=new ResizeObserver(([entry])=>{
       if (!entry.contentRect.width || !entry.contentRect.height) return;
       if (firstLayout) {
         firstLayout=false;
+        centered.current={layer,zoom};
         if(lastCenter.current || !selected){
           const focus=lastCenter.current ?? initialView();
           lastCenter.current=undefined;
           centerAt(focus.x,focus.z);
         }
       }
-      letterChart(paper,layer==='routes');
+      if(marks)letterChart(paper,layer==='routes');
     });
     watch.observe(paper);
     return ()=>watch.disconnect();
-  },[layer,zoom]);
-  return <div className="travel-chart" aria-label="群岛地形" role="group">
-    <AtlasSettings/>
+  },[layer,zoom,marks]);
+  return <div className="travel-chart" style={atlasLabelStyle()} aria-label="群岛地形" role="group">
     {origin && <output className="travel-chart__coords" aria-label="当前世界坐标">{coordinates(origin)}</output>}
     <div className="travel-chart__tools" role="group" aria-label="旅图图层与视野">
       {(Object.keys(filters) as Filter[]).map(k=><button key={k} type="button" aria-pressed={k===layer}
-        onClick={()=>{if (layer !== k) {clearSelection();setLayer(k);}}}><MenuIcon name={layerIcons[k]}/>{filters[k]}</button>)}
+        onClick={()=>{if (layer !== k) {clearSelection();setLayer(k);}}}>{k==='wild'?<CallIcon variant="habitat"/>:<MenuIcon name={layerIcons[k]}/>}{filters[k]}</button>)}
       <button type="button" aria-label="查找地点" aria-haspopup="dialog" onClick={()=>setIndexOpen(true)}>
         <MenuIcon name="lookup"/>查找</button>
       <button type="button" aria-label={zoom?'缩小地图':'放大地图'} onClick={changeZoom}>
@@ -358,8 +370,9 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
         setSurvey({...chartPosition((clientX-r.left)/r.width,(clientY-r.top)/r.height),
           above:clientY>innerHeight/2,edge:clientX<150?'left':clientX>innerWidth-150?'right':'center'});
       }}>
-      <div style={{aspectRatio: chartWidth / chartDepth}} className={'travel-chart__paper'+(zoom?' is-zoomed':'')}>
+      <div data-layer={layer} style={{aspectRatio: chartWidth / chartDepth}} className={'travel-chart__paper'+(zoom?' is-zoomed':'')}>
         <div ref={relief} className="travel-chart__relief" aria-hidden="true" />
+        {marks && <>
         <svg aria-hidden="true" viewBox={`0 0 ${chartWidth} ${chartDepth}`} className="travel-chart__ink">
           {selected?.arrival && <polyline points={trailPoint(selected.x,selected.z)+' '+trailPoint(selected.arrival.x,selected.arrival.z)}
             fill="none" stroke="#ffecac" strokeWidth="2.5" strokeDasharray="3 4"/>}
@@ -399,6 +412,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
         </svg>
         {WORLD_SECTORS.map(s=><b key={s.id} className="travel-chart__region"
           style={point(s.center[0],-150)}>{s.name}</b>)}
+        </>}
         {selected?.arrival && <span className="travel-chart__entry" role="img"
           aria-label={selected.arrival.name ?? '传送入口'} style={point(selected.arrival.x,selected.arrival.z)}/>}
         {survey && <div ref={readout} className="travel-chart__survey" role="status" data-above={survey.above}
@@ -412,7 +426,7 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
             <path d={onPin?'M16 -7 16 1 11 2Z':'M16 3 16 21 7 25Z'} fill="#8dfff1"/>
           </svg>
         </span>}
-        {visible.map((p,i)=><button type="button" key={p.id} data-site={p.id} data-kind={p.kind}
+        {marks && visible.map((p,i)=><button type="button" key={p.id} data-site={p.id} data-kind={p.kind}
           data-x={p.x} data-z={p.z} className="travel-chart__pin" style={point(p.x,p.z)}
           onFocus={e=>{
             if(e.currentTarget.matches(':focus-visible')) e.currentTarget.scrollIntoView({block:'center',inline:'center'});
@@ -431,6 +445,8 @@ export function TravelChart({sites,origin,current,stamps,yaw=0}:Props) {
         </button>)}
       </div>
     </div>
+    {survey && warpAt && <button type="button" data-quick-tap className="travel-chart__point-warp"
+      onClick={()=>warpAt(survey)}><MenuIcon name="locate"/>传送到选点</button>}
     {selected && <aside key={selected.id} ref={detail} className="travel-chart__destination" aria-label="地点详情"
       data-side={left?'left':'right'} data-sector={selected.sectorId} data-place={selected.id}>
       <div role="status">

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { streamFor, STREAM_BUDGET_MS, type FrameStream } from './FrameStream';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
+type FrameObserver = (time: number, canvas: HTMLCanvasElement, resting: boolean) => void;
 type FrameHandler = (dt: number, movementDt: number) => void;
 
 /**
@@ -13,6 +14,7 @@ export interface PostProcessor {
   render: () => void;
   preparePrograms?: () => void;
   prepareProgramSteps?: () => Generator<void, void>;
+  preparePresentation?: () => Generator<'more' | 'wait', void>;
   setSize?: (width: number, height: number) => void;
   releaseTargets?: () => void;
   dispose?: () => void;
@@ -51,7 +53,8 @@ export class Scene3DManager {
 
   private frameHandler: FrameHandler | null;
   private afterSubmit?: () => void;
-  private frameObserver?: (time:number, canvas:HTMLCanvasElement, resting:boolean) => void;
+  private frameObserver?: FrameObserver;
+  private frameObservers?: Set<FrameObserver>;
   private post: PostProcessor | null = null;
   private raf = 0;
   private last = 0;
@@ -68,11 +71,14 @@ export class Scene3DManager {
   private readonly onDisplayInterrupted?: SceneManagerOptions['onDisplayInterrupted'];
   private resizePending = false;
   private resizeAfter = 0;
+  private readonly surfaceSize = new THREE.Vector2();
+  private surfaceDensity = 0;
   private readonly handheld = handheldSurface();
   private resolution?: WorldResolution;
   private resolutionPending = false;
   private readonly idleRenderIntervalMs: number;
   private idleRendering = false;
+  private stationary = false;
   private lastRenderAt = -Infinity;
   private activeRenderingUntil = 0;
   private prioritizeNextFrame = false;
@@ -198,10 +204,24 @@ export class Scene3DManager {
 
   /** Passive observation never requests a draw or overrides idle pacing. An
    * explicit pause or covered transition starts a fresh interval on resume. */
-  observeWorldFrames(listener: (time:number, canvas:HTMLCanvasElement, resting:boolean) => void) {
-    this.frameObserver=listener;
-    return () => { if(this.frameObserver===listener)this.frameObserver=undefined; };
+  observeWorldFrames(listener: FrameObserver): VoidFunction {
+    const observers = this.frameObservers ??= new Set<FrameObserver>();
+    observers.add(listener);
+    if (observers.size === 1) this.frameObserver = listener;
+    else if (observers.size === 2) {
+      this.frameObserver = (time, canvas, resting) => {
+        for (const fn of observers) fn(time, canvas, resting);
+      };
+    }
+    return () => {
+      if (observers.delete(listener) && observers.size < 2) {
+        this.frameObserver = observers.values().next().value;
+      }
+    };
   }
+
+  /** CPU start for the most recent submission. No extra clock reads when idle. */
+  get submittedFromMs() { return this.lastRenderAt; }
 
   onNextFrameSubmitted(callback: () => void): void {
     // First paint and a deep-link arrival can target the same frame.
@@ -221,6 +241,7 @@ export class Scene3DManager {
   }
 
   setIdleRendering(idle: boolean, moving = !idle): void {
+    this.stationary = !moving;
     this.idleRendering = idle && !moving;
   }
 
@@ -244,9 +265,10 @@ export class Scene3DManager {
     if (nextFrame) this.prioritizeNextFrame = true;
   }
 
-  /** A DOM-only action can paint over the retained world on a resting phone. */
+  /** After the player stops, the world stays at full cadence for a few
+   * seconds. The HUD can already use the last still image in that interval. */
   prioritizeOverlay(): void {
-    if (this.idleRenderIntervalMs && this.idleRendering) this.overlayPending = true;
+    if (this.idleRenderIntervalMs && this.stationary) this.overlayPending = true;
   }
 
   /** Keep the last rendered world frame behind a modal while the UI owns input. */
@@ -341,6 +363,11 @@ export class Scene3DManager {
     // immediately but allocate a new canvas, colour and depth target only once.
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width && height) {
+      // ResizeObserver also reports the size we just applied on construction.
+      // Don't queue a synchronous layout read on the first playable frame.
+      const size = this.renderer.getSize(this.surfaceSize);
+      if (!this.resizePending && size.x === width && size.y === height &&
+          this.surfaceDensity === (window.devicePixelRatio || 1)) return;
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
     }
@@ -364,11 +391,12 @@ export class Scene3DManager {
       ? Math.min(this.maxBufferPixels, handheldPixelBudget(
         (navigator as Navigator & { deviceMemory?: number }).deviceMemory))
       : this.maxBufferPixels;
-    const native = surfacePixelRatio(window.devicePixelRatio || 1, width, height, maxPixels, this.maxBufferEdge);
+    this.surfaceDensity = window.devicePixelRatio || 1;
+    const native = surfacePixelRatio(this.surfaceDensity, width, height, maxPixels, this.maxBufferEdge);
     const pixelRatio = photo ? native : worldPixelRatio(native, this.resolution);
     // The observer also fires after the initial layout. Reassigning canvas.width
     // or canvas.height clears the retained frame even if the value is identical.
-    const size = this.renderer.getSize(new THREE.Vector2());
+    const size = this.renderer.getSize(this.surfaceSize);
     if (size.x !== width || size.y !== height || this.renderer.getPixelRatio() !== pixelRatio) {
       this.renderer.setDrawingBufferSize(width, height, pixelRatio);
     }
@@ -380,6 +408,7 @@ export class Scene3DManager {
   dispose(): void {
     this.disposed = true;
     this.stream.dispose();
+    this.frameObservers?.clear();
     this.frameObserver=undefined;
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
@@ -625,7 +654,7 @@ export class Scene3DManager {
     }
     // Let an idle touch HUD change paint before the next world update. Never
     // defer two consecutive frames or interrupt a transition / moving camera.
-    if (this.overlayPending && this.idleRendering && !this.yieldedForInput &&
+    if (this.overlayPending && this.stationary && !this.yieldedForInput &&
         !this.prioritizeNextFrame && !this.afterSubmit && now >= this.activeRenderingUntil &&
         Number.isFinite(this.lastRenderAt) && !this.warmup) {
       this.overlayPending = false;
@@ -701,11 +730,15 @@ export class Scene3DManager {
     // KHR only provides non-blocking link polling. The compile pages and
     // uniform lookups must also run on drivers with synchronous linking.
     const pages = this.post?.prepareProgramSteps?.();
+    // An OS compositor can specialize the final screen shader only on an
+    // actual draw. Run it after linking, solely behind the opening cover.
+    const presentation = !this.presented && !this.restoring ? this.post?.preparePresentation?.() : undefined;
     const deadline = performance.now() + WARMUP_TIMEOUT_MS;
     let submitted = false;
     let linked = !parallel, ready = true, index = 0;
     this.warmup = new Promise<void>((resolve) => {
       const finish = (cancelled = false) => {
+        presentation?.return();
         this.stopWarmup = undefined;
         this.warmup = null;
         if (!cancelled) {
@@ -744,7 +777,9 @@ export class Scene3DManager {
             return 'more';
           }
           if (index < programs.length) programs[index++].getUniforms();
-          return index < programs.length ? 'more' : finish();
+          if (index < programs.length) return 'more';
+          const next = presentation?.next();
+          return next && !next.done ? next.value : finish();
         } catch {
           return finish();
         }

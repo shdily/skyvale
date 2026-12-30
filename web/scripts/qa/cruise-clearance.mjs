@@ -60,6 +60,48 @@ try {
       assert.ok(rider.stamina===1);
     }
     rider.setExclusions([]);
+    // Keep the original timed checkpoints and distance targets. At the
+    // current travel rates an eastbound sprint is still 15 m short at 8 s.
+    // Allow exactly the additional whole frames needed at cruising speed.
+    function cross(label, key, sign, target, seconds, sprint) {
+      const pace = sprint ? 16.4 : 13.6;
+      const timed = seconds*fps;
+      let frames = timed, minGap = Infinity;
+      const start = rider.getPlayerPosition();
+      p.copy(start);
+      if (sprint) rider.setMoveInput(0,1);
+      rider.setSprintInput(sprint);
+      for (let i=1; i<=frames; i++) {
+        const before = p[key];
+        rider.update(dt);
+        rider.getPlayerPosition(p);
+        assert.ok(rider.gliding && !rider.landing && !rider.climbing && !rider.diving, label+' glide');
+        assert.ok(start.distanceTo(rider.getCheckpointPosition(bank))<.001, label+' save');
+        const gap = p.y - Math.max(sampleContinentHeight(p.x,p.z),rider.flightFloor(p.x,p.z),
+          rider.flightRoof(p.x,p.z,.45)+.45);
+        assert.ok(gap>=0 && rider.isFree(p.x,p.z,null,p.y) && rider.isFree(p.x,p.z,null,p.y+2.2),
+          label+' collision at frame '+i);
+        const advance = (p[key]-before)*sign;
+        if (i>fps/2) {
+          minGap = Math.min(minGap,gap);
+          assert.ok(advance>0, label+' stalled');
+        }
+        if (i>=(sprint ? 2 : 6)*fps) {
+          assert.ok(Math.abs(advance-pace*dt)<.001 && Math.abs(rider.telemetry.speed-pace)<.001,
+            label+' pace at frame '+i+' ('+key+'='+p[key]+', speed='+rider.telemetry.speed+')');
+          assert.equal(rider.telemetry.boosting,sprint,label+' sprint input');
+        }
+        if (i===timed) {
+          const remaining = (target-p[key])*sign;
+          frames += Math.max(0,Math.floor(remaining/(pace*dt))+1);
+          console.log(label,fps,seconds+'s distance',((p[key]-start[key])*sign).toFixed(2));
+        }
+      }
+      if (sprint) rider.setMoveInput(0,0);
+      console.log(label,fps,'seconds',(frames/fps).toFixed(3),'distance',((p[key]-start[key])*sign).toFixed(3),
+        'clearance after launch',minGap.toFixed(2));
+      return frames;
+    }
     for (const [side,x,z,yaw,key,sign] of [
       ['west',-123,10,Math.PI/2,'x',-1],
       ['east',468,-70,-Math.PI/2,'x',1],
@@ -68,13 +110,11 @@ try {
     ]) {
       rider.placeAt(x,z,yaw);
       assert.ok(rider.startGlide(28), side+' takeoff');
-      rider.setSprintInput(true);
-      wait(8);
-      rider.getPlayerPosition(p);
       const edge = INNER_BOUNDS[(sign<0?'min':'max') + key.toUpperCase()];
+      cross(side,key,sign,edge+sign*16,8,true);
       assert.ok((p[key]-edge)*sign>16, side+' old boundary');
       assert.ok(p.x>=minX && p.x<=maxX && p.z>=minZ && p.z<=maxZ);
-      console.log(side, fps, 'frontier', p.x.toFixed(1), p.z.toFixed(1));
+      console.log(side, fps, 'frontier', p.x.toFixed(3), p.z.toFixed(3));
       rider.setSprintInput(false);
       assert.ok(rider.landGlide());
       wait(12);
@@ -84,12 +124,13 @@ try {
     }
     rider.placeAt(bridge.x,bridge.z,-Math.PI/2);
     assert.ok(rider.startGlide(28));
-    wait(20);
-    rider.getPlayerPosition(p);
-    console.log('20s distance', (p.x-bridge.x).toFixed(2));
+    const flown = cross('cruise','x',1,bridge.x+320,20,false);
     assert.ok(p.x > bridge.x + 320 && rider.gliding);
-    // Cross the full-stamina boundary by one update before timing touchdown.
-    wait(glideSeconds(28) - 20 + dt);
+    // Check both sides of exhaustion using the actual number of frames flown.
+    const exhaustion = Math.ceil(glideSeconds(28)*fps);
+    for (let i=flown; i<exhaustion-1; i++) rider.update(dt);
+    assert.ok(rider.gliding && !rider.landing && rider.stamina>0, 'Early forced landing at '+fps+' Hz');
+    rider.update(dt);
     assert.ok(rider.landing && rider.stamina === 0, 'Exhaustion starts a forced landing at ' + fps + ' Hz');
     wait(3);
     rider.getPlayerPosition(p);

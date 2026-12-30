@@ -571,7 +571,7 @@ function fixture({linked=true,crowded=false,interrupt=false,rival=false,loadedBa
   const before=snapshot();
   const pipe=new PipelineWarmup(r,world,camera,hdr,false);
   function run(){
-    const sequence=pipe.run(gl,owners,skyPass?new Set([sea]):undefined,()=>{},()=>{});
+    const sequence=pipe.run(gl,owners,skyPass?new Set([sea]):undefined,false,()=>{},()=>{});
     for(const step of sequence){
       assert.equal(target,hdr);
       if(step==='wait'){pipe.frame++;issued=0;}

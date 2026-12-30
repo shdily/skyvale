@@ -1,0 +1,91 @@
+.device-perf {
+  --pad-t: max(6px, env(safe-area-inset-top, 0px));
+  --pad-b: max(6px, env(safe-area-inset-bottom, 0px));
+  --pad-l: max(8px, env(safe-area-inset-left, 0px));
+  --pad-r: max(8px, env(safe-area-inset-right, 0px));
+  position: fixed;
+  inset: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
+  z-index: 2200;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  pointer-events: none;
+  color: #fff4dc;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.device-perf [hidden] { display: none !important; }
+.device-perf button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  margin: 0;
+  border-radius: 12px;
+  padding: 0 10px;
+  min-height: 44px;
+  min-width: 48px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.device-perf button:focus-visible { outline: 2px solid #ffd08d; }
+.device-perf button:active { color: #9feacb; }
+.device-perf > button {
+  position: absolute;
+  pointer-events: auto;
+  top: 54px;
+  right: 0;
+  color: #ffedbf;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #2a2435ef, #213437ed);
+  box-shadow: inset 0 0 0 1px #e8c68588;
+}
+/* The expanded travel drawer shares this corner. Return the shortcut
+   when the player closes the drawer or panel. The open inspector remains
+   interactive so its own close control can always be reached. */
+body:has(.world__travel-toggle[aria-expanded="true"], #travel-log, dialog[open], .play-desk, .partner-gestures) .device-perf > button {
+  display:none;
+}
+.device-perf section {
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(351px, 100%);
+  max-height: 100%;
+  border-radius: 17px;
+  border: 1px solid #f4ca8499;
+  background: linear-gradient(125deg, #3d302eee, #1c2336f7 75%);
+  box-shadow: 0 5px 18px #12142055;
+}
+.device-perf header, .device-perf footer, .device-perf article div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.device-perf header, .device-perf footer { flex: none; padding: 1px 6px 1px 14px; }
+.device-perf header { border-bottom: 1px solid #edc58a44; }
+.device-perf strong { font-size: 15px; }
+.device-perf header span, .device-perf b { color: #a0eed4; text-align: right; }
+.device-perf article {
+  min-height: 0;
+  padding: 4px 14px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.device-perf article div { min-height: 25px; }
+.device-perf article p {
+  margin: 6px 0 0;
+  color: #e6d8bd;
+  font-size: 12px;
+  font-weight: 450;
+}
+.device-perf footer { border-top: 1px solid #edc58a44; }
+.device-perf footer span { flex: 1; color: #d7e2e6; font-size: 12px; }
+.device-perf footer button { flex: none; color: #ffd992; }
+.device-perf footer button:disabled { opacity: .6; }
+@media (max-height: 367px) {
+  .device-perf article div { min-height: 23px; }
+}

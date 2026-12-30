@@ -7,13 +7,13 @@ export function settlementShelterShader() {
   const num=(n:number)=>n.toFixed(3);
   const pair=(a:number,b:number)=>`vec2(${num(a)},${num(b)})`;
   const roof=(x:number,z:number,w:number,d:number,height:number)=>
-    `if (p.y < ${num(height)} && all(lessThan(abs(q-${pair(x,z)}),${pair(w/2,d/2)}))) return true;`;
+    `(p.y < ${num(height)} && all(lessThan(abs(q-${pair(x,z)}),${pair(w/2,d/2)})))`;
   const market=[
     ...TOWN_COVERINGS.map(s=>roof(s.x,s.z,s.w,s.d,MARKET.y+s.h)),
     ...SHOPS.map(s=>roof(s.x,s.z,s.w+.45,s.d+.7,MARKET.y+s.h)),
     ...STALLS.map(s=>roof(s.x,s.z,6.7,5.24,MARKET.y+3.55)),
     roof(43,0,4.2,14,MARKET.y+7.5),
-    `if (length(q-vec2(3.,22.))<6.76 && p.y<${num(MARKET.y+6)}) return true;`,
+    `(length(q-vec2(3.,22.))<6.76 && p.y<${num(MARKET.y+6)})`,
   ];
   const castle=[
     roof(0,-24,44,44,CASTLE.y+29),
@@ -22,16 +22,17 @@ export function settlementShelterShader() {
   ];
   return `
     bool underSettlement(vec3 p) {
+      bool sheltered = false;
       vec2 q=p.xz-${pair(MARKET.x,MARKET.z)};
       if (all(greaterThan(q,${pair(TOWN_BOUNDS.minX,TOWN_BOUNDS.minZ)})) &&
           all(lessThan(q,${pair(TOWN_BOUNDS.maxX,TOWN_BOUNDS.maxZ)}))) {
-        ${market.join('\n')}
+        sheltered = ${market.join(' ||\n          ')};
       }
       q=p.xz-${pair(CASTLE.x,CASTLE.z)};
-      if (abs(q.x)<141. && abs(q.y)<135.) {
-        ${castle.join('\n')}
+      if (!sheltered && abs(q.x)<141. && abs(q.y)<135.) {
+        sheltered = ${castle.join(' ||\n          ')};
       }
-      return false;
+      return sheltered;
     }
   `;
 }

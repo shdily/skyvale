@@ -21,6 +21,7 @@ export class MeadowWarmup {
   private moved = false;
   private x = 0;
   private z = 0;
+  private sampledAt = 0;
   private readonly target: MeadowTarget = { x:0, z:0, forwardX:0, forwardZ:0 };
   private view?: MeadowView;
 
@@ -65,7 +66,14 @@ export class MeadowWarmup {
     // Refill the incoming sector after a turn or two metres of travel.
     if (!reset && distance2 < 4 && turn2 < .16) return;
     const jump = reset || distance2 > 144 || turn2 > 1;
-    const lead = jump || distance2 < 4 ? 0 : Math.min(1, 3 / Math.sqrt(distance2));
+    const now = performance.now();
+    const elapsed = now - this.sampledAt;
+    this.sampledAt = now;
+    // Let the background work follow real displacement, including mounted
+    // strafing. Cap the horizon at 320 ms or 6 m, and drop stale velocity
+    // after a warp, a sharp turn or a pause. This never moves a draw frustum.
+    const lead = jump || distance2 < 4 || elapsed <= 0 || elapsed > 750 ? 0
+      : Math.min(6 / Math.sqrt(distance2), 320 / elapsed);
     this.x = x;
     this.z = z;
     this.target.x = x + dx*lead;

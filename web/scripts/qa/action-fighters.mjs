@@ -215,7 +215,8 @@ for (const compact of [false,true]) {
           report.minGround = Math.min(report.minGround, box.min.y);
           assert(box.min.y >= -.001, side+' index '+i+' frame '+f+' sunk by '+(-box.min.y)+'m');
           if (side==='foe' && enemies[i].isBoss) {
-            assert(box.max.y < 5.4);
+            near(actor.scale.x,1);
+            assert(box.max.y > 7, 'boss was scaled down');
             report.peakBoss = Math.max(report.peakBoss, box.max.y);
           }
         }
@@ -461,6 +462,7 @@ assert.equal(acquired,released);
 assert.equal(report.swaps,198);
 assert.equal(report.frames,3600);
 assert.equal(report.bosses,6);
+assert(report.peakBoss>10);
 samples.sort((a,b)=>a-b);
 console.log('PASS action-fighters', JSON.stringify({...report, acquired, released, clips:[...clips].sort(),
   p95Ms:Number(samples[Math.floor(.95*samples.length)].toFixed(3))}));

@@ -147,6 +147,33 @@ for (const end of ['complete','unregistered','teardown']) {
   assert.equal(hidden.parent,root);
   assert.equal(instanced.parent,hidden);
   console.log('KHR page target, hidden mesh variants and lights OK');
+  // Hidden flocks cast only after entering their habitat. Compile the two
+  // PCF layouts once without fog, and retain a skin even with no live pet.
+  const coat = new THREE.SkinnedMesh(new THREE.BufferGeometry(),new THREE.MeshLambertMaterial());
+  const casters = ['painterly-crown-depth','cliff-flock-depth','cliff-flock-depth'];
+  const depths = casters.map(key=>{
+    const node=new THREE.Mesh(geometry,paint);
+    node.castShadow=true;
+    const depth=new THREE.MeshDepthMaterial();
+    depth.customProgramCacheKey=()=>key;
+    node.customDepthMaterial=depth;
+    hidden.add(node);
+    return depth;
+  });
+  world.fog=new THREE.Fog(0,1,2);
+  light.castShadow=true;
+  const used=[];
+  renderer.shadowMap={enabled:true,type:THREE.PCFShadowMap};
+  renderer.compile=(page,cam,scene)=>{
+    if(scene===world)return;
+    page.traverse(node=>used.push([node.material,page.fog]));
+  };
+  for(const _ of compilePages(renderer,camera,world,'hdr',world,undefined,coat))assert.equal(target,'old');
+  assert.deepEqual(used.filter(([m])=>m.isMeshDepthMaterial),[[depths[0],null],[depths[1],null]]);
+  assert.equal(used.filter(([m,f])=>m===coat.material&&f===world.fog).length,1);
+  assert.equal(coat.parent,null);
+  assert.equal(hidden.parent,root);
+  console.log('PCF crown and flock programs, unattached skin owner OK');
 }
 {
   globalThis.window={};

@@ -13,6 +13,12 @@ const add = (group, names, args = [], options = {}) => {
 const report = ['$report'];
 const cpu = (names, args, options) => add('cpu', names, args, options);
 cpu('adventure-league adventure-migration save-opaque-roundtrip adventure-progress adventure-story frame-stream render-pass-cpu sun-cascades');
+cpu('phone-pace device-perf menu-tap-events phone-lan preview-wild open-playtest meadow-batch phone-light-path roaming-warmup',[],{nodeArgs:['--single-threaded']});
+cpu('festival-jump rose-palace pink-rules',[],{nodeArgs:['--single-threaded']});
+cpu('pink-frame',['--self-test'],{nodeArgs:['--single-threaded']});
+cpu('field-traveller',['--oss'],{nodeArgs:['--single-threaded']});
+add('hd','field-traveller',['--pack','$pack'],{id:'field-traveller.pack',variantOf:'field-traveller',nodeArgs:['--single-threaded']});
+add('hd','hd-creature-motion companion-ground-motion traveller-continuity hd-boss-continuity hd-packed-motion hd-portrait',['--pack','$pack'],{nodeArgs:['--single-threaded']});
 const nameInputs = ['../docs/contracts/names.md', '../README.md', '../README.zh-CN.md'];
 cpu('names', [], { inputs: nameInputs, note: 'CPU name audit only. The optional --save path is registered as names.save.' });
 cpu('player-copy', [], { inputs: [...nameInputs, '../docs/world-walks.zh-CN.md', '../docs/progress', '../docs/showcase'] });
@@ -52,6 +58,8 @@ cpu('audio-startup-cpu');
 cpu('world-numeric-metrics.test',[],{nodeArgs:['--single-threaded']});
 cpu('world-startup terrain-geometry',[],{nodeArgs:['--experimental-transform-types']});
 cpu('gorge-rims-cpu commons-assembly-cpu full-detail-mobile');
+cpu('paving-joints snow-lanterns lodge-window harbor-beams',[],{nodeArgs:['--single-threaded','--experimental-transform-types']});
+cpu('meshpack-clean market-templates court-builder shadow-casters static-batches-mirror ocular-pack-safety skin-patch oss-fighter-motion',[],{nodeArgs:['--single-threaded']});
 cpu('harbor-ranges', ['$atlas','--expect-landmarks=graded'], { nodeArgs: ['--experimental-transform-types'] });
 cpu('harbor-ranges', ['$atlas','--compact','--expect-landmarks=graded'],{
   id:'harbor-ranges.compact',variantOf:'harbor-ranges',nodeArgs:['--experimental-transform-types'],
@@ -73,6 +81,11 @@ add('hd', 'partner-surface', ['--pack', '$pack'], {
 add('hd', 'visiting-partner-contact', ['$pack'], {
   id: 'visiting-partner-contact.pack', variantOf: 'visiting-partner-contact', nodeArgs: ['--single-threaded'],
 });
+for (const check of ['pivot','biped']) {
+  add('hd', 'visiting-partner-contact', ['$pack','--'+check], {
+    id: 'visiting-partner-contact.'+check, variantOf: 'visiting-partner-contact', nodeArgs: ['--single-threaded'],
+  });
+}
 cpu('duel-partners',['--json','$report']);
 cpu('hd-basis hd-live-textures-cpu');
 cpu('partner-care-live',['--self-test','--json','$report'],{
@@ -229,8 +242,17 @@ add('hd','partner-handover',['--pack','$pack'],{
 add('hd','hd-support',['--pack','$pack','--atlas','$atlas'],{
   nodeArgs:['--single-threaded'],note:'CPU checks for world-space ground support on stage and at habitats.',
 });
+add('hd','ride-seat-cpu',['--pack','$pack','--all'],{
+  nodeArgs:['--single-threaded'],note:'All installed traveller and flying companion pairs, LOD transitions and dismounts.',
+});
 add('hd','hd-saddle',['--pack','$pack'],{
   nodeArgs:['--single-threaded'],note:'CPU contact, seat, slip and proxy validation using both installed HD levels.',
+});
+add('hd','phone-hd-lan',['$hd-dist','$report'],{
+  nodeArgs:['--single-threaded'],note:'Browser integrity checks for the isolated HTTP phone preview.',
+});
+add('hd','hd-cornea',['$pack','$report'],{
+  nodeArgs:['--single-threaded'], note:'WebGL2 eye chart, aperture and gaze test on both detail levels.',
 });
 add('hd','hd-live-textures-cpu',['$pack'],{
   id:'hd-live-textures-cpu.pack',variantOf:'hd-live-textures-cpu',nodeArgs:['--single-threaded'],
@@ -274,6 +296,10 @@ game('medicine-trip-live',['--url','$url','--json','$report'],{timeout:600});
 game('region-palette',['--url','$url','--json','$report'],{timeout:1200});
 game('sky-trail-live', ['--url','$url','--json','$report'], {timeout:900});
 game('phone-dual-touch', ['$url'], {timeout:600});
+game('phone-icon-response', ['$play-url','$report','iphone'], {timeout:480});
+game('phone-icon-webkit', ['$play-url','$report','webkit'], {timeout:240});
+game('phone-free-play', ['$play-url','$report','iphone','all'], {timeout:900});
+game('pink-episode',['$play-url','$report','iphone','full'],{timeout:900});
 game('league-ladder-live',['--url','$url','--json','$report'],{
   story:'adventure-fixture',timeout:1800,note:'Trained party with empty badge wall. All league victories are played in the UI.',
 });
@@ -401,6 +427,17 @@ variant('landscape-hud', 'remap', [...saved, '--remap']);
 for (const mode of ['fresh', 'legacy', 'fusion', 'flight']) variant('party-play', mode, [...normal, '844', mode]);
 variant('habitat-visits', 'normal', [...normal, 'normal']);
 variant('chart-warps', 'legacy', [...normal, 'legacy']);
+variant('chart-warps','all-playtest',[...play,'playtest']);
+variant('phone-icon-response','android',['$play-url','$report','android']);
+variant('phone-icon-response','fallback',['$play-url','$report','iphone','--vector-fallback']);
+variant('phone-free-play','room',['$play-url','$report','iphone','room']);
+variant('phone-free-play','webkit',['$play-url','$report','webkit']);
+variant('phone-free-play','small',['$play-url','$report','small']);
+variant('phone-free-play','android',['$play-url','$report','android']);
+variant('pink-episode','switch',['$play-url','$report','iphone','switch']);
+variant('pink-episode','adventure',['$url','$report','small','adventure']);
+variant('pink-episode','portrait',['$play-url','$report','portrait','story']);
+variant('pink-episode','webkit',['$play-url','$report','webkit','story']);
 variant('flight-passages', 'playtest', [...play, 'desktop']);
 for (const name of ['phone-motion', 'phone-recovery', 'phone-viewport']) variant(name, 'webkit', [...play, 'webkit']);
 

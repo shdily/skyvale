@@ -1,4 +1,4 @@
-import { expandedSpeciesById } from '../rpg/petStats';
+import { expandedSpeciesById, type ExpandedSpecies } from '../rpg/petStats';
 import { Color, Group, Mesh, ShaderMaterial, type Object3D } from 'three';
 import { FieldRig, type FieldGesture, type SwimLine } from './roamingRig';
 import type { RoamingSupport } from './roamingSupport';
@@ -123,10 +123,11 @@ export function createRoamingModel(id:string,compact=false, ground?: HeightAt, s
           settle = .13;
           lastStride = previous;
         }
-        if (!stopping) settle = 0;
+        // Enter idle on the advancing tick that ends the stride. Otherwise
+        // a paused re-sample can switch clips with no time for the landing.
+        settle = stopping ? Math.max(0, settle-dt) : 0;
         previous = clip;
         if (settle > 0) {
-          settle = Math.max(0, settle-dt);
           const center = lastStride==='walk' ? .71875 : .65625;
           actor.update(dt,lastStride,distance,0,.46+(center-.46)*(1-settle/.13));
           return;
@@ -136,6 +137,19 @@ export function createRoamingModel(id:string,compact=false, ground?: HeightAt, s
       dispose: () => {disposed=true;actor.release();},
     };
   }
+  return finishFieldRig(buildFieldRig(species,compact),shiny);
+}
+
+/** Only the bone tree and CPU vertex lists exist at this boundary. Dropping a
+ * draft cannot strand a material, a skeleton texture or an HD actor lease. */
+export function draftFieldModel(id:string,compact:boolean,shiny=false) {
+  const species=expandedSpeciesById(id);
+  if(!species)throw new Error('Missing field species '+id);
+  const rig=buildFieldRig(species,compact);
+  return () => finishFieldRig(rig,shiny);
+}
+
+function buildFieldRig(species:ExpandedSpecies,compact:boolean) {
   const m=new FieldRig(species,compact);
   if(!buildHighlands(m) && !buildExotics(m)) switch(species.shape) {
     case 'bird': bird(m); break;
@@ -152,6 +166,11 @@ export function createRoamingModel(id:string,compact=false, ground?: HeightAt, s
     case 'mouse': case 'crystal': mouse(m); break;
     default: throw new Error('Unknown field silhouette '+species.shape);
   }
+  return m;
+}
+
+function finishFieldRig(m:FieldRig,shiny:boolean):RoamingModel {
+  const aquatic=m.species.shape==='fish'||m.species.shape==='shark';
   const model=m.finish(), geometry=model.mesh.geometry;
   if(shiny){
     // RGB belongs to FieldRig's shared geometry cache. Recolour a private

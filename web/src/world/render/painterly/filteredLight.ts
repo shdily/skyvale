@@ -152,6 +152,26 @@ export function createFilteredLight(
     *prepareProgramSteps() {
       for (const {scene,target} of programs) yield* compilePages(renderer,flat,scene,target);
     },
+    *preparePixels() {
+      // Compile alone does not exercise a driver's half-float attachments.
+      // Use the existing filter targets; never allocate another phone-sized
+      // chain. The first real frame overwrites every texel of each pass.
+      for (const step of programs) {
+        const {target} = step;
+        const prior = renderer.getRenderTarget();
+        const scissor = target.scissor.clone(), clipped = target.scissorTest;
+        try {
+          target.scissor.set(0,0,Math.min(2,target.width),Math.min(2,target.height));
+          target.scissorTest = true;
+          draw(step);
+        } finally {
+          target.scissor.copy(scissor);
+          target.scissorTest = clipped;
+          renderer.setRenderTarget(prior);
+        }
+        yield;
+      }
+    },
     preparePrograms() {
       const previous = renderer.getRenderTarget();
       try {

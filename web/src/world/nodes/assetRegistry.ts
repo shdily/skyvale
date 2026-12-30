@@ -19,11 +19,15 @@ export function initAssetRegistry(): Promise<void> {
 async function readVerified(url: string, digest: string, size?: number, signal?: AbortSignal): Promise<ArrayBuffer> {
   const response = await fetch(url, { credentials: 'same-origin', redirect: 'error', signal });
   if (!response.ok) throw new Error('HD asset HTTP ' + response.status + ' at ' + url);
-  const data = await response.arrayBuffer();
+  let data = await response.arrayBuffer();
   if (size !== undefined && data.byteLength !== size) throw new Error('HD asset size mismatch at ' + url);
   if (digest) {
-    if (!globalThis.crypto?.subtle) throw new Error('HD integrity verification requires HTTPS or localhost');
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    let hash: Uint8Array;
+    if (globalThis.crypto?.subtle) hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    else {
+      const { localDigest } = await import('./lanDigest');
+      ({hash, bytes:data} = await localDigest(response,data,signal));
+    }
     if (Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') !== digest) {
       throw new Error('HD asset SHA-256 mismatch at ' + url);
     }

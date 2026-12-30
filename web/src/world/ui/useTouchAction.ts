@@ -54,7 +54,8 @@ export function useTouchAction(activate: (restoreFocus?: boolean) => void, disab
   useEffect(() => {
     if (disabled) return;
     const stop = watchPlayInput(reset, id => {
-      if (press.current?.id === id) reset();
+      const active = press.current;
+      if (active && (active.id === id || !ownsPointer(active.button, active.id))) reset();
     });
     return () => { stop(); reset(); };
   }, [disabled]);
@@ -64,7 +65,10 @@ export function useTouchAction(activate: (restoreFocus?: boolean) => void, disab
   }
 
   function cancel(event: PointerEvent<HTMLButtonElement>) {
-    if (press.current?.id === event.pointerId) reset();
+    const active = press.current;
+    if (active?.id !== event.pointerId) return;
+    if (event.type === 'lostpointercapture' && ownsPointer(active.button, active.id)) return;
+    reset();
   }
 
   return {
@@ -89,8 +93,9 @@ export function useTouchAction(activate: (restoreFocus?: boolean) => void, disab
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
       const start = press.current;
       if (start?.id !== event.pointerId) return;
+      const tapped = !disabled && withinTap(event, start) && ownsPointer(start.button, start.id);
       reset();
-      if (!disabled && withinTap(event, start)) {
+      if (tapped) {
         consumeClick(event);
         activate(false);
       }

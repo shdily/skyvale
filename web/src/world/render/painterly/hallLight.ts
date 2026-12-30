@@ -15,7 +15,7 @@ function lightCall(h:Hall) {
     q = world-vec3(${n(h.x)},${n(h.floor)},${n(h.z)});
     if (all(lessThanEqual(abs(q.xz),vec2(${n((h.east?d:w)+.08)},${n((h.east?w:d)+.08)})))
         && q.y>-.16 && q.y<${n(h.height+.02)}) {
-      return vaultLight(${basis}, fill, direct,
+      hallFill = vaultLight(${basis}, fill, direct,
         vec4(${n(w)},${n(d)},${n(h.aisles)},${n(h.door)}),
         vec4(${n(2*d/h.bays)},${n(h.table)},${n(h.height)},${n(h.bays)}),
         ${paneColor[h.id]});
@@ -74,8 +74,9 @@ vec3 vaultLight(vec3 p, vec3 face, vec3 ambient, inout float direct, vec4 plan, 
 }
 
 vec3 hallLight(vec3 world, vec3 normal, vec3 fill, inout float direct) {
-  vec3 q;
-  ${HALLS.map(lightCall).join('\n')}
-  return fill;
+  vec3 hallFill = fill;
+  vec3 q = vec3(0.);
+  ${HALLS.map(lightCall).reduceRight((next,room)=>room+' else {'+next+'\n    }')}
+  return hallFill;
 }
 `;

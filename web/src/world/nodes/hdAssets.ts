@@ -22,6 +22,7 @@ export interface HdView {
 }
 export type HdAsset = Pick<GLTF, 'scene' | 'animations'>;
 type Bytes = [ArrayBuffer, ArrayBuffer];
+type Transfer = { bytes: Promise<Bytes>; readers: (AbortSignal | undefined)[] };
 type Waiter = { resolve(bytes: Uint8Array): void; reject(error: Error): void };
 
 /** Keep the decoder outside of the synchronous startup path and terminate it on world exit. */
@@ -85,7 +86,7 @@ export function hdStep<T>(view: HdView, run: () => T): Promise<T> {
 export class HdAssets {
   readonly budget = handheldTextureBudget();
   private readonly files = new Map<HdModel, Promise<Bytes>>();
-  private readonly pending = new Map<HdModel, Promise<Bytes>>();
+  private readonly pending = new Map<HdModel, Transfer>();
   readonly meshopt = new MeshDecoder();
   private readonly queue: VoidFunction[] = [];
   private active = 0;
@@ -104,7 +105,7 @@ export class HdAssets {
   }
 
   /** One validated byte pair per ID, shared by the field, duel and independent gallery canvases. */
-  read(model: HdModel): Promise<Bytes> {
+  read(model: HdModel, reader?: AbortSignal): Promise<Bytes> {
     const hit = this.files.get(model);
     if (hit) {
       this.files.delete(model);
@@ -114,12 +115,22 @@ export class HdAssets {
     // The LRU owns completed pairs only. A slow transfer or queued request
     // cannot be evicted and requested again by a second renderer.
     const loading = this.pending.get(model);
-    if (loading) return loading;
+    if (loading) {
+      loading.readers.push(reader);
+      return loading.bytes;
+    }
     const { signal } = this.transfers;
-    const bytes = this.limited<Bytes>(() => Promise.all([
-      fetchHdModel(model, 'lod0', signal), fetchHdModel(model, 'lod1', signal),
-    ]));
-    this.pending.set(model, bytes);
+    const readers = [reader];
+    const bytes = this.limited<Bytes>(() => {
+      // Only skip work still in the queue. An in-flight download may be
+      // reused by a new selection. A world preflight has no abort signal.
+      if (readers.every(r => r?.aborted)) {
+        this.pending.delete(model);
+        throw new Error('HD transfer cancelled');
+      }
+      return Promise.all([fetchHdModel(model, 'lod0', signal), fetchHdModel(model, 'lod1', signal)]);
+    });
+    this.pending.set(model, { bytes, readers });
     bytes.then(() => {
       this.pending.delete(model);
       if (signal.aborted) return;
@@ -131,7 +142,9 @@ export class HdAssets {
         size -= key.lod0.bytes + key.lod1.bytes;
         this.files.delete(key);
       }
-    }, () => this.pending.delete(model));
+    }, () => {
+      if (this.pending.get(model)?.bytes === bytes) this.pending.delete(model);
+    });
     return bytes;
   }
 
@@ -297,23 +310,25 @@ function imageSize(texture: THREE.Texture, width: number, height: number): void 
 export class HdPair {
   count = 0;
   bytes = 0;
+  complete = false;
   readonly ready: Promise<void>;
   readonly levels: HdAsset[] = [];
   private readonly geometry = new Set<THREE.BufferGeometry>();
   private readonly materials = new Set<THREE.Material>();
   private readonly textures = new Set<THREE.Texture>();
-  private disposed = false;
+  private readonly reader = new AbortController();
+  private get disposed() { return this.reader.signal.aborted; }
 
   constructor(private readonly context: HdContext, private readonly model: HdModel) {
     this.ready = this.load().catch(error => {
       this.free();
-      throw error;
+      if (!this.disposed) throw error;
     });
   }
 
   private async load(): Promise<void> {
     const { assets, view } = this.context;
-    const data = await assets.read(this.model);
+    const data = await assets.read(this.model, this.reader.signal);
     for (const buffer of data) {
       if (this.disposed) return;
       await assets.limited(async () => {
@@ -374,6 +389,7 @@ export class HdPair {
     }
     // The output's upload stream also runs during the initial paused scene.
     await Promise.all(staged);
+    this.complete = true;
   }
 
   private free() {
@@ -391,7 +407,7 @@ export class HdPair {
 
   dispose() {
     if (this.disposed) return;
-    this.disposed = true;
+    this.reader.abort();
     void this.ready.then(() => this.free(), () => {});
   }
 }
@@ -424,7 +440,14 @@ export class HdContext {
 
   private trim() {
     let bytes = 0, idle = 0;
-    for (const pair of this.pairs.values()) {
+    for (const [model, pair] of this.pairs) {
+      // Reserve the idle cache for finished models. A cancelled selection
+      // must not keep decoding both levels and uploading every texture.
+      if (!pair.count && !pair.complete) {
+        this.pairs.delete(model);
+        pair.dispose();
+        continue;
+      }
       bytes += pair.bytes;
       if (!pair.count) idle++;
     }

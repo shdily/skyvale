@@ -5,6 +5,76 @@ import type { CompanionBody } from './companionSpace';
 export type CompanionRange = Pick<GroundTravelController,'canExploreWithPet'|'petPathClear'> &
   Partial<Pick<GroundTravelController,'petPoseClear'|'fitCompanionSlot'|'petGroundY'>>;
 
+type Footing = Pick<GroundTravelController,'sampleVisualGround'> &
+  Partial<Pick<GroundTravelController,'jumping'|'petPoseClear'>>;
+
+/** A walking partner follows a slot, but its stride belongs to its own
+ * world-space displacement. This history survives resets of the outing AI. */
+export class CompanionStride {
+  private x = NaN;
+  private z = 0;
+  private yaw = 0;
+  private pace = 0;
+  private point?: Vector3;
+
+  reset() { this.x = NaN; this.pace = 0; }
+
+  follow(group:Object3D, body:CompanionBody, space:Partial<CompanionRange> | undefined,
+         dt:number, reduced:boolean):number {
+    const owner=group.parent;
+    if (!owner) { this.reset(); return 0; }
+    const offset=group.position, yaw=owner.rotation.y, c=Math.cos(yaw), s=Math.sin(yaw);
+    const tx=owner.position.x+c*offset.x+s*offset.z, tz=owner.position.z-s*offset.x+c*offset.z;
+    const dx=tx-this.x, dz=tz-this.z, distance=Math.hypot(dx,dz);
+    let x=tx,z=tz,heading=yaw+group.rotation.y;
+    if (dt>0 && dt<=.12 && distance<1.6) {
+      // A short, bounded delay lets the animal accelerate and come to rest.
+      // Never smooth across a seat change, teleport or a blocked doorway.
+      if (!reduced && distance>.001 && space?.petPoseClear) {
+        const lag=Math.min(.25/distance,Math.exp(-dt*13));
+        const px=tx-lag*dx, pz=tz-lag*dz;
+        const turn=Math.atan2(Math.sin(this.yaw-heading),Math.cos(this.yaw-heading));
+        const facing=heading+Math.max(-.25,Math.min(.25,turn*Math.exp(-dt*9)));
+        const u=px-owner.position.x,v=pz-owner.position.z;
+        if (Math.hypot(u,v)>body.radius+.46 && space.petPoseClear(px,pz,facing,body)) {
+          x=px; z=pz; heading=facing;
+          offset.x=c*u-s*v; offset.z=s*u+c*v;
+          group.rotation.y=heading-yaw;
+        }
+      }
+      const measured=Math.min(12,Math.hypot(x-this.x,z-this.z)/dt);
+      this.pace+=(measured-this.pace)*(1-Math.exp(-dt*20));
+    } else this.pace=0;
+    this.x=x; this.z=z; this.yaw=heading;
+    return this.pace;
+  }
+
+  /** Sample below the animal, not at the jumping traveller's feet. For a
+   * large difference verify the walking surface between both roots first,
+   * so a bridge edge cannot pull the animal down to the riverbed. */
+  settle(group:Object3D, surface:Footing, height:number) {
+    const owner=group.parent;
+    if (!owner) return;
+    const p=this.point ??= group.position.clone();
+    group.getWorldPosition(p);
+    const x=p.x,z=p.z,y=surface.sampleVisualGround(x,z);
+    if (!Number.isFinite(y)) return;
+    const step=Math.max(.62,.36*height*group.scale.y);
+    if (Math.abs(y-p.y)>step) {
+      owner.getWorldPosition(p);
+      let last=surface.sampleVisualGround(p.x,p.z);
+      if (!Number.isFinite(last) || (!surface.jumping && Math.abs(p.y-last)>step)) return;
+      const dx=x-p.x,dz=z-p.z, n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.21));
+      for (let i=1;i<=n;++i) {
+        const h=i===n ? y : surface.sampleVisualGround(p.x+dx*i/n,p.z+dz*i/n);
+        if (!Number.isFinite(h) || Math.abs(last-h)>.225) return;
+        last=h;
+      }
+    }
+    group.position.y=owner.worldToLocal(p.set(x,y,z)).y;
+  }
+}
+
 // The tail of an adult can extend more than two metres past the root.
 // Stay on the open flank until there is room to turn back towards the walker.
 function turnRadius(body:CompanionBody|undefined,hover:boolean) {

@@ -1,0 +1,174 @@
+/* Shared paper frame from PinkGames. The interaction plane always has
+   the same aspect ratio as its SVG so pointer coordinates follow the art. */
+.pink-craft .pg-scene {
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 52% 43%,#973651 0%,transparent 69%),
+    linear-gradient(150deg,#572045,#311937 81%);
+}
+.pink-craft[data-pink-craft="weave"] .pg-scene {
+  background:
+    radial-gradient(ellipse at 50% 39%,#714169 0%,transparent 71%),
+    linear-gradient(148deg,#39254b,#271833 75%);
+}
+.pink-craft .pc-stage {
+  position: relative;
+  width: min(100%,calc(var(--pg-height) * 1.2));
+  aspect-ratio: 6 / 5;
+  align-self: center;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  isolation: isolate;
+}
+.pink-craft :is(.pc-pattern,.pc-sky) {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.pink-craft .pc-sky { opacity: .91; }
+.pink-craft button:is(.pc-dot,.pc-shuttle) {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  touch-action: none;
+  color: #772442;
+  border-radius: 50%;
+}
+.pink-craft :is(.pc-dot,.pc-shuttle) span {
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1;
+  background: #fff0d6;
+  border: 2px solid #f5b96d;
+  box-shadow: 0 2px 0 #863548,0 2px 4px #310c35b0;
+  pointer-events: none;
+}
+.pink-craft button.pc-dot {
+  width: clamp(44px,calc(var(--pg-height) * .143),54px);
+  aspect-ratio: 1;
+}
+.pink-craft .pc-dot span {
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff0cb;
+  box-shadow: inset 0 3px 0 #fffdec,inset 0 -4px 0 #ffd694,0 2px 0 #863548;
+}
+.pink-craft .pc-stage button[data-cue] span {
+  background: #c23156;
+  color: #fff6cf;
+  border-color: #fff0ad;
+  box-shadow: inset 0 2px 0 #ef6a74,inset 0 -3px 0 #a01b49,0 0 0 2px #96304a,0 0 0 4px #ffce68;
+}
+.pink-craft .pc-stage button[data-miss] span {
+  color: #fff3e2;
+  border-color: #ff997e;
+  background: #7b2346;
+}
+.pink-craft button.pc-shuttle {
+  width: 26%;
+  top: 77%;
+  gap: 1px;
+  border-radius: 18px;
+}
+.pink-craft button[data-weave-side="left"] { left: 17.22%; }
+.pink-craft button[data-weave-side="right"] { left: 82.78%; }
+.pink-craft .pc-shuttle svg { width: 100%; }
+.pink-craft .pc-shuttle[data-cue] svg path:first-child { stroke: #fff9af; stroke-width: 4; }
+.pink-craft .pc-shuttle span {
+  width: 68%;
+  min-width: 49px;
+  height: 26px;
+  margin-bottom: 2px;
+  border-radius: 15px;
+  font-size: 14px;
+  letter-spacing: .04em;
+}
+.pink-craft .pg-order li {
+  width: clamp(24px,11%,36px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.pink-craft .pg-order li[aria-current] {
+  background-color: #ffde8b;
+  color: #69243c;
+}
+.pink-craft .pg-order b {
+  font-size: 10px;
+  width: 14px;
+  height: 14px;
+  bottom: -3px;
+}
+.pink-craft[data-complete=true] .pg-message { color: #08615c; }
+.pink-craft .pg-action[data-pink-replay] {
+  color: #7a2345;
+  border-color: #ca7567;
+  background: linear-gradient(#fffef3,#ffe1bb);
+  text-shadow: none;
+  box-shadow: inset 0 0 0 2px #fff4d4,0 3px 0 #c47b62;
+}
+
+@media (hover:hover) {
+  .pink-craft .pc-stage button:enabled:hover span {
+    outline: 2px solid #fff7bf;
+    outline-offset: 2px;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pink-craft[data-reduced=false] .pc-pour path {
+    stroke-dasharray: 1;
+    animation: pc-sugar-flow .32s ease-out;
+  }
+  .pink-craft[data-reduced=false] .pc-cross {
+    transform-box: fill-box;
+    transform-origin: top;
+    animation: pc-thread .26s ease-out;
+  }
+  .pink-craft[data-reduced=false] .pc-bloom {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pc-open .46s ease-out;
+  }
+  .pink-craft[data-reduced=false] .pc-stage button[data-cue] span {
+    animation: pc-cue 1.4s ease-in-out 2;
+  }
+  .pink-craft[data-reduced=false] .pc-stage button[data-miss] span {
+    animation: pc-miss .28s ease-in-out;
+  }
+}
+@keyframes pc-sugar-flow { from { stroke-dashoffset: 1; } }
+@keyframes pc-thread { from { transform: scaleY(.2); opacity: .24; } }
+@keyframes pc-open { from { transform: scale(.8); opacity: 0; } }
+@keyframes pc-cue { 50% { transform: scale(1.1); } }
+@keyframes pc-miss { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+@media (max-width:650px), (max-height:445px) {
+  .pink-craft .pc-shuttle span { height: 23px; font-size: 13px; }
+  .pink-craft .pc-dot span { font-size: 15px; }
+  .pink-craft .pg-order li { font-size: 14px; }
+}
+@media (max-height:350px) and (orientation:landscape) {
+  dialog.pink-craft { --pg-height: min(285px,calc(var(--pg-view) - 18px)); }
+  .pink-craft .pg-sheet { gap: 5px; }
+  .pink-craft :is(.pg-hint,.pg-message) { min-height: 0; }
+  .pink-craft .pg-order li { max-width: 29px; }
+}
+@media (max-width:590px) and (orientation:portrait) {
+  dialog.pink-craft { --pg-height: clamp(192px,min(40dvh,77vw),354px); }
+  .pink-craft .pg-frame { grid-template-columns: minmax(0,1fr); }
+  .pink-craft .pg-sheet { padding: 13px 18px 17px; gap: 8px; }
+  .pink-craft .pg-sheet::before { inset: 0 0 auto; width: auto; height: 3px; }
+  .pink-craft :is(.pg-hint,.pg-message) { min-height: 0; }
+}
+@media (max-width:550px) and (orientation:landscape) {
+  .pink-craft .pg-order li { min-width: 0; width: 12%; font-size: 12px; }
+  .pink-craft .pg-order b { display: none; }
+  .pink-craft .pg-sheet header p { font-size: 10px; }
+  .pink-craft .pg-sheet h2 { font-size: 18px; }
+  .pink-craft .pg-sheet { font-size: 13px; padding: 9px 8px 11px; }
+  .pink-craft .pg-sheet header p svg { display: none; }
+}

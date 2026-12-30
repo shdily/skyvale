@@ -1,4 +1,4 @@
-/* Brass bezels, engraved enamel and cut gems. Keep the middle of the stage
+/* Brass bezels, engraved enamel and cut gems. Keep the middle of the view
    transparent. The native top layer leaves earlier dialogs inert. */
 dialog.action-hud {
   --night:#10293a;
@@ -6,8 +6,8 @@ dialog.action-hud {
   --mint:#89ffe0;
   --gilt:#ffda8b;
   --ink:#1b3c4c;
-  --plate:linear-gradient(135deg,#25526be8,#11283cf2 70%);
-  --rim:inset 0 0 0 1px #0d293e,0 2px 0 #08192da8;
+  --plate:linear-gradient(135deg,#22475ce8,#0a2133eb 78%);
+  --rim:inset 0 1px 0 #fff4d52e,inset 0 -2px 0 #031a286b,0 2px 0 #08192d7a;
   --base:clamp(44px,11vmin,66px);
   --scale:1;
   --gap:clamp(5px,1.5vmin,10px);
@@ -44,6 +44,14 @@ dialog.action-hud {
     max(var(--inset),env(safe-area-inset-bottom)) max(var(--inset),env(safe-area-inset-left));
 }
 .action-hud :is(.ah-arena,.ah-card):focus {outline:none}
+.ah-sr {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
 .action-hud button {
   min-width:44px;
   min-height:44px;
@@ -59,6 +67,7 @@ dialog.action-hud {
 .action-hud [data-element=岩] {--tint:#ffdc93;--stone:#91572c}
 
 .ah-arena,.ah-arena button {touch-action:none}
+.ah-arena {--etch:#fff9df}
 .ah-arena button {
   position:relative;
   display:flex;
@@ -74,20 +83,64 @@ dialog.action-hud {
   position:absolute;
   inset:0 0 auto;
   display:grid;
-  grid-template-columns:minmax(0,1fr) var(--cap) minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  grid-template-areas:"player tools foe";
   gap:var(--gap);
   height:var(--cap);
   pointer-events:none;
 }
+.ah-tools {grid-area:tools;display:flex;gap:var(--gap)}
 .ah-top button {
   pointer-events:auto;
+  width:var(--cap);
   height:var(--cap);
   border-radius:50%;
   color:var(--gilt);
   gap:1px;
 }
+.ah-top button[aria-pressed=true] {
+  --etch:#fffbe5;
+  border-color:#fff3b9;
+  background:linear-gradient(145deg,#367985,#103550 82%);
+}
+.ah-top button[aria-pressed=false] {--etch:var(--mint);color:var(--mint);border-color:var(--mint)}
 .ah-top button small {font-size:11px;line-height:1}
-.action-hud .ah-top button>svg {height:19px}
+.action-hud .ah-top button>svg {height:clamp(18px,4.8vmin,24px)}
+/* The camera projects into the whole viewport. Asymmetric phone safe
+   areas move the controls, but must never shift the aiming point. */
+.ah-sight {
+  position:fixed;
+  top:50%;
+  left:50%;
+  width:clamp(44px,11vmin,60px);
+  aspect-ratio:1;
+  transform:translate(-50%,-50%);
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+}
+.ah-arena[data-locked=false] .ah-sight::before {
+  content:"";
+  width:10px;
+  height:10px;
+  transform:rotate(45deg);
+  border:2px solid #fffde4;
+  box-shadow:0 0 0 1px #0c1b2bdd,inset 0 0 0 1px #0c1b2bdd;
+}
+.ah-sight i {position:absolute;inset:0}
+.ah-sight i::before {
+  content:"";
+  position:absolute;
+  top:0;
+  left:50%;
+  width:9px;
+  height:9px;
+  transform:translateX(-50%) rotate(45deg);
+  border-top:3px solid var(--gilt);
+  border-left:3px solid var(--gilt);
+  box-shadow:-1px -1px 0 1px #0b1a2cbf,inset 1px 1px 0 #0b1a2c;
+}
+.ah-arena[data-locked=true] .ah-sight i:not([data-away]) {display:none}
 .ah-vitals {
   --fill:var(--mint);
   position:relative;
@@ -96,6 +149,7 @@ dialog.action-hud {
   padding:5px 10px;
   height:var(--cap);
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   align-content:center;
   gap:3px;
   border:1px solid #a8e6d2bf;
@@ -103,7 +157,19 @@ dialog.action-hud {
   box-shadow:var(--rim);
   border-radius:5px 19px 5px 9px;
 }
+.ah-vitals[data-side=player] {grid-area:player;padding-left:var(--cap)}
+.ah-vitals>.ah-crest {
+  position:absolute;
+  left:4px;
+  top:4px;
+  width:calc(var(--cap) - 10px);
+  height:calc(var(--cap) - 10px);
+  border:1px solid var(--tint);
+  border-radius:6px 48% 48% 9px;
+  background:linear-gradient(150deg,var(--stone),var(--night));
+}
 .ah-vitals[data-side=foe] {
+  grid-area:foe;
   --fill:#ff9b89;
   justify-self:end;
   border-radius:19px 5px 9px 5px;
@@ -118,12 +184,13 @@ dialog.action-hud {
 .ah-vitals :is(b,small,span),.ah-feats>* {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ah-vitals b {font-size:clamp(12px,3.3vmin,16px)}
 .ah-vitals>div:first-child span {flex:none;color:var(--tint);font-size:12px}
-.ah-vitals>div:first-child small {margin-left:auto;color:var(--ivory);font-size:12px}
+.ah-vitals>div:first-child small {margin-left:auto;flex:none;color:var(--ivory);font-size:12px}
 .ah-track {
   position:relative;
   display:block;
   height:clamp(6px,1.5vmin,10px);
   background:#07192a;
+  overflow:hidden;
   border-radius:2px;
 }
 .ah-track i,.ah-warning i {
@@ -189,13 +256,14 @@ dialog.action-hud {
 }
 .ah-team button {
   width:clamp(44px,9vmin,56px);
+  height:clamp(44px,9vmin,56px);
   aspect-ratio:1;
   border-radius:50% 50% 10px 10px;
   border-color:var(--tint);
   background:var(--stone);
 }
 .ah-team button:disabled {background:var(--night)}
-.ah-crest {width:83%;height:76%;min-height:0;display:grid;place-items:center}
+.ah-crest {width:83%;height:76%;min-height:0;display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .ah-crest svg {width:100%;height:100%}
 .ah-crest b {font:700 22px/1 "STKaiti","KaiTi",serif}
 .ah-team .ah-track {width:78%;height:4px;overflow:hidden}
@@ -331,6 +399,7 @@ dialog.action-hud {
 .ah-hand [data-action=dodge] {--tint:var(--mint);background:#185b66ef}
 .ah-hand [data-action=attack] {
   --tint:#783c1b;
+  --etch:#fff2bf;
   width:calc(2 * var(--size) + var(--gap));
   background:linear-gradient(153deg,#ffefb2,#ffbe68);
   color:#522c1c;
@@ -356,7 +425,7 @@ dialog.action-hud {
   inset:0;
   display:grid;
   place-items:center;
-  background:#071e34e0;
+  background:conic-gradient(#081926f7 var(--remaining,0deg),#123451dd 0);
   border-radius:inherit;
   color:var(--ivory);
   font-size:15px;
@@ -373,11 +442,32 @@ dialog.action-hud {
 .ah-arena button:is(:active,[data-held]):enabled {
   box-shadow:inset 0 0 0 3px #fff8bb,0 2px 0 #08202f;
 }
+.ah-hand [data-action=attack][data-held] {background:#ffeab1;color:#603310}
+.action-hud[data-contrast=high] .ah-skills button {background:#061c2c}
 @media (hover:hover) and (pointer:fine) {
   .ah-arena button:hover:enabled {border-color:#fff5be;box-shadow:inset 0 0 0 1px #ffe5a4,0 2px 0 #163143}
 }
 @media (pointer:coarse), (hover:none) {
   .ah-arena kbd,.action-hud__stick span {display:none}
+}
+@media (max-width:559px) {
+  .ah-vitals>.ah-crest {display:none}
+  .ah-vitals[data-side=player] {padding-left:6px}
+}
+@media (max-width:449px) {
+  .ah-vitals {gap:2px;padding:3px 6px}
+  .ah-vitals .ah-track:not(.ah-track--minor) {height:13px}
+  .ah-vitals>div:first-child small {
+    position:absolute;
+    right:6px;
+    bottom:calc((var(--cap) - 39px) / 2 + 5px);
+    z-index:1;
+    padding:0 2px;
+    border-radius:2px;
+    background:#07192aeb;
+    font-size:10px;
+    line-height:13px;
+  }
 }
 @media (max-width:539px) and (min-height:481px),(max-width:389px) {
   .action-hud .ah-arena {
@@ -415,7 +505,7 @@ dialog.action-hud {
   .action-hud[data-hand=left] .ah-feats {left:auto;right:0;justify-content:flex-end}
 }
 
-/* Preserve the board and the touch targets while the notes or inventory
+/* Preserve the world and the touch targets while the notes or inventory
    scroll. Only the paused pages get a full-screen wash. */
 .action-hud:not([data-view=battle])::backdrop {background:#061b2ca8}
 .ah-veil {display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}

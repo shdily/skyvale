@@ -29,7 +29,13 @@ assert.equal(face['border-radius'],'50%');
 assert.equal(face.border,'1.5px solid #ffffffba');
 assert.equal(face.background,'#fffefad1');
 assert.equal(face.color,'var(--story-ink)');
-assert.equal(style(child(rack,'& .adventure-controls__strike')).background,'var(--story-gold)');
+const strike = child(rack,'& .adventure-controls__strike');
+assert.equal(style(strike).background,'var(--story-gold)');
+assert.equal(style(strike).border,'2px solid transparent');
+assert.deepEqual(style(child(strike,'&::after')),{
+  content:'""',position:'absolute','pointer-events':'none',inset:'-2px',
+  border:'2px solid #fff7dc','border-radius':'inherit',
+});
 assert.equal(style(child(rack,'& .adventure-controls__jump')).background,'#fffefae6');
 assert.equal(style(child(field,'& .adventure-controls .adventure-controls__stick'))['box-shadow'],'var(--story-shadow)');
 assert.deepEqual(style(held), {background:'var(--story-gold)','box-shadow':'none'});

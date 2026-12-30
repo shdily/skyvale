@@ -82,8 +82,7 @@ const panelAxes = [
 ] as const;
 
 function* cutStock(width: number, thickness: number, length: number, radius: number,
-  runtime: boolean, lengthStep: number, track?: TrackStock) {
-  const cells = [Math.ceil(width / (runtime ? RUNTIME_GRID_X : PLANK_GRID_X)) + 4, 5, Math.ceil(length / lengthStep) + 4];
+  cells: readonly [number, number, number], track?: TrackStock) {
   const size = [width, thickness, length];
   const geometry = new THREE.BoxGeometry(2, 2, 2);
   track?.(geometry);
@@ -148,15 +147,25 @@ type TrackStock = (geometry: THREE.BufferGeometry) => void;
 export function createHarborPlankBuilder(track?: TrackStock) {
   const runtime = useRuntimeLod();
   const stock = new Map<string, {geometry:THREE.BoxGeometry; shape:Float64Array}>();
+  // Straight supports have no profile, warp or bearing correction. Between
+  // the two bevel cells at each end the stock is a linear extrusion. Keep
+  // both end rings; the grain is painted per fragment in local metres.
+  function* straightBeam(width: number, thickness: number, length: number, radius: number) {
+    return (yield* cutStock(width, thickness, length, radius, [5,5,5], track)).geometry;
+  }
+  function cutBoard(width: number, thickness: number, length: number, radius: number, step: number) {
+    return cutStock(width, thickness, length, radius,
+      [Math.ceil(width / (runtime ? RUNTIME_GRID_X : PLANK_GRID_X)) + 4, 5, Math.ceil(length / step) + 4], track);
+  }
   function* steps(width: number, thickness: number, length: number, radius: number,
     profileOrigin?: readonly [number, number], curb = false, warp = false,
     seat?: { roll: number; bearingOffset: number }) {
     const step = warp || (curb && profileOrigin) ? (runtime ? RUNTIME_LENGTH_STEP : 0.075) : PLANK_GRID_Z;
-    if (!profileOrigin && !seat) return (yield* cutStock(width, thickness, length, radius, runtime, step, track)).geometry;
+    if (!profileOrigin && !seat) return (yield* cutBoard(width, thickness, length, radius, step)).geometry;
     const key = [width, thickness, length, radius, step].join('/');
     let blank = stock.get(key);
     if (!blank) {
-      blank = yield* cutStock(width, thickness, length, radius, runtime, step, track);
+      blank = yield* cutBoard(width, thickness, length, radius, step);
       stock.set(key, blank);
     }
     yield;
@@ -178,7 +187,7 @@ export function createHarborPlankBuilder(track?: TrackStock) {
   function harborPlankGeometry(...args: Parameters<typeof steps>) {
     return finish(steps(...args));
   }
-  return Object.assign(harborPlankGeometry, {steps});
+  return Object.assign(harborPlankGeometry, {steps, straightBeam});
 }
 
 function profileSection(positions: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, shape: Float64Array,

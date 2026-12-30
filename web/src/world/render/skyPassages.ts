@@ -42,7 +42,9 @@ export const SKY_PASSAGES: readonly SkyPassage[] = [
   lane('whale',210,51.5,-401,233,-531,[63.9,63.9,66.1]),
   lane('shore',-49,35.6,371,-49,507,[48,48,48,48]),
   lane('windward',120,28.2,-139,179,-201,[48.5,76.4]),
-  lane('crown',747,62,56,747,-68,[81.7,83.1,89]),
+  // Along the royal axis the rider dips after the outer arch, then rises
+  // above the gatehouse. Centre each ring between cruise and sprint heights.
+  lane('crown',747,62,56,747,-68,[81.7,79.4,93.5]),
 ];
 
 export interface SkyCurrent {

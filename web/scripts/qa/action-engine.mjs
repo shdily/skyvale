@@ -21,7 +21,7 @@ registerHooks({
 });
 
 const { ActionEngine } = await import('@/world/combat/actionEngine');
-const { ARENA_RADIUS, DODGE_CD } = await import('@/world/combat/actionTypes');
+const { DODGE_CD } = await import('@/world/combat/actionTypes');
 const { medicineGate, medicineChoice, boostScale } = await import('@/world/combat/battleItems');
 const { resolveItemUse } = await import('@/world/state/items');
 const { WORLD_ENEMIES } = await import('@/world/rpg/rpgContent');
@@ -162,10 +162,11 @@ assert.ok(!arena.command(skill(-1)));
 assert.ok(!arena.command(skill(3))); // no energy
 assert.ok(arena.command(move(4, 4)));
 arena.advance(2.5);
-assert.ok(Math.abs(Math.hypot(arena.state.player.x, arena.state.player.z) - ARENA_RADIUS) < 1e-6);
+const atRun = Math.hypot(arena.state.player.x, arena.state.player.z);
+assert.ok(atRun > 11, 'crossed the former arena boundary');
 assert.ok(arena.command({ kind: 'dodge' }));
 arena.advance(.4);
-assert.ok(Math.hypot(arena.state.player.x, arena.state.player.z) <= ARENA_RADIUS + 1e-7);
+assert.ok(Math.hypot(arena.state.player.x, arena.state.player.z) > atRun + 2, 'dodge should continue past the boundary');
 assert.ok(!arena.command({ kind: 'dodge' }));
 arena.advance(.7);
 assert.ok(arena.command({ kind: 'dodge' }));

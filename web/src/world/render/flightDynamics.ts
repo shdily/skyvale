@@ -93,7 +93,7 @@ export class FlightDynamics {
       return this.forward.reset();
     }
     // Blend in the cruise ramp on takeoff without braking a running launch.
-    const target = lerp(this.launchSpeed, lerp(cruise, 32, amount), smoothstep(elapsed, 0, .82));
+    const target = lerp(this.launchSpeed, lerp(cruise, 18.5, amount), smoothstep(elapsed, 0, .82));
     const speed = this.forward.step(target, 20, dt);
     return speed < .01 ? 0 : speed;
   }
@@ -103,7 +103,7 @@ export class FlightDynamics {
     const p = this.pose;
     p.height = Math.max(0, height);
     p.verticalSpeed = vertical;
-    const pace = smoothstep(speed, 1, 29);
+    const pace = smoothstep(speed, 1, 18.5);
     const ascent = smoothstep(vertical, 2.2, 11);
     const descending = smoothstep(-vertical, 2.5, 17);
     const active = landing ? smoothstep(height, .55, 5) : 1;
@@ -183,7 +183,8 @@ export class FollowLens {
       this.reset(camera);
       return;
     }
-    const speedRatio = smoothstep(speed, 6, 30);
+    // Keep the same view of approaching obstacles at the capped cruise pace.
+    const speedRatio = smoothstep(speed, 6, 18.5);
     const enabled = p.phase === 'land' ? 0 : p.air;
     this.distance.step(enabled * (1.3 + .62 * speedRatio), 7.5, dt);
     this.tilt.step(enabled * (.087 + .096*p.dive - .045*p.climb), 9, dt);

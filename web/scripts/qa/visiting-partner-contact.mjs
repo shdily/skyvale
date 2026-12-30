@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** CPU replay of the field visitor. Geometry, bones, clips and materials come
- * from the game. The optional installed pack uses the metadata-only Basis fixture. */
+ * from the game. The optional installed pack uses the metadata-only Basis fixture.
+ * Pass --pivot for the fox slope replay or --biped for the two-foot stop replay. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -14,6 +15,10 @@ import { basisAsset, extensionsFor, installBasisFixture } from './hd-basis.mjs';
 const require = createRequire(import.meta.url);
 const src = fileURLToPath(new URL('../../src/', import.meta.url));
 const pack = process.argv[2] && resolve(process.argv[2]);
+const focusPivot = process.argv.includes('--pivot');
+const focusBiped = process.argv.includes('--biped');
+if (focusBiped) assert(pack && !focusPivot, 'use --biped with a pack directory and without --pivot');
+const pivotSpecies = 'mist-fox';
 const base = 'https://fixture.local/pack/';
 const manifest = pack && readFileSync(join(pack,'pack-manifest.json'));
 const digest = manifest && createHash('sha256').update(manifest).digest('hex');
@@ -120,9 +125,9 @@ async function replay(tier,compact=false) {
   scene.add(player);
   player.position.set(3.1,2.4,-1.9);
   player.rotation.y=.64;
-  let atDoor = false;
+  let atDoor = false, slopeX=.04, slopeZ=-.025;
   const sampleVisualGround = (x,z) => atDoor ? lodgeFloor(x,z) :
-    2.4+.04*(x-3.1)-.025*(z+1.9);
+    2.4+slopeX*(x-3.1)+slopeZ*(z+1.9);
   let basis, wearer, gesture, cloth, depth = 0;
   const camera = new T.PerspectiveCamera();
   if (tier === 'hd-only') {
@@ -135,10 +140,11 @@ async function replay(tier,compact=false) {
   const metrics = {species:0,gestures:0,contacts:0,maxError:0,minGround:Infinity,
     shortest:Infinity,tallest:0,minRadius:Infinity,maxStep:0,footChecks:0,maxFootError:0,
     bodyChecks:0,maxHandGap:0,doorChecks:0,spaceChecks:0,
-    trailChecks:0,maxTrailGap:0,maxTrailSlip:0,cueChecks:0};
+    trailChecks:0,maxTrailGap:0,maxTrailSlip:0,cueChecks:0,slopeChecks:0,slopeMiss:0,slopePenetration:0,
+    slopeStances:0,slopeSwings:0,maxAnchorGap:0,maxPawLift:0,raisedContacts:0,shellChecks:0};
   const inverse = new T.Matrix4(), p = new T.Vector3(), a = new T.Vector3(),
     b = new T.Vector3(), c = new T.Vector3();
-  function measure(mark, label) {
+  function measure(mark, label, onSlope=false) {
     assert(mark?.target.isSkinnedMesh && mark.point && mark.normal,label+' missing touch');
     const mesh = mark.target;
     const {target,triangle} = visitor.group.userData.partnerContact;
@@ -157,10 +163,15 @@ async function replay(tier,compact=false) {
     assert(err < 1e-6,label+' stale triangle');
     assert(p.crossVectors(b.sub(a),c.sub(a)).normalize().dot(mark.normal)>.999,label+' stale normal');
     metrics.maxError = Math.max(metrics.maxError,err);
-    p.copy(mark.point).applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse);
+    p.copy(mark.point).applyMatrix4(mesh.matrixWorld);
+    // Downhill the visitor may stand below the traveller's boots. Check
+    // the same clearance over the actual floor under the contact point.
+    const rise=onSlope ? (p.y-sampleVisualGround(p.x,p.z))/player.scale.y : 0;
+    p.applyMatrix4(inverse);
     assert(p.x>=.399 && p.x<=.481 && p.z>=.309 && p.z<=.39,label+' outside reach');
-    assert(p.y>.045 && p.y<1.5,label+' bad height '+p.y);
-    metrics.shortest = Math.min(metrics.shortest,p.y);
+    const height=onSlope ? rise : p.y;
+    assert(height>.045 && height<1.5 && p.y<1.5,label+' bad height '+height);
+    metrics.shortest = Math.min(metrics.shortest,height);
     metrics.tallest = Math.max(metrics.tallest,p.y);
     metrics.contacts++;
   }
@@ -334,6 +345,327 @@ async function replay(tier,compact=false) {
     player.updateMatrixWorld(true);
   }
 
+  // Inspect the visible skin and actual soles, independently of the IK
+  // sampler. A correct root or socket alone cannot rule out a buried belly.
+  async function checkHdSlope(species,model) {
+    const start=player.position.clone(), yaw=player.rotation.y, scale=player.scale.clone();
+    const eye=camera.position.clone(), four=model.rig==='quadruped', shell=species.shape==='snail';
+    const socketNames=model.sockets.filter(name=>/^socket_(paw|sole)_/.test(name));
+    assert.equal(socketNames.length,four ? 4 : shell ? 0 : 2);
+    const at=new T.Vector3(), proxy=new T.Vector3();
+    for (const reduced of [false,true]) for ([slopeX,slopeZ] of [[.52,-.19],[-.38,.45]]) {
+      player.position.set(3.1,2.4,-1.9);
+      player.scale.setScalar(reduced ? .88 : 1);
+      camera.position.set(3.1,3.4,reduced?70:0);
+      player.updateMatrixWorld(true);
+      inverse.copy(player.matrixWorld).invert();
+      visitor.select(species.id,false,'ramp-'+reduced+'-'+slopeX);
+      await hd.waitForHdActors();
+      const actor=visitor.sceneActor.hd;
+      for (let f=0;f<24;f++) visitor.update(1/60,reduced);
+      for (const move of ['idle','pet','feed','highFive']) {
+        if (move!=='idle') visitor.play(move);
+        const frames=move==='idle'?1:24;
+        for (let f=1;f<=frames;f++) {
+          visitor.update(move==='idle'?1/60:PARTNER_ACTION_SECONDS[move]/frames,reduced);
+          scene.updateMatrixWorld(true);
+          const label=[species.id,reduced?'far':'near',slopeX,slopeZ,move,f].join(' ');
+          let planted=0,swinging=0,skin,raised;
+          actor.root.traverseVisible(node=>{
+            if (node.isSkinnedMesh && node.castShadow) skin=node;
+            if (!socketNames.includes(node.name)) return;
+            const {hdStance,hdClip}=node.userData;
+            assert(hdClip && typeof hdStance==='boolean',label+' missing foot state');
+            node.getWorldPosition(at);
+            const gap=at.y-sampleVisualGround(at.x,at.z);
+            assert(gap>-.001,label+' foot below ground '+gap);
+            assert(actor.socket(node.name).getWorldPosition(proxy).distanceTo(at)<1e-5,
+              label+' attachment lagged behind the posed foot');
+            if (hdStance) {
+              assert(Math.abs(gap)<.001,label+' missed support '+node.name+' '+gap);
+              metrics.maxAnchorGap=Math.max(metrics.maxAnchorGap,Math.abs(gap));
+              metrics.slopeStances++;
+              planted++;
+            } else {
+              assert(four && move==='highFive' && /^socket_paw_f/.test(node.name),label+' unexpected swing');
+              if (f>=7 && f<=17) assert(gap>species.height*.1,label+' paw failed to rise '+gap);
+              metrics.maxPawLift=Math.max(metrics.maxPawLift,gap);
+              metrics.slopeSwings++;
+              swinging++;
+              raised=node.parent;
+            }
+          });
+          assert(skin,label+' no dominant skin');
+          assert.equal(planted+swinging,socketNames.length,label+' missing supports');
+          if (!shell) assert(planted>=socketNames.length-1,label+' lost stance');
+          if (move!=='idle' && f>=7 && f<=17) measure(getPartnerContact(visitor.group),label,true);
+          if (four && move==='highFive' && f>=7 && f<=17) {
+            assert.equal(swinging,1,label+' no offered paw');
+            const mark=getPartnerContact(visitor.group);
+            assert(mark && mark.target===skin,label+' missing hand surface');
+            const i=visitor.group.userData.partnerContact.triangle;
+            const index=skin.geometry.index?.getX(i)??i;
+            const joint=skin.geometry.attributes.skinIndex.getX(index);
+            assert(skin.skeleton.bones[joint]===raised,label+' hand missed raised paw');
+            metrics.raisedContacts++;
+          }
+          if (move!=='idle' && ![3,7,13,18,22,24].includes(f)) continue;
+          let gap=Infinity;
+          for (let j=0;j<skin.geometry.attributes.position.count;j++) {
+            skin.getVertexPosition(j,p).applyMatrix4(skin.matrixWorld);
+            gap=Math.min(gap,p.y-sampleVisualGround(p.x,p.z));
+          }
+          assert(Math.abs(gap)<.001,label+' lost skin support '+gap);
+          metrics.slopeChecks++;
+          if (shell) metrics.shellChecks++;
+          metrics.slopeMiss=Math.max(metrics.slopeMiss,Math.abs(gap));
+          metrics.slopePenetration=Math.max(metrics.slopePenetration,-gap);
+        }
+        visitor.update(1e-7,reduced);
+      }
+      visitor.select();
+    }
+    slopeX=.04;slopeZ=-.025;
+    player.position.copy(start);player.scale.copy(scale);player.rotation.y=yaw;
+    camera.position.copy(eye);
+    player.updateMatrixWorld(true);
+  }
+
+  async function onTerrain(check) {
+    const { continentAxes, sampleContinentHeight } = load('../render/macroTerrain');
+    const { WORLD_ISLANDS } = load('../graph/worldContent');
+    const { cutDeckHeight } = load('../render/terrainRelief');
+    const { gridSampler } = load('../render/terrainSampler');
+    const { GroundTravelController } = load('../render/GroundTravelController');
+    const cuts = WORLD_ISLANDS.filter(s=>s.kind !== 'terrain').map(({position:[x,,z]})=>
+      ({ x, z, ceiling:sampleContinentHeight(x,z)+.32 }));
+    const { xs,zs } = continentAxes(false), stride = xs.length, heights = new Map();
+    const xAt = i=>xs[i%stride], zAt = i=>zs[Math.floor(i/stride)];
+    const visibleGround = gridSampler(stride-1,zs.length-1,{
+      getX:i=>Math.fround(xAt(i)), getZ:i=>Math.fround(zAt(i)),
+      getY(i) {
+        const x=xAt(i), z=zAt(i);
+        if (!heights.has(i)) heights.set(i,Math.fround(cutDeckHeight(x,z,sampleContinentHeight(x,z),cuts)));
+        return heights.get(i);
+      },
+    },sampleContinentHeight);
+    const eye = camera.position.clone(), owner = new T.Group();
+    const previous = globalThis.window;
+    globalThis.window = Object.assign(new EventTarget(), {innerHeight:900});
+    const controller = new GroundTravelController({camera,domElement:new EventTarget(),reduceMotion:false,visibleGround});
+    const pet = new VisitingPartner(controller,false);
+    owner.add(pet.group);
+    scene.add(owner);
+    const ground = controller.sampleVisualGround.bind(controller);
+    try {
+      await check({controller,owner,pet,ground});
+    } finally {
+      pet.dispose();
+      scene.remove(owner);
+      controller.dispose();
+      camera.position.copy(eye);
+      if (previous === undefined) delete globalThis.window;
+      else globalThis.window = previous;
+    }
+  }
+
+  // Reproduce a sharp stop on two traversable grades. The stance markers
+  // can be perfect even when a folded shin or the fur cuts through the hill.
+  async function checkPivot({controller,owner,pet,ground}) {
+    const stats = metrics.pivot = {frames:0,stances:0,penetration:0,footError:0,returns:0,
+      tail:Infinity,head:Infinity,paw:Infinity};
+    const returned = new Set();
+    function inspect(label) {
+      owner.updateMatrixWorld(true);
+      let low=Infinity, planted=0;
+      pet.group.traverseVisible(node=>{
+        if (/^socket_paw_/.test(node.name) && node.userData.hdStance) {
+          p.setFromMatrixPosition(node.matrixWorld);
+          stats.footError=Math.max(stats.footError,Math.abs(p.y-ground(p.x,p.z)));
+          planted++;
+        }
+        if (!node.isSkinnedMesh) return;
+        const {position,skinIndex}=node.geometry.attributes;
+        const parts=node.skeleton.bones.map(bone=>bone.name.split('_')[0]);
+        for (let i=0; i<position.count; ++i) {
+          node.getVertexPosition(i,p).applyMatrix4(node.matrixWorld);
+          const gap=p.y-ground(p.x,p.z);
+          low=Math.min(low,gap);
+          const part=parts[skinIndex.getX(i)];
+          if (part==='tail' || part==='head' || part==='paw') stats[part]=Math.min(stats[part],gap);
+        }
+      });
+      assert(Number.isFinite(low) && low>-.001,label+' skin below ground '+low);
+      if (planted) assert(low<.001 && stats.footError<.001,label+' missed support');
+      stats.stances+=planted;
+      stats.penetration=Math.max(stats.penetration,-low);
+      stats.frames++;
+    }
+    for (const hz of [24,30,60]) for (const [x,z] of [[322,-428],[-75,-287]]) {
+      const reduced = hz !== 60, dt = 1/hz;
+      assert(controller.restoreGroundPosition(x,z,.64),'pivot start unavailable');
+      owner.position.set(x,ground(x,z),z);
+      owner.rotation.y = .64;
+      owner.scale.setScalar(reduced ? .88 : 1);
+      owner.updateMatrixWorld(true);
+      camera.position.copy(owner.position).add(a.set(0,1,reduced ? 70 : 2));
+      assert(pet.visitSpaceCheck(pivotSpecies),'blocked pivot approach');
+      pet.select(pivotSpecies);
+      await hd.waitForHdActors();
+      assert(pet.ready);
+      const route='pivot '+x+','+z+' '+hz+' Hz ';
+      let stopYaw;
+      for (let f=0; f<2.4*hz; ++f) {
+        const t=f/hz, pos=owner.position;
+        if (t>=.15 && t<.90) {
+          if (t>=.48) owner.rotation.y+=dt*1.15;
+          pos.x+=2.5*dt*Math.sin(owner.rotation.y);
+          pos.z+=2.5*dt*Math.cos(owner.rotation.y);
+          pos.y=ground(pos.x,pos.z);
+        }
+        controller.feet.copy(pos);
+        owner.updateMatrixWorld(true);
+        pet.update(dt,reduced);
+        if (t>=.9 && stopYaw===undefined) stopYaw=pet.group.rotation.y;
+        if (focusPivot || t>=.85 && t<=1.6 || f===14 || f===43) inspect(route+'frame '+f);
+      }
+      assert(Math.abs(pet.group.rotation.y-stopYaw)>.2,route+'no turn after stop');
+      // Only initiate gestures where the controller permits a full sweep.
+      if (pet.visitSpaceCheck(pivotSpecies)) {
+        for (const action of ['pet','feed','highFive']) {
+          pet.play(action);
+          const frames=Math.ceil(PARTNER_ACTION_SECONDS[action]*hz);
+          for (let f=1; f<=frames; ++f) {
+            pet.update(PARTNER_ACTION_SECONDS[action]/frames,reduced);
+            if (f===Math.ceil(frames/2)) assert(getPartnerContact(pet.group),route+action+' missed contact');
+            if (focusPivot || f===Math.ceil(frames/2) || f>=frames-2) inspect(route+action+' '+f);
+          }
+          for (let f=0; f<hz*.45; ++f) {
+            pet.update(dt,reduced);
+            inspect(route+action+' return '+f);
+          }
+          assert(!pet.partnerAction && !getPartnerContact(pet.group),route+action+' did not release');
+          stats.returns++;
+          returned.add(hz);
+        }
+      }
+      pet.select();
+    }
+    assert(stats.stances>0 && Number.isFinite(stats.tail+stats.head+stats.paw));
+    assert.equal(returned.size,3,'missing real-slope return rate');
+  }
+
+  async function checkBiped(species,{controller,owner,pet,ground}) {
+    const { useSettings } = load('../../app/settings');
+    const before = useSettings.getState().motion;
+    const stats = metrics.biped ??= {routes:0,frames:0,stances:0,swings:0,pauses:0,switches:0,
+      slip:0,gap:0,drift:0,landing:0,penetration:0};
+    try {
+      for (const hz of [24,30,60]) for (const [x,z] of [[322,-428],[-75,-287]]) {
+        for (const mode of ['system','reduced','switch']) {
+          const dt=1/hz, pos=owner.position, label='biped '+x+','+z+' '+hz+' Hz '+mode;
+          assert(controller.restoreGroundPosition(x,z,.64),label+' inaccessible start');
+          pos.set(x,ground(x,z),z);
+          controller.feet.copy(pos);
+          owner.rotation.y=.64;
+          owner.scale.setScalar(hz===60 ? 1 : .88);
+          owner.updateMatrixWorld(true);
+          camera.position.copy(pos).add(a.set(0,1,hz===60 ? 2 : 70));
+          assert(pet.visitSpaceCheck(species.id),label+' blocked approach');
+          useSettings.getState().setMotion(mode==='reduced' ? 'reduced' : 'system');
+          pet.select(species.id);
+          await hd.waitForHdActors();
+          const last = new Map(), gaits = new Set();
+          let idleAt, landedAt, swing=0;
+          for (let f=0; f<2.3*hz; f++) {
+            const t=f*dt, speed=t<.15 || t>=.9 ? 0 : t<.3 ? .35 : 2.5;
+            if (t>.48 && t<.9) owner.rotation.y+=dt*1.15;
+            pos.x+=speed*dt*Math.sin(owner.rotation.y);
+            pos.z+=speed*dt*Math.cos(owner.rotation.y);
+            pos.y=ground(pos.x,pos.z);
+            const reduced=mode==='reduced' || (mode==='switch' && ((t>=.48 && t<.95) || (t>1.28 && t<1.53)));
+            const setting=reduced ? 'reduced' : 'system';
+            const changed=setting!==useSettings.getState().motion;
+            if (changed) { useSettings.getState().setMotion(setting); stats.switches++; }
+            controller.feet.copy(pos);
+            owner.updateMatrixWorld(true);
+            pet.update(dt,reduced);
+            owner.updateMatrixWorld(true);
+            const soles=[];
+            let planted=0;
+            pet.group.traverseVisible(foot=>{
+              if (!/^socket_sole_[lr]$/.test(foot.name)) return;
+              const {hdClip:clip,hdPhase:phase,hdStance:stance}=foot.userData;
+              const at=foot.getWorldPosition(new T.Vector3()), previous=last.get(foot);
+              const gap=Math.abs(at.y-ground(at.x,at.z));
+              if (speed) {
+                assert(clip==='walk' || clip==='run',label+' idle while moving');
+                if (previous?.clip===clip) assert(phase!==previous.phase,label+' frozen stride '+f);
+                gaits.add(clip);
+              }
+              if (stance) {
+                planted++;
+                stats.stances++;
+                stats.gap=Math.max(stats.gap,gap);
+                if (previous?.stance && previous.clip===clip && phase>=previous.phase && (speed || clip==='idle')) {
+                  stats.slip=Math.max(stats.slip,previous.at.distanceTo(at));
+                }
+              } else {
+                stats.swings++;
+                if (speed) swing=Math.max(swing,gap);
+              }
+              if (t>.9 && clip==='idle') idleAt??=t;
+              soles.push(foot);
+              last.set(foot,{clip,phase,stance,at});
+            });
+            assert.equal(soles.length,2,label+' missing soles');
+            if (idleAt!==undefined && planted===2) landedAt??=t;
+            if (t>=1.8) assert.equal(planted,2,label+' feet still airborne');
+            // Check the actual skin around clip and preference changes.
+            if (changed || (speed && f%6===0) || (t>=1.19 && t<=1.75)) {
+              let low=Infinity;
+              pet.group.traverseVisible(mesh=>{
+                if (!mesh.isSkinnedMesh) return;
+                for (let k=0; k<mesh.geometry.attributes.position.count; k++) {
+                  mesh.getVertexPosition(k,p).applyMatrix4(mesh.matrixWorld);
+                  low=Math.min(low,p.y-ground(p.x,p.z));
+                }
+              });
+              assert(Number.isFinite(low) && low>-.001 && (!planted || low<.001),label+' skin '+f+' '+low);
+              stats.penetration=Math.max(stats.penetration,-low);
+            }
+            // Re-sampling without elapsed time must not consume the last
+            // braking sample, even on the exact frame its timer expires.
+            if (changed || (t>.85 && t<1.8)) {
+              pet.update(0,reduced);
+              for (const foot of soles) {
+                const shift=foot.getWorldPosition(p).distanceTo(last.get(foot).at);
+                assert(shift<.001,label+' paused foot jumped '+f+' '+shift);
+                stats.drift=Math.max(stats.drift,shift);
+              }
+              stats.pauses++;
+            }
+            if (idleAt===t) {
+              pet.update(1e-7,reduced);
+              for (const foot of soles) {
+                assert(foot.getWorldPosition(p).distanceTo(last.get(foot).at)<.001,label+' tiny tick reset landing');
+              }
+            }
+            stats.frames++;
+          }
+          assert(gaits.size===2 && swing>.001,label+' no lift or gait change');
+          assert(landedAt-idleAt<=.25,label+' did not finish landing');
+          stats.landing=Math.max(stats.landing,landedAt-idleAt);
+          stats.routes++;
+          pet.select();
+        }
+      }
+      assert(stats.gap<.001 && stats.slip<.001 && stats.switches>0,'biped stance or motion preference');
+    } finally {
+      useSettings.getState().setMotion(before);
+    }
+  }
+
   async function checkLowVisitor(species) {
     if (!wearer) {
       const { HdTraveller,PartnerPose } = load('hdTraveller');
@@ -376,7 +708,9 @@ async function replay(tier,compact=false) {
     depth = 0;
   }
   for (const species of EXPANDED_SPECIES) {
+    if (focusPivot && species.id !== pivotSpecies) continue;
     const model = catalog.getHdModel(species.id);
+    if (focusBiped && model?.rig!=='biped') continue;
     const airborne = ['bird','bug','fish','shark','jelly','wisp','sprout'].includes(species.shape);
     if (tier === 'hd-only' && !model) continue;
     if (model) {
@@ -386,6 +720,9 @@ async function replay(tier,compact=false) {
         basis = installBasisFixture();
       }
       await checkFollow(species,model);
+      if (species.id === pivotSpecies) await onTerrain(checkPivot);
+      if (model.rig==='biped') await onTerrain(world=>checkBiped(species,world));
+      if (model.rig==='quadruped' || model.rig==='biped' || species.shape==='snail') await checkHdSlope(species,model);
       if (model.rig!=='winged' && model.heightM<.5) await checkLowVisitor(species);
     }
     // Verify that both flanks use the swept body, including its turn.
@@ -460,6 +797,39 @@ async function replay(tier,compact=false) {
         metrics.gestures++;
       }
     }
+    // The whole field skin is rigidly assigned, one joint per vertex.
+    // Test all surfaces, not just an upright root projected at the centre.
+    if (!model && !airborne) {
+      player.scale.setScalar(1);
+      player.position.set(3.1,2.4,-1.9);
+      player.updateMatrixWorld(true);
+      for ([slopeX,slopeZ] of [[.52,-.19],[-.38,.45]]) {
+        visitor.update(1/60,false);
+        for (const move of ['pet','feed','highFive']) {
+          visitor.play(move);
+          for (let f=0;f<24;f++) {
+            visitor.update(PARTNER_ACTION_SECONDS[move]/24,false);
+            if (![2,6,12,17,21].includes(f)) continue;
+            player.updateMatrixWorld(true);
+            let gap=Infinity;
+            visitor.group.traverseVisible(mesh=>{
+              if (!mesh.isSkinnedMesh) return;
+              for (let j=0; j<mesh.geometry.attributes.position.count; j++) {
+                mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+                gap=Math.min(gap,p.y-sampleVisualGround(p.x,p.z));
+              }
+            });
+            assert(Number.isFinite(gap));
+            assert(Math.abs(gap)<.001,species.id+' '+move+' lost slope support '+gap);
+            metrics.slopeChecks++;
+            metrics.slopeMiss=Math.max(metrics.slopeMiss,Math.abs(gap));
+            metrics.slopePenetration=Math.max(metrics.slopePenetration,-gap);
+          }
+          visitor.update(1e-7,false);
+        }
+      }
+      slopeX=.04;slopeZ=-.025;
+    }
   }
   wearer?.release();
   visitor.dispose();
@@ -467,9 +837,16 @@ async function replay(tier,compact=false) {
   hd.disposeHdPool();
   basis?.restore();
   assert(metrics.species>0 && metrics.contacts>0);
+  if (tier==='hd-only') {
+    assert(metrics.slopeChecks>0 && metrics.slopeStances>0,'no HD slope support checked');
+    if (focusBiped) assert(metrics.biped.routes===18*metrics.species,'incomplete biped routes');
+    else assert(metrics.slopeSwings>0 && metrics.raisedContacts>0,'no HD paw contact checked');
+  }
   console.log(tier,compact?'compact':'full',JSON.stringify(metrics,(_,v)=>typeof v==='number'?+v.toFixed(6):v));
 }
 
-await replay('oss');
-await replay('oss',true);
+if (!focusPivot && !focusBiped) {
+  await replay('oss');
+  await replay('oss',true);
+}
 if (pack) await replay('hd-only');

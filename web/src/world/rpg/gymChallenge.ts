@@ -10,6 +10,7 @@
  */
 
 import { readSaveRecord, writeSaveRecord } from '@/app/appSave';
+import { playtest } from '@/app/playtest';
 import { readGame, writeGame, refreshGameState, type GameSnapshot } from '@/app/gameState';
 import { species, type PetFighter } from '@/world/combat/petBattle';
 import { addItem, countItem } from '@/world/state/items';
@@ -116,6 +117,8 @@ export function checkGymPrerequisites(
   if (!gym) {
     return { ok: false, reason: '试炼庭不存在。', requiredBadges, requiredLevel, ownedBadges: owned };
   }
+  // Admission is independent of the earned badge list and settlement history.
+  if (playtest) return { ok: true, reason: null, requiredBadges: 0, requiredLevel: 1, ownedBadges: owned };
   if (game.level < requiredLevel) {
     return {
       ok: false,

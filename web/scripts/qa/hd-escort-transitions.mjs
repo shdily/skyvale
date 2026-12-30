@@ -34,7 +34,7 @@ function load(name) {
   const js = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const target = {};
   cache.set(name,target);
-  const real = ['./partnerContact','./partnerActions','./partnerReactions','./CompanionRoam','./PetPortrait'];
+  const real = ['./partnerContact','./partnerActions','./partnerReactions','./CompanionRoam','./PetPortrait','./FlightSeat','./hdAirPose'];
   new Function('exports','require',js)(target,id=>stubs[id] ?? (real.includes(id) ? load(id.slice(2)) : {}));
   return target;
 }
@@ -52,7 +52,7 @@ function formation(reduced, phone, grounded) {
   owner.add(controller.group);
   controller.group.visible = true;
   const calls = [];
-  const h = {update:(elapsed,clip,_d,_speed,phase)=>calls.push({elapsed,clip,phase})};
+  const h = {root:new T.Group(),update:(elapsed,clip,_d,_speed,phase)=>calls.push({elapsed,clip,phase})};
   const model = {heightM:.68,rig:grounded?'quadruped':'winged',clips:['idle','fly','glide']};
   const pet = controller.actor = new HdPet(h,model);
   const floor = {sampleVisualGround:()=>0};
@@ -76,6 +76,9 @@ function formation(reduced, phone, grounded) {
       const prev = controller.group.position.clone(), scale = controller.group.scale.x;
       controller.update(dt,flying,reduced,phone,undefined,flying?6:0,floor);
       sameSize();
+      const airTime = h.root.userData.hdAirTime;
+      if (grounded && flying) assert(Math.abs(airTime-(i+1)*dt)<1e-6, 'lost lift-off time');
+      else assert.equal(airTime,undefined,'stale land-rig flight pose');
       const step = prev.distanceTo(controller.group.position), change = Math.abs(scale-controller.group.scale.x);
       assert(step < (grounded ? .20 : .13) && change < .09,'abrupt formation change');
       summary.maxStep = Math.max(summary.maxStep,step);

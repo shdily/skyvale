@@ -1,0 +1,163 @@
+dialog.pink-card {
+  --pc-x: max(8px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  --pc-y: max(8px,env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+  --pc-w: calc(100vw - 2 * var(--pc-x) - 16px);
+  --pc-h: calc(100vh - 2 * var(--pc-y) - 16px);
+  --pc-side: clamp(206px,35vw,306px);
+  --pc-print: min(522px,var(--pc-h) * .75,var(--pc-w) - var(--pc-side));
+  position: fixed;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+  max-width: calc(var(--pc-w) + 16px);
+  max-height: calc(var(--pc-h) + 16px);
+  margin: auto;
+  padding: 6px;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 2px solid #ffd695;
+  border-radius: 26px;
+  box-shadow: 0 15px 60px #220d31a8,0 0 0 2px #71173f,inset 0 1px 0 #ffe19c;
+  background: linear-gradient(147deg,#f46a7d,#a61c4a 38%,#661333 82%,#bc4a62);
+  color: #fff1d0;
+  color-scheme: dark;
+  text-align: center;
+  text-shadow: none;
+  font: 600 16px/1.4 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  pointer-events: auto;
+  touch-action: auto;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+@supports (height:100dvh) {
+  dialog.pink-card { --pc-h: calc(100dvh - 2 * var(--pc-y) - 16px); }
+}
+dialog.pink-card::backdrop { background: radial-gradient(ellipse,#3d0b3261,#1c0a23de); }
+.pink-card .pc-sheet {
+  display: grid;
+  grid-template-columns: var(--pc-print) var(--pc-side);
+  background: radial-gradient(ellipse at 93% 8%,#a83356,transparent 44%),
+              linear-gradient(145deg,#90204a,#591437 84%,#792545);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px #efb774;
+}
+.pink-card .pc-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  align-self: center;
+  touch-action: auto;
+  pointer-events: auto;
+  -webkit-touch-callout: default;
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+.pink-card .pc-note {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: clamp(10px,3vh,30px);
+  padding: 56px clamp(15px,2.4vw,28px) 16px;
+  box-sizing: border-box;
+}
+.pink-card .pc-note p,.pink-card .pc-note h2 { margin: 0; color: inherit; }
+.pink-card .pc-note small,.pink-card .pc-dedication span {
+  font-size: 14px;
+  color: #ffda94;
+  letter-spacing: .12em;
+}
+.pink-card .pc-note h2 {
+  font: bold clamp(25px,3.5vw,38px)/1.5 "Songti SC","STSong","SimSun",serif;
+  letter-spacing: .12em;
+  padding-left: .12em;
+}
+.pink-card .pc-dedication {
+  padding: 15px 0;
+  border-block: 1px solid #fcd49775;
+  background: linear-gradient(90deg,transparent,#ffbf7214,transparent);
+}
+.pink-card .pc-dedication p { margin-top: 6px; font-family: "Songti SC","STSong","SimSun",serif; }
+.pink-card .pc-tally {
+  color: #ffdfb6;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pink-card .pc-tally span { display: block; color: #ffd575; letter-spacing: .2em; }
+.pink-card button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  min-width: 46px;
+  padding: 0 10px;
+  margin: 0;
+  border: 1px solid #ffe29d;
+  border-radius: 26px;
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+  appearance: none;
+  color: #671537;
+  background: linear-gradient(#fff0ba,#ffc171);
+  box-shadow: inset 0 1px 0 #fffce2,0 3px 0 #b15f3c,0 6px 12px #3a0a254d;
+}
+.pink-card .pc-close {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  color: #ffdcaa;
+  background: #5d1437;
+  box-shadow: none;
+  font: 400 28px/1 sans-serif;
+}
+.pink-card button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.pink-card button:active { transform: translateY(2px); }
+.pink-card button:disabled { cursor: wait; opacity: .72; }
+.pink-card .pc-note .pc-help {
+  min-height: 2.8em;
+  color: #ffe1c6;
+  font-size: 13px;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+/* Short and wide screens keep both buttons beside the print. */
+@media (max-height: 535px) and (orientation: landscape), (max-width: 684px) and (orientation: landscape) {
+  .pink-card .pc-note { padding: 9px 14px; gap: 10px; }
+  .pink-card header { text-align: left; padding-right: 38px; }
+  .pink-card .pc-note small { font-size: 12px; letter-spacing: .03em; }
+  .pink-card .pc-note h2 { font-size: 22px; line-height: 1.32; padding: 0; }
+  .pink-card .pc-dedication { display: none; }
+  .pink-card .pc-tally { font-size: 13px; }
+  .pink-card .pc-note .pc-help { font-size: 12px; }
+}
+@media (max-height: 310px) and (orientation: landscape) {
+  .pink-card .pc-note { gap: 6px; }
+  .pink-card .pc-tally { display: none; }
+}
+
+/* Stack on a phone. Reserve enough room for feedback without moving
+   the save button after a tap or covering the stamp row. */
+@media (orientation: portrait) and (max-width: 700px), (max-width: 420px) {
+  dialog.pink-card { --pc-print: min(482px,var(--pc-w),max(148px,(var(--pc-h) - 168px) * .75)); }
+  .pink-card .pc-sheet { grid-template-columns: minmax(240px,var(--pc-print)); }
+  .pink-card .pc-art { width: var(--pc-print); justify-self: center; }
+  .pink-card .pc-note { gap: 8px; padding: 10px 16px 8px; }
+  .pink-card header { padding-right: 43px; text-align: left; }
+  .pink-card .pc-note small { font-size: 12px; }
+  .pink-card .pc-note h2 { font-size: 22px; line-height: 1.34; padding: 0; }
+  .pink-card .pc-dedication,.pink-card .pc-tally { display: none; }
+  .pink-card .pc-note .pc-help { font-size: 12px; }
+}
+@media (orientation: portrait) and (min-width: 360px) and (min-height: 700px) and (max-width: 700px) {
+  dialog.pink-card { --pc-print: min(482px,var(--pc-w),(var(--pc-h) - 199px) * .75); }
+  .pink-card .pc-tally { display: block; text-align: left; }
+  .pink-card .pc-tally span { display: inline; margin-left: 12px; letter-spacing: .05em; }
+}

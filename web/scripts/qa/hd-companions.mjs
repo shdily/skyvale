@@ -416,8 +416,26 @@ async function exercise(tier) {
       const model = models.find(m => m.entityId === def.id);
       pet.update(0, false, true, false, ground, 1);
       const grounded = ['biped', 'quadruped'].includes(model.rig);
+      // A grounded follower measures displacement between samples. The
+      // initial placement seeds its world position, even with nonzero telemetry.
+      if (grounded) {
+        checkClip(pet, model, 'idle');
+        const start = owner.position.clone();
+        const forward = new T.Vector3(0, 0, 1).applyQuaternion(owner.quaternion);
+        const dt = .02;
+        // Walk at 1 m/s and return to the fixture origin. Let the 125 ms
+        // blend finish before decoding the clip number from the root bone.
+        for (let i = 1; i <= 20; i++) {
+          owner.position.copy(start).addScaledVector(forward, dt * Math.min(i, 20 - i));
+          pet.update(dt, false, true, false, ground, 1);
+          if (i === 10) checkClip(pet, model, 'walk');
+        }
+      }
       checkClip(pet, model, model.rig === 'winged' ? 'fly' : grounded ? 'walk' : 'swim');
       if (grounded) {
+        // Verify an actual stop independently of the later flight fallback.
+        for (let i = 0; i < 16; i++) pet.update(.02, false, true, false, ground, 0);
+        checkClip(pet, model, 'idle');
         const slope = { sampleVisualGround: (x, z) => 2.36 + .037 * (x - 13) - .041 * (z + 11) };
         for (let i = 0; i < 12; ++i) {
           owner.rotation.y = i * Math.PI / 6;

@@ -73,11 +73,12 @@ export function selectAppearance(entry: TravellerAppearance): void {
   } catch { /* The in-memory preference remains valid for this session. */ }
 }
 
-export async function prepareAppearance(entry: TravellerAppearance): Promise<void> {
+export async function prepareAppearance(entry: TravellerAppearance, scope: 'world' | 'preview' = 'world',
+  signal?: AbortSignal): Promise<void> {
   const model = getHdModel(entry.entityId);
   if (model) {
     if (model.kind !== 'traveller' || model.rig !== 'humanoid') throw new Error('Invalid HD traveller rig');
-    await Promise.all([prepareHd(entry.entityId), prepareResidents()]);
+    await Promise.all([prepareHd(entry.entityId, scope, signal), prepareResidents()]);
     return;
   }
   if (entry.entityId !== entry.id) throw new Error('Unregistered traveller appearance');

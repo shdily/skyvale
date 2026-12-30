@@ -167,6 +167,14 @@ export function assetOverlayPlugin(): Plugin {
             hasPrivateData(readFileSync(path), isPrivate))) {
         throw new Error('Direct import of private assets is forbidden: ' + basename(path));
       }
+      // Vite emits Worker URLs while transforming modules, before unreachable
+      // imports are removed. Do not run the HD decoders through that pass on OSS.
+      if (building && tier === 'oss') {
+        if (path.endsWith('/src/world/nodes/hdPool.ts'))
+          return 'export class HdPool { constructor(){throw new Error("HD assets unavailable in OSS")} }';
+        if (path.endsWith('/src/world/nodes/lanDigest.ts'))
+          return 'export function localDigest(){throw new Error("HD assets unavailable in OSS")}';
+      }
     },
     generateBundle(_, bundle) {
       for (const [name, entry] of Object.entries(bundle)) {

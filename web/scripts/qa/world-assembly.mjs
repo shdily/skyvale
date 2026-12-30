@@ -24,7 +24,8 @@ if(target==='--build'||target==='--check'){
     ['linkOutdoor(...opening)','compile terrain'],
     ['yield releaseTerrain;','between paints'],
     ['if (overlapCompilation) audio.prepareOutput();','audio device'],
-    ["if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined')", 'chart worker'],
+    // WebKit can prepare pixel bands in a worker without OffscreenCanvas.
+    ["if (typeof Worker !== 'undefined') void prepareTravelChart();", 'chart worker'],
     ['const grandLandmarks = yield* GrandWorldLandmarks.assemble','harbor and lake'],
     ['const hallSignals = new HallSignals','halls'],
     ['patchPainterlyAir(grandLandmarks.group','compile masonry'],
@@ -70,7 +71,9 @@ if(target==='--build'||target==='--check'){
     ['const wildHud = new WildMeetHud','ground sampler'],
     ['cruise.setExclusions([','colliders'],
     ['const camp = ADVENTURE_CAMPS[firstSector.id];','read checkpoint'],
-    ['if (cruise.restoreGroundPosition','place player'],
+    // The ground restore is an else-if. Splitting it from the sky branch
+    // would run both restores and profile a different opening view.
+    ['if (saved?.skyCapital && !legacyStart && cruise.restoreSkyPosition','place player'],
     ['cruise.lockInput({ pauseFlight: true });','world state'],
     ['cruise.getPlayerPosition(checkpointPosition);','input listeners'],
     ['const perfTelemetry = {','attach controls'],
@@ -81,37 +84,64 @@ if(target==='--build'||target==='--check'){
     ['queueMicrotask(() => {','schedule warmup'],
     ['patchPainterlyAir(manager.scene, true);','initial materials'],
     ['void manager.warmupShaders();','enqueue programs'],
-    ['});\n    onProgress(92);','programs and draw'],
+    ['});\n    devicePerf.progress(92);\n    onProgress(92);','programs and draw'],
     ['manager.onNextFrameSubmitted(() => {','await warmup'],
     ['setReady(true);','submitted']
   ];
+  const {default:ts}=await import('typescript');
   let count=0;
-  function instrument(source){
+  function instrument(source,path){
+    const inserted=new Map();
     let s=source.replaceAll('\r\n','\n');
     let at=s.indexOf('startWorld(function*');
     assert(at>=0,'world assembly not found');
     for(const [needle,tag] of checkpoints){
       at=s.indexOf(needle,at);
       assert(at>=0,'missing checkpoint '+tag);
+      inserted.set(at,tag);
       const mark='performance.mark('+JSON.stringify('assembly/'+tag)+');\n';
       s=s.slice(0,at)+mark+s.slice(at);
       at+=mark.length+needle.length;
-      count++;
     }
+    verify(path,s,inserted);
+    count+=inserted.size;
     return {code:s,map:null};
   }
-  if (target==='--check'){
-    // Validate all source anchors and TSX syntax without building or launching.
-    const {default:ts}=await import('typescript');
-    const path=resolve(out||'.','src/world/WorldPage.tsx');
-    const {code}=instrument(await readFile(path,'utf8'));
-    const parsed=ts.createSourceFile(path,code,ts.ScriptTarget.Latest,false,ts.ScriptKind.TSX);
+  function verify(path,code,inserted){
+    const parsed=ts.createSourceFile(path,code,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
     assert.deepEqual(parsed.parseDiagnostics.map(d=>d.messageText),[]);
+    // A marker in a comment or as the body of an unbraced conditional is
+    // valid TSX but either vanishes or changes the control flow being timed.
+    const verified=[];
+    function visit(node) {
+      if (ts.isExpressionStatement(node)) {
+        const tag=inserted.get(node.getStart(parsed));
+        if (tag) {
+          assert(ts.isBlock(node.parent),'checkpoint must be a standalone statement: '+tag);
+          if (tag==='place player') {
+            const block=node.parent.statements;
+            const branch=block[block.indexOf(node)+1];
+            assert(branch && ts.isIfStatement(branch) && branch.elseStatement && ts.isIfStatement(branch.elseStatement)
+              && branch.elseStatement.expression.getText(parsed).startsWith('cruise.restoreGroundPosition('),
+              'ground placement must remain the fallback for sky placement');
+          }
+          verified.push(tag);
+        }
+      }
+      ts.forEachChild(node,visit);
+    }
+    visit(parsed);
+    assert.deepEqual(verified,checkpoints.map(([,tag])=>tag));
+  }
+  if (target==='--check'){
+    // Run the same transform and checks without building or launching.
+    const path=resolve(out||'.','src/world/WorldPage.tsx');
+    instrument(await readFile(path,'utf8'),path);
   } else {
     const {build}=await import('vite');
     await build({mode:'playtest',build:{outDir:out,emptyOutDir:false},
       plugins:[{name:'construction-trace',enforce:'pre',transform(source,id){
-        if(id.replaceAll('\\','/').endsWith('/src/world/WorldPage.tsx'))return instrument(source);
+        if(id.replaceAll('\\','/').endsWith('/src/world/WorldPage.tsx'))return instrument(source,id);
       }}]});
   }
   assert.equal(count,checkpoints.length);

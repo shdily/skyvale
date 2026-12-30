@@ -1,4 +1,5 @@
 import { memo, useId, type ReactNode } from 'react';
+import { fieldBrush } from './atlasBrush';
 
 // Keep a common oblique light source across the travel menu and the field.
 // Each drawing shares its gradient stops between the fill and small details.
@@ -375,12 +376,11 @@ const fold = 'M1.8 6.2 8 2.8l7.5 2.3 6.4-3-.5 15.5-6.3 3.1L8 18.4l-6.8 3.4Z';
 const satchel = 'M4.1 8Q4 5 8 5h8q4 0 4 3l1.3 10.8Q21.5 22 18 22H6q-3.5 0-3.3-3.2Z';
 const pawPad = 'M12 10c3.5 0 9 6.2 7 10-1.4 3-4.8.3-7 .3S6.4 23 5 20c-2-3.8 3.5-10 7-10Z';
 const pawToes = 'M7 2c3-1.1 5 5.7 2 6.6S4.4 3 7 2Zm10 0c-3-1.1-5 5.7-2 6.6S19.6 3 17 2ZM2.2 8c2-1.5 5.1 3.6 3 5s-5-3.6-3-5Zm19.6 0c-2-1.5-5.1 3.6-3 5s5-3.6 3-5Z';
-const lens = 'M10 2a8 8 0 1 0 .01 0Z';
 function glass(plus: boolean) {
   return <>
     {plate('M14 16.5 16.5 14l5.4 5.4q1.4 2.8-2.5 2.5Z', gold)}
-    {plate(lens, sea)}
-    {plate('M10 4.5a5.5 5.5 0 1 0 .01 0Z', '#e5ffed', ivory, 1.3)}
+    <circle cx="10" cy="10" r="8" fill={sea} stroke={edge} strokeWidth="1.1"/>
+    <circle cx="10" cy="10" r="5.5" fill="#e5ffed" stroke={ivory} strokeWidth="1.3"/>
     {trace(plus ? 'M7 10h6M10 7v6' : 'M7 10h6', edge, 1.7)}
   </>;
 }
@@ -472,14 +472,14 @@ const badges: Partial<Record<MenuMark, ReactNode>> = {
     {plate('M4 3h13v17H4Z', ivory)}
     {trace('M7 7h7M7 11h4M7 15h2', sea, 1.6)}
     {plate('M17 18l2-2 4 4.5L21.5 22Z', gold)}
-    {plate('M15.6 8.5a5 5 0 1 0 .01 0Z', turquoise)}
+    <circle cx="15.6" cy="13.5" r="5" fill={turquoise} stroke={edge} strokeWidth="1.1"/>
     {trace('M12.8 13q.3-2 2.2-2', cream)}
   </>,
   'zoom-in': glass(true),
   'zoom-out': glass(false),
   locate: <>
-    {plate('M12 3.5a8.5 8.5 0 1 0 .01 0Z', turquoise)}
-    {plate('M12 6a6 6 0 1 0 .01 0Z', ivory, sea,.8)}
+    <circle cx="12" cy="12" r="8.5" fill={turquoise} stroke={edge} strokeWidth="1.1"/>
+    <circle cx="12" cy="12" r="6" fill={ivory} stroke={sea} strokeWidth=".8"/>
     {trace('M12 1v5m0 12v5M1 12h5m12 0h5', edge, 1.7)}
     {plate('M12 8.6 15.4 12 12 15.4 8.6 12Z', coral, edge,.8)}
   </>,
@@ -613,3 +613,29 @@ export const MenuIcon = memo(function MenuIcon({ name }: { name: MenuMark }) {
     {artwork}
   </svg>;
 });
+
+export const deskMarks = ['traveller','companion','map','hoof','flight','land','letter','sail','camp','moon'] as const;
+export function DeskIcon({name}:{name:VoyageMark}) {
+  if(name==='call')return <CallIcon variant="strike"/>;
+  const plate=fieldBrush('desk-'+name);
+  if(!plate || plate.pixels<84*(window.devicePixelRatio||1))return <VoyageIcon name={name}/>;
+  return <svg className="voyage-icon" data-mark={name} width="32" height="32"
+    viewBox="0 0 64 64" focusable="false" aria-hidden="true">
+    <image href={plate.image.src} width="64" height="64"/>
+  </svg>;
+}
+
+// The menu paw and the shaded combat medallion each cause a first-use GPU
+// stall. Their original artwork is also the fallback for uncached surfaces.
+export function CallIcon({variant}:{variant:'habitat'|'strike'}) {
+  const plate=fieldBrush(variant);
+  const habitat=variant==='habitat';
+  const size=habitat?24:32;
+  if (!plate || plate.pixels<size*(window.devicePixelRatio||1)) {
+    return habitat ? <MenuIcon name="call"/> : <VoyageIcon name="call"/>;
+  }
+  return <svg className={habitat?'voyage-icon menu-icon':'voyage-icon'} data-mark="call"
+    width={size} height={size} viewBox="0 0 64 64" focusable="false" aria-hidden="true">
+    <image href={plate.image.src} width="64" height="64"/>
+  </svg>;
+}

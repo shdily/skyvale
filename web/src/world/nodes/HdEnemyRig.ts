@@ -1,5 +1,5 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, MathUtils,
-  Mesh, Points, ShaderMaterial, Vector3, type Group, type Vector2 } from 'three';
+import { Color, MathUtils, Mesh, ShaderMaterial, type Group, type Vector2, type Vector3 } from 'three';
+import { BossFollow, MouthBreath } from './BossMotion';
 import type { EnemyAttackPose } from './BossRig';
 import type { HdModel } from './hdContract';
 import { acquireHd, type HdGroundSampler, type HdHandle } from './hdActors';
@@ -8,94 +8,6 @@ type Light = { emission: Color; rest: Color };
 const flash = new Color('#fff1ca');
 const cleanse = new Color('#a8fff1');
 
-/** One small draw for all jaws. The first point of each jet follows its
- * current animated socket, independently of LOD, scale and combat targeting. */
-class MouthBreath {
-  private readonly perJaw = 24;
-  private readonly xyz: BufferAttribute;
-  private readonly plume: BufferAttribute;
-  private readonly draw: Points<BufferGeometry, ShaderMaterial>;
-  private readonly start = new Vector3();
-  private readonly aim = new Vector3();
-  private readonly direction = new Vector3();
-  private readonly toward = new Vector3();
-
-  constructor(private readonly mouths: string[], root: Group, accent: Color, private readonly height: number) {
-    const count = mouths.length * this.perJaw;
-    this.xyz = new BufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
-    this.plume = new BufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage);
-    const geometry = new BufferGeometry().setAttribute('position', this.xyz).setAttribute('plume', this.plume);
-    const material = new ShaderMaterial({
-      uniforms: { accent: { value: accent }, size: { value: height * 34 } },
-      transparent: true, depthWrite: false, blending: AdditiveBlending,
-      vertexShader: `
-        attribute float plume;
-        uniform float size;
-        varying float intensity;
-        void main() {
-          vec4 view = modelViewMatrix * vec4(position, 1.);
-          gl_Position = projectionMatrix * view;
-          float radius = size * length(modelViewMatrix[1].xyz) * (.35 + plume);
-          gl_PointSize = clamp(radius / max(1., -view.z), 1., 88.);
-          intensity = plume * smoothstep(.3, 2., -view.z);
-        }`,
-      fragmentShader: `
-        uniform vec3 accent;
-        varying float intensity;
-        void main() {
-          vec2 uv = 2. * gl_PointCoord - 1.;
-          float glow = max(0., 1. - dot(uv, uv));
-          vec3 hot = mix(accent, vec3(1., .89, .55), glow * glow);
-          gl_FragColor = vec4(hot, glow * glow * intensity * .66);
-        }`,
-    });
-    this.draw = new Points(geometry, material);
-    this.draw.name = 'hd-mouth-breath';
-    this.draw.raycast = () => {};
-    this.draw.userData.skipPainterlyAir = true;
-    this.draw.frustumCulled = false;
-    this.draw.visible = false;
-    root.add(this.draw);
-  }
-
-  hide() { this.draw.visible = false; }
-
-  update(actor: HdHandle, pose: EnemyAttackPose, target: Vector3) {
-    const { charge, strike } = pose;
-    if (!actor.root.visible || (charge < .02 && strike < .02)) return this.hide();
-    actor.root.worldToLocal(this.aim.copy(target));
-    let count = 0;
-    for (let j = 0; j < this.mouths.length; j++) {
-      const socket = actor.socket(this.mouths[j]);
-      if (!socket) continue;
-      actor.root.worldToLocal(socket.getWorldPosition(this.start));
-      this.direction.set(0, 0, 1).applyQuaternion(socket.quaternion);
-      this.toward.subVectors(this.aim, this.start).normalize();
-      if (this.direction.dot(this.toward) > 0) this.direction.lerp(this.toward, .78).normalize();
-      const phase = pose.attackPhase ?? pose.chargePhase ?? 0;
-      const gain = .32 * charge + .92 * strike;
-      for (let i = 0; i < this.perJaw; i++) {
-        const t = i / (this.perJaw - 1);
-        const reach = t * this.height * (.038 + .245 * strike);
-        const spread = this.height * t * (.018 + .036 * strike);
-        const angle = i * 2.4 + 11 * phase + j * 1.8;
-        this.xyz.setXYZ(count, this.start.x + reach * this.direction.x + spread * Math.cos(angle),
-          this.start.y + reach * this.direction.y + spread * (Math.sin(angle) + .42 * t),
-          this.start.z + reach * this.direction.z);
-        this.plume.setX(count++, gain * (1 - t*t));
-      }
-    }
-    this.draw.visible = count > 0;
-    this.draw.geometry.setDrawRange(0, count);
-    this.xyz.needsUpdate = this.plume.needsUpdate = true;
-  }
-
-  dispose() {
-    this.draw.removeFromParent();
-    this.draw.geometry.dispose();
-    this.draw.material.dispose();
-  }
-}
 
 /** The combat pivot is the aim point, whereas pack roots sit on the soles.
  * Move only this child: the HUD, hit volumes, arena markers and audio keep
@@ -117,6 +29,10 @@ export class HdEnemyRig {
   private breath?: MouthBreath;
   private actor?: HdHandle;
   private bound = false;
+  private reach = 0;
+  private pitch = 0;
+  private bank = 0;
+  private follow?: BossFollow;
 
   constructor(
     private readonly model: HdModel,
@@ -139,6 +55,8 @@ export class HdEnemyRig {
 
   private attach(handle: HdHandle) {
     this.actor = handle;
+    if (this.model.kind==='boss') this.follow=new BossFollow();
+    this.reach = this.pitch = this.bank = 0;
     handle.root.scale.setScalar(this.scale);
     const mouths = this.model.sockets?.filter(name => /^socket_mouth(?:_[lr])?$/.test(name));
     if (mouths?.length) this.breath = new MouthBreath(mouths, handle.root, this.accent, this.model.heightM);
@@ -177,17 +95,31 @@ export class HdEnemyRig {
     });
   }
 
-  private place(back: number, lean: number, lift: number) {
+  private place(back: number, lean: number, lift: number, offsetYaw=0) {
     const root = this.actor!.root;
     const { x, y, z } = this.origin.position;
     const displacement = back * this.height;
-    const yaw = this.facing.rotation.y;
+    const yaw = this.facing.rotation.y + offsetYaw;
     const ground = (displacement
       ? this.floor(x + Math.sin(yaw) * displacement, z + Math.cos(yaw) * displacement)
       : this.floor(x, z)) - y;
     const offset = this.airborne ? Math.max(ground + .08 * this.height, -.5 * this.height) : ground;
-    root.position.set(0, offset + lift * this.height, displacement);
-    root.rotation.x = lean;
+    root.position.set(Math.sin(offsetYaw)*displacement, offset + lift * this.height, Math.cos(offsetYaw)*displacement);
+    root.rotation.set(lean,offsetYaw,this.bank,'YXZ');
+  }
+
+  /** Keep the telegraph and the actual contact frame exact. Only the
+   * weight transfer of the rendered animal has inertia. In particular a
+   * charge can end abruptly when it is interrupted by a hit. */
+  private shift(dt:number, push:number, pitch:number, bank:number, impact:boolean) {
+    const elapsed = Math.max(0,dt);
+    const gain = -Math.expm1(-elapsed * (impact ? 33 : 20));
+    // A strike interrupted at full extension reverses the whole travel
+    // vector. Limit that reversal in body heights per second on slow frames.
+    const travel = 1.7 * elapsed;
+    this.reach += MathUtils.clamp((push - this.reach) * gain,-travel,travel);
+    this.pitch += (pitch - this.pitch) * gain;
+    this.bank += (bank - this.bank) * gain;
   }
 
   get top() {
@@ -198,6 +130,13 @@ export class HdEnemyRig {
     reduced: boolean, hitPhase: number, target: Vector3) {
     const handle = this.actor;
     if (!handle) return;
+    // A setting can change while paused. Keep the last sampled skeleton
+    // and cancel any change of its parent bearing until the next real step.
+    if (!dt && this.follow && handle.root.userData.hdStill !== undefined) {
+      this.place(this.reach, this.pitch, 0, this.follow.steer(0, this.facing.rotation.y, false));
+      if (reduced) this.breath?.hide();
+      return;
+    }
     const broken = collapse !== undefined;
     const { charge, strike, attackPhase, chargePhase } = attack;
     const walk = this.airborne || speed > .03;
@@ -205,13 +144,32 @@ export class HdEnemyRig {
     const clip = broken ? this.slump : hit > 0 ? 'hit' : attackPhase !== undefined ? 'attack' : charge > 0 ? this.charge
       : walk ? gait : 'idle';
     const phase = broken ? collapse : hit > 0 ? hitPhase : attackPhase ?? (clip === 'charge' ? chargePhase : undefined);
-    // Retain the authored foot contacts. Give hovering opponents travel along
-    // their facing axis and ground-bound opponents only a brief impact recoil.
-    const push = reduced ? 0 : this.airborne ? .115 * strike - .06 * charge - .07 * hit : -.018 * hit;
-    const tilt = reduced ? 0 : .065 * strike - .045 * charge - .074 * hit;
-    this.place(push, tilt, 0);
-    if (reduced && !broken) handle.update(dt, 'idle', undefined, speed);
+    // The first idle sample still needs the creature mixer's weights.
+    // Otherwise a hit that interrupted a strike drops the strike entirely.
+    const still = reduced && (!this.follow || handle.root.userData.hdStill !== false);
+    handle.root.userData.hdStill = still;
+    if (reduced) {
+      this.pitch = this.bank = 0;
+      // Settle a lunge over the same 125 ms as the idle blend.
+      this.reach = this.follow ? Math.sign(this.reach) * Math.max(0, Math.abs(this.reach) - dt * .92) : 0;
+    } else {
+      // A stagger interrupts a lunge instead of adding both displacements.
+      const release = broken || hit > 0 ? 0 : strike;
+      const load = broken || hit > 0 ? 0 : charge * (1 - release);
+      const push = this.airborne ? .115 * release - .06 * load - .07 * hit : -.018 * hit;
+      const tilt = .065 * release - .045 * load - .074 * hit;
+      const side = (target.x-this.origin.position.x)*Math.cos(this.facing.rotation.y)
+        - (target.z-this.origin.position.z)*Math.sin(this.facing.rotation.y);
+      const roll = (this.airborne ? .084 : .034) * hit * (side < 0 ? -1 : 1);
+      this.shift(dt, push, tilt, roll, hit > 0);
+    }
+    this.place(this.reach, this.pitch, 0, this.follow?.steer(dt,this.facing.rotation.y,reduced));
+    this.follow?.restore();
+    // Advance only the blend clock. The reduced idle stays at frame zero.
+    if (reduced && !broken) handle.update(this.follow ? dt : 0, 'idle', undefined, speed, this.follow ? 0 : undefined);
     else handle.update(dt, clip, undefined, speed, phase);
+    this.follow?.apply(handle, this.model, dt, broken || hit > 0 ? 0 : strike, still);
+    handle.root.userData.hdStill = reduced;
     if (reduced || broken || hit > 0) this.breath?.hide();
     else this.breath?.update(handle, attack, target);
     this.bindPaint();
@@ -225,10 +183,16 @@ export class HdEnemyRig {
   purify(dt: number, fraction: number) {
     const handle = this.actor;
     if (!handle) return;
-    const dissolve = MathUtils.smoothstep(fraction, .18, 1);
-    this.place(0, 0, dissolve * .19);
     this.breath?.hide();
-    handle.update(dt, this.finish, undefined, undefined, fraction);
+    const dissolve = MathUtils.smoothstep(fraction, .18, 1);
+    this.shift(dt, 0, 0, 0, false);
+    this.place(this.reach, this.pitch, dissolve * .19,this.follow?.steer(dt,this.facing.rotation.y,false));
+    this.follow?.restore();
+    // shatter() must publish the finish clip immediately. A zero mixer
+    // delta hard-cuts to it. Start its fade at phase zero without moving
+    // the actor or advancing the explicit defeat clock.
+    handle.update(dt || Number.EPSILON, this.finish, undefined, undefined, fraction);
+    this.follow?.apply(handle,this.model,dt,0);
     this.bindPaint();
     if (this.contact) this.contact.visible = false;
     this.tint.copy(cleanse).multiplyScalar(.47 * Math.sin(fraction * Math.PI));
@@ -238,6 +202,7 @@ export class HdEnemyRig {
   }
 
   release() {
+    this.follow=undefined;
     this.breath?.dispose();
     this.breath = undefined;
     this.actor?.release();

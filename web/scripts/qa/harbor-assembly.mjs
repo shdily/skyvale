@@ -73,6 +73,12 @@ const revisions={
 function expectedStamp(i,revision){
   const original=baseline[i];
   if(revision==='original')return original;
+  if(revision==='straight'){
+    assert.notEqual(i,1,'compact still uses boxes');
+    return i===0
+      ? {...original,hash:'d6801f43a5c13152bb162b4f02206ae47524886a5f3de315958e4233bd4e7dca',verts:352584,tri:735272}
+      : {...original,hash:'f500d5f7645627ee34f3d2c6ac9533abfc78fba35a57957a3816a3dafe0457ce',verts:703588,tri:1345136};
+  }
   return {...original,hash:revisions[revision][i],verts:original.verts+1672,tri:original.tri+6688};
 }
 
@@ -108,7 +114,7 @@ function stamp(stage,reference){
   j([o.type,o.name,names.get(o.parent),o.children.length,o.visible,o.position,o.quaternion.toArray(),o.scale,o.matrix.toArray(),o.matrixWorld.toArray(),o.matrixAutoUpdate,o.matrixWorldAutoUpdate,o.frustumCulled,o.renderOrder,o.layers.mask,o.castShadow,o.receiveShadow,o.color,o.intensity,o.distance,o.decay,o.count,o.boundingBox,o.boundingSphere,o.userData]);
   if(o.material)j([o.material].flat().map(mat));
   if(!o.geometry)return;
-  const g=reference?.mesh===o?reference.geometry:o.geometry;
+  const g=reference?.get(o)??o.geometry;
   if(!geos.has(g))geos.set(g,geos.size);
   j([geos.get(g),g.type,g.name,g.groups,g.drawRange,g.boundingBox,g.boundingSphere,g.instanceCount,Object.keys(g.attributes)]);
   for(const a of [g.index,...Object.values(g.attributes),o.instanceMatrix,o.instanceColor])attr(a);
@@ -178,8 +184,8 @@ for(const [i,mode] of ['runtime','compact','review'].entries()){
   const light=GrandWorldLandmarks.bridgeLamp(compact);
   const {stage,stats,records}=build(compact,light);
   roofBatches(stage,compact);
-  const proof=await inspectStone(stage,mode,load,reference=>{
-    assert.deepEqual(stamp(stage,reference),expectedStamp(i,'bevelled'),'pre-grade assembly');
+  const proof=await inspectStone(stage,mode,load,(reference,revision)=>{
+    assert.deepEqual(stamp(stage,reference),expectedStamp(i,revision),'replayed '+revision+' assembly');
   });
   const expected=expectedStamp(i,proof.revision);
   if(proof.revision!=='original'){

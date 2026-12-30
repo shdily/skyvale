@@ -16,25 +16,35 @@
   & .world__hud-top:not([data-room]) #world-travel-actions:has(> .world__travel-toggle[aria-expanded=true]) {
     --cell:clamp(46px,14.4dvh,73px);
     --glyph:clamp(21px,5.7dvh,26px);
-    --cap:clamp(44px,7dvh,50px);
+    --cap:44px;
+    --gutter:clamp(9px,1.35vw,17px);
     position:fixed; grid-area:auto; z-index:30; inset:var(--t-edge) var(--r-edge) auto auto;
     display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); grid-template-rows:var(--cap);
     grid-auto-rows:max-content; align-content:start; align-items:stretch; justify-items:stretch;
     width:min(522px,64vw); max-width:calc(100vw - var(--l-edge) - var(--r-edge));
     max-height:calc(var(--world-height,100dvh) - var(--t-edge) - var(--b-edge)); height:auto; min-height:0;
-    margin:0; padding:0 clamp(9px,1.35vw,17px) 3px; gap:clamp(2px,.8dvh,6px) 1px;
+    margin:0; padding:0 var(--gutter) 3px; gap:clamp(2px,.8dvh,6px) 1px;
     background:var(--voyage-glaze),
       url('/art/panels/first-light.webp') center 38% / cover;
     box-shadow:var(--voyage-shadow); border:var(--voyage-rim); border-radius:12px;
     color:var(--voyage-ink); text-shadow:none; backdrop-filter:none;
     overflow:auto; overscroll-behavior:contain; pointer-events:auto; scrollbar-width:thin;
+    scroll-padding-top:var(--cap);
     & > .travel-pocket-title {
       grid-area:1/1/2/-1; align-self:stretch; display:flex; align-items:center; min-width:0;
-      gap:clamp(6px,1vw,12px); padding:0 0 0 14px; margin-inline:calc(-1 * clamp(9px,1.35vw,17px));
+      gap:clamp(6px,1vw,12px); padding:0 0 0 14px; margin-inline:calc(-1 * var(--gutter));
+      position:sticky;top:0;z-index:1;
       color:var(--voyage-ink); text-shadow:none;
       background:var(--voyage-rule) bottom/100% 1px no-repeat,
-        var(--voyage-cap),
+        var(--pocket-cap,var(--voyage-cap)),
         url('/art/panels/first-light.webp') center 29% / cover;
+      /* Anchor the two end colours to the edges. This keeps the middle
+         transparent over the original illustration without a first-use
+         multi-stop gradient pipeline when the pocket opens. */
+      @media (pointer:coarse) {
+        --pocket-cap:linear-gradient(99deg,#efc986f7,#b4ddc9ec 34%,#93d0c750 54%,#a2bbdef5);
+      }
+      @media (prefers-reduced-transparency:reduce) {--pocket-cap:var(--voyage-cap);}
       & .voyage-icon {display:none;}
       &::before {content:"";width:clamp(24px,3vw,32px);aspect-ratio:1;background:var(--voyage-star) center/contain no-repeat;}
       & strong {font:700 clamp(16px,4dvh,19px)/1.2 var(--voyage-display);letter-spacing:.1em;white-space:nowrap;}
@@ -65,12 +75,16 @@
     }
     & > .explore-tool.chart-shortcut {display:none;}
     & > .world__travel-toggle[aria-expanded=true]:enabled {
+      /* Keep the close hit box under the same thumb, even while the
+         contents scroll on a short landscape display. */
+      position:sticky;top:0;z-index:2;margin-inline-end:calc(-1 * var(--gutter));
       grid-area:1/-2/2/-1; align-self:center; justify-self:end;
       width:44px; height:44px; gap:0; font-size:0; color:var(--voyage-ink);background:none;box-shadow:none;
       & .voyage-icon {width:20px; height:20px; color:inherit;}
       &:hover {color:var(--voyage-gold);}
     }
     & > .btn.explore-mode {
+      position:sticky;top:0;z-index:2;
       grid-area:1/-4/2/-2; align-self:center; justify-self:end; width:max-content;
       flex-direction:row; gap:6px; color:var(--voyage-gold);
       height:44px; padding-inline:6px; font-size:12px;
@@ -287,9 +301,19 @@
       & .voyage-icon {width:24px;height:24px;}
     }
     & .adventure-controls__strike {
-      border:2px solid #fff7dc;
+      /* Paint the opaque rim separately. A single clipped gradient with
+         an opaque border stalls the first encounter on mobile GPUs. */
+      border:2px solid transparent;
       border-radius:50%;
       background:var(--story-gold);
+      &::after {
+        content:"";
+        position:absolute;
+        pointer-events:none;
+        inset:-2px;
+        border:2px solid #fff7dc;
+        border-radius:inherit;
+      }
       & .voyage-icon {width:24px;height:24px;color:var(--voyage-ivory);--mark-gold:#ffdc81;}
     }
   }

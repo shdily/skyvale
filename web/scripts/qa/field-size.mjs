@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const modules = new Map();
 let fixture;
 function load(folder, id) {
+  if (id === '../../app/playtest') return { playtest: false };
   if (id === 'three') return T;
   if (id.endsWith('/painterly/figure')) return { figurePaint: () => new T.MeshBasicMaterial() };
   if (id.endsWith('/assetRegistry')) return { getHdModel: () => fixture };

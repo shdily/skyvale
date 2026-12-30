@@ -243,6 +243,28 @@ async function transition() {
   assert.equal(metrics.uploads,18);
 }
 
+async function previewWaits() {
+  // The player can close the picker or choose another traveller while the
+  // previous transfer is pending. Its own error must stay with that picker.
+  const gate = pause('preview');
+  const first = status(api.prepareHd('preview','preview'));
+  const next = status(api.prepareHd('preview','preview'));
+  const active = status(api.waitForHdActors());
+  await started('preview');
+  await tick();
+  assert.equal(active.value, 'ready', 'a closed preview held the world load gate');
+  gate.fail(new Error('discarded preview'));
+  await tick();
+  assert.equal(first.value, 'failed');
+  assert.equal(next.value, 'failed');
+  assert.equal(failures.length, 0, 'preview failure escaped into the world');
+  await api.waitForHdActors();
+  delays.delete('preview');
+  await api.prepareHd('preview','preview');
+  await api.prepareHd('preview');
+  assert.equal(requests.get('preview'), 4, 'retry must keep one fresh pair for actual play');
+}
+
 async function cancellation() {
   const v = view(8);
   for (const mode of ['survive','cancel','fail']) {
@@ -312,6 +334,7 @@ await api.prepareHd('primary');
 const mock = installBasisFixture();
 try {
   await transition();
+  await previewWaits();
   await cancellation();
 } finally {
   api.disposeHdPool();

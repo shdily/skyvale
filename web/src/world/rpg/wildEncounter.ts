@@ -1,3 +1,4 @@
+import { playtest } from '../../app/playtest';
 import { expandedSpeciesById, EXPANDED_SPECIES, type ExpandedSpecies } from './petStats';
 import { makeLCG, randomIVs, seedFromString, type IVs, type Rarity } from './petIV';
 import type { WeatherPreset } from '../render/look';
@@ -208,15 +209,19 @@ function compileRegion(config: RegionConfig): EncounterRegion {
   }
   return {
     id: config.id, name: config.name, desc: config.desc,
-    requiredLevel: config.requiredLevel, minLevel: config.minLevel, maxLevel: config.maxLevel,
+    // All map, region, field and tracking gates use this threshold. Keep the
+    // animals' own level bands and the weighted natural encounter table intact.
+    requiredLevel: playtest ? 1 : config.requiredLevel, minLevel: config.minLevel, maxLevel: config.maxLevel,
     slots, cumulative, totalWeight: sum,
   };
 }
 
 /** 原六个主动探索区域（按 requiredLevel 升序）。 */
-export const ENCOUNTER_REGIONS: readonly EncounterRegion[] = REGION_CONFIGS
-  .map(compileRegion)
-  .sort((a, b) => a.requiredLevel - b.requiredLevel);
+// Sort by authored thresholds before applying the preview override. The field
+// lottery iterates this list, so reordering it would change seeded encounters.
+export const ENCOUNTER_REGIONS: readonly EncounterRegion[] = [...REGION_CONFIGS]
+  .sort((a, b) => a.requiredLevel - b.requiredLevel)
+  .map(compileRegion);
 
 // Keep regional expeditions and their seed order separate from free roaming.
 // New territories use the same level bands as their wildlife catalogue.
@@ -256,6 +261,11 @@ export function speciesSlot(id: string) {
 export function availableIn(slot: EncounterSlot, time: TimeSlotId, weather?: WeatherPreset): boolean {
   return (!slot.slots || slot.slots.includes(time)) &&
     (!slot.skies || !weather || slot.skies.includes(wildSky(time, weather)));
+}
+
+/** A chosen trail can be followed out of season in preview. Natural draws still use availableIn. */
+export function availableForTrail(slot: EncounterSlot, time: TimeSlotId, weather?: WeatherPreset): boolean {
+  return playtest || availableIn(slot, time, weather);
 }
 
 export function habitatHint(slot: EncounterSlot): string {
@@ -322,9 +332,9 @@ export function rollEncounter(
   if (playerLevel < region.requiredLevel) return null;
   const timeSlot = options.timeSlot ?? timeSlotAt(options.now ?? new Date());
 
-  const pool = region.slots.filter(slot =>
-    (!options.trackedSpecies || options.trackedSpecies === slot.speciesId) &&
-    availableIn(slot, timeSlot, options.weather));
+  const pool = region.slots.filter(slot => options.trackedSpecies
+    ? options.trackedSpecies === slot.speciesId && availableForTrail(slot, timeSlot, options.weather)
+    : availableIn(slot, timeSlot, options.weather));
   if (!pool.length) return null;
 
   const draw = makeLCG(seed >>> 0);

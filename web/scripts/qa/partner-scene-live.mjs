@@ -28,10 +28,19 @@ function installSceneObserver() {
   state.arm=(action,id,tier)=>{
     state.record={action,id,tier,travel:state.travel,before:state.last,frames:[],clicks:[],downs:[]};
   };
+  // Quick taps call the button synchronously from the trusted touchend.
+  // Only accept that exact release, on the same button, while it is being
+  // dispatched. An unrelated click() (even on the next microtask) is invalid.
+  let releasing;
+  document.addEventListener('touchend',e=>{ if (e.isTrusted) releasing=e; },true);
+  document.addEventListener('touchend',()=>{releasing=undefined;});
   for(const event of ['pointerdown','click'])document.addEventListener(event,e=>{
-    if(!e.isTrusted || !(e.target instanceof Element))return;
+    if(!(e.target instanceof Element))return;
     const button=e.target.closest('button');
     if(!button)return;
+    if(!e.isTrusted && !(event==='click' && e.detail===0 &&
+      releasing?.eventPhase===Event.CAPTURING_PHASE &&
+      Array.from(releasing.changedTouches).some(t=>button.contains(t.target))))return;
     const action=button.dataset.scene;
     if(event==='click' && button.dataset.openGestures==='true')state.travel=state.last;
     if(event==='pointerdown' && (action || button.dataset.gesture || button.dataset.openGestures)) {
@@ -649,7 +658,7 @@ async function exercise(browser,origin,run,expectedTier) {
   } catch(error) {
     run.diagnostic=await page.evaluate(()=>{
       const bus=window.__THREE_DEVTOOLS__,r=bus?.scenes?.record;
-      return {last:bus?.scenes?.last,travel:r?.travel,errors:bus?.partners?.errors,action:r?.action,count:r?.frames.length,
+      return {last:bus?.scenes?.last,travel:r?.travel,errors:bus?.partners?.errors,action:r?.action,count:r?.frames.length,clicks:r?.clicks,downs:r?.downs,
         evidence:r?[r.before,r.frames[0],r.frames[Math.floor(r.frames.length/2)],r.frames.at(-1)]:undefined,
         dialog:document.querySelector('dialog.partner-gestures')?.innerText,
         focus:document.activeElement?.outerHTML?.slice(0,220)};

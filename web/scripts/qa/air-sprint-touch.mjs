@@ -20,6 +20,37 @@ assert(flight?.flight && flight.sprint);
 assert.deepEqual(flight.coords,[-53,227,0,.12,8]);
 const report = {build,passed:false,runs:[]};
 
+function verifySprint(run,held,released) {
+  const rows = run.meter.rows.filter(r=>r.phase===flight.name);
+  const sustained = rows.filter(r=>r.at>=held.at+500 && r.at<released.at);
+  const coast = run.meter.rows.filter(r=>r.phase==='released' && r.at>=run.cruiseStart+750 && r.at<=run.cruiseEnd);
+  const median = samples=>{
+    const speeds = samples.map(r=>r.speed).sort((a,b)=>a-b);
+    return speeds[Math.ceil(speeds.length/2)-1];
+  };
+  const movement = run.movement = summarize(rows);
+  movement.boostFrames = rows.filter(r=>r.boosting).length;
+  movement.medianSpeed = median(rows);
+  movement.peakSpeed = Math.max(...rows.map(r=>r.speed));
+  movement.heldMs = released.at-held.at;
+  movement.sustainedMs = sustained.length ? sustained.at(-1).at-sustained[0].at : 0;
+  movement.cruiseFrames = coast.length;
+  movement.cruiseSpeed = median(coast);
+  movement.gain = movement.medianSpeed/movement.cruiseSpeed-1;
+  assert(rows.length>=2 && movement.durationMs>=3000 && rows.every(r=>r.gliding));
+  assert(movement.heldMs>=3000 && run.input.filter(e=>e.at>=held.at && e.at<released.at)
+    .every(e=>e.held && e.pressed==='true' && e.gliding),'sprint or stick released during hold');
+  // The route has no speed rings. Compare to the same actor after release,
+  // with the spring settled, and enforce the same limits as world-frame-metrics.
+  assert(coast.length>=2 && coast.at(-1).at-coast[0].at>=500 &&
+    coast.every(r=>r.gliding && !r.boosting) && Math.abs(movement.cruiseSpeed-13.6)<.15,
+    'flight did not return to normal cruise');
+  assert(movement.peakSpeed<=18.501,'flight exceeded the dive speed cap');
+  assert(movement.medianSpeed>16 && movement.gain>.18 && movement.boostFrames>rows.length/2 &&
+    movement.sustainedMs>=2000 && sustained.every(r=>r.boosting && r.speed>16),
+    'flight boost not sustained');
+}
+
 // Sample nine points within each rounded button, then check whole rectangles
 // pairwise. A visible label underneath another touch layer must fail.
 async function layout(page,run,stage) {
@@ -127,6 +158,11 @@ async function exercise(page,run) {
   assert(Math.hypot(run.flight.placed[0]-x,run.flight.placed[2]-z)<6);
   assert(run.flight.gliding && run.flight.travel>19.8 && run.flight.weather===flight.weather);
 
+  // Keep the original three-second sprint untouched. Sample a fixed release
+  // interval before the first climb, which would otherwise reset forward speed.
+  run.cruiseStart = await page.evaluate(()=>performance.now());
+  await page.waitForFunction(start=>window.profileWorld.rows.at(-1)?.at>=start+1500,run.cruiseStart,{timeout:10000});
+  run.cruiseEnd = await page.evaluate(()=>performance.now());
   const climb = run.layouts.air.find(b=>b.name==='world__climb');
   const cdp = await page.context().newCDPSession(page);
   const position = ()=>page.evaluate(()=>{
@@ -187,13 +223,7 @@ async function exercise(page,run) {
     if(window.profileWorld.canvas!==document.querySelector('.world__canvas canvas')) throw Error('world canvas replaced');
     return window.profileWorld.finish();
   });
-  const rows = run.meter.rows.filter(r=>r.phase===flight.name);
-  run.movement = summarize(rows);
-  const speeds = rows.map(r=>r.speed).sort((a,b)=>a-b);
-  run.movement.medianSpeed = speeds[Math.ceil(speeds.length/2)-1];
-  run.movement.boostFrames = rows.filter(r=>r.boosting).length;
-  assert(rows.length>=2 && run.movement.durationMs>=3000 && rows.every(r=>r.gliding));
-  assert(run.movement.medianSpeed>19.8 && run.movement.boostFrames>rows.length/2,'flight boost not sustained');
+  verifySprint(run,held,released);
   assert.equal(run.meter.quality.length,1,'HDR quality changed');
   assert(run.meter.quality[0].shadows);
   assert.deepEqual(run.meter.glErrors,[]);

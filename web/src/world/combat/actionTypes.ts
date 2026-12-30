@@ -4,14 +4,19 @@ import type { GymRule } from '../rpg/gymRules';
 import type { BattleBoosts, MedicineAction, Remedy } from './battleItems';
 import type { Element, Status } from './statusEffects';
 
-/** Arena-local metres. -Z is up-screen. All times are seconds on the simulation clock.
+/** Local metres. All times are seconds on the simulation clock.
  * A cast freezes the warning geometry, including direction, until contact. */
-export const ARENA_RADIUS = 11;
 export const DODGE_CD = 1.1;
 export const DODGE_START = .035;
 export const DODGE_END = .245;
 export type ActionMode = 'field' | 'wild' | 'gym' | 'trainer' | 'pvp';
 export interface Point { x: number; z: number }
+export interface ArenaSurface {
+  /** Resolve a swept step towards an absolute local position. Write the resulting x/z on body. */
+  move(body:Body, x:number, z:number):void;
+  /** Clear distance along a unit vector, in metres, bounded by the requested range. */
+  range(x:number, z:number, dx:number, dz:number, range:number):number;
+}
 export interface FighterSeed {
   id: string;
   name: string;
@@ -78,7 +83,7 @@ export type Side = 'player' | 'foe';
 export interface Cast extends Point {
   side: Side;
   move: ActionMove;
-  /** Source (x,z) and intended impact or end of centreline (tx,tz) in arena space. */
+  /** Source (x,z) and intended impact or end of centreline (tx,tz) in local metres. */
   tx: number; tz: number;
   elapsed: number;
 }
@@ -86,7 +91,13 @@ export interface Bolt extends Point {
   side: Side; move: ActionMove;
   vx: number; vz: number; remaining: number;
 }
+/** Distance from the centre to the near face of a large creature. The
+ * standard 40 cm target margin is already included in each technique. */
+export const strikeOffset = (body:Body) => Math.max(0,(body.hull ?? 0)-.4);
+
 export interface Body extends Point {
+  /** Grounded body radius. Decorative wings and tails do not block walking. */
+  hull?: number;
   active: number;
   team: Combatant[];
   /** Unit facing vector. */
@@ -119,6 +130,8 @@ export interface ActionState {
 }
 export type ActionCommand =
   | { kind:'move'; x:number; z:number }
+  /** Hold this local aim direction. Zero resumes tracking the active opponent. */
+  | { kind:'aim'; x:number; z:number }
   | { kind:'skill'; index:number }
   | { kind:'dodge' }
   | { kind:'swap'; index:number }
@@ -155,6 +168,10 @@ export type RemedyUse = (pet:Combatant, now:number, item:MedicineAction)=>Remedy
 export interface ActionLoop {
   readonly state: ActionState;
   readonly message?: string;
+  look?(dx:number, dy:number):void;
+  toggleLock?():void;
+  readonly locked?: boolean;
+  readonly bearing?: number;
   command(cmd: ActionCommand): boolean;
   advance(dt:number): void;
   result(): ActionResult | null;

@@ -1,6 +1,7 @@
 import { readGame, writeGame, type GamePersist } from '@/app/gameState';
 import { playtest } from '@/app/playtest';
 import { FORAGE_SITES } from '../graph/forageSites';
+import { grantItems, supplyRoom } from './inventory';
 import { addItem, countItem, itemById, ITEM_STACK_MAX, readInventory, removeItem, type Inventory, type ItemId } from './items';
 import { ORDER_SLOTS, orderId, readTradeLedger, type OrderSlot, type TradeLedger } from './tradeLedger';
 
@@ -113,8 +114,19 @@ function spend(inventory: Inventory, needs: TradeNeed[], batches=1) {
 }
 const copyNeeds = (needs:TradeNeed[]) => needs.map(part => ({...part}));
 
+// Practice changes only the requested inventory slot. In particular a repeated
+// delivery must not become a stamp or a source of reputation in the ledger.
+function practiceItem(game: Stock, itemId: ItemId, amount: number, action: string): TradeResult {
+  const received = Math.min(amount, supplyRoom(countItem(game.inventory, itemId)));
+  if (received) grantItems({ [itemId]: received });
+  return { ok: true, message: received
+    ? `${action}${name(itemId)} ×${received}。`
+    : `${action}${name(itemId)}，库存充足，未增加数量。` };
+}
+
 function quote(game: Stock, def: Recipe): WorkshopRecipe {
-  const fee = playtest ? 0 : def.fee;
+  if (playtest) return {...def, fee:0, reputation:0, needs:copyNeeds(def.needs), max:ITEM_STACK_MAX};
+  const fee = def.fee;
   const space = ITEM_STACK_MAX - countItem(game.inventory,def.itemId);
   const max = Math.min(
     Math.floor(space / def.count),
@@ -136,8 +148,10 @@ function dailyOrders(game: Stock): WorkshopOrder[] {
   return ORDER_SLOTS.map((slot,index) => {
     const pool = board[slot];
     const choice = pool[((stamp+index)%pool.length+pool.length)%pool.length];
-    const cores = playtest ? 0 : choice.cores, gain = index+1;
-    const id = orderId(day,slot),done = completed.includes(id);
+    const id = orderId(day,slot);
+    if (playtest) return {...choice,id,needs:copyNeeds(choice.needs),cores:0,reputation:0,done:false,ready:true};
+    const cores = choice.cores, gain = index+1;
+    const done = completed.includes(id);
     const missing = choice.needs.find(part => countItem(game.inventory,part.itemId) < part.count);
     let reason: string | undefined;
     if (done) reason = '今日已交付。';
@@ -152,7 +166,7 @@ function dailyOrders(game: Stock): WorkshopOrder[] {
 export function getWorkshop(): WorkshopView {
   const game = stock();
   const {day,reputation,gathered} = game.trade;
-  return {day,reputation,gathered,recipes:recipes.map(def => quote(game,def)),orders:dailyOrders(game)};
+  return {day,reputation,gathered:playtest ? [] : gathered,recipes:recipes.map(def => quote(game,def)),orders:dailyOrders(game)};
 }
 
 export function craftItem(id:string,count=1,expectedOwned?:number):TradeResult {
@@ -165,6 +179,7 @@ export function craftItem(id:string,count=1,expectedOwned?:number):TradeResult {
   const offer = quote(game,def);
   if (count > offer.max) return fail(offer.reason ?? `当前最多能制作 ${offer.max} 份，请重新确认。`);
   const amount = def.count*count;
+  if (playtest) return practiceItem(game,def.itemId,amount,'试玩调制');
   game.inventory = addItem(spend(game.inventory,def.needs,count),def.itemId,amount);
   game.cores -= offer.fee*count;
   return commit(game,`制成${name(def.itemId)} ×${amount}。`);
@@ -175,6 +190,7 @@ export function fulfillOrder(id:string):TradeResult {
   const order = dailyOrders(game).find(row => row.id === id);
   if (!order) return fail('订单已更换，请查看今天的委托。');
   if (!order.ready) return fail(order.reason ?? '订单尚未备齐。');
+  if (playtest) return {ok:true,message:`已试交「${order.title}」，可重复体验。`};
   game.inventory = spend(game.inventory,order.needs);
   game.trade.completed.push(id);
   game.trade.reputation += order.reputation;
@@ -188,6 +204,7 @@ export function gatherHerb(siteId:string):TradeResult {
   const site = FORAGE_SITES.find(row => row.id === siteId);
   if (!site || !Number.isSafeInteger(site.count) || site.count < 1) return fail('找不到这处采集点。');
   const game = stock();
+  if (playtest) return practiceItem(game,site.itemId,site.count,`在${site.place}采得`);
   if (game.trade.gathered.includes(site.id)) return fail('这里今天已采过，明天再来吧。');
   const shortfall = countItem(game.inventory,site.itemId) + site.count - ITEM_STACK_MAX;
   if (shortfall > 0) {

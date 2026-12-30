@@ -160,8 +160,13 @@ globalThis.Worker=class {
     workers.push(this);
   }
   postMessage(value,transfer){
-    assert.equal(transfer,undefined);
-    assert.equal(value.data,input.data);
+    if(value.data===input.data) assert.equal(transfer,undefined);
+    else {
+      const message=structuredClone(value,{transfer});
+      this.bytes=message.data.buffer.byteLength;
+      this.transferred=value.data.byteLength===0;
+      this.matched=message.data.every((v,i)=>v===input.data[i]);
+    }
     if(mode==='post-error')throw new Error('Cannot clone');
   }
   terminate(){assert(!this.stopped);this.stopped=true;stopped++;}
@@ -218,6 +223,28 @@ assert.equal(input.data.byteLength,512*512*4);
 await copy({isConnected:false},{...input,water:2});
 cancel();clean();assert.equal(cached.width,0);assert.equal(cached.height,0);
 
+// terrainPigments() returns a fresh 512² RGBA view into the same packed
+// archive on each call. Neither the live world nor its other grids may move.
+const atlas=new Uint8Array(8+input.data.byteLength*2);
+atlas.set(input.data,8);
+const archive=(offset=8)=>({...input,data:new Uint8Array(atlas.buffer,offset,input.data.length)});
+const beforeArchive=workers.length;
+const archived=prepare(archive());
+const transport=workers.at(-1);
+for(let i=0;i<32;i++) assert.equal(prepare(archive()),archived,'reuse an equivalent terrain view');
+assert.equal(workers.length,beforeArchive+1);
+assert.equal(transport.bytes,input.data.byteLength);
+assert(transport.transferred&&transport.matched);
+assert.equal(atlas.byteLength,8+input.data.byteLength*2);
+deliver();await drain();
+const shared=await archived;
+assert.equal(prepare(archive()),archived);
+assert.equal(shared.stamps,52);
+const shifted=prepare(archive(12));
+assert.notEqual(shifted,archived,'a changed byte offset is a new terrain');
+assert.equal(shared.width,0);
+cancel();await assert.rejects(shifted,{name:'AbortError'});clean();
+
 const partial=prepare();
 deliver();await flush();frame();
 const midway=canvases.at(-1);
@@ -234,9 +261,13 @@ const held=await late;
 assert.equal(held.rows,H);assert.equal(held.stamps,0);
 const mirror=document.createElement('canvas');
 mirror.isConnected=true;
-await copy(mirror);
+await Promise.all(Array.from({length:12},()=>copy(mirror)));
 assert.equal(mirror.dataset.painted,'true');
-assert.equal(mirror.stamps,1);
+assert.equal(mirror.stamps,1,'repeat visits to one canvas copy its base once');
+const closed=document.createElement('canvas');
+closed.isConnected=true;
+await copy(closed);
+closed.isConnected=false;
 for(const decode of decodes)decode();
 await flush();frame();
 const during=document.createElement('canvas');
@@ -245,6 +276,10 @@ const copied=copy(during);
 await drain();await copied;
 assert.equal(held.rows,H);assert.equal(held.stamps,52);
 assert.equal(mirror.stamps,53,'one terrain copy and all deferred stamps');
+assert.equal(closed.stamps,1,'no stamps on a closed atlas');
+closed.isConnected=true;
+await copy(closed);
+assert.equal(closed.stamps,2,'reopening a detached atlas picks up the completed art');
 assert.equal(during.stamps,1,'a copy during stamping must wait for the full layer');
 assert.equal(prepare(),late);
 cancel();clean();
@@ -281,4 +316,36 @@ assert.deepEqual([alternate.pixels,alternate.strokes],expected);
 assert.equal(alternate.depth,0);
 assert.equal(alternate.rows,H);
 cancel();clean();
-console.log('chart cache, cancellation, late sheets, errors and fallback OK',{stopped,removed,frames:frames.size,timers:timers.size});
+// Run the real module worker without an OffscreenCanvas, as on WebKit.
+for (const capability of ['absent','no-context','throws']) {
+  if (capability==='absent') delete globalThis.OffscreenCanvas;
+  else globalThis.OffscreenCanvas=class {
+    getContext() {if(capability==='throws')throw new Error('No canvas');return null;}
+  };
+  let pass;
+  self.postMessage=(payload,{transfer})=>{
+    assert.equal(transfer.length,Math.ceil(H/CHART_BAND_ROWS)+1);
+    pass=structuredClone(payload,{transfer});
+    assert(transfer.every(buffer=>buffer.byteLength===0));
+  };
+  self.onmessage({data:input});
+  while(turns.length) turns.shift()();
+  assert.equal(openPorts,0);
+  assert.equal(pass.bands.reduce((bytes,b)=>bytes+b.byteLength,0),4*W*H);
+  assert.equal(pass.texture.length,512*512);
+  const before=workers.length;
+  const pending=prepare();
+  assert.equal(workers.length,before+1);
+  deliver(pass);await flush();
+  for(let i=0;i<40 && pass.bands.length && frames.size;i++) {frame();await flush();}
+  assert.equal(pass.bands.length,0,'drop transferred terrain while still inking');
+  assert(frames.size>0,'paths still in progress');
+  await drain();
+  const ink=(await pending).probe.report();
+  assert.deepEqual([ink.pixels,ink.strokes],expected,capability);
+  assert.equal(ink.depth,0);
+  assert.equal(ink.rows,H);
+  assert.equal(ink.sites,52);
+  cancel();clean();
+}
+console.log('chart cache, cancellation, late sheets, canvas-free workers and fallback OK',{stopped,removed,frames:frames.size,timers:timers.size});

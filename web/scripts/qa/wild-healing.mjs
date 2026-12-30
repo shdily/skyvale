@@ -24,7 +24,10 @@ const { beginWorldBattle, playWorldTurn, spawnWildFoe, worldSkillUnavailable, fo
   = await import('../../src/world/combat/worldBattle.ts');
 const { forecastWorldAction } = await import('../../src/world/combat/worldForecast.ts');
 const { prepareRosterFighter } = await import('../../src/world/rpg/rosterFighter.ts');
-const { EXPANDED_SPECIES, movesOf, moveDefById } = await import('../../src/world/rpg/petStats.ts');
+const { EXPANDED_SPECIES, movesOf, moveDefById, stageOf } = await import('../../src/world/rpg/petStats.ts');
+const { wildMatch } = await import('../../src/world/combat/actionMatches.ts');
+const { ActionEngine } = await import('../../src/world/combat/actionEngine.ts');
+const { playerMoves } = await import('../../src/world/combat/actionMoves.ts');
 const { rollEncounter } = await import('../../src/world/rpg/wildEncounter.ts');
 const { encounterSeed } = await import('../../src/world/rpg/sectorRegions.ts');
 const { newPet } = await import('../../src/world/rpg/petBreeding.ts');
@@ -53,6 +56,64 @@ function resolve(state, skill) {
   return { next, own: beats.find(beat => beat.skill), reply: beats.find(beat => beat.source === 'foe' && !beat.statusTick) };
 }
 
+// WorldPage plays wildMatch, while saved turn-based battles retain 25/35%.
+// The album shows the ordinary percentage in the note and derives a signature's
+// percentage from the species (not the roster UID). Exercise both lookups.
+function liveHeal(species, move, skill) {
+  const special = skill === 'signature';
+  const amount = special ? 18 + stageOf(species.id) : 15;
+  const preview = playerMoves({ ...species, speciesId: species.id }).find(m => m.id === skill);
+  assert.equal(preview.restore, amount / 100);
+  if (!special) assert.match(move.note, /恢复体力上限的 15%/);
+  for (const [hp, charge, cancel] of [[20, 1], [98, 1], [100, 1], [20, 0], [20, 1, true]]) {
+    const start = duel(species.id, 'fluff-sparrow', hp);
+    start.team[0].charge = charge;
+    const events = [];
+    const engine = new ActionEngine(wildMatch(start), event => {
+      if (event.side === 'player' && event.kind === 'heal') events.push(event.value);
+    });
+    const pet = engine.state.player.team[0];
+    const index = pet.skills.findIndex(m => m.id === skill);
+    assert.deepEqual(pet.skills[index], preview);
+    assert.equal(preview.shape, 'heal');
+    assert.equal(preview.cost ?? 0, special ? 0 : 18);
+    const command = { kind: 'skill', index };
+    const accepted = hp < 100 && (special || charge > 0);
+    assert.equal(engine.command(command), accepted);
+    if (cancel) assert.ok(engine.command({ kind: 'dodge' }));
+    engine.advance(.30);
+    assert.equal(pet.hp, hp);
+    engine.advance(.40);
+    const healed = accepted && !cancel ? Math.min(amount, 100 - hp) : 0;
+    assert.deepEqual(events, healed ? [healed] : []);
+    assert.equal(pet.hp, hp + healed);
+    assert.equal(pet.energy, charge * 25 - (accepted && !special ? 18 : 0));
+    assert.equal(engine.state.foe.team[0].hp, 100);
+    assert.equal(pet.cooldowns[index] > 0, accepted);
+    assert.equal(engine.command(command), false);
+  }
+}
+
+// Single-heal wild opponents, one ordinary and one signature. With no incoming
+// damage, 36% triggers exactly once. At 20% a second cast must wait for cooldown.
+for (const opponent of ['gale-falcon', 'sprout-fawn']) {
+  for (const [hp, casts] of [[37, 0], [36, 1], [20, 2]]) {
+    const start = duel('fluff-sparrow', opponent, 100, hp);
+    start.team[0].hp = start.team[0].max = 1000;
+    const times = [];
+    const engine = new ActionEngine(wildMatch(start), event => {
+      if (event.side !== 'foe' || event.kind !== 'heal') return;
+      assert.equal(event.value, 7);
+      times.push(engine.state.time);
+    });
+    engine.advance(23);
+    assert.equal(engine.result(), null);
+    assert.equal(times.length, casts, opponent + ' at ' + hp);
+    if (casts === 2) assert.ok(times[1] - times[0] >= 13 - 1e-8);
+    assert.equal(engine.state.foe.team[0].hp, hp + 7 * casts);
+  }
+}
+
 const newCounts = () => ({ healers: 0, signatures: 0, support: 0, regular: 0 });
 const original = newCounts(), regional = newCounts();
 for (const species of EXPANDED_SPECIES) {
@@ -75,7 +136,7 @@ for (const species of EXPANDED_SPECIES) {
     const first = resolve(state, 'shelter');
     assert.equal(first.reply.cast, expected.name);
     assert.equal(first.reply.damage, 0);
-    assert.equal(first.next.foe.hp, 50 + Number(/(\d+)%/.exec(expected.note)[1]));
+    assert.equal(first.next.foe.hp, 50 + (expected.id === species.signature ? 35 : 25));
     assert.equal(first.next.foe.healsLeft, 0);
     const wounded = { ...first.next, foe: { ...first.next.foe, hp: 20 } };
     const second = resolve(wounded, 'shelter');
@@ -106,13 +167,14 @@ for (const species of EXPANDED_SPECIES) {
   for (const move of heals) {
     const special = move.id === species.signature;
     const skill = special ? 'signature' : move.id;
+    liveHeal(species, move, skill);
     if (special) count.signatures++;
     else count.regular++;
     const sample = structuredClone(own);
     sample.foe.afflictions = [{ status: 'sleep', turns: 5 }];
     sample.team[0].afflictions = [{ status: 'silence', turns: 2 }];
     assert.equal(worldSkillUnavailable(sample, skill), undefined);
-    const amount = Number(/(\d+)%/.exec(move.note)[1]);
+    const amount = special ? 35 : 25;
     const first = resolve(sample, skill);
     assert.equal(first.own.cast, move.name);
     assert.equal(first.own.damage, 0);
@@ -192,7 +254,7 @@ const disrupted = resolve(duel('fluff-sparrow', 'dew-snail'), 'pulse');
 assert.equal(disrupted.reply.damage, 0);
 assert.equal(disrupted.reply.status, 'freeze');
 assert.ok(disrupted.next.team[0].afflictions.some(item => item.status === 'freeze'));
-console.log('PASS wild healing, intent, interference, limits, PP, HP, legacy and forecast parity', count);
+console.log('PASS wild healing, live casts, interrupts, cooldowns, intent, PP, HP, legacy and forecast parity', count);
 
 // Reproduce the captured starter and the next natural encounter. No RNG
 // overrides, date changes, game state or browser session are needed.

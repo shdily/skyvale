@@ -4,7 +4,8 @@ import { playtest } from '@/app/playtest';
 import { toast } from '@/app/toast';
 import { refreshGameState, type GameSnapshot } from '@/app/gameState';
 import {
-  SHOP_CURRENCY_LABEL, buyItem, listFullStacks, listSellable, listShop, sellFromFullStack, sellItem,
+  PLAYTEST_REFILL, SHOP_CURRENCY_LABEL, buyItem, listFullStacks, listSellable, listShop,
+  refillPlaytestSupplies, sellFromFullStack, sellItem, supplyRoom,
 } from '../state/inventory';
 import { countItem, ITEMS, ITEM_STACK_MAX, ITEM_TYPE_LABELS, type ItemEntry, type ItemId } from '../state/items';
 import { craftItem, fulfillOrder, getWorkshop } from '../state/workshop';
@@ -20,8 +21,8 @@ export interface ShopPanelProps {
 }
 
 const sections = {
-  buy: { name: '买入', heading: '行旅市集' },
-  sell: { name: '出售', heading: '行囊回收' },
+  buy: { name: playtest ? '领取' : '买入', heading: '行旅市集' },
+  sell: { name: playtest ? '移出' : '出售', heading: '行囊回收' },
   craft: { name: '药剂台', heading: '杜衡的药剂台' },
   orders: { name: '委托单', heading: '市集委托' },
 } as const;
@@ -53,7 +54,7 @@ function readCounter(game: GameSnapshot) {
   const stacks = listFullStacks();
   const workshop = getWorkshop();
   const buy: Entry[] = shops.flatMap(({ shop, listings }) => listings.map(({ item, price, owned }): Entry => {
-    const room = ITEM_STACK_MAX - owned;
+    const room = playtest ? Math.max(1, supplyRoom(owned)) : ITEM_STACK_MAX - owned;
     const limit = price && !playtest ? Math.floor(game.cores / price) : room;
     return { mode: 'buy', key: shop.id + '/' + item.id, shopId: shop.id, item, owned,
       price: playtest ? 0 : price, max: Math.min(room, limit),
@@ -65,12 +66,13 @@ function readCounter(game: GameSnapshot) {
   const craft: Entry[] = workshop.recipes.map(recipe => {
     const id = recipe.itemId;
     const owned = countItem(game.inventory, id);
-    const blocked = workshop.reputation < recipe.reputation ? `需声望 ${recipe.reputation}`
+    const blocked = playtest ? undefined : workshop.reputation < recipe.reputation ? `需声望 ${recipe.reputation}`
       : owned + recipe.count > ITEM_STACK_MAX ? '行囊空间不足'
       : recipe.needs.some(need => countItem(game.inventory, need.itemId) < need.count) ? '材料不足'
       : game.cores < recipe.fee ? '碎片不足' : recipe.max < 1 ? '材料不足' : undefined;
     return { mode: 'craft', key: 'craft/' + recipe.id, item: { id, ...ITEMS[id] }, owned,
-      price: recipe.fee, max: recipe.max, blocked, recipe };
+      price: recipe.fee, max: playtest ? Math.max(1, Math.floor(supplyRoom(owned) / recipe.count)) : recipe.max,
+      blocked, recipe };
   });
   const orders: Entry[] = workshop.orders.map(order => {
     const id = order.needs[0].itemId;
@@ -91,7 +93,7 @@ function EntryButton({ row, active, onSelect }: {
     <span className="mr-line">
       <strong>{label}</strong>
       {row.mode === 'orders' ? <small>{row.order.resident} · {row.blocked ?? '可交付'}</small>
-        : row.mode === 'craft' ? <small>{row.blocked ?? `可调制 ${row.max} 份`}</small>
+        : row.mode === 'craft' ? <small>{playtest ? '免材料调制' : row.blocked ?? `可调制 ${row.max} 份`}</small>
         : <small>{row.blocked ?? `持有 ${row.owned}`}</small>}
     </span>
     {row.mode === 'orders' && row.order.done ? <MarketMark name="tick" />
@@ -127,7 +129,8 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
   const stale = selected && selection?.owned !== undefined && selected.owned !== selection.owned;
   const amount = Math.max(1, Math.min(quantity, row?.max ?? 1));
   const total = (row?.price ?? 0) * amount;
-  const ownedAfter = row && row.owned + amount * (row.mode === 'craft' ? row.recipe.count : row.mode === 'sell' ? -1 : 1);
+  const stocked = playtest && (row?.mode === 'buy' || row?.mode === 'craft') && supplyRoom(row.owned) === 0;
+  const ownedAfter = row && row.owned + (stocked ? 0 : amount * (row.mode === 'craft' ? row.recipe.count : row.mode === 'sell' ? -1 : 1));
   const sourceShop = row?.mode === 'buy' ? shops.find(({ shop }) => shop.id === row.shopId)?.shop : undefined;
   const canTrade = row && row.max > 0 && !row.blocked;
   const status = row?.mode === 'orders' ? row.order.done ? '已交付' : '交付'
@@ -225,9 +228,14 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
     const expectedOwned = selection?.key === row.key ? selection.owned ?? row.owned : row.owned;
     if (row.mode === 'buy') {
       const result = buyItem(row.shopId, row.item.id, amount, expectedOwned);
-      const message = playtest ? `试玩领取「${name}」×${amount}`
+      const message = playtest ? result.received ? `试玩领取「${name}」×${result.received}` : `「${name}」库存充足，未增加数量。`
         : `购入「${name}」×${amount}，花费${SHOP_CURRENCY_LABEL} ×${total}`;
       finish(result.ok, result.ok ? message : result.reason ?? '购买失败');
+      return;
+    }
+    if (playtest && (row.mode === 'craft' || row.mode === 'orders')) {
+      const result = row.mode === 'craft' ? craftItem(row.recipe.id, amount, expectedOwned) : fulfillOrder(row.order.id);
+      finish(result.ok, result.message);
       return;
     }
     if (!review || !readyToConfirm) {
@@ -268,8 +276,8 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
       eyebrow={<span className="mr-hero">
         <strong>{sections[mode].heading}</strong>
         <span className="mr-wallet">
-          <span>{playtest ? '试玩免工费与货款' : <><MarketMark name="gem" />{SHOP_CURRENCY_LABEL} <b>{game.cores}</b></>}</span>
-          <span><MarketMark name="fame" />声望 <b>{workshop.reputation}</b></span>
+          <span>{playtest ? '自由试玩 · 免费补给' : <><MarketMark name="gem" />{SHOP_CURRENCY_LABEL} <b>{game.cores}</b></>}</span>
+          {!playtest && <span><MarketMark name="fame" />声望 <b>{workshop.reputation}</b></span>}
         </span>
       </span>}>
       <div className="merchant" data-mode={mode} data-preview={Boolean(peek && selected)}
@@ -297,12 +305,26 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
                 {shop.npcName.split(' · ')[0]}
               </button>)}
             </div> : <div className="mr-guide">
-              {mode === 'orders' ? <><strong>今日委托 · {completed} / {workshop.orders.length}</strong><span>每日更新</span></>
-                : mode === 'craft' ? <><strong>配方 · {entries.length}</strong><span>交付委托可解锁新配方</span></>
-                : <><strong>可出售 · {entries.length}</strong><span>{playtest ? '试玩移出不返还碎片' : '稀有物品已保护'}</span></>}
+              {mode === 'orders' ? playtest ? <><strong>试玩委托</strong><span>不限次数，不消耗物品</span></>
+                : <><strong>今日委托 · {completed} / {workshop.orders.length}</strong><span>每日更新</span></>
+                : mode === 'craft' ? <><strong>配方 · {entries.length}</strong><span>{playtest ? '全部开放，免材料和工费' : '交付委托可解锁新配方'}</span></>
+                : <><strong>{playtest ? '可移出' : '可出售'} · {entries.length}</strong><span>{playtest ? '试玩移出不返还碎片' : '稀有物品已保护'}</span></>}
             </div>}
 
             <div ref={shelf} className="mr-shelf">
+              {playtest && mode === 'buy' && <div className="mr-grid">
+                <button type="button" className="mr-entry" data-kind="evolution" onClick={() => {
+                  const result = refillPlaytestSupplies();
+                  finish(result.ok, result.message);
+                }}>
+                  <span className="mr-mini"><ItemArt id="sky-plume" size={50} /></span>
+                  <span className="mr-line">
+                    <strong>一键补给 · 每种补至 {PLAYTEST_REFILL} 件</strong>
+                    <small>含进化道具、星尘和技能碎片</small>
+                  </span>
+                  <MarketMark name="buy" />
+                </button>
+              </div>}
               {stacks.length > 0 && (mode === 'buy' || mode === 'sell') &&
                 <StockRelief stacks={stacks} offer={offer} confirm={confirmRelief} choose={next => {
                   if (!next) return cancel();
@@ -321,7 +343,7 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
                 : entries.length ? <div className="mr-grid">
                   {entries.map(entry => <EntryButton key={entry.key} row={entry} active={entry === row} onSelect={openEntry} />)}
                 </div>
-                : <div className="mr-empty"><MarketMark name="sell" /><strong>行囊里暂无可出售的物品</strong>
+                : <div className="mr-empty"><MarketMark name="sell" /><strong>{playtest ? '暂无可移出的物品' : '行囊里暂无可出售的物品'}</strong>
                   <p>稀有道具会自动保留。装满 {ITEM_STACK_MAX} 件后，可在整理行囊中腾出空位。</p>
                   <button type="button" onClick={() => switchTo('buy')}>去市集看看</button>
                 </div>}
@@ -351,7 +373,7 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
               {row.mode === 'orders' && row.order.done &&
                 <p className="mr-stamped"><MarketMark name="tick" />已收取酬谢</p>}
               {needs && !(row.mode === 'orders' && row.order.done) && <div className="mr-list">
-                <div><strong>{row.mode === 'orders' ? '交付清单' : row.mode === 'craft' ? `预计产出 ${amount * row.recipe.count} 件` : '配方'}</strong><span>持有 / 所需</span></div>
+                <div><strong>{row.mode === 'orders' ? '交付清单' : stocked ? '调制演示' : row.mode === 'craft' ? `预计产出 ${amount * row.recipe.count} 件` : '配方'}</strong><span>{playtest ? '试玩免消耗' : '持有 / 所需'}</span></div>
                 <Materials inventory={game.inventory} needs={needs} quantity={amount} source={source}
                   findMaterial={onFindMaterial} />
               </div>}
@@ -363,7 +385,8 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
                 {notice.ok && <MarketMark name="tick" />}{notice.message}</p>}
               {stale ? <button type="button" className="mr-primary" onClick={cancel}>持有数量已变化，重新查看</button>
                 : <>
-                  {canTrade && !readyToConfirm && row.mode !== 'orders' &&
+                  {stocked && <p className="mr-notice" data-ok>库存充足，试玩不再增加数量。</p>}
+                  {canTrade && !stocked && !readyToConfirm && row.mode !== 'orders' &&
                     <BatchPicker value={amount} max={row.max} unit={row.mode === 'craft' ? '份' : '件'}
                       onChange={value => { setNotice(undefined); setOffer(undefined); setQuantity(value); }} />}
                   {reason && <p className="mr-reason">{reason}</p>}
@@ -373,7 +396,7 @@ export function ShopPanel({ game, onClose, initialShopId, onFindMaterial }: Shop
                       : `${sellVerb}「${name}」${amount} 件后还剩 ${ownedAfter} 件，无法撤销。`}
                   </p>}
                   <div className="mr-ledger">
-                    <span>{row.mode === 'orders' ? `声望 +${row.order.reputation}`
+                    <span>{row.mode === 'orders' ? playtest ? '可重复交付' : `声望 +${row.order.reputation}`
                       : canTrade ? `持有 ${row.owned} → ${ownedAfter}` : `持有 ${row.owned}`}</span>
                     <strong>{row.mode === 'craft' ? '工费' : row.mode === 'orders' ? '酬金' : row.mode === 'sell' ? '收入' : '合计'}
                       <Price value={total} /></strong>

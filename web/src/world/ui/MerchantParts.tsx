@@ -39,7 +39,7 @@ export function StockRelief({ stacks, offer, choose, confirm }: {
   const verb = playtest ? '移出' : '卖出';
   return <section className="mr-relief ec-section" aria-label="整理行囊">
     <header><strong>整理行囊</strong><span>已满 {stacks.length} 种</span></header>
-    <p>腾出空位后可再领奖。穿环奖励需要重新飞完航线。</p>
+    <p>{playtest ? '试玩可按需整理，移出物品不会获得碎片。' : '腾出空位后可再领奖。穿环奖励需要重新飞完航线。'}</p>
     {stacks.map(({ item, unitPrice }) => {
       const count = offer?.id === item.id ? offer.count : undefined;
       const rare = isProtectedItem(item.id);
@@ -93,11 +93,12 @@ export function Materials({ inventory, needs, quantity, source, findMaterial }: 
       const have = countItem(inventory, itemId);
       const need = count * quantity;
       const route = source(itemId);
-      return <li key={itemId} data-short={have < need}>
+      return <li key={itemId} data-short={!playtest && have < need}>
         <ItemArt id={itemId} size={33} />
         <span>{item.name}</span>
-        <strong aria-label={`持有 ${have}，需要 ${need}`}>{have} / {need}
-          {have < need && <small>缺 {need - have}</small>}</strong>
+        {playtest ? <strong aria-label={`配方用量 ${need}，试玩免消耗`}>×{need}</strong>
+          : <strong aria-label={`持有 ${have}，需要 ${need}`}>{have} / {need}
+            {have < need && <small>缺 {need - have}</small>}</strong>}
         {findMaterial && item.type === 'material' && route?.verb !== '寻材' &&
           <button type="button" aria-label={'寻材' + item.name} title={'寻材' + item.name}
             onClick={() => findMaterial(itemId)}><MarketMark name="compass" /><span>寻材</span></button>}

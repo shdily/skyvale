@@ -37,9 +37,9 @@ export function actionDecision(s) {
   const dx=foe.x-p.x,dz=foe.z-p.z,range=Math.max(.01,Math.hypot(dx,dz));
   const x=dx/range,z=dz/range;
   const eta=warning(s);
-  const nearEdge=Math.hypot(p.x,p.z)>8;
-  // Circle across the line of fire. Turn inward near the arena boundary.
-  const side=nearEdge && z*p.x-x*p.z>0?-1:1;
+  // Circle across the line of fire, keeping the encounter site in view
+  // on longer chases. The terrain has no artificial circular boundary.
+  const side=Math.hypot(p.x,p.z)>8 && z*p.x-x*p.z>0?-1:1;
   const close=Math.max(-.9,Math.min(1,(range-3.4)*.57));
   const across=range>6 ? .32 : .76;
   const direction=vector(close*x+side*z*across,close*z-side*x*across);
@@ -153,7 +153,7 @@ export async function readAction(page) {
     });
     const d=dialog.dataset;
     return {mode:d.mode,status:d.status,view:d.view,seconds:Number(d.seconds),active:Number(d.active),target:Number(d.target),
-      activeId:d.activeId,targetId:d.targetId,
+      activeId:d.activeId,targetId:d.targetId,frame:window.__worldPerf.actionFrame,
       match:{mode:s.match.mode},time:s.time,player:side(s.player),foe:side(s.foe),bolts:s.bolts,dodgeCd:s.dodgeCd,
       swapCd:s.swapCd,itemCd:s.itemCd,bestCombo:s.bestCombo,perfect:s.perfect,damage:s.damage,result:s.result};
   },actionPanel);
@@ -273,7 +273,16 @@ export async function playAction(page,{mode='field',enemyId,touch=false,timeout=
       track(row,s);
       if(s.result)break;
       assert.equal(s.status,'live','Unexpected pause in combat');
-      await controlsForPage.input(decide(s));
+      const choice=decide(s);
+      const {right,forward}=s.frame;
+      // The planner uses field coordinates. Physical keys and the joystick
+      // are relative to the moving camera and must rotate with the view.
+      const {x,z}=choice.direction;
+      const sx=x*right.x+z*right.z, sz=-x*forward.x-z*forward.z;
+      const threshold=touch?0:.4142*Math.max(Math.abs(sx),Math.abs(sz));
+      await controlsForPage.input({...choice,direction:{
+        x:Math.abs(sx)<threshold?0:sx,z:Math.abs(sz)<threshold?0:sz,
+      }});
     }
   } finally {await controlsForPage.close();}
   assert(s?.result,'Arena timeout against '+(enemyId??mode));

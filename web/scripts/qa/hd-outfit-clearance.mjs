@@ -62,7 +62,7 @@ const stubs = new Map([
   ['../render/painterly/figure',"import {MeshLambertMaterial} from 'three';export const figurePaint=(color,_,o)=>new MeshLambertMaterial({color,...o});"],
   ['../render/pbrMaterials',"import {Texture} from 'three';export const getGroundContactAoTexture=()=>new Texture();"],
   ['@/world/graph/worldContent','export const WORLD_ISLANDS=[];'],
-  ['../render/lodgeSites','export function guideLodgeCompanion(){}'],
+  ['../render/lodgeSites','export function guideLodgeCompanion(){} export function nearLodge(){}'],
   ['../render/painterly/worldUniforms','export const sampleWorldWind=v=>v.set(globalThis.clearanceWind[0],0,globalThis.clearanceWind[1]);'],
   ['./coarseFoundation','export default class Coarse {constructor(){throw Error("HD asset missing");}}'],
   ['./coarseStarterPortrait','export function starterPortrait(){throw Error("unexpected portrait");}'],

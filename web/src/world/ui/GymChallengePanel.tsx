@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { recordBattleLoss, useGameState } from '@/app/gameState';
+import { playtest } from '@/app/playtest';
 import { badgeDamageBonusByBattleElement } from '../rpg/badgeSystem';
 import {
   beginGymChallenge, claimGymVictory, confirmGymBattle, gymProgressViews, ownedBadgeList,
@@ -128,7 +129,7 @@ export function GymChallengePanel({ onClose, onAction }: GymChallengePanelProps)
           <SummitIllustration />
           <div className="gym-panel__caption">
             <h2>星曜试炼庭</h2>
-            <p>徽章收集 {badgeCount}/{views.length} · 按顺序解锁八座星曜试炼庭</p>
+            <p>徽章收集 {badgeCount}/{views.length} · {playtest ? '自由选择任意试炼庭' : '按顺序解锁八座星曜试炼庭'}</p>
             <span className="gym-panel__constellation" aria-hidden="true">
               {views.map(({ gym, owned }) => <i key={gym.id} data-earned={owned || undefined} />)}
             </span>
@@ -154,7 +155,7 @@ export function GymChallengePanel({ onClose, onAction }: GymChallengePanelProps)
                 <p className="gym-card__rule">{ruleForGym(gym.id).label} · {ruleForGym(gym.id).desc}</p>
                 <footer>
                   <span className="gym-card__req">
-                    需要 {prerequisites.requiredBadges} 枚徽章 · LV.{prerequisites.requiredLevel}
+                    {playtest ? '自由挑战' : <>需要 {prerequisites.requiredBadges} 枚徽章 · LV.{prerequisites.requiredLevel}</>}
                   </span>
                   {record && record.clears > 0 && (
                     <span className="gym-card__record">

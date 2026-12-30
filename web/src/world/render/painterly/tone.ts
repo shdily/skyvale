@@ -10,6 +10,7 @@ import { createFilteredLight } from './filteredLight';
 import { filmOutput, screenVertex } from './lightKernels';
 import { worldUniforms } from './worldUniforms';
 import { updateOutdoorMatrices } from './outdoorMatrices';
+import { roamingCoat } from '../roamingCoat';
 
 export function createPainterlyOutput(
   renderer: THREE.WebGLRenderer,
@@ -72,6 +73,7 @@ export function createPainterlyOutput(
     uBloom: { value: new THREE.Vector2() },
     uGlow: { value: true },
     uVibrance: { value: 1 },
+    uCourtDay: { value: 0 },
   };
   const flat = new THREE.Camera();
   const geometry = new THREE.PlaneGeometry(2,2);
@@ -89,6 +91,10 @@ export function createPainterlyOutput(
   stage.add(quad);
   const uploads = new VertexWarmup(renderer);
   const pipelines = new PipelineWarmup(renderer, world, camera, target, nativeContours);
+  // Three releases a program with its last material. Roaming animals
+  // unload between habitats, so hold one empty, never-drawn skin for the
+  // shared coat shader. It retains no creature geometry or skeleton.
+  const coatOwner = new THREE.SkinnedMesh(new THREE.BufferGeometry(),roamingCoat());
   const shadowVariants: THREE.MeshDepthMaterial[] = [];
   const districtOwners = new Map<THREE.Material, THREE.Material>();
   let flightPaint: THREE.MeshBasicMaterial | undefined;
@@ -102,6 +108,7 @@ export function createPainterlyOutput(
     },
     setLesson(view?: typeof lesson) { lesson = view; },
     set glowEnabled(enabled: boolean) { uniforms.uGlow.value = enabled; },
+    setCourtDay(amount:number) { uniforms.uCourtDay.value = THREE.MathUtils.clamp(amount,0,1); },
     setVibrance(amount:number) { uniforms.uVibrance.value = THREE.MathUtils.clamp(amount,0,1.5); },
     setSun(direction: THREE.Vector3, layers: THREE.Vector4, moonlight=0) {
       sun.copy(direction).normalize();
@@ -218,7 +225,8 @@ export function createPainterlyOutput(
         yield* compilePages(renderer, camera, world, target, world, (node,visible) => {
           queueVertices(node,visible);
           textures.collect(node);
-        });
+        },coatOwner);
+        yield* queueVertices.finish();
         yield* filters.prepareProgramSteps();
         yield* compilePages(renderer, flat, stage, null);
         yield* textures.prepare(renderer);
@@ -227,14 +235,51 @@ export function createPainterlyOutput(
         pipelines.start(shadowVariants,queueVertices.bindings);
         handedOff = true;
       } finally {
+        queueVertices.cancel();
         if (!handedOff) queueVertices.bindings.clear();
       }
+    },
+    *preparePresentation(): Generator<'more' | 'wait', void> {
+      if (!nativeContours || lesson || renderer.xr.isPresenting || !gl.fenceSync ||
+          !gl.clientWaitSync || !gl.deleteSync || gl.isContextLost()) return;
+      const deadline = performance.now()+450;
+      uniforms.uSolarClip.value.set(camera.near,camera.far);
+      // On ANGLE and mobile drivers the last film pass has a different
+      // output format from the HDR passes. Exercise its real surface once
+      // under the loading view, restoring every renderer setting immediately.
+      for (const _ of filters.preparePixels()) {
+        if (gl.isContextLost() || performance.now() >= deadline) return;
+        yield 'more';
+      }
+      if (gl.isContextLost() || performance.now() >= deadline) return;
+      const prior=renderer.getRenderTarget(), clip=renderer.getScissor(new THREE.Vector4());
+      const clipped=renderer.getScissorTest();
+      try {
+        renderer.setRenderTarget(null);
+        renderer.setScissor(0,0,1,1);
+        renderer.setScissorTest(true);
+        renderer.render(stage,flat);
+      } finally {
+        renderer.setScissor(clip);
+        renderer.setScissorTest(clipped);
+        renderer.setRenderTarget(prior);
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+      if (!sync) return;
+      try {
+        gl.flush();
+        while (!gl.isContextLost() && performance.now() < deadline) {
+          if (gl.clientWaitSync(sync,0,0) !== gl.TIMEOUT_EXPIRED) break;
+          yield 'wait';
+        }
+      } finally { if (!gl.isContextLost()) gl.deleteSync(sync); }
     },
     preparePrograms() {
       const previous = renderer.getRenderTarget();
       try {
         renderer.setRenderTarget(target);
         renderer.compile(new WarmupMeshes(world), camera, world);
+        renderer.compile(coatOwner,camera,world);
         filters.preparePrograms();
         renderer.setRenderTarget(null);
         renderer.compile(stage, flat);
@@ -283,6 +328,8 @@ export function createPainterlyOutput(
       for (const paint of shadowVariants) paint.dispose();
       shadowMapProbe?.dispose();
       flightPaint?.dispose();
+      coatOwner.material.dispose();
+      coatOwner.geometry.dispose();
       for (const owner of districtOwners.values()) owner.dispose();
       districtOwners.clear();
       quad.geometry.dispose();

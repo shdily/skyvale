@@ -59,6 +59,14 @@ vec3 marketCourse(vec3 tint, vec2 site, vec2 pitch, vec2 sun,
   rock=mix(rock,vec3(.21,.266,.087),moss*bevel*.47*nick);
   return mix(base,rock,readable);
 }
+// Distance in metres to the cut between perpendicular arcs and to the
+// edge of each inlaid course. Stop the mitres at the wind rose's outer ring.
+float marketMitre(float run,float lane,float border,float outer) {
+  float diagonal=.70710678*(run-lane);
+  float stop=max(0.,3.91-.70710678*(run+lane));
+  float rails=min(abs(border-.12424242),abs(outer-.23207547));
+  return min(diagonal+stop,rails);
+}
 vec3 marketPavedGround(vec3 stone,vec2 town,float zoom,float wash,float key,
                        bool street,bool ext,inout vec3 spec,vec3 world) {
   vec2 sun=uSun.xz;
@@ -74,6 +82,7 @@ vec3 marketPavedGround(vec3 stone,vec2 town,float zoom,float wash,float key,
   vec2 pitch=vec2(.59,.334);
   vec3 base=stone;
   float trim=0.;
+  float joint=abs((street?lane:abs(town.y))-4.93);
   if(route&&lane<4.93) {
     // Three parallel arcs, coursed by hand, between darker edge setts.
     chart=axis.yx;
@@ -95,14 +104,15 @@ vec3 marketPavedGround(vec3 stone,vec2 town,float zoom,float wash,float key,
     float border=min(abs(lane-1.12),abs(lane-3.36));
     float outer=abs(lane-4.46);
     float band=min(border*.99,outer*.53);
+    joint=min(joint,marketMitre(abs(axis.x),lane,border,outer));
     if(band<.123) {
       float rail=outer<.24?4.46:(lane<2.?1.12:3.36);
       chart=vec2(axis.x,(lane-rail)*(outer<.24?.53:.99));
       pitch=vec2(.327,.246);
       chart.y+=.123;
       sun=ray*vec2(1.,sign(axis.y));
-      base=band>.092?vec3(.735,.506,.229):
-        (outer<.24?vec3(.115,.243,.271):vec3(.345,.35,.307));
+      vec3 slate=outer<.24?vec3(.115,.243,.271):vec3(.345,.35,.307);
+      base=mix(slate,vec3(.735,.506,.229),smoothstep(.088-.21*zoom,.096+.21*zoom,band));
       float med=abs(fract(axis.x/.654)-.5)*.654+outer*.86;
       trim=(1.-smoothstep(.092,.106+zoom,med))*(1.-smoothstep(.03,.12,zoom));
     }
@@ -115,6 +125,19 @@ vec3 marketPavedGround(vec3 stone,vec2 town,float zoom,float wash,float key,
   }
   vec3 color=marketCourse(base,chart,pitch,sun,zoom,.58*wash+.42*salt,verge,key);
   color=mix(color,vec3(.88,.56,.204),trim*.86);
+  // Use the same world-space sand on both sides of a change of course.
+  // A pale rubbed lip turns into a narrow shadow above the recessed fill.
+  if(joint<.11 && zoom<.13) {
+    float aa=max(.0015,.31*zoom);
+    float d=joint+.005*(.5-wash);
+    float sand=1.-smoothstep(.008-aa,.016+aa,d);
+    float recess=1.-smoothstep(.006,.031+aa,d);
+    float lip=1.-smoothstep(.022,.053+aa,d);
+    float detail=1.-smoothstep(.035,.13,zoom);
+    float relief=(.085+.075*key)*lip-.42*recess;
+    vec3 fill=mix(vec3(.113,.12,.119),vec3(.214,.177,.129),wash);
+    color=mix(color*(1.+detail*relief),fill,detail*sand);
+  }
   float damp=water*(.58+.42*smoothstep(.26,.73,salt));
   float wetLight=max(dot(reflect(normalize(world-cameraPosition),vec3(0.,1.,0.)),uSun),0.);
   spec+=damp*vec3(.082,.115,.139)*(.25+.53*salt+.93*pow(wetLight,16.)*key);

@@ -1,4 +1,4 @@
-import { VoyageIcon } from './VoyageIcon';
+import { CallIcon, VoyageIcon } from './VoyageIcon';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import type { Feedback } from './CompanionAbilityControls';
 import { Button } from '@/ui/components';
@@ -112,15 +112,20 @@ export function AdventureControls({
 
   useEffect(() => {
     const world = stickRef.current?.closest('.world');
-    let viewportWidth = window.innerWidth;
-    function onResize() {
+    // A freshly mounted stick must not force a second style/layout pass
+    // when the player closes the map. ResizeObserver has already measured
+    // the actual play surface, including an embedded or split-screen view.
+    let viewportWidth: number | undefined;
+    function onResize([entry]: ResizeObserverEntry[]) {
+      if (!entry) return;
+      const width = entry.contentRect.width;
       const active = pointer.current;
-      if (viewportWidth !== window.innerWidth) {
-        viewportWidth = window.innerWidth;
+      if (viewportWidth !== undefined && width !== viewportWidth) {
         releaseControls();
       } else if (active && stickRef.current) {
         active.radius = anchorStick(stickRef.current, active.baseX, active.baseY);
       }
+      viewportWidth = width;
     }
     function releaseControls() {
       releaseStick(true);
@@ -132,7 +137,8 @@ export function AdventureControls({
     const observer = new ResizeObserver(onResize);
     if (world) observer.observe(world);
     const stop = watchPlayInput(releaseControls, id => {
-      if (pointer.current?.id === id) releaseStick(true);
+      const active = pointer.current;
+      if (active && (active.id === id || !ownsPointer(active.element, active.id))) releaseStick(true);
     });
     return () => {
       observer.disconnect();
@@ -154,8 +160,8 @@ export function AdventureControls({
     // Leave the other fingers free to pan the camera or press an action.
     if (event.pointerType === 'touch') event.preventDefault();
     if (!capturePointer(stick, id)) return;
-    stick.dataset.active = 'true';
     const radius = anchorStick(stick, baseX, baseY);
+    stick.dataset.active = 'true';
     pointer.current = { id, element: stick, baseX, baseY, radius };
     // A town transition can clear the controller while sprint stays latched.
     sprint(running);
@@ -165,6 +171,7 @@ export function AdventureControls({
   function moveStick(event: PointerEvent<HTMLDivElement>) {
     const active = pointer.current;
     if (active?.id !== event.pointerId) return;
+    if (!ownsPointer(active.element, active.id)) return releaseStick(true);
     const { baseX, baseY, radius } = active;
     const dx = event.clientX - baseX;
     const dy = event.clientY - baseY;
@@ -178,9 +185,13 @@ export function AdventureControls({
   }
 
   function stop(event: PointerEvent<HTMLDivElement>) {
-    // Touch implicit capture may move from the zone to the visual stick.
-    if (event.type === 'lostpointercapture' && event.target !== stickRef.current) return;
-    if (event.pointerId === pointer.current?.id) releaseStick(event.type !== 'pointerup');
+    const active = pointer.current;
+    if (active?.id !== event.pointerId) return;
+    // Implicit capture may transfer from the zone, or an old loss may
+    // arrive after the same stick has already recaptured a recycled id.
+    if (event.type === 'lostpointercapture' &&
+        (event.target !== active.element || ownsPointer(active.element, active.id))) return;
+    releaseStick(event.type !== 'pointerup');
   }
 
   return (
@@ -203,7 +214,7 @@ export function AdventureControls({
         </button>
         {showInteract && <button type="button" className="adventure-controls__interact" {...interactAction}><VoyageIcon name="touch"/><span>互动</span></button>}
         <button type="button" className="adventure-controls__dodge" {...dodgeAction}><VoyageIcon name="evade"/><span>闪避</span></button>
-        {showStrike && <button type="button" className="adventure-controls__strike" disabled={strikeDisabled} {...strikeAction}><VoyageIcon name="call"/><span>出战</span></button>}
+        {showStrike && <button type="button" className="adventure-controls__strike" disabled={strikeDisabled} {...strikeAction}><CallIcon variant="strike"/><span>出战</span></button>}
         {jump && <button type="button" className="adventure-controls__jump" {...jumpAction}>
           <VoyageIcon name="jump"/><span>跳跃</span>
         </button>}

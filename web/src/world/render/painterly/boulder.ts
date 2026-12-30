@@ -18,14 +18,15 @@ const perm = new Uint8Array(512);
 }
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const grad = (h: number, x: number, y: number) => ((h & 1) ? -x : x) + ((h & 2) ? -y : y);
+const mix = (p: number, q: number, t: number) => p + (q - p) * t;
 /** Perlin noise, about -1..1. */
 function noise(x: number, y: number) {
-  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
-  x -= Math.floor(x); y -= Math.floor(y);
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const X = ix & 255, Y = iy & 255;
+  x -= ix; y -= iy;
   const u = fade(x), v = fade(y);
   const a = perm[X] + Y, b = perm[X + 1] + Y;
-  const l = (p: number, q: number, t: number) => p + (q - p) * t;
-  return l(l(grad(perm[a], x, y), grad(perm[b], x - 1, y), u), l(grad(perm[a + 1], x, y - 1), grad(perm[b + 1], x - 1, y - 1), u), v) * 1.4;
+  return mix(mix(grad(perm[a], x, y), grad(perm[b], x - 1, y), u), mix(grad(perm[a + 1], x, y - 1), grad(perm[b + 1], x - 1, y - 1), u), v) * 1.4;
 }
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -46,9 +47,12 @@ function* knead(g: THREE.BufferGeometry, amount = 0.02, grain = 1.6, seed = 1, d
   for (let k = 0; k < dents; k++) {
     yield;
     const j = Math.floor(rand() * p.count), r = press * (0.6 + 0.8 * rand());
+    const r2 = r * r;
     c.fromBufferAttribute(p, j); d.fromBufferAttribute(n, j);
     for (let i = 0; i < p.count; i++) {
-      const far = v.fromBufferAttribute(p, i).distanceTo(c);
+      const squared = v.fromBufferAttribute(p, i).distanceToSquared(c);
+      if (squared > r2) continue;
+      const far = Math.sqrt(squared);
       if (far < r) { const push = r * 0.2 * (1 - (far / r) ** 2) ** 2; p.setXYZ(i, v.x - d.x * push, v.y - d.y * push, v.z - d.z * push); }
     }
   }
@@ -59,39 +63,56 @@ function* knead(g: THREE.BufferGeometry, amount = 0.02, grain = 1.6, seed = 1, d
 
 const tones = ['#b4aea4', '#a8a298', '#c0b8aa', '#9c988f'];
 
+// The six courses and both end caps share a fixed topology. Give
+// each mesh a private index copy, so disposal and editing stay independent.
+function slabFaces(count: number, rows: number) {
+  const indices:number[] = [];
+  for (let row=1; row<rows; row++) {
+    for (let i=0; i<count; i++) {
+      const a = (row-1)*count+i, b = (row-1)*count+(i+1)%count;
+      indices.push(a,a+count,b, b,a+count,b+count);
+    }
+  }
+  const last = (rows-1)*count;
+  for (let i=1; i<count-1; i++) indices.push(0,i,i+1, last,last+i+1,last+i);
+  return new Uint16Array(indices);
+}
+let slabIndices: Uint16Array | undefined;
+const slabOutline = [
+  [-1,-.38],[-.67,-.91],[-.26,-1],[.14,-.82],[.71,-.87],[1,-.39],
+  [.89,.52],[.43,.92],[-.64,.79],[-.92,.37],
+];
+
 /** A truncated bed of shore rock. The two courses share the same fracture
  * planes, with a recessed softer seam and an overhanging upper lip. */
 export function createShoreSlab(radius: number, seed: number) {
   const rand = rng(seed);
-  const outline = [
-    [-1,-.38],[-.67,-.91],[-.26,-1],[.14,-.82],[.71,-.87],[1,-.39],
-    [.89,.52],[.43,.92],[-.64,.79],[-.92,.37],
-  ].map(([x,z]) => [x+.14*(rand()-.5),z+.17*(rand()-.5),rand()-.5]);
+  const outline = slabOutline.map(([x,z]) => [x+.14*(rand()-.5),z+.17*(rand()-.5),rand()-.5]);
   const seam = -.09 + .31 * rand();
   const dip = .07 + .19 * rand();
   const shear = .27 * (rand()-.5);
-  const positions: number[] = [], indices: number[] = [], shades: number[] = [];
+  const shades: number[] = [];
   const count = outline.length;
   const beds = [
     [-1.6,1.04,.42],[seam-.18,1,.84],[seam-.07,.87,.54],
     [seam,.98,.72],[.58,.88,1],[.72,.68,1.19],
   ];
-  for (const [row,[level,extent,light]] of beds.entries()) {
-    for (const [i,[x,z,chip]] of outline.entries()) {
+  const position = new THREE.Float32BufferAttribute(3 * count * beds.length,3);
+  const positions = position.array;
+  let cursor = 0;
+  for (const [level,extent,light] of beds) {
+    for (const [x,z,chip] of outline) {
       const r = extent + .065 * (rand()-.5);
-      positions.push(radius*(x*r + level*shear), radius*(level + x*dip + .14*z + .16*chip),
-        radius*(z*r + .19*level));
+      positions[cursor++] = radius*(x*r + level*shear);
+      positions[cursor++] = radius*(level + x*dip + .14*z + .16*chip);
+      positions[cursor++] = radius*(z*r + .19*level);
       shades.push(light*(1+.22*chip));
-      if (row === 0) continue;
-      const a = (row-1)*count+i, b = (row-1)*count+(i+1)%count;
-      indices.push(a,a+count,b, b,a+count,b+count);
     }
   }
-  const last = (beds.length-1)*count;
-  for (let i=1; i<count-1; i++) indices.push(0,i,i+1, last,last+i+1,last+i);
   const rock = new THREE.BufferGeometry();
-  rock.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  rock.setIndex(indices);
+  rock.setAttribute('position',position);
+  slabIndices ??= slabFaces(count,beds.length);
+  rock.setIndex(new THREE.Uint16BufferAttribute(slabIndices,1));
   rock.computeVertexNormals();
   return { rock, shades, tint: ['#978576','#ac9275','#958c88','#81787a'][Math.floor(rand()*4)] };
 }
@@ -105,28 +126,51 @@ export function createBoulder(radius: number, seed: number) {
   return result.value;
 }
 
+const signed = (x:number, exponent:number) => Math.sign(x)*Math.abs(x)**exponent;
+
+// Cache only seed-independent terms of the 18×12 grid. Keep their full
+// precision until the final XYZ write, including the phase at each pole.
+function boulderGrid() {
+  const indices:number[] = [], angles:number[] = [];
+  const samples:{x:number;y:number;z:number;rise:number;weight:number;phase:number;column:number}[] = [];
+  let column = 0;
+  polarSurface(18,12,(x,y,z,a)=>{
+    if (a === 0) column = 0;
+    if (column === angles.length) angles.push(3*a);
+    samples.push({x,y,z,rise:signed(y,.769),weight:1-y*y,phase:4*a+.4*y,column});
+    column++;
+  },indices);
+  return {samples,angles,indices:new Uint16Array(indices)};
+}
+let grid: ReturnType<typeof boulderGrid> | undefined;
+
 /** Split shoreline assembly between the seed outline, noise and individual
  * dents. The intermediate normal buffer remains the same for every dent. */
 export function* createBoulderSteps(radius: number, seed: number) {
   const rand = rng(seed);
-  const positions:number[] = [], indices:number[] = [];
+  grid ??= boulderGrid();
+  const {samples,angles,indices} = grid;
+  const position = new THREE.Float32BufferAttribute(samples.length * 3,3);
+  const positions = position.array;
   const sx = radius * (.86 + .29*rand());
   const sy = radius * (.64 + .213*rand());
   const sz = radius * (.831 + .264*rand());
-  const signed = (x:number, exponent:number) => Math.sign(x)*Math.abs(x)**exponent;
   const exponent = .77 + .152*rand();
   const tilt = .23*(rand()-.5);
-  polarSurface(18,12,(x,y,z,a)=>{
-    const r = 1+(1-y*y)*(.042*Math.cos(3*a+seed)+.035*Math.sin(4*a+.4*y+seed));
-    positions.push(sx*(signed(x,exponent)*r+tilt*y),
-      sy*(signed(y,.769)+tilt*z+.052*x),sz*signed(z,exponent)*r);
-  },indices);
+  const lobes = angles.map(angle=>.042*Math.cos(angle+seed));
+  let cursor = 0;
+  for (const {x,y,z,rise,weight,phase,column} of samples) {
+    const r = 1+weight*(lobes[column]+.035*Math.sin(phase+seed));
+    positions[cursor++] = sx*(signed(x,exponent)*r+tilt*y);
+    positions[cursor++] = sy*(rise+tilt*z+.052*x);
+    positions[cursor++] = sz*signed(z,exponent)*r;
+  }
   yield;
   const rock = new THREE.BufferGeometry();
   let complete = false;
   try {
-    rock.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    rock.setIndex(indices);
+    rock.setAttribute('position',position);
+    rock.setIndex(new THREE.Uint16BufferAttribute(indices,1));
     rock.computeVertexNormals();
     yield* knead(rock,radius*.085,1.19/radius,seed,4,radius*.63);
     rock.userData.boulderRadius = radius;

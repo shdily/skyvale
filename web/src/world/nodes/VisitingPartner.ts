@@ -1,4 +1,4 @@
-import { Group, MathUtils, Matrix4, SkinnedMesh, Vector3 } from 'three';
+import { Group, MathUtils, Matrix4, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { createRoamingModel, type RoamingModel } from '../render/roamingModel';
 import { expandedSpeciesById } from '../rpg/petStats';
 import { guideLodgeCompanion, hitsLodge, nearLodge } from '../render/lodgeSites';
@@ -7,6 +7,7 @@ import type { GroundTravelController } from '../render/GroundTravelController';
 import { PARTNER_ACTION_SECONDS, type PartnerAction } from './partnerActions';
 import { setPartnerContact } from './partnerContact';
 import { companionSweepClear } from './companionSpace';
+import { CompanionStride } from './CompanionRoam';
 import { VisitorSceneActor } from './visitorShore';
 
 interface Arrival {
@@ -19,6 +20,37 @@ const local = new Matrix4(), inverse = new Matrix4();
 const a = new Vector3(), b = new Vector3(), c = new Vector3(), pos = new Vector3(), dir = new Vector3();
 const surface = new Float32Array(3072*3);
 const swimPitch = .27;
+const reachFrom = new Vector3(), reachAxis = new Vector3(), reachTo = new Vector3();
+const liftTurn = new Quaternion(), turnBlend = new Quaternion();
+
+/** Offer the nearer forepaw on both rendered levels. The IK pass restores
+ * the shoulder before its next sample. Leave the other three pads planted. */
+function offerPaw(actor: RoamingModel, name: string, amount: number) {
+  const hd = actor.hd;
+  if (!hd || amount <= 0) return;
+  const socket = 'socket_'+name, proxy = hd.socket(socket);
+  if (!proxy) return;
+  hd.root.traverseVisible(mesh=>{
+    if (!(mesh instanceof SkinnedMesh)) return;
+    const paw = mesh.skeleton.bones.find(bone=>bone.name===name);
+    const pad = paw?.getObjectByName(socket), leg = paw?.parent?.parent;
+    if (!leg?.parent || !pad || pad.userData.hdStance!==true) return;
+    // Rotate about the shoulder in the sloped trunk's frame. Preserve the
+    // authored bone lengths and the bend of the active startle clip.
+    reachFrom.setFromMatrixPosition(pad.matrixWorld).applyMatrix4(inverse.copy(leg.parent.matrixWorld).invert());
+    reachFrom.sub(leg.position).normalize();
+    reachTo.set(name==='paw_fr' ? -.27 : .27,.24,1).normalize();
+    liftTurn.setFromUnitVectors(reachFrom,reachTo);
+    leg.quaternion.premultiply(turnBlend.identity().slerp(liftTurn,amount));
+    leg.updateMatrixWorld(true);
+    pad.userData.hdStance=false;
+    if (mesh.castShadow) {
+      proxy.matrix.copy(hd.root.matrixWorld).invert().multiply(pad.matrixWorld);
+      proxy.matrix.decompose(proxy.position,proxy.quaternion,proxy.scale);
+      proxy.updateMatrixWorld(true);
+    }
+  });
+}
 
 function longSwimmer(actor:RoamingModel) {
   return actor.aquatic ? smoothstep(actor.heightM,1.55,2.1) : 0;
@@ -79,7 +111,7 @@ class TouchPatch {
     return tip;
   }
 
-  sample(group: Group, actor: RoamingModel, action: PartnerAction, maxHeight: number, side: number) {
+  sample(group: Group, actor: RoamingModel, action: PartnerAction, maxHeight: number, side: number, paw?: string) {
     group.updateWorldMatrix(true,false);
     group.updateMatrixWorld(true);
     inverse.copy(group.matrixWorld).invert();
@@ -96,6 +128,11 @@ class TouchPatch {
       actor.mesh.traverseVisible(mesh => {
         if (!(mesh instanceof SkinnedMesh) || (actor.hd && !mesh.castShadow)) return;
         local.multiplyMatrices(inverse,mesh.matrixWorld);
+        const joint = paw ? mesh.skeleton.bones.findIndex(bone=>bone.name===paw) : -1;
+        if (joint>=0) {
+          const leg=mesh.skeleton.bones[joint].parent!.parent!;
+          reachFrom.setFromMatrixPosition(leg.matrixWorld).applyMatrix4(inverse);
+        }
         // Ignore a high back, shell or tail behind the head. Use the extent
         // of the posed muzzle, not the rest box (which also encloses wings).
         const vertices = mesh.geometry.attributes.position.count;
@@ -109,6 +146,7 @@ class TouchPatch {
         const n = mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count;
         const step = swimmer ? 3 : 3 * Math.max(1,Math.ceil(n/(h<.5 ? 7800 : 3600)));
         for (let i=0; i+2<n; i+=step) {
+          if (joint>=0 && mesh.geometry.attributes.skinIndex.getX(mesh.geometry.index?.getX(i)??i)!==joint) continue;
           // Field eye patches are each bound to one joint. Keep them in
           // the clearance surface above, but never offer one to a hand.
           if (!actor.hd) {
@@ -120,6 +158,13 @@ class TouchPatch {
           const tip = this.read(mesh,i,swimmer ? 3 : -1);
           pos.copy(this.point).applyMatrix4(local);
           dir.copy(this.normal).transformDirection(local);
+          if (joint>=0) {
+            // Pick the outward surface of the offered pad, not an ear or
+            // muzzle immediately behind it. Retain this actual triangle.
+            const score = reachAxis.subVectors(pos,reachFrom).dot(dir);
+            if (score>best) { best=score; this.mesh=mesh; this.triangle=i; this.tip=tip; }
+            continue;
+          }
           // Stroke between the ears, not the raised outer tips.
           if (pet && Math.abs(pos.x)>.09*h) continue;
           const setback = Math.max(0,front*(pet ? .67 : five ? .39 : .8)-pos.z);
@@ -178,9 +223,46 @@ class FieldSupport {
   }
 }
 
+// Footless visitors use blended skin weights. Project each bone onto the
+// terrain plane once and blend those scalar heights. Only the lowest vertex
+// needs full skinning and a ground query, even on the detailed shell.
+const supportPlanes = new WeakMap<SkinnedMesh,Float64Array>();
+function shellGap(mesh: SkinnedMesh,x:number,z:number,sx:number,sz:number,ground:(x:number,z:number)=>number) {
+  const {bones,boneInverses}=mesh.skeleton;
+  let planes=supportPlanes.get(mesh);
+  if (!planes) supportPlanes.set(mesh,planes=new Float64Array(4*bones.length));
+  for (let k=0;k<bones.length;k++) {
+    local.multiplyMatrices(bones[k].matrixWorld,boneInverses[k]).multiply(mesh.bindMatrix);
+    const m=local.elements;
+    planes[k*4] = m[1]-sx*m[0]-sz*m[2];
+    planes[k*4+1] = m[5]-sx*m[4]-sz*m[6];
+    planes[k*4+2] = m[9]-sx*m[8]-sz*m[10];
+    planes[k*4+3] = m[13]-sx*(m[12]-x)-sz*(m[14]-z);
+  }
+  const {position:v,skinIndex:j,skinWeight:w}=mesh.geometry.attributes;
+  let low=Infinity, index=-1;
+  for (let i=0;i<v.count;i++) {
+    const px=v.getX(i), py=v.getY(i), pz=v.getZ(i);
+    const first=j.getX(i)*4, weight=w.getX(i);
+    let h=planes[first]*px+planes[first+1]*py+planes[first+2]*pz+planes[first+3];
+    if (weight!==1) {
+      h*=weight;
+      for (let k=1;k<4;k++) {
+        const part=w.getComponent(i,k);
+        if (!part) continue;
+        const b=j.getComponent(i,k)*4;
+        h+=part*(planes[b]*px+planes[b+1]*py+planes[b+2]*pz+planes[b+3]);
+      }
+    }
+    if (h<low) { low=h; index=i; }
+  }
+  if (index<0) return Infinity;
+  mesh.getVertexPosition(index,pos).applyMatrix4(mesh.matrixWorld);
+  return pos.y-ground(pos.x,pos.z);
+}
+
 /**
- * A captured wild animal has no travel slot. Use its own field rig, including
- * its colour variant and loaded LOD, for care and turn-based encounters.
+ * Use the captured animal's own field rig, colour and LOD for travel and care.
  * Its transform is relative to the same ground frame as the travelling pair.
  */
 export class VisitingPartner {
@@ -194,6 +276,9 @@ export class VisitingPartner {
   private age = 0;
   private feet = new Vector3();
   private readonly trail = new Vector3();
+  private readonly stride = new CompanionStride();
+  private stepPhase = 0;
+  private cadence = 0;
   private tracking = false;
   private bearing = 0;
   private turn = 0;
@@ -334,7 +419,7 @@ export class VisitingPartner {
   // Turns move the slot on an arc even if the traveller's centre stands
   // still. Use that world displacement, then account for the little steps
   // needed to face the traveller again when the walk ends.
-  private follow(dt: number, free: boolean, height: number) {
+  private follow(dt: number, free: boolean, height: number, four: boolean) {
     const { feet, group, trail } = this;
     const dx = feet.x-trail.x, dz = feet.z-trail.z;
     const distance = Math.hypot(dx,dz);
@@ -355,14 +440,30 @@ export class VisitingPartner {
     const speed = distance/dt;
     const m = group.parent?.matrixWorld.elements;
     const yaw = m ? Math.atan2(m[8],m[10]) : 0;
-    const wanted = speed>.04 ? Math.atan2(dx,dz)-yaw : home;
+    const pivot = speed <= .04;
+    const wanted = pivot ? home : Math.atan2(dx,dz)-yaw;
     const delta = wanted-this.bearing;
     const change = clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-dt*5.6,dt*5.6);
     this.bearing += change;
     this.turn = Math.abs(Math.atan2(Math.sin(this.bearing-home),Math.cos(this.bearing-home)));
     group.rotation.y = this.bearing;
-    this.pace = Math.max(speed, Math.abs(change)*.21*height/dt);
+    // During a pivot a quadruped must move both diagonals in turn. One
+    // walk stride per radian keeps a planted forepaw from towing the trunk
+    // down over the opposite hind leg. Match the world scale used by HdMotion.
+    const turnRadius = height * (four && pivot ? .42 * (m?.[5] ?? 1) : .21);
+    this.pace = Math.max(speed, Math.abs(change)*turnRadius/dt);
     return this.pace;
+  }
+
+  private alignSlope(x:number,z:number) {
+    const yaw=(this.group.parent?.rotation.y ?? 0)+this.group.rotation.y;
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const gx=(this.ground(x+.15,z)-this.ground(x-.15,z))/.30;
+    const gz=(this.ground(x,z+.15)-this.ground(x,z-.15))/.30;
+    if (Math.hypot(gx,gz)<.88) {
+      this.group.rotation.x=-Math.atan(s*gx+c*gz);
+      this.group.rotation.z=Math.atan((c*gx-s*gz)*Math.cos(this.group.rotation.x));
+    }
   }
 
   update(dt: number, reduced: boolean) {
@@ -375,7 +476,9 @@ export class VisitingPartner {
       this.waterY = level === undefined ? -Infinity : level + immersion;
       this.draft = this.airborne ? Infinity : .32*actor.heightM*(parent?.matrixWorld.elements[5] ?? 1);
     } else this.waterY = -Infinity;
-    this.time += dt;
+    // The authored field animations are time based. Let wings, tails and
+    // fins beat faster when the animal moves, independently of player input.
+    this.time += dt*(1+(this.support && !reduced ? this.cadence*.55 : 0));
     const cue = this.current;
     if (cue) this.age += dt;
     const phase = cue ? Math.min(1,this.age / PARTNER_ACTION_SECONDS[cue]) : 0;
@@ -391,15 +494,21 @@ export class VisitingPartner {
     const swimmer = longSwimmer(actor);
     const radius = Math.max(.96,actor.shadow*actor.mesh.scale.x+.57,actor.heightM*(.58+.44*swimmer)+.47);
     const p = this.group.position;
+    const oldX=p.x,oldZ=p.z;
     const previous = this.interrupted;
     const blend = previous ? 1-smoothstep(phase,0,.26) : 0;
     const focus = reach ? approach : cue ? beat : 0;
     this.focus = previous ? focus+(previous.focus-focus)*blend : focus;
     const alert = .32 + .68*this.focus;
     const gesture=this.scene?.step(this.time,alert,dt,reduced,cue,phase,this.side);
-    if (reach || this.support) actor.pose(this.time,alert,dt,undefined,0,false,gesture);
+    const biped = !!actor.hd?.socket('socket_sole_l');
+    const four = !!actor.hd?.socket('socket_paw_fl');
+    const shell = !!actor.hd && !four && !biped && !this.airborne && this.ready;
+    const offered = four && cue==='highFive' ? this.side>0 ? 'paw_fr' : 'paw_fl' : undefined;
+    if (reach) actor.pose(this.time,alert,dt,undefined,0,false,gesture);
+    if (offered) offerPaw(actor,offered,approach);
     const contact = reach && phase < 1 && this.ready &&
-      this.touch.sample(this.group,actor,cue,1.28+swimmer*actor.heightM*.36-(this.airborne ? this.descentLimit : 0),this.side);
+      this.touch.sample(this.group,actor,cue,1.28+swimmer*actor.heightM*.36-(this.airborne ? this.descentLimit : 0),this.side,offered);
     const door = this.doorway;
     const paw = cue==='highFive' && contact ? this.side*contact.x*approach : 0;
     // Long swimmers begin with the nose angled toward the hand. Swinging
@@ -412,6 +521,13 @@ export class VisitingPartner {
     if (door) p.set(door.x,0,door.z);
     else if (this.group.parent) guideLodgeCompanion(this.group.parent,p);
     let hover = this.float + (actor.aquatic && !reduced ? .065 * Math.sin(this.time * 3.6) : 0);
+    // Keep the body on the same slope throughout touching, feeding and
+    // waving. Rotate the skin before solving the hand's horizontal reach.
+    if ((this.support || biped || shell) && !this.airborne && !door && gesture) {
+      this.feet.copy(p);
+      this.group.parent?.localToWorld(this.feet);
+      this.alignSlope(this.feet.x,this.feet.z);
+    }
     if (contact) {
       contact.applyQuaternion(this.group.quaternion);
       const low = this.airborne ? 0 : 1-smoothstep(contact.y,.36,.8);
@@ -423,11 +539,25 @@ export class VisitingPartner {
       p.x += (previous.start.x-p.x)*blend;
       p.z += (previous.start.z-p.z)*blend;
     }
+    const following = !gesture && !door;
+    if (following && this.scene) {
+      // Preserve a stationary pause in the middle of a delayed step. A hand
+      // cue or a doorway owns the exact local slot and never inherits lag.
+      if (!dt && this.tracking) { p.x=oldX; p.z=oldZ; }
+      else this.stride.follow(this.group,this.scene.body,this.surface,dt,reduced);
+    } else this.stride.reset();
     this.feet.copy(p);
     this.group.parent?.localToWorld(this.feet);
-    const following = !gesture && !door;
-    const speed = actor.hd ? this.follow(dt,following,actor.heightM) : 0;
+    const speed = this.follow(dt,following,actor.heightM,four);
+    if (this.support && !reach) {
+      const travel=following ? smoothstep(speed,.025,Math.max(.32,actor.heightM*1.4)) : 0;
+      this.cadence+=(travel-this.cadence)*(1-Math.exp(-dt*13));
+      actor.pose(this.time,alert+this.cadence*.23,dt,undefined,speed,false,gesture,following);
+    }
     const floor = this.ground(this.feet.x, this.feet.z);
+    // The HD four-legged solver banks the trunk itself. The two-legged
+    // visitor has a low, broad body extending well beyond its narrow soles.
+    if ((biped || shell) && !door && !this.airborne) this.alignSlope(this.feet.x,this.feet.z);
     const scale = this.group.parent?.matrixWorld.elements[5] ?? 1;
     if (Number.isFinite(floor) && scale > .001) p.y = (floor - this.feet.y) / scale;
     if (contact && this.airborne) {
@@ -440,13 +570,39 @@ export class VisitingPartner {
       if (!blend) this.interrupted = undefined;
     }
     if (this.support && scale > .001 && Number.isFinite(floor)) {
+      if (following && !this.airborne) {
+        // Many field creatures have a shared paw/root joint. Transfer weight
+        // across their real footprint before solving the lowest skin point.
+        this.alignSlope(this.feet.x,this.feet.z);
+        const amplitude=reduced ? 0 : this.cadence;
+        this.stepPhase=(this.stepPhase+dt*Math.min(17,speed*5/Math.max(.25,actor.heightM)))%(2*Math.PI);
+        this.group.rotation.z+=.054*amplitude*Math.sin(this.stepPhase);
+        this.group.rotation.x+=.028*amplitude*Math.cos(2*this.stepPhase);
+      }
       this.group.updateMatrixWorld(true);
       const gap = this.support.clearance(this.feet.x,this.feet.z,floor,this.ground);
-      if (Number.isFinite(gap)) p.y += this.airborne ? Math.max(0,.055-gap/scale) : clamp(-gap/scale,-.09,.15);
+      if (Number.isFinite(gap)) p.y += this.airborne ? Math.max(0,.055-gap/scale) : door ? clamp(-gap/scale,-.09,.15) : -gap/scale;
     }
     p.y += jump * energy;
     if (!reach && !this.support) actor.pose(this.time,alert,dt,undefined,speed || step*3,
       cue === 'guard' && phase < .3 && !reduced,gesture,following);
+    if (shell && scale>.001 && Number.isFinite(floor)) {
+      this.group.updateMatrixWorld(true);
+      const {x,z}=this.feet;
+      const sx=(this.ground(x+.15,z)-floor)/.15, sz=(this.ground(x,z+.15)-floor)/.15;
+      let gap=Infinity;
+      actor.mesh.traverseVisible(mesh=>{
+        if (mesh instanceof SkinnedMesh) gap=Math.min(gap,shellGap(mesh,x,z,sx,sz,this.ground));
+      });
+      if (Number.isFinite(gap)) p.y+=jump*energy-gap/scale;
+    }
+    if (reach && !this.airborne && (biped || four)) {
+      // The reach above was sampled before translating and turning toward
+      // the hand. Replant at the resolved transform, on the same clip tick.
+      actor.pose(this.time,alert,0,undefined,0,false,gesture);
+      if (offered) offerPaw(actor,offered,approach);
+      if (contact) this.touch.sample(this.group,actor,cue,1.28,this.side,offered);
+    }
     if (contact) {
       this.group.updateMatrixWorld(true);
       setPartnerContact(this.group,this.touch.mesh,this.touch.point,this.touch.normal,this.touch);
@@ -465,6 +621,8 @@ export class VisitingPartner {
     this.actor?.dispose();
     this.actor = undefined;
     this.support = undefined;
+    this.stride.reset();
+    this.stepPhase=this.cadence=0;
     this.tracking = false;
     this.pace = this.turn = 0;
     this.doorway = undefined;

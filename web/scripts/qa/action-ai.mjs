@@ -17,11 +17,10 @@ const {enemyMoves,enemyPlan} = await import('../../src/world/combat/actionAI.ts'
 const {playerMoves} = await import('../../src/world/combat/actionMoves.ts');
 const {ActionEngine} = await import('../../src/world/combat/actionEngine.ts');
 const {beginBattle} = await import('../../src/world/combat/petBattle.ts');
-const {ARENA_RADIUS} = await import('../../src/world/combat/actionTypes.ts');
 hooks.deregister();
 
 const report = {field:0,bosses:0,phaseTwo:0,fieldMoves:0,species:0,walkIns:0,casts:0,
-  latestFirstCast:0,minRecovery:Infinity,wallChecks:0,perfect:0};
+  latestFirstCast:0,minRecovery:Infinity,translationChecks:0,perfect:0};
 const skillNames = new Set(), bossPatterns = new Set(), petSignatures = new Set();
 const support = m=>m.shape==='heal' || m.shape==='guard';
 function body(unit,z) {
@@ -49,12 +48,16 @@ function fixture(seed,mode) {
   assert.deepEqual(state,snapshot,'planning changed arena state');
   for (const sign of [-1,1]) {
     state.foe.z=0;
-    state.foe.x=sign*(ARENA_RADIUS-.05);
+    state.foe.x=0;
     state.player.z=0;
     state.player.x=state.foe.x-sign*1.4;
     const p=enemyPlan(state,1);
-    assert(p.x*sign<0 && Math.abs(Math.hypot(p.x,p.z)-1)<1e-7,'wall retreat '+seed.id);
-    report.wallChecks++;
+    state.foe.x+=sign*93;
+    state.player.x+=sign*93;
+    const far=enemyPlan(state,1);
+    assert(Math.abs(p.x-far.x)+Math.abs(p.z-far.z)<1e-7 && p.index===far.index, 'origin bias '+seed.id);
+    assert(Math.abs(Math.hypot(far.x,far.z)-1)<1e-7);
+    report.translationChecks++;
   }
   state.foe.x=state.player.x=0;
   state.player.z=state.foe.z=0;
@@ -75,7 +78,7 @@ function fixture(seed,mode) {
   return state;
 }
 
-// Run the real simulation from the opposite edges. Give the stationary
+// Run the real simulation from separated positions. Give the stationary
 // target enough health to see the whole sequence, including both boss phases.
 function approach(fixture) {
   const unit=fixture.match.foes[0];
@@ -107,7 +110,7 @@ function approach(fixture) {
   for (let i=0;i<900;i++) {
     if (i===360) foe.team[0].hp=.45*unit.max;
     loop.advance(1/30);
-    assert(Math.hypot(foe.x,foe.z)<=ARENA_RADIUS+1e-6,'escaped arena');
+    assert(Number.isFinite(foe.x+foe.z) && Math.hypot(foe.x-player.x,foe.z-player.z)<30,'lost contact');
     const c=foe.cast;
     if (!c) continue;
     if (lock?.ref===c) {

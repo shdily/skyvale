@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CompanionRoam, type CompanionRange } from './CompanionRoam';
+import { CompanionRoam, CompanionStride, type CompanionRange } from './CompanionRoam';
 import type { PartnerAction } from './partnerActions';
 import { PartnerReactions } from './partnerReactions';
 import { guideLodgeCompanion, nearLodge } from '../render/lodgeSites';
@@ -17,6 +17,8 @@ export class FoundationCompanion {
   readonly group = new THREE.Group();
   private readonly response = new PartnerReactions(this.group);
   readonly roam = new CompanionRoam();
+  private readonly stride = new CompanionStride();
+  private readonly followAt = new THREE.Vector3(NaN, 0, 0);
   private readonly localPosition = new THREE.Vector3();
   private readonly formation = new THREE.Vector3();
   private readonly followStep = new FollowerStep();
@@ -90,6 +92,11 @@ export class FoundationCompanion {
     this.sculpt?.setQuality(form);
   }
 
+  private resetStride() {
+    this.stride.reset();
+    this.followAt.x = NaN;
+  }
+
   update(dt: number, visible: boolean, riding: boolean, flying: boolean, speed: number, reducedMotion: boolean,
     surface?: Pick<GroundTravelController,'sampleVisualGround'> & Partial<Pick<GroundTravelController,'fitCompanionSlot'>>,
     immersion = 0, range?: CompanionRange, held?: {x:number;z:number}): void {
@@ -97,7 +104,7 @@ export class FoundationCompanion {
     this.response.restore();
     const wasVisible = this.group.visible;
     this.group.visible = visible;
-    if (!visible) {this.roam.reset(); this.response.reset(); this.followStep.reset(); return;}
+    if (!visible) {this.roam.reset(); this.resetStride(); this.response.reset(); this.followStep.reset(); return;}
     const escort = flying && !riding;
     if (riding && this.response.active) this.response.reset();
     this.flightTime = escort && !reducedMotion ? this.flightTime + dt : 0;
@@ -142,10 +149,21 @@ export class FoundationCompanion {
     this.group.scale.setScalar(this.formScale);
     if (this.actor) {
       if (!riding && !flying && !immersion && surface && this.actor.grounded) {
+        if (!held && !this.response.active && this.roam.activity==='following') {
+          this.stride.follow(this.group,this.body,range ?? surface,dt,reducedMotion);
+          // The fitted slot already eases into motion. A second pace filter
+          // would leave planted paws behind the moving body. On dismount
+          // inherit the traveller's pace, never the jump out of the saddle.
+          const { x, z } = this.followAt;
+          this.group.getWorldPosition(this.followAt);
+          const distance = Math.hypot(this.followAt.x - x, this.followAt.z - z);
+          speed = dt > 0 && dt <= .12 && distance < 1.6 ? Math.min(12, distance / dt) :
+            switchSeat && dt > 0 ? speed : 0;
+        } else this.resetStride();
         this.group.position.y = 0;
-        this.actor.settle(this.group, surface);
+        this.stride.settle(this.group,surface,this.actor.model.heightM);
         this.formation.y = this.group.position.y;
-      }
+      } else this.resetStride();
       this.actor.handle.root.userData.hdMounted = riding;
       this.response.pose(this.actor, dt, reducedMotion, this.roam, speed, flying || skim > .5);
       this.response.finish(this.actor, true);

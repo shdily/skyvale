@@ -26,9 +26,7 @@ const halfTurn=Math.PI, quarterTurn=halfTurn/2, sides=[-1,1];
 const sails=[teal,vermilion,trim,'#795990','#4186af'];
 
 function lantern(c:Craft,x:number,y:number,z:number,scale:number){
-  c.column(lamp,x,y,z,.37*scale,.89*scale,LAMP);
-  for(const s of sides)c.column(vermilion,x,y+s*.46*scale,z,.38*scale,.131*scale,WOOD);
-  c.jewel(trim,x,y-.63*scale,z,.105*scale,.22*scale,.105*scale);
+  c.marketLantern(x,y,z,scale);
 }
 
 function festoon(c:Craft,x:number,index:number){
@@ -278,12 +276,12 @@ export class MarketTown {
       return attach(name,c,casts);
     };
     // Only these self-contained static batches can hide their own faces.
-    const shell=(name:string,build:(c:Craft)=>void)=>batch(name,build,true,new MarketShell(compact));
+    const shell=(name:string,build:(c:Craft)=>void)=>batch(name,build,true,new MarketShell(compact).useShopCaps());
     batch('石板街',c=>c.box('#dcc7ab',0,-.15,0,MARKET.halfX*2,.3,MARKET.halfZ*2,ROAD),false);
     yield;
     shell('帆门',gate);
     yield;
-    batch('钟楼',tower);
+    shell('钟楼',tower);
     this.clock=new MarketClock((name,build,casts)=>this.hands=batch(name,build,casts));
     this.hands.position.y=BELL_LIFT;
     yield;
@@ -314,8 +312,15 @@ export class MarketTown {
 
     // Keep the silhouettes, door openings and pathways at every distance.
     // One more buffer per quarter holds fine joinery and small props.
-    const block=(name:string,make:(art:StreetArt)=>void)=>{
-      const base=new GardenQuarter(compact,plots),near=new Craft(compact);
+    const block=(name:string,make:(art:StreetArt)=>void,garden=false)=>{
+      const base=garden ? new GardenQuarter(compact,plots) : new MarketShell(compact).useShopCaps();
+      const near=new Craft(compact);
+      if(!garden) {
+        // One opaque building can shelter its own hidden faces. Keep all
+        // planting in the original independent 32 m plots, never in that hull.
+        base.plant=trees.plant.bind(trees);
+        near.useShopCaps();
+      }
       make({base,near});
       for(const source of [base,near]) {
         const part=new THREE.Mesh(source.finish(),this.paint);
@@ -328,9 +333,9 @@ export class MarketTown {
       }
     };
     yield;
-    batch('老街招幌',c=>rooftopTrade(c,true)).userData.quarter='老街招幌';
+    shell('老街招幌',c=>rooftopTrade(c,true)).userData.quarter='老街招幌';
     yield;
-    batch('街坊招幌',c=>rooftopTrade(c,false)).userData.quarter='街坊招幌';
+    shell('街坊招幌',c=>rooftopTrade(c,false)).userData.quarter='街坊招幌';
     yield;
     batch('西市驿道',streets,false).userData.quarter='驿道';
     yield;
@@ -359,9 +364,9 @@ export class MarketTown {
     this.waterwheel.userData.dynamicMatrix=true;
     this.waterwheel.userData.quarter='溪桥染坊';
     yield;
-    block('西市花木',art=>greenery(art,true));
+    block('西市花木',art=>greenery(art,true),true);
     yield;
-    block('街庭花木',art=>greenery(art,false));
+    block('街庭花木',art=>greenery(art,false),true);
     for(const s of sides)for(const side of sides){
       yield;
       const blockName=(s<0?'西':'东')+(side===1?'南':'北')+'里';

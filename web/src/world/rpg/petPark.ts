@@ -142,6 +142,15 @@ export function getParkState(): ParkState {
   return state;
 }
 
+/** Preview visitors do not earn a key, a permanent unlock or used-up days. */
+export function canVisitPark(state: ParkState): boolean {
+  return playtest || state.unlocked;
+}
+
+export function parkRemaining(used: number, limit: number): number {
+  return playtest ? Infinity : Math.max(0, limit - used);
+}
+
 /** 写回 'game' 记录；apply 允许同一事务里顺带修改其他字段（如扣回响碎片）。 */
 function commit(state: ParkState, apply?: (record: GameRecord) => void): void {
   if (state.daily.day !== todayKey()) state.daily = freshDaily();
@@ -170,6 +179,7 @@ function syncSharedBond(record: GameRecord, petId: string, parkBond: number): vo
   record.bond = existing;
 }
 function ownedPet(record: GameRecord, petId: string): boolean {
+  if (playtest) return !!companionById(petId);
   const companions = record.companions;
   return Boolean(companionById(petId) && companions && typeof companions === 'object' &&
     Number((companions as Record<string, unknown>)[petId]) >= 1);
@@ -187,15 +197,15 @@ function petName(petId: string): string {
 export function feedPet(petId: string, foodId: string): ParkActionResult & { bond?: number } {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('牧原还没有开放');
+  if (!canVisitPark(state)) return fail('牧原还没有开放');
   const food = FOODS.find(def => def.id === foodId);
   if (!food) return fail('不知道这种东西');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
   if ((state.food[food.id] ?? 0) <= 0) return fail(`没有${food.name}了，先去牧原补给箱补充吧`);
-  if (state.daily.feeds >= FEED_DAILY_LIMIT) return fail('今天已经喂得很饱了，明天再来吧');
+  if (!parkRemaining(state.daily.feeds, FEED_DAILY_LIMIT)) return fail('今天已经喂得很饱了，明天再来吧');
   const pet = petOf(state, petId);
   state.food[food.id] = (state.food[food.id] ?? 0) - 1;
-  state.daily.feeds += 1;
+  if (!playtest) state.daily.feeds += 1;
   pet.bond = clamp01_100(pet.bond + food.bond);
   pet.stamina = clamp01_100(pet.stamina + food.stamina);
   pet.mood = clamp01_100(pet.mood + food.mood);
@@ -208,7 +218,7 @@ export function feedPet(petId: string, foodId: string): ParkActionResult & { bon
 export function buyFood(foodId: string): ParkActionResult {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('牧原还没有开放');
+  if (!canVisitPark(state)) return fail('牧原还没有开放');
   const food = FOODS.find(def => def.id === foodId);
   if (!food) return fail('补给箱里没有这种东西');
   const cores = typeof record.cores === 'number' && Number.isFinite(record.cores) ? record.cores : 0;
@@ -223,14 +233,14 @@ export function buyFood(foodId: string): ParkActionResult {
 export function playWithPet(petId: string, toyId: string): ParkActionResult & { mood?: number } {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('牧原还没有开放');
+  if (!canVisitPark(state)) return fail('牧原还没有开放');
   const toy = TOYS.find(def => def.id === toyId);
   if (!toy) return fail('没有这件玩具');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
-  if (state.daily.plays >= PLAY_DAILY_LIMIT) return fail('今天玩得够多了，明天再来吧');
+  if (!parkRemaining(state.daily.plays, PLAY_DAILY_LIMIT)) return fail('今天玩得够多了，明天再来吧');
   const pet = petOf(state, petId);
   if (pet.stamina < toy.cost) return fail(`${petName(petId)} 累得跑不动了，先休息一下吧`);
-  state.daily.plays += 1;
+  if (!playtest) state.daily.plays += 1;
   pet.mood = clamp01_100(pet.mood + toy.mood);
   pet.bond = clamp01_100(pet.bond + toy.bond);
   pet.stamina = clamp01_100(pet.stamina - toy.cost);
@@ -243,12 +253,12 @@ export function playWithPet(petId: string, toyId: string): ParkActionResult & { 
 export function restPet(petId: string): ParkActionResult {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('牧原还没有开放');
+  if (!canVisitPark(state)) return fail('牧原还没有开放');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
-  if (state.daily.rests >= REST_DAILY_LIMIT) return fail('今天休息得够多了');
+  if (!parkRemaining(state.daily.rests, REST_DAILY_LIMIT)) return fail('今天休息得够多了');
   const pet = petOf(state, petId);
   if (pet.stamina >= BOND_MAX && !pet.tired) return fail(`${petName(petId)} 现在精神得很好`);
-  state.daily.rests += 1;
+  if (!playtest) state.daily.rests += 1;
   pet.stamina = BOND_MAX;
   pet.tired = false;
   pet.mood = clamp01_100(pet.mood + 3);
@@ -261,7 +271,7 @@ export function restPet(petId: string): ParkActionResult {
 export function recordBattleWear(petId: string, fatigue: number): void {
   if (!Number.isFinite(fatigue) || fatigue <= 0) return;
   const state = getParkState();
-  if (!state.unlocked) return;
+  if (!canVisitPark(state)) return;
   const pet = petOf(state, petId);
   if (pet.stamina >= BOND_MAX && !pet.tired && fatigue < 10) return;
   pet.stamina = clamp01_100(pet.stamina - fatigue);
@@ -357,15 +367,17 @@ export function catchRound(seed: number, count: number = CATCH_THROWS): CatchRou
 export function startCatchGame(petId: string): ParkActionResult & { round?: CatchRound } {
   const record = readGameRecord();
   const state = getParkState();
-  if (!state.unlocked) return fail('牧原还没有开放');
+  if (!canVisitPark(state)) return fail('牧原还没有开放');
   if (!ownedPet(record, petId)) return fail('还没有这位伙伴');
   if (state.pendingCatch) return fail('上一局还没结束呢');
-  if (state.daily.games >= CATCH_DAILY_LIMIT) return fail('今天的接球挑战结束啦');
-  if (state.daily.plays >= PLAY_DAILY_LIMIT) return fail('今天玩得够多了，明天再来吧');
+  if (!parkRemaining(state.daily.games, CATCH_DAILY_LIMIT)) return fail('今天的接球挑战结束啦');
+  if (!parkRemaining(state.daily.plays, PLAY_DAILY_LIMIT)) return fail('今天玩得够多了，明天再来吧');
   const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
   state.pendingCatch = { petId, seed, day: todayKey() };
-  state.daily.plays += 1;
-  state.daily.games += 1;
+  if (!playtest) {
+    state.daily.plays += 1;
+    state.daily.games += 1;
+  }
   commit(state);
   return { ok: true, round: catchRound(seed), message: `${petName(petId)} 盯着飞出的玩具，准备接球！` };
 }

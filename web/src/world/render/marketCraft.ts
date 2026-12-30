@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lanternFaces, lanternPoints } from './marketLantern';
 import { shadowed } from './painterly/paint';
 import { painterlyAir } from './painterly/air';
 import { WIND_FIELD } from './painterly/meadowPlacement';
@@ -182,6 +183,41 @@ const prism=new THREE.CylinderGeometry(1,1,1,8);
 const spire=new THREE.ConeGeometry(1,1,8);
 const bell=new THREE.CylinderGeometry(.68,1,1,8);
 const rim=new THREE.TorusGeometry(1,.074,4,16);
+
+// The market shader samples world coordinates. On an octagonal cap the
+// pigment and normal are constant; the eight per-UV centres can disappear.
+// Keep the complete wall (including its UV seam) and a separate hard rim.
+const caps=new WeakMap<THREE.BufferGeometry,THREE.BufferGeometry>();
+function shopProfile(source:THREE.CylinderGeometry) {
+  const found=caps.get(source);
+  if(found)return found;
+  const g=source.clone(),{position,normal}=source.attributes;
+  const index=source.index!.array,wall=source.groups[0];
+  const points:number[]=[],normals:number[]=[],ids=Array.from(index.subarray(0,wall.count));
+  const add=(v:number)=>{
+    points.push(position.getX(v),position.getY(v),position.getZ(v));
+    normals.push(normal.getX(v),normal.getY(v),normal.getZ(v));
+  };
+  for(let i=0;i<18;i++)add(i);
+  g.clearGroups();
+  g.addGroup(0,ids.length,0);
+  for(const cap of source.groups.slice(1)){
+    const top=cap.materialIndex===1,base=points.length/3;
+    for(let i=0;i<8;i++)add(index[cap.start+i*3+(top?0:1)]);
+    const face=(a:number,b:number,c:number)=>ids.push(base+a,base+(top?b:c),base+(top?c:b));
+    g.addGroup(ids.length,18,cap.materialIndex);
+    for(let i=0;i<8;i+=2)face(i,i+1,(i+2)%8);
+    face(0,2,4);
+    face(0,4,6);
+  }
+  g.deleteAttribute('uv');
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  g.setIndex(ids);
+  caps.set(source,g);
+  return g;
+}
+
 const hue=new THREE.Color(), up=new THREE.Vector3(0,1,0);
 const p=new THREE.Vector3(),n=new THREE.Vector3(),m=new THREE.Matrix4(),mn=new THREE.Matrix3();
 const angle=new THREE.Euler(),quat=new THREE.Quaternion();
@@ -192,12 +228,21 @@ export class Craft {
   private indices=new Uint32Array(1024);
   private count=0;
   private cursor=0;
+  private shopCaps=false;
   constructor(readonly compact:boolean) {}
+
+  /** Only static market architecture opts in. Other districts and planting
+   * templates keep their own vertex layouts, as do animated water surfaces. */
+  useShopCaps() { this.shopCaps=true;return this; }
+
+  private profile(source:THREE.CylinderGeometry,k:number) {
+    return this.shopCaps && (k<WATER || k===FABRIC) ? shopProfile(source) : source;
+  }
 
   // Reserve once per authored shape. Reusing typed scratch arrays keeps town
   // streaming off the GC hot path, particularly on mobile Safari.
-  private reserve(vertices:number,indices:number,color:string) {
-    hue.set(color);
+  private reserve(vertices:number,indices:number,color?:string) {
+    if (color !== undefined) hue.set(color);
     if((this.count+vertices)*3>this.points.length) {
       const n=Math.max(this.count+vertices,this.points.length*2/3);
       const points=new Float32Array(n*3),normals=new Int8Array(n*3),colors=new Uint8Array(n*4);
@@ -236,6 +281,21 @@ export class Craft {
     if(g.index)for(const id of g.index.array)this.indices[this.cursor++]=base+id;
     else for(let i=0;i<position.count;i++)this.indices[this.cursor++]=base+i;
   }
+  /** The mould shares the original anchor and uniform scale. Its scalloped
+   * body is concave, so it must never act as a cylindrical shell occluder. */
+  marketLantern(x:number,y:number,z:number,scale:number) {
+    const data=lanternPoints, base=this.count, unit=scale/10000;
+    this.reserve(data.length/10,lanternFaces.length);
+    for(let t=0;t<data.length;t+=10) {
+      const i=3*this.count, j=4*this.count++;
+      this.points[i]=x+unit*data[t];
+      this.points[i+1]=y+unit*data[t+1];
+      this.points[i+2]=z+unit*data[t+2];
+      for(let k=0;k<3;k++)this.normals[i+k]=data[t+3+k];
+      for(let k=0;k<4;k++)this.colors[j+k]=data[t+6+k];
+    }
+    for(const index of lanternFaces)this.indices[this.cursor++]=base+index;
+  }
   /** Bake a shared, smooth planting template into the existing urban batch.
    * No extra material, vertex channel or draw call is required. */
   plant(g:THREE.BufferGeometry,c:string,k:number,x:number,y:number,z:number,
@@ -246,13 +306,13 @@ export class Craft {
     this.shape(block,c,k,x,y,z,w,h,d,rz,ry,rx);
   }
   column(c:string,x:number,y:number,z:number,r:number,h:number,k=0,rx=0,ry=Math.PI/8){
-    this.shape(prism,c,k,x,y,z,r,h,r,0,ry,rx);
+    this.shape(this.profile(prism,k),c,k,x,y,z,r,h,r,0,ry,rx);
   }
   cone(c:string,x:number,y:number,z:number,r:number,h:number,k=0){
-    this.shape(spire,c,k,x,y,z,r,h,r,0,Math.PI/8);
+    this.shape(this.profile(spire,k),c,k,x,y,z,r,h,r,0,Math.PI/8);
   }
   taper(c:string,x:number,y:number,z:number,r:number,h:number,k=0){
-    this.shape(bell,c,k,x,y,z,r,h,r,0,Math.PI/8);
+    this.shape(this.profile(bell,k),c,k,x,y,z,r,h,r,0,Math.PI/8);
   }
   jewel(c:string,x:number,y:number,z:number,r:number,h=r,d=r,k=0){
     this.shape(gem,c,k,x,y,z,r,h,d);

@@ -183,7 +183,7 @@ export function TravellerPicker({ active, reduceMotion, onChoose, onClose }: Pro
   useLayoutEffect(() => {
     // A slower download must never replace a newer selection or mutate a
     // studio that has already been dismissed.
-    let live = true;
+    const selection = new AbortController();
     preview.current.choice = undefined;
     setPrepared(undefined);
     setRendered(undefined);
@@ -191,14 +191,14 @@ export function TravellerPicker({ active, reduceMotion, onChoose, onClose }: Pro
     if (entries.length > 5) {
       grid.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    prepareAppearance(choice).then(() => {
-      if (!live) return;
+    prepareAppearance(choice, 'preview', selection.signal).then(() => {
+      if (selection.signal.aborted) return;
       preview.current.choice = choice;
       preview.current.revision++;
       preview.current.dirty = true;
       setPrepared(choice.entityId);
-    }, () => { if (live) setLoadFailed(true); });
-    return () => { live = false; };
+    }, () => { if (!selection.signal.aborted) setLoadFailed(true); });
+    return () => selection.abort();
   }, [choice, attempt, entries]);
 
   useLayoutEffect(() => {

@@ -6,7 +6,8 @@ import { travellerById, type TravellerId, type Traveller } from '../rpg/travelle
 import { activeAppearance, type TravellerAppearance } from '../rpg/travellerAppearance';
 import { getHdModel } from './assetRegistry';
 import type { HdHandle } from './hdActors';
-import { HdTraveller, PartnerPose } from './hdTraveller';
+import { FieldBattlePose, FieldBattleRig, HdTraveller, PartnerPose } from './hdTraveller';
+import type { ActionEvent, ActionState } from '../combat/actionTypes';
 import type { PartnerAction } from './partnerActions';
 import { TravelCloth } from './travelCloth';
 import { FlightWake } from './flightWake';
@@ -23,6 +24,86 @@ const HIP_OFFSET_Y = .02;
 const ANKLE_HEIGHT = .10;
 const TARGET_HEIGHT = 1.38;
 const SWING_SAMPLES = 7;
+
+const fieldFollowers = new Set(['model-companion','foundation-companion','visiting-partner']);
+
+// The exploration group stays in its original scene. Save the visible pose
+// once so a paused return frame can precede the next terrain controller tick.
+class FieldSession {
+  readonly pose = new FieldBattlePose();
+  readonly telemetry: GroundTelemetry = {
+    speed:0, boosting:false, flying:false, strafe:0, climb:0, yawRate:0,
+  };
+  readonly previous = new THREE.Vector3();
+  readonly local = new THREE.Vector3();
+  readonly direction = new THREE.Vector3();
+  private readonly inverse = new THREE.Matrix4();
+  private readonly visibility = new Map<THREE.Object3D,boolean>();
+  private readonly restore: (() => void)[] = [];
+  private yaw?: number;
+  rig?: FieldBattleRig;
+
+  constructor(private readonly root: THREE.Group, avatar: THREE.Group, private readonly lantern: THREE.Group) {
+    const save = (node: THREE.Object3D) => {
+      const p = node.position.clone(), q = node.quaternion.clone(), s = node.scale.clone();
+      const matrix = node.matrixAutoUpdate ? undefined : node.matrix.clone();
+      const {visible,castShadow} = node;
+      this.restore.push(() => {
+        node.position.copy(p);
+        node.quaternion.copy(q);
+        node.scale.copy(s);
+        if (matrix) node.matrix.copy(matrix);
+        node.visible = visible;
+        node.castShadow = castShadow;
+      });
+    };
+    save(root);
+    save(lantern);
+    avatar.traverse(save);
+    this.hideFollowers();
+  }
+
+  hideFollowers() {
+    for (const node of this.root.children) {
+      if (node !== this.lantern && !fieldFollowers.has(node.name)) continue;
+      if (!this.visibility.has(node)) this.visibility.set(node,node.visible);
+      node.visible = false;
+    }
+  }
+
+  sample(step: number, point: THREE.Vector3, yaw: number, state: ActionState, reduced: boolean) {
+    const t = this.telemetry;
+    const forward = this.direction.set(Math.sin(yaw),0,Math.cos(yaw));
+    if (this.yaw !== undefined && step > 0) {
+      const x = point.x-this.previous.x, z = point.z-this.previous.z;
+      const distance = Math.hypot(x,z);
+      // A dash can relocate the hero several metres in a single tick.
+      // Keep that translation out of the leg cycle and cloth velocity.
+      t.speed = distance < step*18 ? distance/step : 0;
+      t.strafe = distance > 1e-6 ? (x*forward.z-z*forward.x)/distance : 0;
+      t.yawRate = Math.atan2(Math.sin(yaw-this.yaw),Math.cos(yaw-this.yaw))/step;
+    } else if (this.yaw === undefined) t.speed = state.player.moving ? 4.5 : 0;
+    this.previous.copy(point);
+    this.yaw = yaw;
+    this.pose.step(step,state,t.strafe,reduced);
+    if (this.pose.fall) t.speed = 0;
+    this.local.copy(point);
+    const parent = this.root.parent;
+    if (parent) {
+      parent.updateWorldMatrix(true,false);
+      this.inverse.copy(parent.matrixWorld).invert();
+      this.local.applyMatrix4(this.inverse);
+      forward.transformDirection(this.inverse);
+    }
+    return Math.atan2(forward.x,forward.z);
+  }
+
+  finish() {
+    for (const reset of this.restore) reset();
+    for (const [node,visible] of this.visibility) node.visible = visible;
+    this.root.updateWorldMatrix(true,true);
+  }
+}
 
 type ResolvedTheme = 'light' | 'dark';
 const COMPANION_COLORS = ['#ffc878', '#8ce8f5', '#82e6b0', '#caa8ff'] as const;
@@ -245,6 +326,8 @@ class StepTarget {
 /** Sculpted AAA High-Fantasy Adventurer Rig. Root coordinates sit cleanly on the ground. */
 export class PlayerAdventurer {
   readonly group = new THREE.Group();
+  private field?: FieldSession;
+  private classicBattle?: FieldBattleRig;
   private readonly cloth = new TravelCloth();
   private wake?: FlightWake;
   private leafTail?: THREE.Object3D;
@@ -265,6 +348,7 @@ export class PlayerAdventurer {
 
   get hd(): HdHandle | undefined { return this.pending?.hero?.handle ?? this.hero?.handle; }
   get ready() { return !this.pending && (this.hero?.ready ?? true); }
+  get displayName() { return this.appearance.name; }
   private get rig(): AdventurerRig {
     if (!this.classic) throw new Error('A packed traveller has no classic rig');
     return this.classic;
@@ -479,6 +563,8 @@ export class PlayerAdventurer {
 
   private commitTraveller(next: Traveller, appearance: TravellerAppearance, built: ReturnType<typeof createTraveller>) {
     this.resetSteps();
+    this.classicBattle = undefined;
+    if (this.field) this.field.rig = undefined;
     this.lastEpoch = undefined;
     this.hero?.release();
     this.avatar.removeFromParent();
@@ -504,7 +590,7 @@ export class PlayerAdventurer {
     this.attackElapsed = STEP_ATTACK_TIME;
     this.swingArc.visible = false;
     if (this.looking) this.hero?.lookAt(this.gaze);
-    if (!this.reduceMotion && !this.partner.active) this.greet();
+    if (!this.reduceMotion && !this.partner.active && !this.field) this.greet();
     this.avatar.visible = true;
     if (!this.avatar.parent) this.group.add(this.avatar);
   }
@@ -516,6 +602,85 @@ export class PlayerAdventurer {
 
   eyePosition(out: THREE.Vector3) {
     return this.hero ? this.hero.eyePosition(out) : this.rig.eyes.getWorldPosition(out);
+  }
+
+  get fieldBattleHeight(): number {
+    const height = this.appearance.height ?? getHdModel(this.appearance.entityId)?.heightM ?? 2.16;
+    this.group.updateWorldMatrix(true,false);
+    const m = this.group.matrixWorld.elements;
+    return height * Math.hypot(m[4],m[5],m[6]);
+  }
+
+  beginFieldBattle() {
+    if (this.field) return;
+    this.field = new FieldSession(this.group,this.avatar,this.companion);
+    this.cancelPartnerAction();
+    this.hero?.cancelGesture();
+    this.hero?.lookAt();
+    this.greeting = this.flash = this.swingCount = this.swingHead = 0;
+    this.attackElapsed = STEP_ATTACK_TIME;
+    this.protection.visible = this.swingArc.visible = false;
+    this.wake?.clear();
+    this.resetSteps();
+    this.lastEpoch = undefined;
+    this.saddle = this.airborne = 0;
+    this.group.visible = true;
+    this.group.rotation.set(0,0,0);
+  }
+
+  fieldBattleEvent(event: ActionEvent) {
+    if (!this.field || event.side !== 'player') return;
+    this.field.pose.event(event);
+    if (event.kind === 'cast' || event.kind === 'dodge' || event.kind === 'down' || event.kind === 'swap') {
+      this.swingCount = this.swingHead = 0;
+      this.swingArc.visible = false;
+    }
+  }
+
+  updateFieldBattle(dt: number, groundPosition: THREE.Vector3, yaw: number, state: ActionState, reduced: boolean, immersion = 0) {
+    const field = this.field;
+    if (!field) return;
+    const step = Number.isFinite(dt) ? THREE.MathUtils.clamp(dt,0,.12) : 0;
+    field.hideFollowers();
+    this.classicBattle?.restore();
+    const heading = field.sample(step,groundPosition,yaw,state,reduced);
+    // Use the exploration sampler, including the real ground callback and
+    // moving gait. Overlay the action only after foot planting and cloth.
+    const prior = this.reduceMotion;
+    this.reduceMotion = reduced;
+    this.updateGround(step,field.local,heading,field.telemetry,false,false,false,immersion);
+    this.reduceMotion = prior;
+    if (this.hero) field.rig = this.hero.poseFieldBattle(field.pose);
+    else {
+      field.rig = this.classicBattle ??= new FieldBattleRig(this.avatar);
+      field.rig.apply(field.pose);
+      if (this.traveller.id === 'alder') this.poseBow();
+    }
+    if (field.rig?.trail && !reduced) {
+      if (step) this.traceSwing(field.rig.trail,field.rig);
+      else this.swingArc.visible = this.swingCount > 1;
+    } else this.swingHead = this.swingCount = 0;
+  }
+
+  fieldBattleOrigin(out: THREE.Vector3): boolean {
+    const rig = this.field?.rig;
+    if (!rig || !this.group.visible) return false;
+    rig.origin(out);
+    return Number.isFinite(out.lengthSq());
+  }
+
+  endFieldBattle() {
+    if (!this.field) return;
+    this.hero?.endFieldBattle();
+    this.classicBattle?.restore();
+    this.field.finish();
+    this.field = undefined;
+    this.swingArc.visible = false;
+    this.swingHead = this.swingCount = 0;
+    this.lastEpoch = undefined;
+    this.resetSteps();
+    this.cloth.reset();
+    if (this.looking) this.hero?.lookAt(this.gaze);
   }
 
   getMuzzleWorldPositions(): [THREE.Vector3, THREE.Vector3] {
@@ -624,6 +789,9 @@ export class PlayerAdventurer {
     this.partner.step(step,this.group,this.reduceMotion,!carried && !riding && immersion < .54);
     if (this.hero) {
       let speed = telemetry.speed;
+      // Stick left/right is camera-relative. Only the component across the
+      // actor's own heading is a sidestep (notably when fighting locked on).
+      let side = this.field ? this.field.telemetry.strafe : 0;
       // A render frame may straddle several fixed physics steps, or none.
       // Consume the actual horizontal displacement of the displayed root.
       // Portrait and duel rigs have no walker and supply their own pace.
@@ -631,13 +799,17 @@ export class PlayerAdventurer {
         const epoch = telemetry.travelEpoch ?? 0;
         if (this.lastEpoch === epoch) {
           const dx = groundPosition.x-this.lastGround.x, dz = groundPosition.z-this.lastGround.z;
-          const pace = Math.hypot(dx,dz)/step;
-          if (pace < 30) speed = pace;
+          const distance = Math.hypot(dx,dz);
+          const pace = distance/step;
+          if (pace < 30) {
+            speed = pace;
+            if (distance > 1e-5) side = (dx*Math.cos(playerYaw)-dz*Math.sin(playerYaw))/distance;
+          }
         }
         this.lastEpoch = epoch;
         this.lastGround.copy(groundPosition);
       } else if (carried || riding || arena) this.lastEpoch = undefined;
-      this.hero.update(step,telemetry,carried,riding,immersion,this.reduceMotion,arena,this.cloth,speed,this.partner);
+      this.hero.update(step,telemetry,carried,riding,immersion,this.reduceMotion,arena,this.cloth,speed,this.partner,side);
       if (!this.hero.ready) return;
       this.elapsed += step;
       this.updateWake(step,telemetry,carried && !arena);
@@ -671,9 +843,10 @@ export class PlayerAdventurer {
     // Use actual speed, including slow stick input, wall slides and upgrades.
     this.pace = ease(this.pace, moving ? telemetry.speed : 0, 18);
     const running = this.sprint = ease(this.sprint, THREE.MathUtils.smoothstep(this.pace, 2.4, 9.8), 11);
-    this.saddle = ease(this.saddle, riding ? 1 : 0, 17);
+    const flyingSeat = riding && carried && telemetry.flying;
+    this.saddle = flyingSeat ? 1 : ease(this.saddle, riding ? 1 : 0, 17);
     if (carried) this.jumpPose = !telemetry.flying;
-    this.airborne = ease(this.airborne, carried ? 1 : 0, carried ? 13 : 20);
+    this.airborne = riding ? 0 : ease(this.airborne, carried ? 1 : 0, carried ? 13 : 20);
     this.elapsed += step;
     this.drake?.(this.reduceMotion ? 0 : this.elapsed);
     this.gait = Math.min(1, this.pace / 3.25);
@@ -709,8 +882,10 @@ export class PlayerAdventurer {
     const leg = -this.rig.shin_l.position.y - this.rig.ankle_l.position.y;
     const rise = Math.sin(phase) ** 2 * (.027 + .024 * running) * motion;
     const { hips, upper_leg_l, upper_leg_r } = this.rig;
-    this.leftStep.plan(groundPosition,playerYaw,hips,upper_leg_l,step,speed,this.stepCycle,swingFraction,stride,lift);
-    this.rightStep.plan(groundPosition,playerYaw,hips,upper_leg_r,step,speed,(this.stepCycle+.5)%1,swingFraction,stride,lift);
+    if (!riding) {
+      this.leftStep.plan(groundPosition,playerYaw,hips,upper_leg_l,step,speed,this.stepCycle,swingFraction,stride,lift);
+      this.rightStep.plan(groundPosition,playerYaw,hips,upper_leg_r,step,speed,(this.stepCycle+.5)%1,swingFraction,stride,lift);
+    }
     const flex = stride*this.gait;
     const ceiling = Math.min(this.leftStep.limit(leg),this.rightStep.limit(leg));
     let aim = Math.min(ceiling,
@@ -719,8 +894,10 @@ export class PlayerAdventurer {
       aim = Math.min(ceiling,THREE.MathUtils.clamp(aim,this.standingHip-2.6*step,this.standingHip+1.85*step));
     hips.position.y = aim;
     this.standingHip = onFoot ? aim : 0;
-    this.poseLeg('l', this.leftStep, dodge);
-    this.poseLeg('r', this.rightStep, dodge);
+    if (!riding) {
+      this.poseLeg('l', this.leftStep, dodge);
+      this.poseLeg('r', this.rightStep, dodge);
+    }
     this.rig.chest.position.y = .302 * this.rig.chest.scale.y + breath * 1.24;
     this.rig.chest.rotation.set(this.gait * (0.05 + 0.12 * running), 0.10 * Math.sin(phase) * this.gait, -0.05 * telemetry.strafe * this.gait);
     // Lead a turn with the gaze, then trail the locks and mantle behind it.
@@ -833,17 +1010,25 @@ export class PlayerAdventurer {
         if (y !== undefined) rot.y = THREE.MathUtils.lerp(rot.y,y,this.saddle);
         if (z !== undefined) rot.z = THREE.MathUtils.lerp(rot.z,z,this.saddle);
       };
-      blend(this.rig.chest, riding ? 0.16 : 0.25, 0, 0);
+      const flight = flyingSeat ? telemetry.flightPose : undefined;
+      const wind = flyingSeat ? (.072+.12*(flight?.pitch ?? 1))*(flight?.air ?? 1)*motion : 0;
+      const bank = (flight?.bank ?? 0)*.44*motion;
+      blend(this.rig.chest, riding ? .16+wind : .25, 0, bank);
+      this.rig.head.rotation.x -= .68*wind;
+      this.rig.head.rotation.z -= .6*bank;
       // Only the upper body follows the saddle fade after dismount. The
       // supporting leg must already reach the floor on the first stride.
       if (riding) {
-        blend(this.rig.upper_leg_l, -1.08, 0.06, -0.61);
-        blend(this.rig.upper_leg_r, -1.08, -0.06, 0.61);
-        blend(this.rig.shin_l, 1.28);
-        blend(this.rig.shin_r, 1.28);
+        // The seat is a hard contact, including the first airborne frame.
+        this.rig.upper_leg_l.rotation.set(-1.08,.06,-.61);
+        this.rig.upper_leg_r.rotation.set(-1.08,-.06,.61);
+        this.rig.shin_l.rotation.set(1.28,0,0);
+        this.rig.shin_r.rotation.set(1.28,0,0);
+        this.rig.ankle_l.rotation.set(-.13,0,0);
+        this.rig.ankle_r.rotation.set(-.13,0,0);
       }
-      blend(this.rig.upper_arm_l, -0.54);
-      blend(this.rig.upper_arm_r, -0.56);
+      blend(this.rig.upper_arm_l, -.54-.67*wind);
+      blend(this.rig.upper_arm_r, -.56-.67*wind);
       blend(this.rig.forearm_l, -0.40);
       blend(this.rig.forearm_r, -0.40);
     }
@@ -859,7 +1044,10 @@ export class PlayerAdventurer {
       upper_arm_r.rotation.x -= .65 * dodge;
       this.rig.scarf.rotation.x += .81 * dodge;
     }
-    this.poseAttack(step);
+    if (flyingSeat) {
+      this.attackElapsed = STEP_ATTACK_TIME;
+      this.swingArc.visible = false;
+    } else this.poseAttack(step);
     if (this.airborne > .001) {
       const sway = this.reduceMotion ? 0 : Math.sin(this.elapsed*2.8)*.035;
       const blend = (joint:THREE.Object3D, x:number) => {
@@ -901,7 +1089,7 @@ export class PlayerAdventurer {
       blend(this.rig.coat_r, 0.44 - 2*sway);
       blend(this.rig.scarf, 0.52 + 2*sway);
     }
-    if (immersion > .54) this.poseSwimming(immersion, step, motion);
+    if (!riding && immersion > .54) this.poseSwimming(immersion, step, motion);
     if (this.looking || this.partner.weight) {
       const p = this.group.worldToLocal(this.focus.copy(this.partner.weight ? this.partner.focus : this.gaze));
       head.rotation.y = THREE.MathUtils.clamp(Math.atan2(p.x,p.z)-chest.rotation.y,-.66,.66);
@@ -1068,10 +1256,15 @@ export class PlayerAdventurer {
     }
   }
 
-  private traceSwing(opacity: number): void {
+  private traceSwing(opacity: number, battle?: FieldBattleRig): void {
     const frame = this.swingFrames[this.swingHead];
-    this.group.worldToLocal((this.hero?.tip ?? this.rig.attack_tip).getWorldPosition(frame.tip));
-    this.group.worldToLocal((this.hero?.grip ?? this.rig.trail_sabre).getWorldPosition(frame.grip));
+    if (battle) battle.line(frame.grip,frame.tip);
+    else {
+      (this.hero?.tip ?? this.rig.attack_tip).getWorldPosition(frame.tip);
+      (this.hero?.grip ?? this.rig.trail_sabre).getWorldPosition(frame.grip);
+    }
+    this.group.worldToLocal(frame.tip);
+    this.group.worldToLocal(frame.grip);
     this.swingHead = (this.swingHead + 1) % SWING_SAMPLES;
     this.swingCount = Math.min(SWING_SAMPLES, this.swingCount + 1);
     if (this.swingCount < 2) return;

@@ -164,6 +164,45 @@ function flyPassages(createActor,passages){
   return {flights,hits,maxError,landings};
 }
 
+// Follow the journal's northbound approach on foot, launching inside the
+// column without releasing the stick. Check the same events the chest sees.
+function checkCrownRuns(createActor,{SKY_PASSAGES,COLUMN_RADIUS}){
+  const path=SKY_PASSAGES.find(p=>p.id==='crown');
+  const feet=new Vector3();
+  let runs=0,passes=0,peakSpeed=0,maxError=0;
+  for(const hz of [10,12,15,24,30,60,120])for(const side of [-1.25,1.25])for(const sprint of ['off','after-first','held']){
+    const actor=createActor(),tag='crown run '+hz+'Hz '+side+' '+sprint;
+    try{
+      assert.ok(actor.restoreGroundPosition(path.x+side,path.z+4,0),tag+' approach');
+      actor.setMoveInput(0,1);
+      actor.setSprintInput(sprint==='held');
+      for(let i=0;i<hz*3 && actor.getPlayerPosition(feet).z>path.z+.1;i++)actor.update(1/hz);
+      actor.getPlayerPosition(feet);
+      assert.ok(actor.telemetry.speed>0 && Math.hypot(feet.x-path.x,feet.z-path.z)<COLUMN_RADIUS,tag+' run-up');
+      assert.ok(actor.startGlide(24),tag+' launch');
+      const crossed=[];
+      for(let i=0;i<14*hz && crossed.length<path.rings.length;i++){
+        actor.update(1/hz);
+        assert.ok(actor.gliding && !actor.landing,tag+' interrupted');
+        peakSpeed=Math.max(peakSpeed,actor.telemetry.speed);
+        const event=actor.consumeSkyRingPass();
+        if(!event)continue;
+        assert.equal(event.pathId,path.id,tag);
+        assert.equal(event.index,crossed.length,tag+' skipped ring');
+        const error=Math.abs(actor.getPlayerPosition(feet).y+1.4-path.rings[event.index].y);
+        assert.ok(error<3,tag+' ring height error '+error);
+        maxError=Math.max(maxError,error);
+        crossed.push(event.index);
+        if(sprint==='after-first')actor.setSprintInput(true);
+      }
+      assert.deepEqual(crossed,[0,1,2],tag);
+      runs++;passes+=crossed.length;
+    }finally{actor.dispose();}
+  }
+  assert.ok(peakSpeed<=18.5+1e-7,'flight speed limit');
+  return {runs,passes,peakSpeed,maxError};
+}
+
 function checkStations(nodes,stations){
   const ray=new Raycaster(),names=new Set(),materials=new Set();
   assert.equal(nodes.length,21);
@@ -308,8 +347,9 @@ async function main(){
         assert.ok(obstacles.length>=541,'missing collision layer');
         checkStations(nodes,stations);
         const air=flyPassages(createActor,sky.SKY_PASSAGES);
+        const crownRuns=checkCrownRuns(createActor,sky);
         const walking=walkTrails(walker,TRAIL_ROUTES);
-        console.log({compact,obstacles:obstacles.length,stations:nodes.length,...walking,...air});
+        console.log({compact,obstacles:obstacles.length,stations:nodes.length,...walking,...air,crownRuns});
       } finally {
         for(const part of [walker,treasure,groves,...nodes,expedition,farRanges,frontier,commons,gates,arenas,rocks,portals,terrain]){
           part.dispose();

@@ -210,15 +210,15 @@ const ui = file => text('web/src/world/ui/' + file);
 const world = text('web/src/world/WorldPage.tsx');
 // Reuse the chart's own label and layer construction. The component closes over
 // progress and click handlers. Only the synchronous list builder runs here.
-function readMapIndex(skyStamps, skyHigh = false, opened = true) {
+function readMapIndex(skyStamps, skyHigh = false, { opened = true, playtest = false } = {}) {
   const gates = world.match(/^const GATE_PLACES = ADVENTURE_GATES\.map\([\s\S]*?^\}\)\);/m)?.[0];
   const list = world.match(/function chartSites\(\): ChartSite\[\] \{[\s\S]*?return sites;\s*\}/)?.[0];
   const layers = ui('TravelChart.tsx').match(/const filters\s*=\s*(\{[^{}]*\})\s*as const/)?.[1];
   assert.ok(gates && list && layers, 'Travel chart source changed. Check the map index reader.');
   const source = [gates, list.replaceAll(': ChartSite[]', ''), '({sites:chartSites(),layers:' + layers + '})'].join('\n');
   const chart = runInNewContext(source, {
-    ...game, skyHigh, game:{completed:{}, defeatedEnemies:{}, hallSeals:{}, windSignals:0, skyStamps},
-    adventureFlow:{gate1Unlocked:true, gate2Unlocked:true}, regionOpen:() => opened,
+    ...game, playtest, skyHigh, game:{completed:{}, defeatedEnemies:{}, hallSeals:{}, windSignals:0, skyStamps},
+    adventureFlow:{gate1Unlocked:opened, gate2Unlocked:opened}, regionOpen:() => opened,
     stamps:0, hikeTarget:game.RIDGE_HIKE[0],
   }, {filename:'WorldPage.chartSites.js', timeout:1000});
   return {markers:Array.from(chart.sites), layerNames:chart.layers};
@@ -275,8 +275,15 @@ for (const stamps of [undefined, 0, ...SKY_STOPS.map(s => s.stamp), SKY_ALL]) {
       'Altitude or transfer point: ' + stop.id);
   }
 }
-for (const site of readMapIndex(SKY_ALL, true, false).markers.filter(m => m.high)) {
+for (const site of readMapIndex(SKY_ALL, true, {opened:false}).markers.filter(m => m.high)) {
   assert.equal(site.warpLocked, true, 'Cloud stamps must not bypass regional gates');
+}
+// A fresh playtest has no earned stamps. Its map still offers every warp,
+// including the camps, which keep a dedicated return action.
+const preview = readMapIndex(0, false, {opened:false, playtest:true});
+for (const site of preview.markers) {
+  if (site.kind === 'camp') assert.equal(site.disabled, false, site.id);
+  else assert.ok(!site.warpLocked && typeof site.warp === 'function', 'Playtest warp: ' + site.id);
 }
 
 // Exercise the real checkpoint decoder with a memory-only record. Track IDs
@@ -372,6 +379,8 @@ compareIndex('双城居民稳定 ID', table('双城居民稳定 ID'), people.map
 
 compareIndex('群岛地图快旅点', table('群岛地图快旅点'),
   markers.map(site => [site.id,site.layer,layerNames[site.layer],site.name]), 89, row => row[2] + '/' + row[3]);
+compareIndex('试玩 · 群岛地图快旅点', table('群岛地图快旅点'),
+  preview.markers.map(site => [site.id,site.layer,preview.layerNames[site.layer],site.name]), 89, row => row[2] + '/' + row[3]);
 const byName = new Map();
 for (const site of markers) {
   const key = canonical(site.name);
@@ -505,7 +514,7 @@ assert.ok(text('web/src/world/state/rosterState.ts').includes('readTrail(source.
 const migration = process.argv.includes('--save') ? await checkSave() : undefined;
 console.log(JSON.stringify({scanned, migration, retiredHits:0, contract:rows.length, entities:entities.length, species:species.length,
   seals:Object.keys(town.seals).length, citizens:people.length, indexedCitizens:table('双城居民稳定 ID').length,
-  indexedMarkers:table('群岛地图快旅点').length, skyStops:game.SKY_STOPS.length, distinctPlaceNames:byName.size, sharedTrailEnds:shared.length,
+  indexedMarkers:table('群岛地图快旅点').length, playtestMarkers:preview.markers.length, skyStops:game.SKY_STOPS.length, distinctPlaceNames:byName.size, sharedTrailEnds:shared.length,
   legacyDexRoundTrip:Object.keys(legacyDex.entries).length, dexRoundTrip:Object.keys(dex.entries).length, markers:markers.length, stations:stations.length,
   biomes:wildKeys.length, treasureSites:TREASURE_SITES.length, flights:SKY_PASSAGES.length,
   treasureReceipts:Object.values(restored).reduce((sum, state) => sum + Object.keys(state).length, 0),

@@ -1,5 +1,5 @@
 import { expandedSpeciesById } from './petStats';
-import { availableIn, regionById, speciesRegion, TIME_SLOTS, type TimeSlotId } from './wildEncounter';
+import { availableForTrail, regionById, speciesRegion, TIME_SLOTS, type TimeSlotId } from './wildEncounter';
 import type { WeatherPreset } from '../render/look';
 
 /** Time of day is locked when the sign is found. A dusk trail can finish at night. */
@@ -20,7 +20,7 @@ export function trailLength(speciesId: string): number {
 export function trailSlot(speciesId: string, timeSlot: TimeSlotId, level: number, weather?: WeatherPreset) {
   const region = regionById(speciesRegion(speciesId));
   if (!region || region.requiredLevel > level || !TIME_SLOTS.includes(timeSlot)) return;
-  return region.slots.find(slot => slot.speciesId === speciesId && availableIn(slot, timeSlot, weather));
+  return region.slots.find(slot => slot.speciesId === speciesId && availableForTrail(slot, timeSlot, weather));
 }
 
 export function readTrail(raw: unknown): FieldTrail | undefined {

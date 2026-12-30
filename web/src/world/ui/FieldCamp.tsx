@@ -7,10 +7,10 @@ import { checkBreeding, petLabel, petStatsOf, type PetInstance } from '../rpg/pe
 import { EGG_STEPS, MIN_BREED_LEVEL, expandedSpeciesById, natureById, speciesChain } from '../rpg/petStats';
 import { RARITY_LABELS } from '../rpg/petIV';
 import { FIELD_REGIONS, TIME_SLOT_LABELS, speciesRegion, timeSlotAt, type TimeSlotId,
-  availableIn, fieldAffinity, habitatHint, requiresWater, WILD_WEATHER_LABELS, wildSky } from '../rpg/wildEncounter';
+  availableForTrail, availableIn, fieldAffinity, habitatHint, requiresWater, WILD_WEATHER_LABELS, wildSky } from '../rpg/wildEncounter';
 import type { WeatherPreset } from '../render/look';
 import {
-  ROSTER_BOX_CAP, ROSTER_PARTY_MAX, arrangeRosterParty, chooseFirstEgg, fieldParty,
+  ROSTER_BOX_CAP, ROSTER_PARTY_MAX, arrangeRosterParty, chooseFirstEgg, fieldParty, rosterBoxCount,
   hatchRosterEgg, pairRosterPets, releaseRosterPet, setFieldTrail, type RosterSave,
 } from '../state/rosterState';
 import { SpeciesPortrait } from './SpeciesPortrait';
@@ -42,7 +42,8 @@ export function FieldCamp({ initialPage, game, roster, time, weather, onMeet, on
   const { egg } = roster.daycare;
   const [page, show] = useState<CampPage>(initialPage ?? (egg && egg.progress >= egg.requiredSteps ? 'nest' : 'tracks'));
   return <Dialog open wide bodyScroll title="巡野营地" onClose={onClose}
-    eyebrow={'仓库 ' + roster.instances.length + ' / ' + ROSTER_BOX_CAP + '　·　已孵化 ' + roster.daycare.totalHatched}>
+    eyebrow={'仓库 ' + rosterBoxCount(roster) + ' / ' + ROSTER_BOX_CAP +
+      (roster.previewInstances?.length ? '　·　试玩 ' + roster.previewInstances.length : '') + '　·　已孵化 ' + roster.daycare.totalHatched}>
     <div className="field-camp">
       <nav aria-label="巡野营地功能">
         {(Object.keys(pages) as CampPage[]).map(id => <button key={id} type="button" aria-pressed={page === id}
@@ -114,11 +115,11 @@ function Tracks({ game, roster, onMeet, onClose, time, weather }: Props) {
   const now = time ?? timeSlotAt(new Date());
   const sky = weather && wildSky(now,weather);
   const length = trail ? trailLength(trail.speciesId) : 0;
-  const full = roster.instances.length >= ROSTER_BOX_CAP;
+  const full = rosterBoxCount(roster) >= ROSTER_BOX_CAP;
   const novice = !trail && game.level <= 3;
   const choices = region.slots.map(slot => {
     const pet = expandedSpeciesById(slot.speciesId)!;
-    const available = game.level >= region.requiredLevel && availableIn(slot,now,weather);
+    const available = game.level >= region.requiredLevel && availableForTrail(slot,now,weather);
     const found = !!game.petDex?.entries[pet.id]?.caught;
     const steps = trailLength(pet.id);
     const favoured = !!sky && sky === slot.favours;
@@ -166,7 +167,8 @@ function Tracks({ game, roster, onMeet, onClose, time, weather }: Props) {
       <div key={region.id} className="field-camp__list" role="group" aria-label={region.name+'寻迹目标'}>
         {rows.map(({slot,pet,available,found,steps}) => {
           const active = pet.id === trail?.speciesId;
-          const condition = slot.skies || slot.slots ? habitatHint(slot)+'可寻迹' :
+          const condition = slot.skies || slot.slots ? habitatHint(slot) +
+            (available && !availableIn(slot, now, weather) ? '出没 · 试玩可寻迹' : '可寻迹') :
             slot.favours ? '喜'+WILD_WEATHER_LABELS[slot.favours] : requiresWater(pet.id) ? '水边' : '';
           return <button type="button" key={pet.id} disabled={!available || !!trail}
             data-active={active}
@@ -192,7 +194,7 @@ function Nest({ roster, onClose, team }: Pick<Props, 'roster' | 'onClose'> & { t
   const a = roster.instances.find(p => p.uid === first);
   const b = roster.instances.find(p => p.uid === second);
   const pair = a && b ? checkBreeding(a, b) : undefined;
-  const full = roster.instances.length >= ROSTER_BOX_CAP;
+  const full = rosterBoxCount(roster) >= ROSTER_BOX_CAP;
   const ready = egg && egg.progress >= egg.requiredSteps;
   const hatch = () => {
     if (!egg) return;

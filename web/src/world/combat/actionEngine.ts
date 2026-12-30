@@ -1,8 +1,8 @@
 import {
-  ARENA_RADIUS, DODGE_CD, DODGE_END, DODGE_START,
+  DODGE_CD, DODGE_END, DODGE_START, strikeOffset,
   type ActionCommand, type ActionEvent, type ActionLoop, type ActionMatch,
   type ActionMove, type ActionOutcome, type ActionResult, type ActionState,
-  type Body, type Bolt, type Cast, type Combatant, type FighterSeed, type Point, type RemedyUse, type Side,
+  type ArenaSurface, type Body, type Bolt, type Cast, type Combatant, type FighterSeed, type Point, type RemedyUse, type Side,
 } from './actionTypes';
 import { playerMoves } from './actionMoves';
 import { enemyMoves, enemyPlan } from './actionAI';
@@ -11,7 +11,7 @@ import type { Status } from './statusEffects';
 import type { GymRuleContext, GymRuleEffect } from '../rpg/gymRules';
 import combat from './adventureCombat.json' with { type: 'json' };
 
-// Arena metres and simulation seconds. No wall clock, renderer or save access.
+// Local metres and simulation seconds. No wall clock, renderer or save access.
 const HZ = 120;
 const DT = 1 / HZ;
 const EPS = 1e-8;
@@ -51,45 +51,111 @@ function body(side: Side, seeds: readonly FighterSeed[], index?: number): Body {
   };
 }
 
-function moveBy(body: Body, x: number, z: number) {
-  const nx = body.x + x, nz = body.z + z;
-  const distance = Math.hypot(nx, nz);
-  const scale = distance > ARENA_RADIUS ? ARENA_RADIUS / distance : 1;
-  body.moving = Math.hypot(nx * scale - body.x, nz * scale - body.z) > EPS;
-  body.x = nx * scale;
-  body.z = nz * scale;
+/** Sweep through terrain first, then clip against the other body. A
+ * glancing stride spends its remaining displacement along the tangent.
+ * Recheck that tangent against terrain before committing the new position. */
+function moveBy(body: Body, x: number, z: number, other: Body, surface?: ArenaSurface) {
+  if (!x && !z) { body.moving = false; return; }
+  const ox = body.x, oz = body.z;
+  if (surface) surface.move(body, ox + x, oz + z);
+  else { body.x += x; body.z += z; }
+  const radius = body.hull ?? other.hull;
+  if (radius) {
+    const dx = body.x-ox, dz = body.z-oz;
+    const rx = ox-other.x, rz = oz-other.z, r = radius+.36;
+    const dot = dx*rx+dz*rz, a = dx*dx+dz*dz;
+    if (dot<0 && a>EPS*EPS) {
+      const discriminant = dot*dot - a*Math.max(0,rx*rx+rz*rz-r*r);
+      if (discriminant>0) {
+        const t = Math.max(0,(-dot-Math.sqrt(discriminant))/a);
+        if (t<1) {
+          const nx = rx+dx*t, nz = rz+dz*t;
+          const normal = (1-t)*(dx*nx+dz*nz)/Math.max(EPS,nx*nx+nz*nz);
+          const bx = ox+dx-normal*nx, bz = oz+dz-normal*nz;
+          if (surface) {
+            body.x=ox; body.z=oz;
+            surface.move(body,bx,bz);
+          } else { body.x=bx; body.z=bz; }
+          // A slide along a nearby wall must not undo the first contact.
+          if (Math.hypot(body.x-other.x,body.z-other.z)+EPS<Math.min(r,Math.hypot(rx,rz))) {
+            body.x=ox; body.z=oz;
+          }
+        }
+      }
+    }
+  }
+  body.moving = Math.hypot(body.x - ox, body.z - oz) > EPS;
 }
 
-function face(source: Body, target: Point) {
+function face(source: Body, target: Point, aim?: Point) {
   const dx = target.x - source.x, dz = target.z - source.z;
   const distance = Math.hypot(dx, dz);
-  if (distance > EPS) {
+  if (aim) {
+    source.dx = aim.x;
+    source.dz = aim.z;
+  } else if (distance > EPS) {
     source.dx = dx / distance;
     source.dz = dz / distance;
   }
   return distance;
 }
 
-/** Freeze both ends of the warning on cast, clipping a ray at the circle
- * without rotating it. Disks lock the target's current position, not its future one. */
-function lockCast(side: Side, source: Body, target: Body, move: ActionMove): Cast {
-  const distance = face(source, target);
-  const { x, z, dx, dz } = source;
-  const dot = x * dx + z * dz;
-  const edge = Math.sqrt(Math.max(0, dot * dot + ARENA_RADIUS ** 2 - x * x - z * z)) - dot;
-  const range = move.shape === 'guard' || move.shape === 'heal' ? 0
-    : move.shape === 'disk' ? Math.min(distance, move.range)
-    : Math.min(move.range, Math.max(0, edge));
+function reach(surface: ArenaSurface, x: number, z: number, dx: number, dz: number, length: number) {
+  if (length <= EPS) return 0;
+  const clear = surface.range(x, z, dx, dz, length);
+  return Number.isFinite(clear) ? Math.max(0, Math.min(length, clear)) : 0;
+}
+
+function visible(surface: ArenaSurface, x: number, z: number, target: Point) {
+  const dx = target.x - x, dz = target.z - z, length = Math.hypot(dx, dz);
+  return length <= EPS || reach(surface, x, z, dx / length, dz / length, length) + EPS >= length;
+}
+
+function turn({ x, z }: Point, angle: number): Point {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return { x: x * c - z * s, z: z * c + x * s };
+}
+
+/** Resolve once. Neither walking nor a new aim command can move an existing warning. */
+function lockCast(side: Side, source: Body, target: Body, move: ActionMove, surface?: ArenaSurface, aim?: Point): Cast {
+  const centres = face(source, target, aim);
+  const { dx, dz } = source;
+  // Place the telegraph at the leading edge of a giant. A solid wall
+  // between the core and the edge still cuts off the whole attack.
+  const support = move.shape === 'guard' || move.shape === 'heal';
+  const offset = support ? 0 : Math.min(centres,strikeOffset(source));
+  const x = source.x+dx*offset, z = source.z+dz*offset;
+  const distance = Math.max(0,centres-offset-strikeOffset(target));
+  let range = support ? 0 : move.shape === 'disk' ? Math.min(distance, move.range) : move.range;
+  if (offset && surface && reach(surface,source.x,source.z,dx,dz,offset)+EPS<offset) range = 0;
+  if (surface) {
+    range = reach(surface, x, z, dx, dz, range);
+    if (move.shape === 'arc' && range < move.range) move = { ...move, range, radius: range };
+  }
   return { side, x, z, tx: x + dx * range, tz: z + dz * range, move, elapsed: 0 };
 }
 
-function contains(cast: Cast, target: Point) {
+/** Nearest point of the hurt volume, measured from the attack source or
+ * epicentre. A manually aimed attack still has to face its target. */
+function contact(target:Body, x:number, z:number):Point {
+  const offset = strikeOffset(target);
+  if (!offset) return target;
+  const dx = x-target.x, dz = z-target.z;
+  const fraction = offset/Math.max(offset,Math.hypot(dx,dz));
+  return { x:target.x+dx*fraction, z:target.z+dz*fraction };
+}
+
+function contains(cast: Cast, target: Point, surface?: ArenaSurface) {
   const { x, z, tx, tz, move } = cast;
-  if (move.shape === 'disk') return Math.hypot(target.x - tx, target.z - tz) <= move.radius;
+  if (move.shape === 'disk') {
+    return Math.hypot(target.x - tx, target.z - tz) <= move.radius &&
+      (!surface || (visible(surface, tx, tz, target) && visible(surface, x, z, target)));
+  }
   const dx = tx - x, dz = tz - z;
   const length = Math.hypot(dx, dz);
   const rx = target.x - x, rz = target.z - z;
-  if (length < EPS) return Math.hypot(rx, rz) <= move.radius;
+  if (length < EPS) return !surface && Math.hypot(rx, rz) <= move.radius;
+  if (surface && !visible(surface, x, z, target)) return false;
   const forward = (rx * dx + rz * dz) / length;
   if (move.shape === 'arc') {
     const distance = Math.hypot(rx, rz);
@@ -106,6 +172,11 @@ function crossed(x: number, z: number, dx: number, dz: number, target: Point, ra
 
 export class ActionEngine implements ActionLoop {
   readonly state: ActionState;
+  private readonly surface?: ArenaSurface;
+  private aim?: Point;
+  private quickRecovery = false;
+  private obscured = false;
+  private detour?: Point & { angle: number };
   private frames = 0;
   private remainder = 0;
   private axis = { x: 0, z: 0 };
@@ -125,7 +196,7 @@ export class ActionEngine implements ActionLoop {
   private readonly emit?: (event: ActionEvent) => void;
   private readonly medicine?: RemedyUse;
 
-  constructor(match: ActionMatch, emit?: (event: ActionEvent) => void, medicine?: RemedyUse) {
+  constructor(match: ActionMatch, emit?: (event: ActionEvent) => void, medicine?: RemedyUse, surface?: ArenaSurface) {
     this.state = {
       match, time: 0, player: body('player', match.team, match.active), foe: body('foe', match.foes, match.enemy),
       bolts: [], combo: 0, bestCombo: 0, perfect: 0, damage: 0, dodgeCd: 0, swapCd: 0, itemCd: 0, result: null,
@@ -134,6 +205,7 @@ export class ActionEngine implements ActionLoop {
     this.rng = match.seed >>> 0;
     this.emit = emit;
     this.medicine = medicine;
+    this.surface = surface;
   }
 
   result() { return this.summary; }
@@ -144,7 +216,9 @@ export class ActionEngine implements ActionLoop {
   }
 
   private event(side: Side, kind: ActionEvent['kind'], text?: string, value?: number, move?: ActionMove) {
-    const { x, z } = this.state[side];
+    const body=this.state[side];
+    const { x, z } = side==='foe' && (kind==='hit'||kind==='crit'||kind==='break'||kind==='block')
+      ? contact(body,this.state.player.x,this.state.player.z) : body;
     this.emit?.({ side, kind, x, z, text, value, move });
   }
 
@@ -168,6 +242,17 @@ export class ActionEngine implements ActionLoop {
     try {
       const body = s.player, pet = current(body);
       switch (cmd.kind) {
+        case 'aim': {
+          const length = Math.hypot(cmd.x, cmd.z);
+          if (!Number.isFinite(length)) return false;
+          if (length) {
+            this.aim ??= { x: 0, z: 0 };
+            this.aim.x = cmd.x / length;
+            this.aim.z = cmd.z / length;
+          } else this.aim = undefined;
+          if (!body.cast && !body.dodge && !body.stun && !controlled(pet)) face(body, s.foe, this.aim);
+          return true;
+        }
         case 'move': {
           if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.z)) return false;
           const length = Math.max(1, Math.hypot(cmd.x, cmd.z));
@@ -246,8 +331,10 @@ export class ActionEngine implements ActionLoop {
     if (cost > p.energy || (move.shape === 'heal' && p.hp >= p.max && !move.status)) return false;
     p.energy -= cost;
     p.cooldowns[index] = move.cd;
-    b.cast = lockCast(side, b, side === 'player' ? s.foe : s.player, move);
-    b.moving = false;
+    const player = side === 'player';
+    b.cast = lockCast(side, b, player ? s.foe : s.player, move, this.surface, player ? this.aim : undefined);
+    if (!player) b.moving = false;
+    if (player) this.quickRecovery = index === 0;
     this.event(side, 'cast', move.name, undefined, move);
     return true;
   }
@@ -262,9 +349,12 @@ export class ActionEngine implements ActionLoop {
     b.moving = false;
     b.poise = b.maxPoise = resistance(side, current(b));
     if (side === 'player') {
+      this.quickRecovery = false;
       s.swapCd = 2;
       s.combo = 0;
     } else {
+      this.obscured = false;
+      this.detour = undefined;
       this.sequence = 0;
       this.repeatedBasics = 0;
       this.enemyDelay = .4;
@@ -297,8 +387,9 @@ export class ActionEngine implements ActionLoop {
       this.environment();
       if (s.result) return;
     }
+    const { x, z } = s.player;
     this.walkPlayer();
-    this.walkEnemy();
+    this.walkEnemy(s.player.x - x, s.player.z - z);
     this.release('player');
     if (s.result) return;
     this.release('foe');
@@ -349,33 +440,80 @@ export class ActionEngine implements ActionLoop {
       b.dodge = tick(b.dodge);
       const elapsed = DODGE_DURATION - b.dodge;
       b.invincible = elapsed >= DODGE_START && elapsed < DODGE_END;
-      moveBy(b, this.dash.x * 12.5 * DT, this.dash.z * 12.5 * DT);
+      moveBy(b, this.dash.x * 12.5 * DT, this.dash.z * 12.5 * DT, s.foe, this.surface);
     } else {
       b.invincible = false;
-      if (b.cast || b.stun || controlled(pet)) return;
+      if (b.stun || controlled(pet)) return;
       const field = s.match.rule?.playerSpeedScale?.(this.context()) ?? 1;
-      const speed = Math.min(6.5, 3.9 + pet.speed * .105) * field * this.mobility(pet) * (b.recovery ? .6 : 1);
-      moveBy(b, this.axis.x * speed * DT, this.axis.z * speed * DT);
+      // Full stride through a basic attack. Heavy actions trade some foot
+      // speed for power and still let the player sidestep or roll-cancel.
+      const pace = this.quickRecovery ? 1 : b.cast ? .52 : b.recovery ? .6 : 1;
+      const speed = Math.min(6.5, 3.9 + pet.speed * .105) * field * this.mobility(pet) * pace;
+      moveBy(b, this.axis.x * speed * DT, this.axis.z * speed * DT, s.foe, this.surface);
     }
-    face(b, s.foe);
+    if (!b.cast) face(b, s.foe, this.aim);
   }
 
   private mobility(pet: Combatant) {
     return has(pet, 'paralysis') ? .65 : has(pet, 'curse') ? .8 : 1;
   }
 
-  private walkEnemy() {
+  private walkEnemy(playerDx: number, playerDz: number) {
     const s = this.state, b = s.foe, pet = current(b);
-    if (b.cast || b.stun || b.recovery || controlled(pet)) return;
-    this.enemyDelay = tick(this.enemyDelay);
-    const plan = enemyPlan(s, this.sequence);
+    const surface = this.surface;
+    if (b.cast || b.stun || controlled(pet)) return;
+    if (!b.recovery) this.enemyDelay = tick(this.enemyDelay);
+    const dx = s.player.x - b.x, dz = s.player.z - b.z;
+    const gap = Math.hypot(dx, dz);
+    const retreat = gap > EPS ? (dx * playerDx + dz * playerDz) / (DT * gap) : 0;
+    // Amortise line-of-sight checks while closing, then verify on commitment.
+    if (surface && (this.frames === 1 || this.frames % 12 === 0)) {
+      const span = Math.min(gap, 16);
+      this.obscured = span > EPS && reach(surface, b.x, b.z, dx / gap, dz / gap, span) + EPS < span;
+    }
+    let plan = enemyPlan(s, this.sequence, this.obscured, retreat);
+    if (surface && !this.enemyDelay && plan.index >= 0 && pet.skills[plan.index].power > 0
+      && !visible(surface, b.x, b.z, s.player)) {
+      this.obscured = true;
+      plan = enemyPlan(s, this.sequence, true, retreat);
+    }
     if (!this.enemyDelay && plan.index >= 0 && this.startCast('foe', plan.index)) {
       this.sequence++;
       this.enemyDelay = plan.delay;
       return;
     }
-    const speed = Math.min(5.3, 2.6 + pet.speed * .09) * this.mobility(pet);
-    moveBy(b, plan.x * speed * DT, plan.z * speed * DT);
+    // Only accelerate on approach. Once within reach, authored combat
+    // speed, cast tells and crowd control still govern each exchange.
+    const pace = Math.min(5.3, 2.6 + pet.speed * .09);
+    const sprint = Math.min(8.6, retreat>2 ? retreat + 2.1 : Math.max(0, gap-8)*2);
+    // Keep a punishable recovery window even for a strafing ranged opponent.
+    const speed = Math.max(pace, sprint) * this.mobility(pet) * (b.recovery ? .25 : 1);
+    if (!this.obscured) this.detour = undefined;
+    else if (!this.detour) {
+      // Keep the chosen hand through a corner, even if clearing it requires
+      // briefly moving away from the player.
+      const angle = plan.x * dz - plan.z * dx < 0 ? Math.PI / 6 : -Math.PI / 6;
+      this.detour = { x: plan.x, z: plan.z, angle };
+    } else if (surface && this.frames % 12 === 0 && this.detour.x * dx + this.detour.z * dz < .45 * gap) {
+      const inward = turn(this.detour, -this.detour.angle);
+      if (reach(surface, b.x, b.z, inward.x, inward.z, 1) >= 1 - EPS) {
+        Object.assign(this.detour, inward);
+      }
+    }
+    const heading = this.detour ?? plan;
+    const x = b.x, z = b.z;
+    moveBy(b, heading.x * speed * DT, heading.z * speed * DT, s.player, surface);
+    if (this.detour) {
+      const step = Math.hypot(b.x - x, b.z - z);
+      if (step <= EPS) {
+        // Some surfaces stop completely, others resolve a sliding tangent.
+        // Turn farther toward the same side until a free step is found.
+        Object.assign(this.detour, turn(this.detour, this.detour.angle));
+      } else if (step < speed * DT * .98) {
+        this.detour.x = (b.x - x) / step;
+        this.detour.z = (b.z - z) / step;
+      }
+    }
     face(b, s.player);
   }
 
@@ -401,6 +539,10 @@ export class ActionEngine implements ActionLoop {
     if (move.shape === 'bolt') {
       const speed = move.speed ?? 18;
       const length = Math.hypot(tx - x, tz - z);
+      if (this.surface && length <= EPS) {
+        this.event(side, 'miss', '未命中', undefined, move);
+        return;
+      }
       const bolt: Bolt = {
         side, x, z, move, vx: b.dx * speed, vz: b.dz * speed, remaining: length / speed,
       };
@@ -408,10 +550,18 @@ export class ActionEngine implements ActionLoop {
       s.bolts.push(bolt);
       return;
     }
-    if (move.shape === 'dash') moveBy(b, tx - b.x, tz - b.z);
+    if (move.shape === 'dash') {
+      const offset = strikeOffset(b);
+      const dx = tx - b.x - offset*b.dx, dz = tz - b.z - offset*b.dz;
+      const length = Math.hypot(dx, dz);
+      const fraction = this.surface && length > EPS
+        ? reach(this.surface, b.x, b.z, dx / length, dz / length, Math.min(length, move.range)) / length : 1;
+      moveBy(b, dx * fraction, dz * fraction, side==='player'?s.foe:s.player, this.surface);
+    }
     const target = side === 'player' ? s.foe : s.player;
-    if (contains(cast, target)) this.strike(side, pet, move);
-    else if (target.invincible && contains(cast, this.dodgeOrigin)) this.perfect();
+    const disk = move.shape==='disk';
+    if (contains(cast, contact(target,disk?tx:x,disk?tz:z), this.surface)) this.strike(side, pet, move);
+    else if (target.invincible && contains(cast, this.dodgeOrigin, this.surface)) this.perfect();
     else this.event(side, 'miss', '避开了' + move.name, undefined, move);
   }
 
@@ -422,9 +572,13 @@ export class ActionEngine implements ActionLoop {
       const target = bolt.side === 'player' ? s.foe : s.player;
       const dt = Math.min(DT, bolt.remaining);
       const dx = bolt.vx * dt, dz = bolt.vz * dt;
-      const radius = bolt.move.radius + .4;
-      const hit = crossed(bolt.x, bolt.z, dx, dz, target, radius);
-      if (!hit && target.invincible && crossed(bolt.x, bolt.z, dx, dz, this.dodgeOrigin, radius)) this.perfect();
+      const radius = bolt.move.radius + .4 + strikeOffset(target);
+      // The swept radius may touch a target just beyond the end of a ray.
+      // A hit or perfect dodge cannot be granted through solid cover.
+      const hit = crossed(bolt.x, bolt.z, dx, dz, target, radius)
+        && (!this.surface || visible(this.surface, bolt.x, bolt.z, contact(target,bolt.x,bolt.z)));
+      if (!hit && target.invincible && crossed(bolt.x, bolt.z, dx, dz, this.dodgeOrigin, radius)
+        && (!this.surface || visible(this.surface, bolt.x, bolt.z, this.dodgeOrigin))) this.perfect();
       bolt.x += dx;
       bolt.z += dz;
       bolt.remaining -= dt;

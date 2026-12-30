@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ROAMING_SPOTS, type RoamingSpot } from './roamingCatalog';
 import { clearingSpot, WILD_CLEARINGS } from './wildClearings';
-import { createRoamingModel, type RoamingModel } from './roamingModel';
+import { createRoamingModel, draftFieldModel, type RoamingModel } from './roamingModel';
+import { getHdModel } from '../nodes/assetRegistry';
 import { RoamingSupport } from './roamingSupport';
 import type { HeightAt } from './renderedGround';
 import { regionById, rollFieldEncounter, timeSlotAt,
@@ -20,6 +21,8 @@ const RETURN_AFTER=52;
 const OBSERVE=14;
 const YIELD=1.52;
 const QUERY_STEP=8;
+const FRAME_RESERVE_MS=3;
+const SUPPORT_BUDGET_MS=4;
 const {smoothstep,clamp}=THREE.MathUtils;
 
 type Bank = { x:number; z:number; span:number };
@@ -128,6 +131,22 @@ interface Sighting {
   posed:number;
 }
 
+interface Forecast {
+  timeSlot:TimeSlotId;
+  weather?:WeatherPreset;
+  playerLevel:number;
+  trackedSpecies?:string;
+  skipped:WeakMap<Sighting,number>;
+}
+
+interface Standby {
+  target:Sighting;
+  ticket?:number;
+  individual?:WildEncounter;
+  finish?:()=>RoamingModel;
+  model?:RoamingModel;
+}
+
 export interface WildObservation {
   readonly spot: RoamingSpot;
   readonly individual: WildEncounter;
@@ -193,10 +212,21 @@ export class RoamingPets {
   private lock:Sighting|null=null;
   private quiet=false;
   private age=0;
+  private readonly nativeIdle=typeof window!=='undefined' &&
+    typeof window.requestIdleCallback==='function' && typeof window.cancelIdleCallback==='function';
+  private readonly canWarm=this.nativeIdle || (typeof window!=='undefined' &&
+    typeof window.requestAnimationFrame==='function' && typeof window.cancelAnimationFrame==='function');
+  private forecast?:Forecast;
+  private standby?:Standby;
+  private rigBudget=8;
+  private pulse=0;
+  private stableFrames=0;
+  private period=0;
+  private recovery=0;
   /** A reproducible seed may be supplied for replays. A new journey rolls
    * a new field even when there has been no capture since the last visit. */
   constructor(private readonly ground:HeightAt, private readonly compact:boolean, fieldSeed=Math.random()*4294967296,
-    private readonly wildFoot?:THREE.Vector4) {
+    private readonly wildFoot?:THREE.Vector4, private readonly canPrepare?:()=>boolean) {
     this.group.name='野外伙伴';
     this.group.userData.dynamicMatrix=true;
     this.group.add(this.shade);
@@ -286,6 +316,117 @@ export class RoamingPets {
   get lockedId(){return this.lock?.spot.id;}
   setSneaking(active:boolean){this.quiet=active;}
 
+  private discardStandby() {
+    const entry=this.standby;
+    if(!entry)return;
+    this.standby=undefined;
+    if(entry.ticket!==undefined) {
+      if(this.nativeIdle)window.cancelIdleCallback(entry.ticket);
+      else window.cancelAnimationFrame(entry.ticket);
+    }
+    entry.model?.dispose();
+  }
+
+  private support(model:RoamingModel,spot:RoamingSpot) {
+    if(!model.support && !model.aquatic && model.mesh instanceof THREE.SkinnedMesh)
+      model.support=new RoamingSupport(model.mesh,model.heightM,!!model.airborne,this.ground,waterAt,spot.x,spot.z);
+  }
+
+  private busy() {
+    const scheduler=(window.navigator as Navigator & {
+      scheduling?:{isInputPending?:(options:{includeContinuous:boolean})=>boolean};
+    } | undefined)?.scheduling;
+    return (typeof document!=='undefined' && document.hidden) || this.canPrepare?.()===false ||
+      scheduler?.isInputPending?.({includeContinuous:true});
+  }
+
+  /** Predict from the address seed. Do not publish the roll, advance playback
+   * or acquire an HD lease. Without an idle deadline do one CPU phase at most. */
+  private warmStep(entry:Standby,sky:Forecast,left:()=>number) {
+    const target=entry.target;
+    if(!entry.individual) {
+      if(!(left()>=this.rigBudget))return;
+      const {spot,seed}=target;
+      const pool=target.pool===undefined ? this.poolAt(spot,target.floor) : target.pool;
+      const individual=target.individual ?? rollFieldEncounter(spot.regionId,seed,{
+        playerLevel:sky.playerLevel,timeSlot:sky.timeSlot,weather:sky.weather,
+        biome:spot.biome,shore:!!pool,trackedSpecies:sky.trackedSpecies,
+      });
+      if(!individual || getHdModel(individual.speciesId)) {
+        sky.skipped.set(target,seed);
+        this.discardStandby();
+        return;
+      }
+      entry.individual=individual;
+      if(!this.nativeIdle)return;
+    }
+    const {speciesId,shiny}=entry.individual;
+    if(getHdModel(speciesId)) { this.discardStandby(); return; }
+    const start=performance.now();
+    if(!entry.model) {
+      if(!(left()>=this.rigBudget) || this.busy())return;
+      if(!this.nativeIdle && !entry.finish)entry.finish=draftFieldModel(speciesId,this.compact,shiny);
+      else {
+        entry.model=entry.finish ? entry.finish() : createRoamingModel(speciesId,this.compact,this.ground,shiny);
+        entry.finish=undefined;
+        entry.model.mesh.visible=false;
+      }
+      const cost=performance.now()-start;
+      // A single GC stall must not set a permanent, impossible idle budget.
+      this.rigBudget=Math.min(48,Math.max(8,Math.ceil(cost)+1));
+      if(cost>=8)this.recovery=.25;
+      if(!this.nativeIdle || !entry.model)return;
+    }
+    if(left()>=SUPPORT_BUDGET_MS && !this.busy())this.support(entry.model,target.spot);
+  }
+
+  private prepareStandby(target:Sighting|undefined,sky:Forecast,dt:number) {
+    this.pulse++;
+    if(this.standby?.target!==target)this.discardStandby();
+    const steady=dt>0 && dt<=.022;
+    this.stableFrames=steady ? this.stableFrames+1 : 0;
+    this.period=steady ? Math.min(1000/60,dt*1000) : 0;
+    if(this.rigBudget>8 && steady)this.rigBudget=Math.max(8,this.rigBudget-dt*20);
+    if(this.recovery>0)this.recovery=Math.max(0,this.recovery-dt);
+    if(!target || !steady || this.recovery>0)return;
+    const entry:Standby=this.standby ??= {target};
+    if(entry.ticket!==undefined || entry.model && (entry.model.support || entry.model.aquatic))return;
+    if(this.busy())return;
+    if(this.nativeIdle) {
+      entry.ticket=window.requestIdleCallback(idle=>{
+        if(this.standby!==entry)return;
+        entry.ticket=undefined;
+        if(!idle.didTimeout && this.stableFrames && !this.busy())this.warmStep(entry,sky,()=>idle.timeRemaining());
+      });
+      return;
+    }
+    // The scene loop queues its next frame before updating us. On older
+    // WebKit this callback runs after that submission, sharing its timestamp.
+    // Skip stale/paused frames, reserve 3 ms for input and never use a timer.
+    if(this.stableFrames<2 || this.period<FRAME_RESERVE_MS+(entry.model ? SUPPORT_BUDGET_MS : this.rigBudget))return;
+    const queued=this.pulse, period=this.period;
+    entry.ticket=window.requestAnimationFrame(stamp=>{
+      if(this.standby!==entry)return;
+      entry.ticket=undefined;
+      if(this.pulse!==queued+1 || this.stableFrames<3 || this.busy())return;
+      const end=stamp+Math.min(this.period,period)-FRAME_RESERVE_MS;
+      if(!Number.isFinite(end) || stamp>performance.now())return;
+      this.warmStep(entry,sky,()=>end-performance.now());
+    });
+  }
+
+  private takeModel(r:Sighting, individual:WildEncounter) {
+    const entry=this.standby;
+    if(entry?.target===r && entry.individual?.speciesId===individual.speciesId &&
+       entry.individual.shiny===individual.shiny && !getHdModel(individual.speciesId)) {
+      const model=entry.model ?? entry.finish?.();
+      entry.model=undefined;
+      this.discardStandby();
+      if(model)return model;
+    }
+    return createRoamingModel(individual.speciesId,this.compact,this.ground,individual.shiny);
+  }
+
   setLock(id?:string):boolean {
     if(!id){this.lock=null;return true;}
     const r=this.sightings.find(s=>s.spot.id===id);
@@ -301,6 +442,13 @@ export class RoamingPets {
     if(!at)this.clock.setTime(Date.now());
     const hour=at ?? timeSlotAt(this.clock);
     const range=this.compact?42:58;
+    let sky=this.forecast;
+    if(this.canWarm && (!sky || hour!==sky.timeSlot || weather!==sky.weather ||
+      playerLevel!==sky.playerLevel || trackedSpecies!==sky.trackedSpecies)) {
+      this.discardStandby();
+      this.forecast=sky={timeSlot:hour,weather,playerLevel,trackedSpecies,skipped:new WeakMap()};
+    }
+    let ahead:Sighting|undefined,aheadDistance=(range+QUERY_STEP)**2;
     this.queryClearings(feet.x,feet.z,range);
     // On landing or warping, give the nearest new animal priority. Authored
     // guide stops keep their synchronous spawn and consume this frame's slot.
@@ -344,6 +492,11 @@ export class RoamingPets {
       if(r===this.lock && d2>(OBSERVE+2)**2)this.lock=null;
       if (d2>range*range) {
         if(r.model)r.model.mesh.visible=false;
+        else if(sky && d2<aheadDistance && sky.skipped.get(r)!==r.seed) {
+          ahead=r;
+          // Hysteresis prevents swapping rigs every step between two stops.
+          aheadDistance=d2-(this.standby?.target===r ? 2*range : 0);
+        }
         continue;
       }
       if(!r.model && r.active && first!==r)continue;
@@ -360,12 +513,11 @@ export class RoamingPets {
         r.observation={spot,individual:r.individual,requiredLevel:r.requiredLevel,head:this.head,body:this.body};
       }
       const fresh=!r.model;
-      const model=r.model ??=createRoamingModel(r.individual.speciesId,this.compact,this.ground,r.individual.shiny);
+      const model=r.model ??=this.takeModel(r,r.individual);
       const root=model.mesh;
       if (fresh) {
         r.track=model.aquatic && r.pool ? swimTrack(spot,r.pool,model.heightM,this.ground) : undefined;
-        if(!model.aquatic && root instanceof THREE.SkinnedMesh)
-          model.support=new RoamingSupport(root,model.heightM,!!model.airborne,this.ground,waterAt,spot.x,spot.z);
+        this.support(model,spot);
         first=undefined;
         root.name=spot.id;
         root.userData.speciesId=r.individual.speciesId;
@@ -486,6 +638,7 @@ export class RoamingPets {
       this.matrix.setPosition(x,y+.024,z);
       this.shade.setMatrixAt(visible++,this.matrix);
     }
+    if(sky)this.prepareStandby(ahead,sky,dt);
     if(this.wildFoot)this.updateBrush(this.wildFoot,brush,brushDistance,dt,reducedMotion);
     this.shade.visible=visible>0;
     this.shade.count=visible;
@@ -571,6 +724,7 @@ export class RoamingPets {
   retire(id:string):void {
     const found=this.sightings.find(r=>r.spot.id===id);
     if(!found)return;
+    if(this.standby?.target===found)this.discardStandby();
     this.release(found);
     found.individual=null;
     found.observation=undefined;
@@ -588,6 +742,8 @@ export class RoamingPets {
   }
 
   dispose():void {
+    this.discardStandby();
+    this.forecast=undefined;
     this.wildFoot?.set(0,0,0,0);
     this.quiet=false;
     for(const r of this.sightings)this.release(r);

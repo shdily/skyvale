@@ -77,32 +77,34 @@ export function FlightClimb({ feedback, climb, dive }: { feedback: Feedback; cli
     active.set(false);
   }
 
-  function available(id: number | 'Enter') {
+  // A new contact elsewhere may be the first sign that the webview
+  // silently dropped the altitude hold. Keep a live second finger intact.
+  function releaseExpired(id: number | 'Enter') {
     const active = held.current;
-    if (!active) return true;
-    if (active.id === 'Enter' || (active.id !== id && ownsPointer(active.element, active.id))) return false;
-    release();
-    return true;
+    if (active && active.id !== 'Enter' && (active.id === id || !ownsPointer(active.element, active.id))) release();
   }
 
   useEffect(() => {
     if (!enabled) return;
-    const stop = watchPlayInput(release, id => {
-      if (held.current?.id === id) release();
-    });
+    const stop = watchPlayInput(release, releaseExpired);
     return () => { stop(); release(); };
   }, [enabled, climb, dive]);
   if (!enabled) return null;
 
   const button = (set: Hold, descending: boolean) => {
     const stop = (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (held.current?.id === e.pointerId) release();
+      const active = held.current;
+      if (active?.id !== e.pointerId) return;
+      if (e.type === 'lostpointercapture' && ownsPointer(active.element, active.id)) return;
+      release();
     };
     return <button type="button" className={descending ? 'world__dive' : 'world__climb'}
       aria-label={descending ? '按住俯冲' : '按住升空'} aria-keyshortcuts={descending ? 'Q' : 'Space'}
       title={descending ? '按住俯冲 · Q 键' : '按住升空 · 空格键，摇杆或移动键控制方向'}
       onPointerDown={e => {
-        if (e.button !== 0 || !available(e.pointerId)) return;
+        if (e.button !== 0) return;
+        releaseExpired(e.pointerId);
+        if (held.current) return;
         e.preventDefault();
         if (!capturePointer(e.currentTarget, e.pointerId)) return;
         held.current = { id: e.pointerId, element: e.currentTarget, set };
@@ -110,7 +112,9 @@ export function FlightClimb({ feedback, climb, dive }: { feedback: Feedback; cli
       }}
       onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
       onKeyDown={e => {
-        if (e.key !== 'Enter' || e.repeat || !available('Enter')) return;
+        if (e.key !== 'Enter' || e.repeat) return;
+        releaseExpired('Enter');
+        if (held.current) return;
         e.preventDefault();
         held.current = { id: 'Enter', element: e.currentTarget, set };
         set(true);

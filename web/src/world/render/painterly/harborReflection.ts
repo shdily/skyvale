@@ -11,6 +11,7 @@ import { MasonryDraws } from './masonry';
 import { restoreRimDraw } from '../clipStaticRanges';
 import { EarlyDepth } from '../earlyDepth';
 import { SunCascades } from '../sunCascades';
+import { ShadowCasters } from '../shadowCasters';
 
 /** The creek, alpine lake and harbor share a water plane and one mirror pass. */
 export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>, level: number, compact: boolean) {
@@ -42,6 +43,10 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
   const frameSize = new THREE.Vector2();
   const eye = new THREE.Vector3();
   const crop = new ReflectionWindow();
+  // Only the bay has a fixed, weather-bounded footprint. Cache its
+  // projected UV envelope, never the colour, depth or trimmed scissor.
+  const bayPose = new THREE.Matrix4(), bayView = new THREE.Matrix4(), bayProjection = new THREE.Matrix4();
+  let bayCached = false, bayVisible = false, baySwell: number | undefined;
   // The basin's silhouette reaches 56*1.18m either side of its centre.
   const lakeCells = waterFootprint(water,basin.clone().expandByScalar(.1),level,8);
   const creekCells = waterFootprint(water,reach,level,3,true);
@@ -55,6 +60,7 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
   const depth = new EarlyDepth();
   const mainGroves = new GroveDraws(), mirrorGroves = new GroveDraws();
   const masonry = new MasonryDraws();
+  const casters = new ShadowCasters();
   let cascades: SunCascades | undefined;
   let prepared: THREE.Camera | undefined;
   let primary: THREE.Camera;
@@ -134,7 +140,6 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
     const creek = 1-THREE.MathUtils.smoothstep(reach.distanceToPoint(eye),12,28);
     const lake = 1-THREE.MathUtils.smoothstep(basin.distanceToPoint(eye),16,42);
     if (shore === 0 && creek === 0 && lake === 0) return;
-    crop.begin(camera,level);
     // Only the mainland water material supplies all the fields bounding
     // harborInk. A generic plane may have a larger, distance-independent
     // displacement on either axis, so preserve its full UV guard.
@@ -142,8 +147,24 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
       uniforms.uCreekDepth?.value?.isDataTexture && Number.isFinite(uniforms.uWetnessAmount?.value) &&
       uniforms.uFoot?.value?.isVector4 && uniforms.uStrokes?.value?.length === 6;
     const swell = (uniforms.uSquall?.value ?? 0) > .001 ? MAX_SWELL : undefined;
-    if (shore > 0 && (mainland ? crop.includeBay(bayCells,swell) : crop.include(bayCells,.017,swell))) {
-      uniforms.uHarborVisibility.value = shore;
+    const pureBay = compact && mainland && shore > 0 && creek === 0 && lake === 0;
+    if (pureBay && bayCached && baySwell === swell && bayPose.equals(camera.matrixWorld) &&
+        bayView.equals(camera.matrixWorldInverse) && bayProjection.equals(camera.projectionMatrix)) {
+      if (bayVisible) uniforms.uHarborVisibility.value = shore;
+    } else {
+      bayCached = false;
+      crop.begin(camera,level);
+      if (shore > 0 && (mainland ? crop.includeBay(bayCells,swell) : crop.include(bayCells,.017,swell))) {
+        uniforms.uHarborVisibility.value = shore;
+      }
+      if (pureBay) {
+        bayPose.copy(camera.matrixWorld);
+        bayView.copy(camera.matrixWorldInverse);
+        bayProjection.copy(camera.projectionMatrix);
+        baySwell = swell;
+        bayVisible = uniforms.uHarborVisibility.value > 0;
+        bayCached = true;
+      }
     }
     if (creek > 0 && (mainland ? crop.includeCreek(creekCells,uniforms.uWetnessAmount.value)
                               : crop.include(creekCells,.058))) uniforms.uCreekVisibility.value = creek;
@@ -224,6 +245,7 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
       try {
         scene.traverseVisible(collect);
         cascades?.finish(renderer);
+        if (cascades) casters.install(renderer,scene);
         const root = water.parent;
         if (scene.onBeforeRender !== THREE.Scene.prototype.onBeforeRender) masonry.clear();
         // r170 Reflector suppresses autoUpdate, but honours a pending explicit
@@ -245,6 +267,7 @@ export function attachHarborReflection(water: THREE.Mesh<THREE.PlaneGeometry, TH
         mainGroves.pack(scene,camera,undefined,colourOnly,standard ? shadows.type : undefined,renderer);
         depth.render(renderer,scene,camera);
       } finally {
+        casters.restore();
         restoreRimDraw(renderer);
         masonry.restore();
         masonry.clear();

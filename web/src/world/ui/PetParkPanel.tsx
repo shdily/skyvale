@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Card, CardHead, Tag } from '@/ui/components';
 import { toast } from '@/app/toast';
 import { refreshGameState, useGameState } from '@/app/gameState';
+import { playtest } from '@/app/playtest';
 import { cx } from '@/shared/utils';
 import { PartnerMark } from './PartnerMark';
 import { CareFeedback, CarePose, useCareResponse, VisitControl, type CareGesture, type CareProps } from './CareResponse';
@@ -20,11 +21,13 @@ import {
   bondCritChance,
   bondTier,
   buyFood,
+  canVisitPark,
   cancelCatchGame,
   catchRound,
   emptyParkState,
   feedPet,
   finishCatchGame,
+  parkRemaining,
   parkUnlockHint,
   playWithPet,
   restPet,
@@ -81,10 +84,10 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
   );
   const caught = picks.length > 0 && round?.throws[picks.length - 1]?.lane === picks[picks.length - 1];
 
-  const feedsLeft = Math.max(0, FEED_DAILY_LIMIT - park.daily.feeds);
-  const playsLeft = Math.max(0, PLAY_DAILY_LIMIT - park.daily.plays);
-  const restsLeft = Math.max(0, REST_DAILY_LIMIT - park.daily.rests);
-  const gamesLeft = Math.max(0, CATCH_DAILY_LIMIT - park.daily.games);
+  const feedsLeft = parkRemaining(park.daily.feeds, FEED_DAILY_LIMIT);
+  const playsLeft = parkRemaining(park.daily.plays, PLAY_DAILY_LIMIT);
+  const restsLeft = parkRemaining(park.daily.rests, REST_DAILY_LIMIT);
+  const gamesLeft = parkRemaining(park.daily.games, CATCH_DAILY_LIMIT);
 
   const run = (result: { ok: boolean; message: string }, gesture?: CareGesture, section = '') => {
     toast(result.message, result.ok ? 'success' : 'warning');
@@ -145,7 +148,7 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
       />
 
       <div className="park__body">
-        {!park.unlocked ? (
+        {!canVisitPark(park) ? (
           <section className="park__locked" aria-label="牧原尚未开放">
             <p className="park__locked-title">牧原的大门还紧闭着</p>
             <p className="park__locked-hint">{parkUnlockHint()}</p>
@@ -230,7 +233,7 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
                     <div className="park__head">
                       <h4>喂食</h4>
                       <span className="park__head-note">
-                        {feedsLeft > 0 ? `今日剩 ${feedsLeft} 次 · 回响碎片 ${game.cores}` : '今日已达上限'}
+                        {playtest ? '试玩不限次数 · 免费补给' : feedsLeft > 0 ? `今日剩 ${feedsLeft} 次 · 回响碎片 ${game.cores}` : '今日已达上限'}
                       </span>
                     </div>
                     {FOODS.map((food) => {
@@ -257,11 +260,11 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
                             <Button
                               size="sm"
                               variant="ghost"
-                              disabled={stock >= FOOD_STOCK_CAP || game.cores < food.cost}
-                              title={stock >= FOOD_STOCK_CAP ? `库存已满（每种最多 ${FOOD_STOCK_CAP} 份）` : `用回响碎片购买（${food.cost} 枚）`}
+                              disabled={stock >= FOOD_STOCK_CAP || (!playtest && game.cores < food.cost)}
+                              title={stock >= FOOD_STOCK_CAP ? `库存已满（每种最多 ${FOOD_STOCK_CAP} 份）` : playtest ? '免费领取一份' : `用回响碎片购买（${food.cost} 枚）`}
                               onClick={() => run(buyFood(food.id), undefined, 'food')}
                             >
-                              购买 · {food.cost}
+                              {playtest ? '领取' : `购买 · ${food.cost}`}
                             </Button>
                           </div>
                         </div>
@@ -274,7 +277,7 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
                     <div className="park__head">
                       <h4>玩耍</h4>
                       <span className="park__head-note">
-                        {playsLeft > 0 ? `今日剩 ${playsLeft} 次（接球也占次数）` : '今日已达上限'}
+                        {playtest ? '试玩不限次数' : playsLeft > 0 ? `今日剩 ${playsLeft} 次（接球也占次数）` : '今日已达上限'}
                       </span>
                     </div>
                     {TOYS.map((toy) => (
@@ -306,7 +309,7 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
                     <div className="park__head">
                       <h4>休息</h4>
                       <span className="park__head-note">
-                        {restsLeft > 0 ? `今日剩 ${restsLeft} 次` : '今日已达上限'}
+                        {playtest ? '试玩不限次数' : restsLeft > 0 ? `今日剩 ${restsLeft} 次` : '今日已达上限'}
                       </span>
                     </div>
                     <div className="park__item">
@@ -334,7 +337,7 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
                       <h4>接球小游戏</h4>
                       <span className="park__head-note">
                         最佳 {park.bestCatch}/{CATCH_THROWS} ·{' '}
-                        {gamesLeft > 0 ? `今日剩 ${gamesLeft} 局` : '今日已达上限'}
+                        {playtest ? '试玩不限局数' : gamesLeft > 0 ? `今日剩 ${gamesLeft} 局` : '今日已达上限'}
                       </span>
                     </div>
                     {round && pending ? (
@@ -384,7 +387,7 @@ export function PetParkPanel({ onClose, onCareAction, onCareCheck, onVisitPet, p
                               ))}
                             </div>
                             <Button size="sm" variant="ghost" onClick={() => setPeek(true)}>偷看飞行路线</Button>
-                            <Button size="sm" variant="quiet" onClick={handleCancelCatch}>放弃本局（不返还次数）</Button>
+                            <Button size="sm" variant="quiet" onClick={handleCancelCatch}>放弃本局{!playtest && '（不返还次数）'}</Button>
                           </>
                         )}
                       </div>

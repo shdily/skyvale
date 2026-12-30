@@ -5,6 +5,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { HdGroundSampler } from './hdActors';
 import type { HdModel } from './hdContract';
 import { HdAssets, HdContext, hdStep, type HdAsset, type HdPair, type HdView } from './hdAssets';
+import { HdGaze } from './hdEyes';
 import { HdMotion, HdPose, hasFooting } from './hdMotion';
 import { createHdContact, hdPainterlyBridge } from './hdPainterlyBridge';
 export type { HdView } from './hdAssets';
@@ -31,7 +32,41 @@ function poseBounds(mesh: THREE.SkinnedMesh, height: number) {
   if (bounds.isEmpty() || !Number.isFinite(mesh.boundingSphere.radius)) throw new Error('Invalid HD bind pose');
 }
 
+/**
+ * Some portrait rigs carry a good blink curve on bones weighted to the
+ * lower face or scarf. Sample those scale tracks on non-skinned markers
+ * instead. The mixer still owns crossfades, pauses, and LOD synchronisation.
+ * The shared asset and its original clips stay unchanged.
+ */
+class PortraitLids {
+  readonly amount=new THREE.Vector2();
+  private readonly left=new THREE.Object3D();
+  private readonly right=new THREE.Object3D();
+
+  bind(root:THREE.Group, clips:THREE.AnimationClip[]) {
+    this.left.visible=this.right.visible=false;
+    root.add(this.left,this.right);
+    return clips.map(clip=>{
+      if(!clip.tracks.some(t=>t.name==='eyelid_l.scale'||t.name==='eyelid_r.scale'))return clip;
+      const tracks=clip.tracks.map(t=>{
+        const marker=t.name==='eyelid_l.scale'?this.left:t.name==='eyelid_r.scale'?this.right:null;
+        if(!marker)return t;
+        const track=t.clone();
+        track.name=marker.uuid+'.scale';
+        return track;
+      });
+      return new THREE.AnimationClip(clip.name,clip.duration,tracks,clip.blendMode);
+    });
+  }
+
+  sample(still:boolean) {
+    if(still)this.amount.set(0,0);
+    else this.amount.set(1-this.left.scale.y,1-this.right.scale.y).multiplyScalar(1/.91).clampScalar(0,1);
+  }
+}
+
 class Level {
+  readonly lids?:PortraitLids;
   readonly scene: THREE.Group;
   readonly pose: HdPose;
   readonly coverage = new THREE.Vector2(0, 1);
@@ -39,13 +74,18 @@ class Level {
   readonly skeletons = new Set<THREE.Skeleton>();
   private readonly paints = new Map<THREE.Material, THREE.ShaderMaterial>();
 
-  constructor(asset: HdAsset, model: HdModel, parent: THREE.Group, floor: THREE.Vector3, motion: HdMotion) {
+  constructor(asset: HdAsset, model: HdModel, parent: THREE.Group, floor: THREE.Vector3, motion: HdMotion, gaze?: HdGaze) {
     this.scene = cloneRig(asset.scene) as THREE.Group;
-    this.pose = new HdPose(this.scene, asset.animations);
+    let portrait=false;
+    if (model.kind === 'traveller') this.scene.traverse(node => {
+      if (node instanceof THREE.Mesh && node.geometry.hasAttribute('_sv_face')) portrait=true;
+    });
+    if (portrait) this.lids = new PortraitLids();
+    this.pose = new HdPose(this.scene, this.lids?.bind(this.scene, asset.animations) ?? asset.animations);
     const paint = (source: THREE.MeshStandardMaterial) => {
       let found = this.paints.get(source);
       if (!found) {
-        found = hdPainterlyBridge(source, this.coverage, floor);
+        found = hdPainterlyBridge(source, this.coverage, floor, gaze?.state, this.lids?.amount);
         this.paints.set(source, found);
       }
       return found;
@@ -204,6 +244,7 @@ export class HdInstance {
   private readonly floor = new THREE.Vector3();
   private readonly contact: ReturnType<typeof createHdContact>;
   private motion?: HdMotion;
+  private gaze?: HdGaze;
   private open = 0;
   private blend = 0;
   private far = false;
@@ -226,10 +267,19 @@ export class HdInstance {
     const [near, far] = this.pair.levels;
     const common = near.animations.filter(a => far.animations.some(b => b.name === a.name));
     const motion = this.motion = new HdMotion(this.model, common, near.scene);
+    let painted = 0;
+    for (const asset of this.pair.levels) {
+      let mapped = false;
+      asset.scene.traverse(node => {
+        if (node instanceof THREE.Mesh && node.geometry.hasAttribute('_sv_eye')) mapped = true;
+      });
+      if (mapped) painted++;
+    }
+    if (painted === 2) this.gaze = new HdGaze(this.root.id);
     this.root.add(this.contact);
     for (const asset of this.pair.levels) {
       await hdStep(view, () => {
-        if (!this.closed) this.levels.push(new Level(asset, this.model, this.root, this.floor, motion));
+        if (!this.closed) this.levels.push(new Level(asset, this.model, this.root, this.floor, motion, this.gaze));
       });
       if (this.closed) return;
     }
@@ -296,6 +346,8 @@ export class HdInstance {
     this.levels[0].show(0, split, !dominant);
     this.levels[1].show(split, this.open, dominant);
     motion.advance(dt, clip, h, speed, phase);
+    this.gaze?.advance(dt, motion.name, motion.phase,
+      this.preference.reduced || camera instanceof THREE.OrthographicCamera);
 
     const ground = hasFooting(this.model, motion.name);
     const y = ground && sample ? sample(center.x, center.z) : center.y;
@@ -316,9 +368,13 @@ export class HdInstance {
       normal.transformDirection(inverse.copy(root.matrixWorld).invert());
       this.contact.quaternion.setFromUnitVectors(localZ, normal);
     }
+    // Keep the soft contact shadow near the surface, but release the
+    // ankles as soon as the mount leaves the ground.
+    const footing = contact > .5 && root.userData.hdAirTime === undefined ? sample : undefined;
     for (const level of this.levels) {
-      if (level.scene.visible) level.pose.sample(motion, dt, contact > .5 ? sample : undefined, h, y,
-        this.contact.visible ? normal : undefined);
+      if (!level.scene.visible) continue;
+      level.pose.sample(motion, dt, footing, h, y, this.contact.visible ? normal : undefined);
+      level.lids?.sample(this.preference.reduced || camera instanceof THREE.OrthographicCamera);
     }
     inverse.copy(root.matrixWorld).invert();
     for (const slot of this.slots.values()) {
@@ -338,7 +394,6 @@ export class HdInstance {
     this.root.visible = false;
     for (const slot of this.slots.values()) slot.node.removeFromParent();
     this.slots.clear();
-    // Wait for the queued compile or upload to release its borrowed resources.
     const finish = () => {
       for (const level of this.levels) level.dispose();
       this.levels.length = 0;
@@ -347,7 +402,11 @@ export class HdInstance {
       this.contact.material.dispose();
       this.context.release(this.pair);
     };
-    void this.ready.then(finish, finish);
+    // While waiting for the source pair we have borrowed nothing. Releasing
+    // now lets the context skip work for abandoned portraits. Once posing
+    // starts, a queued upload or compile can still hold the borrowed assets.
+    if (!this.motion) finish();
+    else void this.ready.then(finish, finish);
   }
 }
 
@@ -356,7 +415,7 @@ export class HdPool {
   private readonly preference = new MotionPreference();
   private readonly contexts = new Map<HdView, HdContext>();
 
-  async prepare(model: HdModel): Promise<void> { await this.assets.read(model); }
+  async prepare(model: HdModel, signal?: AbortSignal): Promise<void> { await this.assets.read(model, signal); }
 
   acquire(model: HdModel, root: THREE.Group, view: HdView): HdInstance {
     let context = this.contexts.get(view);

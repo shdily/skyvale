@@ -8,7 +8,7 @@ import { WindCragPass } from './windCragDraws';
 interface Planting {
   tile: THREE.InstancedMesh;
   boxes: THREE.Box3[];
-  tiers?:[Tier,Tier];
+  tiers?:[Tier,Tier?];
   packed?: THREE.Camera;
   before?: THREE.InstancedMesh['onBeforeRender'];
   after?: THREE.InstancedMesh['onAfterRender'];
@@ -147,9 +147,11 @@ function tierTop(e:number[],scale:number,p:LowerProfile) {
 function boundCrown(tile: THREE.InstancedMesh, boxes: THREE.Box3[], distant?: THREE.BufferGeometry) {
   const close = crownBounds(tile.geometry);
   const far = distant ? crownBounds(distant) : close;
-  const tiers:[Tier,Tier]|undefined=distant && close.lower && far.lower ? [
+  // A single-detail planting still has a complete indexed lower course.
+  // Its reflection can use the same water-edge proof without an extra LOD.
+  const tiers:Planting['tiers']=close.lower && far.lower ? [
     {source:tile.geometry,start:close.lower.start,top:new Float64Array(tile.count)},
-    {source:distant,start:far.lower.start,top:new Float64Array(tile.count)},
+    distant ? {source:distant,start:far.lower.start,top:new Float64Array(tile.count)} : undefined,
   ] : undefined;
   const cards = close.box.clone().union(far.box);
   const maxRadius = Math.max(close.radius, far.radius);
@@ -176,7 +178,7 @@ function boundCrown(tile: THREE.InstancedMesh, boxes: THREE.Box3[], distant?: TH
     if(tiers && close.lower && far.lower) {
       const width=Math.max(scale.x,scale.y);
       tiers[0].top[i]=tierTop(matrix.elements,width,close.lower);
-      tiers[1].top[i]=tierTop(matrix.elements,width,far.lower);
+      if(tiers[1])tiers[1].top[i]=tierTop(matrix.elements,width,far.lower);
     }
   }
   tile.boundingSphere.radius += 4;
@@ -282,7 +284,10 @@ class PlantingPage {
   readonly mesh: THREE.InstancedMesh;
   private readonly owners = new Uint32Array(capacity);
   private readonly ids = new Uint32Array(capacity);
-  private changed = false;
+  private firstChanged = capacity;
+  private endChanged = 0;
+  private readonly matrices = { start:0, count:0 };
+  private readonly colours = { start:0, count:0 };
   constructor(tile: THREE.InstancedMesh,geometry=tile.geometry) {
     const mesh = this.mesh = new THREE.InstancedMesh(geometry,tile.material,capacity);
     mesh.name = 'visible-grove';
@@ -294,9 +299,13 @@ class PlantingPage {
     mesh.count = 0;
     mesh.boundingSphere = new THREE.Sphere();
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Three clears update ranges on sub-data uploads but not the first
+    // buffer allocation, which already includes every slot.
+    mesh.instanceMatrix.onUpload(mesh.instanceMatrix.clearUpdateRanges);
     if (tile.instanceColor) {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor.onUpload(mesh.instanceColor.clearUpdateRanges);
     }
   }
   accepts(tile: THREE.InstancedMesh,geometry=tile.geometry) {
@@ -312,20 +321,28 @@ class PlantingPage {
     this.ids[i] = instance;
     this.mesh.instanceMatrix.copyAt(i,tile.instanceMatrix,instance);
     if (tile.instanceColor) this.mesh.instanceColor!.copyAt(i,tile.instanceColor,instance);
-    this.changed = true;
+    if (i<this.firstChanged) this.firstChanged=i;
+    if (i>=this.endChanged) this.endChanged=i+1;
+  }
+  private queue(attribute: THREE.InstancedBufferAttribute, span: { start:number; count:number }) {
+    let start=this.firstChanged*attribute.itemSize, end=this.endChanged*attribute.itemSize;
+    // A cancelled render may still own a dirty tail beyond today's count.
+    // Keep it until Three consumes it, even across a shrink and regrowth.
+    if (attribute.updateRanges.length) {
+      start=Math.min(start,span.start);
+      end=Math.max(end,span.start+span.count);
+    } else attribute.updateRanges.push(span);
+    span.start=start;
+    span.count=end-start;
+    attribute.needsUpdate=true;
   }
   upload() {
-    if (!this.changed) return;
-    const {instanceMatrix,instanceColor,count} = this.mesh;
-    instanceMatrix.clearUpdateRanges();
-    instanceMatrix.addUpdateRange(0,16*count);
-    instanceMatrix.needsUpdate = true;
-    if (instanceColor) {
-      instanceColor.clearUpdateRanges();
-      instanceColor.addUpdateRange(0,3*count);
-      instanceColor.needsUpdate = true;
-    }
-    this.changed = false;
+    if (!this.endChanged) return;
+    const {instanceMatrix,instanceColor}=this.mesh;
+    this.queue(instanceMatrix,this.matrices);
+    if(instanceColor)this.queue(instanceColor,this.colours);
+    this.firstChanged=capacity;
+    this.endChanged=0;
   }
 }
 
@@ -379,8 +396,22 @@ class GroveReplay {
       if(entry && entry.tile===tile && entry.geometry===tile.geometry && entry.material===m &&
          entry.bounds.equals(b) && entry.mask===tile.layers.mask && entry.order===tile.renderOrder &&
          entry.shadow===tile.receiveShadow && entry.coloured===!!tile.instanceColor)continue;
-      this.batch[i]={tile,geometry:tile.geometry,material:m,bounds:b.clone(),mask:tile.layers.mask,
-        order:tile.renderOrder,shadow:tile.receiveShadow,coloured:!!tile.instanceColor};
+      // A single newly visible tile can shift a long suffix of the list.
+      // Reuse its slots and their owned bounds rather than cloning that
+      // suffix after every small turn. All comparisons above still apply.
+      if(entry) {
+        entry.tile=tile;
+        entry.geometry=tile.geometry;
+        entry.material=m;
+        entry.bounds.copy(b);
+        entry.mask=tile.layers.mask;
+        entry.order=tile.renderOrder;
+        entry.shadow=tile.receiveShadow;
+        entry.coloured=!!tile.instanceColor;
+      } else {
+        this.batch[i]={tile,geometry:tile.geometry,material:m,bounds:b.clone(),mask:tile.layers.mask,
+          order:tile.renderOrder,shadow:tile.receiveShadow,coloured:!!tile.instanceColor};
+      }
       same=false;
     }
     return same?'reuse':'record';
@@ -506,11 +537,11 @@ export class GroveDraws {
       if ((transient ? transient.hidesTransient(box) : horizon?.hides(box)) || peaks?.hides(box)) continue;
       let page: PlantingPage | undefined;
       let tier:Tier|undefined,upper:PlantingPage|undefined;
-      if(ranges && horizon && set.tiers && !Array.isArray(material) &&
+      if(ranges && horizon && set.tiers && (mirror || set.tiers[1]) && !Array.isArray(material) &&
          material.customProgramCacheKey()==='painterly-crown-v2') {
         const g=tile.geometry,[near,far]=set.tiers;
         if(g.index && !g.groups.length && g.drawRange.start===0 && g.drawRange.count>=g.index.count)
-          tier=g===near.source?near:g===far.source?far:undefined;
+          tier=g===near.source?near:g===far?.source?far:undefined;
       }
       for (let j=0; j<set.boxes.length; j++) {
         const bounds=set.boxes[j];

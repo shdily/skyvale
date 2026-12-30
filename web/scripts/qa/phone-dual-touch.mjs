@@ -79,6 +79,8 @@ async function live(base) {
         };
         const log = window.dualTouch = { sample, events: [], fingers: 0, crossedEdge: false };
         window.addEventListener('pointermove', event => {
+          if (event.isTrusted && event.pointerType === 'touch' && event.target.closest?.('.world__canvas'))
+            log.cameraX=event.clientX;
           if (event.isTrusted && event.pointerType === 'touch' && event.clientX >= innerWidth - 1 &&
             event.target.closest?.('.adventure-controls__stick-zone')) log.crossedEdge = true;
         }, { passive: true });
@@ -134,8 +136,12 @@ async function live(base) {
       const start = await view();
       const finger = await rightThumb();
       const kept = held ? [held] : [];
+      await page.evaluate(()=>{window.dualTouch.cameraX=undefined;});
       await dispatch('touchStart', ...kept, finger);
       for (let i = 1; i <= 8; i++) await dispatch('touchMove', ...kept, { ...finger, x: finger.x - i * 18 });
+      // CDP accepts a move before Chromium dispatches the coalesced
+      // pointermove. Require the final trusted sample, not a guessed delay.
+      await page.waitForFunction(x=>window.dualTouch.cameraX===x, finger.x-144, {timeout:800});
       const end = await view();
       assert.equal(end.active, !!held);
       const radians = checkPan(start, end, -144, sensitivity);

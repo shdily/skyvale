@@ -36,9 +36,9 @@ const hooks=registerHooks({
 });
 const load=key=>import(src+'world/'+key+'.ts');
 const {ActionFighters}=await load('combat/ActionFighters');
-const {ActionRing}=await load('combat/ActionRing');
 const {ActionEffects}=await load('combat/ActionEffects');
-const {ARENA_RADIUS}=await load('combat/actionTypes');
+const {FieldFormation,openFormation}=await load('combat/fieldFormation');
+const {FieldCamera}=await load('combat/FieldCamera');
 const {WORLD_ENEMIES}=await load('rpg/rpgContent');
 const {battleElementOf,ruleForGym}=await load('rpg/gymRules');
 const {gyms}=JSON.parse(readFileSync(new URL('world/rpg/gymLeaders.json',src),'utf8'));
@@ -53,164 +53,110 @@ const matches=[
     id:b.id,archetype:b.archetype,element:['潮','岩','风'][i],boss:true,hp:100,max:100,
   }]})),
 ];
-const dimensions=new Set(),silhouettes=new Set(),paints=new Set();
-const metrics={matches:matches.length,maxFaces:0,maxDraws:0,minRadius:Infinity,minSkyline:1,blocked:0,probes:0,resources:0};
-assert.equal(gyms.length,8);
-assert.equal(bosses.length,3);
-
-function checkDeck(match) {
-  const ring=new ActionRing(match), list=ring.group.children;
-  const [floor,trim,flags]=list;
-  const {uClock,uCourt,uRock,uGlaze}=floor.material.uniforms;
-  assert.equal(list.length,3);
-  assert.ok(!list.some(m=>m.material.transparent),'opaque stage only');
-  let faces=0,disposed=0;
-  for(const m of list) {
-    const g=m.geometry;
-    faces+=(g.index?.count ?? g.attributes.position.count)/3;
-    for(const target of [g,m.material])target.addEventListener('dispose',()=>disposed++);
-    for(const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite));
-  }
-  assert.ok(faces<5000,'mobile face budget');
-  assert.ok(floor.geometry.parameters.radius>ARENA_RADIUS);
-  const type=ring.group.userData.court;
-  const attr=trim.geometry.attributes.position;
-  let top=0, rear=0;
-  for(let i=0;i<attr.count;i++) {
-    const h=attr.getY(i),z=attr.getZ(i);
-    if(h<=0)continue;
-    const r=Math.hypot(attr.getX(i),z);
-    metrics.minRadius=Math.min(metrics.minRadius,r);
-    assert.ok(r>=ARENA_RADIUS+.03,'intrusion from '+type);
-    assert.ok(z<0,'landmark in front of camera');
-    if(z< -3 && h>1)rear++;
-    top=Math.max(top,h);
-  }
-  if(type!=='standard') {
-    assert.ok(uCourt.value>0 && rear>150 && top>2.5,type+' has no skyline');
-    const luminance=c=>.2126*c.r+.7152*c.g+.0722*c.b;
-    assert.ok(luminance(uRock.value)-luminance(uGlaze.value)>.18,'low inlay contrast');
-    dimensions.add(uCourt.value);
-    silhouettes.add(JSON.stringify(Array.from(attr.array)));
-    paints.add(uRock.value.getHexString()+uGlaze.value.getHexString());
-    if(match.mode==='gym')assert.equal(type,match.rule.id);
-  } else assert.equal(uCourt.value,0);
-  const dynamic=flags.geometry.attributes.position;
-  const still=dynamic.array.slice();
-  ring.update(.1,true);
-  assert.deepEqual(dynamic.array,still);
-  assert.equal(uClock.value,0);
-  ring.update(.125,false);
-  assert.notDeepEqual(dynamic.array,still);
-  assert.equal(uClock.value,.125);
-  const version=dynamic.version;
-  ring.update(0,false);
-  assert.equal(dynamic.version,version,'paused flag upload');
-  assert.equal(trim.geometry.attributes.position,attr);
-  assert.ok(dynamic.array.every(Number.isFinite));
-  metrics.maxFaces=Math.max(faces,metrics.maxFaces);
-  metrics.maxDraws=Math.max(list.length,metrics.maxDraws);
-  ring.dispose();
-  ring.dispose();
-  assert.equal(disposed,6);
-  assert.equal(list.length,0);
-  metrics.resources+=disposed;
-}
-for(const match of matches) checkDeck(match);
-for(const element of ['风','潮','岩'])checkDeck({mode:'wild',foes:[{element}]});
-assert.deepEqual([dimensions.size,silhouettes.size,paints.size],[11,11,11]);
-
 const body=(team,sign)=>({
   team,active:0,dx:0,dz:-sign,x:0,z:4*sign,moving:false,cast:null,dodge:0,stun:0,recovery:0,
 });
-// Use the same initial aim and perspective fit as ActionArena. The two
-// inclinations cover wide phones and regular displays.
-function openingCamera(fighters,aspect) {
-  const pitch=(aspect>1.85?47:42)*Math.PI/180;
-  const up=Math.sin(pitch),back=Math.cos(pitch);
-  const widen=Math.max(1,aspect/(16/9));
-  const fov=Math.max(44,Math.atan(Math.tan(49*Math.PI/360)/Math.pow(widen,.35))*360/Math.PI);
-  const tan=Math.tan(fov*Math.PI/360);
-  const large=fighters.height('foe')>3.2;
-  const y=large?1.15:.57;
-  let distance=large?12:10.8;
-  for(const [z,side] of [[-4,'foe'],[4,'player']]) {
-    const h=fighters.height(side),width=T.MathUtils.clamp(h*.66,.82,3.4);
-    for(const p of [-y-.42,h-y+.48]) {
-      const v=back*p-up*(z-.45);
-      const fit=Math.max((width+.35)/(tan*aspect*.62),Math.abs(v)/(tan*(v>0?.61:.52)));
-      distance=Math.max(distance,back*(z-.45)+up*p+fit);
+const metrics={matches:matches.length,frames:0,minHero:1,maxHero:0,blocked:0,probes:0,stages:0};
+assert.equal(gyms.length,8);
+assert.equal(bosses.length,3);
+const ground=(x,z)=>.07*x-.09*z;
+const surface={range:(_x,_z,_u,_v,d)=>d};
+const clear=()=>true;
+function screen(camera,root,x,y,z){
+  return new T.Vector3(x,y,z).applyMatrix4(root.matrixWorld).project(camera);
+}
+const inFrame=(p,margin)=>Math.max(Math.abs(p.x),Math.abs(p.y))<margin && Math.abs(p.z)<1;
+function checkView(camera,root,lens,state,ally,fighters,hero,reduced) {
+  const p=state.player,f=state.foe,pt=fighters.height('player'),ft=fighters.height('foe');
+  lens.update(1/60,reduced,p,ally,f,pt,ft,hero);
+  assert.ok(lens.locked && Math.abs(lens.bearing)<.001);
+  assert.ok(Math.abs(lens.right.dot(lens.forward))<1e-8);
+  const foot=screen(camera,root,p.x,ground(p.x,p.z),p.z);
+  const head=screen(camera,root,p.x,ground(p.x,p.z)+hero,p.z);
+  const size=(head.y-foot.y)/2;
+  const msg=JSON.stringify({hero,foe:f.team[0].id,distance:f.z,aspect:camera.aspect,head,foot,size});
+  assert(inFrame(foot,.81) && inFrame(head,.81),msg);
+  assert(size>.25 && size<.47,msg);
+  metrics.minHero=Math.min(size,metrics.minHero);
+  metrics.maxHero=Math.max(size,metrics.maxHero);
+  for(const [pos,height] of [[ally,pt],[f,Math.min(ft,3)]]) {
+    for(const y of [0,height/2,height]) {
+      const v=screen(camera,root,pos.x,ground(pos.x,pos.z)+y,pos.z);
+      assert(inFrame(v,.91),JSON.stringify({v,pos,y,msg}));
     }
   }
-  const camera=new T.PerspectiveCamera(fov,aspect,.5,1500);
-  camera.position.set(0,y+up*distance,.45+back*distance);
-  camera.lookAt(0,y,.45);
-  camera.updateMatrixWorld(true);
-  return camera;
+  metrics.frames++;
 }
-
-for (const match of matches) {
-  const fighters=new ActionFighters(match,{completed:{},evolutionStages:{},roster:{instances:[]}},false);
-  const venue=new ActionRing(match);
-  const trim=venue.group.children[1].geometry.attributes.position;
+for(const match of matches)for(const compact of [false,true]) {
+  const root=new T.Group();
+  // A camera or raycast which mistakes relative coordinates for world
+  // space must fail even when the ground at the entry point happens to be 0.
+  root.position.set(137.8,compact?1835.11:7.25,-209);
+  const fighters=new ActionFighters(match,{completed:{},evolutionStages:{},roster:{instances:[]}},compact,ground);
   const state={player:body(match.team,1),foe:body(match.foes,-1),time:0,bolts:[],result:null};
-  state.foe.stun=.6;
+  const ally=new FieldFormation(surface);
+  const effects=new ActionEffects(compact,side=>fighters.height(side),ground);
+  root.add(fighters.group,effects.group);
+  assert(fighters.ready);
   const boss=match.mode==='field';
-  for(const compact of boss?[false,true]:[false]) {
-    const effects=new ActionEffects(compact,compact?undefined:side=>fighters.height(side));
-    const reduced=compact;
-    fighters.update(state,1/60,reduced);
-    fighters.group.updateMatrixWorld(true);
+  const f=state.foe;
+  f.hull=fighters.hull('foe');
+  assert(f.hull>=.22 && (boss ? f.hull>3 : f.hull<1));
+  const foe=fighters.group.getObjectByName('arena-foe');
+  const friend=fighters.group.getObjectByName('arena-player');
+  for(const distance of [boss?12:8,f.hull+.44]) {
+    openFormation(state,{x:0,z:-Math.max(1,distance)});
+    f.z=-distance;
+    f.stun=.6;
+    for(let i=0;i<32;i++){
+      ally.update(state,1/60,fighters.radius('player'),f.hull);
+      fighters.update(state,1/60,compact,ally);
+    }
+    assert(Math.hypot(ally.x,ally.z)>1);
+    assert(Math.hypot(ally.x-f.x,ally.z-f.z)>f.hull+fighters.radius('player'));
+    assert(foe.position.distanceTo(new T.Vector3(f.x,ground(f.x,f.z),f.z))<1e-6);
+    assert(friend.position.distanceTo(new T.Vector3(ally.x,ground(ally.x,ally.z),ally.z))<1e-6);
+    effects.update(state,1/60,compact);
+    root.updateMatrixWorld(true);
     const blockers=[];
-    fighters.group.getObjectByName('arena-foe').traverseVisible(m=>{
+    foe.traverseVisible(m=>{
       if(m.isMesh && m.material.depthTest && (!m.material.transparent || m.material.opacity>.9))blockers.push(m);
     });
-    assert.ok(blockers.length);
-    effects.update(state,1/60,reduced);
+    assert(blockers.length);
     const air=effects.group.getObjectByName('action-facets');
-    assert.ok(air.visible && air.material.depthTest,'no always-on-top overlay');
-    const p=air.geometry.attributes.position;
-    const used=p.data.updateRanges[0].count/p.data.stride;
-    assert.equal(used%3,0);
-    assert.ok(used<=120);
-    for(const aspect of [16/9,2.2]) {
-      const camera=openingCamera(fighters,aspect);
-      // Measure the upper silhouette against a padded opening frame. Exclude
-      // the flagstaffs, which are intentionally shared by all venues.
-      if(!compact) {
-        let total=0,inside=0;
-        const point=new T.Vector3();
-        for(let i=0;i<trim.count;i++) {
-          point.fromBufferAttribute(trim,i);
-          if(point.z> -3 || point.y<2.2)continue;
-          total++;
-          point.project(camera);
-          if(Math.abs(point.y)<.86 && Math.abs(point.x)<.92)inside++;
-        }
-        assert.ok(total>0 && inside/total>.65,venue.group.userData.court+' outside the padded view');
-        metrics.minSkyline=Math.min(metrics.minSkyline,inside/total);
-      }
+    assert(air.visible && air.material.depthTest,'no always-on-top overlay');
+    const p=air.geometry.attributes.position, used=p.data.updateRanges[0].count/p.data.stride;
+    assert(used>0 && used%3===0 && used<=120);
+    for(const aspect of [4/3,16/9,2.2])for(const hero of [1.74,2.06,2.48]) {
+      const fov=Math.max(44,Math.atan(Math.tan(49*Math.PI/360)/Math.pow(Math.max(1,aspect*9/16),.35))*360/Math.PI);
+      const camera=new T.PerspectiveCamera(fov,aspect,.15,3500);
+      camera.position.set(-6,1.7,5);
+      camera.lookAt(3,0,-2);
+      const before=camera.clone();
+      const lens=new FieldCamera(camera,root,ground,clear);
+      checkView(camera,root,lens,state,ally,fighters,hero,compact);
       // Six outer points of each star's long facet, all three stars.
       for(let j=0;j<3;j++)for(let k=0;k<6;k++) {
-        const point=new T.Vector3().fromBufferAttribute(p,j*(used/3)+k);
+        const point=new T.Vector3().fromBufferAttribute(p,j*(used/3)+k).applyMatrix4(air.matrixWorld);
         const ndc=point.clone().project(camera);
-        assert.ok(Math.abs(ndc.x)<1 && Math.abs(ndc.y)<1);
+        assert(inFrame(ndc,1),JSON.stringify({id:f.team[0].id,distance,hero,aspect,ndc}));
         const ray=new T.Raycaster(camera.position,point.clone().sub(camera.position).normalize(),
           camera.near,point.distanceTo(camera.position)-.02);
         if(ray.intersectObjects(blockers,false).length)metrics.blocked++;
         metrics.probes++;
       }
+      lens.dispose();lens.dispose();
+      assert(camera.position.equals(before.position) && camera.quaternion.equals(before.quaternion));
     }
-    state.foe.stun=0;
-    effects.update(state,1/60,reduced);
-    assert.ok(!air.visible,'stun left a stale marker');
-    effects.dispose();
-    state.foe.stun=.6;
+    f.stun=0;
+    effects.update(state,1/60,compact);
+    assert(!air.visible,'stun left a stale marker');
+    metrics.stages++;
   }
-  fighters.dispose();
-  venue.dispose();
+  effects.dispose();fighters.dispose();
+  assert(!fighters.group.children.length && !effects.group.children.length);
 }
 assert.equal(metrics.blocked,0);
-metrics.minRadius=+metrics.minRadius.toFixed(3);
-metrics.minSkyline=+metrics.minSkyline.toFixed(3);
+metrics.minHero=+metrics.minHero.toFixed(4);
+metrics.maxHero=+metrics.maxHero.toFixed(4);
 console.log('action-courts OK',metrics);

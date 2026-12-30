@@ -1,6 +1,6 @@
 import { FrameStream } from '../../scene3d/manager/FrameStream';
 import { loadChartArt, paintChartArtSteps, type ChartArt } from './chartLandmarks';
-import { paintBackground, writeBands, type ChartPixels } from './chartLayers';
+import { paintBackground, writeBands, type ChartTransfer } from './chartLayers';
 import { continentSurface } from '../render/painterly/ground';
 import { WATER_LEVEL } from '../render/waterSurface';
 import { W, H, type ReliefInput } from './chartPaint';
@@ -11,6 +11,7 @@ interface Chart {
   input: ReliefInput;
   pending: Promise<HTMLCanvasElement>;
   stop: AbortController;
+  mirrors: WeakSet<HTMLCanvasElement>;
 }
 let chart: Chart | undefined;
 interface LateArt {
@@ -40,12 +41,12 @@ function paintInFrames(steps: Generator<void,void>, signal: AbortSignal) {
 /** One background per terrain. The worker never waits for optional sheets
  * and never sends a second copy of the relief when they arrive late. */
 function workerChart(input: ReliefInput, signal: AbortSignal) {
-  return new Promise<ChartPixels>((resolve,reject) => {
+  return new Promise<ChartTransfer>((resolve,reject) => {
     const worker = new Worker(new URL('./chartPaint.worker.ts',import.meta.url), {type:'module'});
     let closed = false;
     const abort = () => stop(null,signal.reason);
     const timer = setTimeout(()=>stop(null,new Error('Chart worker timed out')),12000);
-    function stop(bands: ChartPixels | null, error?: unknown) {
+    function stop(bands: ChartTransfer | null, error?: unknown) {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
@@ -56,11 +57,18 @@ function workerChart(input: ReliefInput, signal: AbortSignal) {
       else reject(error ?? new Error('No relief pixels'));
     }
     signal.addEventListener('abort',abort,{once:true});
-    worker.onmessage = ({data}:MessageEvent<ChartPixels | null>) => stop(data);
+    worker.onmessage = ({data}:MessageEvent<ChartTransfer | null>) => stop(data);
     worker.onerror = event => { event.preventDefault(); stop(null,event.message); };
     worker.onmessageerror = () => stop(null);
-    // Clone the input once. Its buffer still backs the live terrain texture.
-    try { worker.postMessage(input); } catch (error) { stop(null,error); }
+    // A structured clone of a view includes its whole archive (both height
+    // grids, meadow margins and trees). Transfer only a private pigment copy.
+    try {
+      if (input.data.byteLength === input.data.buffer.byteLength) worker.postMessage(input);
+      else {
+        const data = new Uint8Array(input.data);
+        worker.postMessage({...input,data},[data.buffer]);
+      }
+    } catch (error) { stop(null,error); }
   });
 }
 
@@ -76,8 +84,8 @@ async function makeChart(input: ReliefInput, signal: AbortSignal) {
   // need 52 small stamps, each interruptible in the same 1.2 ms frame queue.
   let sheets: ChartArt | undefined;
   const art = loadChartArt(signal).then(loaded=>sheets=loaded).catch(()=>undefined);
-  let bands: ChartPixels | undefined;
-  if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+  let bands: ChartTransfer | undefined;
+  if (typeof Worker !== 'undefined') {
     try { bands = await workerChart(input,signal); }
     catch { /* Unsupported worker, paint the same layers locally below. */ }
   }
@@ -93,7 +101,19 @@ async function makeChart(input: ReliefInput, signal: AbortSignal) {
 
   function* compose(pen: CanvasRenderingContext2D) {
     if (bands) {
-      try { yield* writeBands(pen,bands); return; }
+      try {
+        if (Array.isArray(bands)) yield* writeBands(pen,bands);
+        else {
+          if (!(bands.texture instanceof Float32Array) || bands.texture.length!==512*512 ||
+              !Number.isInteger(bands.seed)) throw new Error('Invalid relief brush state');
+          yield* writeBands(pen,bands.bands);
+          // WebKit's canvas-free worker transferred these strips exclusively
+          // to us. Release 14 MB before painting the towns and paths.
+          bands.bands.length=0;
+          yield* paintBackground(pen,input,bands);
+        }
+        return;
+      }
       catch { /* Missing ImageData support or an invalid transfer. */ }
       finally { bands=undefined; }
     }
@@ -126,14 +146,16 @@ export function prepareTravelChart(source?: ReliefInput) {
   const {x:origin, y:width, z:depth} = continentSurface.landMap.value;
   const input = source ? {...source} : {data:image!.data as Uint8Array, cols:image!.width, rows:image!.height, origin, width, depth, water:WATER_LEVEL};
   const old = chart?.input;
-  if (old && old.data===input.data && old.cols===input.cols && old.rows===input.rows &&
+  // The packed terrain returns a new view of the same bytes on each visit.
+  if (old && old.data.buffer===input.data.buffer && old.data.byteOffset===input.data.byteOffset &&
+      old.data.byteLength===input.data.byteLength && old.cols===input.cols && old.rows===input.rows &&
       old.origin===input.origin && old.width===input.width && old.depth===input.depth && old.water===input.water) {
     return chart!.pending;
   }
   cancelTravelChart();
   const stop = new AbortController();
   const pending = makeChart(input,stop.signal);
-  chart = {input,pending,stop};
+  chart = {input,pending,stop,mirrors:new WeakSet()};
   // A failed speculative paint must not poison future map visits.
   void pending.catch(() => {
     if (chart?.pending === pending) cancelTravelChart();
@@ -154,14 +176,19 @@ export async function drawTravelChart(canvas: HTMLCanvasElement, source?: Relief
   // If the sheets are still downloading, mirror only the missing strokes.
   const layer = lateArt.get(result);
   if (layer?.applying) await layer.applying;
-  if (!canvas.isConnected || chart?.pending !== request) return;
+  if (!canvas.isConnected || chart?.pending !== request || chart.mirrors.has(canvas)) return;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d',{willReadFrequently:true});
   if (!ctx) throw new Error('No atlas canvas');
   ctx.drawImage(result,0,0);
   canvas.dataset.painted = 'true';
+  // A second effect for this same display must not register a second set
+  // of 52 translucent strokes while the decorative sheets are decoding.
+  chart.mirrors.add(canvas);
   if (layer && !layer.applying) void layer.ready.then(decoded=>{
-    if (canvas.isConnected && chart?.pending===request) return stamp(ctx,decoded,chart.stop.signal);
+    if (chart?.pending!==request) return;
+    if (!canvas.isConnected) { chart.mirrors.delete(canvas); return; }
+    return stamp(ctx,decoded,chart.stop.signal);
   });
 }

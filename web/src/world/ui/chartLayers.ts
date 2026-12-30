@@ -1,9 +1,10 @@
 import { DISCS, SPANS } from '../graph/windReach';
 import { EXPEDITION_PLACES, expeditionTrailX } from '../graph/expeditionLayout';
 import { RIVER_GORGES, gorgeCenterX, gorgePoolEnd } from '../graph/riverGorges';
-import { CHART_BAND_ROWS, W, H, u, v, paintRelief, type ReliefInput } from './chartPaint';
+import { CHART_BAND_ROWS, W, H, u, v, paintRelief, type ReliefInput, type TerrainPass } from './chartPaint';
 
 export type ChartPixels = Uint8ClampedArray[];
+export type ChartTransfer = ChartPixels | TerrainPass;
 
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -63,9 +64,9 @@ export function* paintPaths(ctx: Pen) {
   ctx.restore();
 }
 
-export function* paintBackground(ctx: Pen, input: ReliefInput) {
+export function* paintBackground(ctx: Pen, input: ReliefInput, terrain?: TerrainPass) {
   ctx.save();
-  try { yield* paintRelief(ctx,input); }
+  try { yield* paintRelief(ctx,input,terrain); }
   finally { ctx.restore(); }
   yield* paintPaths(ctx);
 }

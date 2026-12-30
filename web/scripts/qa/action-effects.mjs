@@ -1,6 +1,6 @@
 // node --single-threaded scripts/qa/action-effects.mjs
 // No renderer, image decoding or wall clock. Inspect the same attribute
-// streams that carry the locked attacks into the two arena draw calls.
+// streams that carry the locked attacks into the two field draw calls.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import * as THREE from 'three';
@@ -15,10 +15,8 @@ const hooks=registerHooks({resolve(id,ctx,next){
   return id.endsWith('.json')?{...found,importAttributes:{type:'json'}}:found;
 }});
 const {ActionEffects}=await import(src.href+'ActionEffects.ts');
-const {ARENA_RADIUS}=await import(src.href+'actionTypes.ts');
 const {ActionEngine}=await import(src.href+'actionEngine.ts');
 hooks.deregister();
-assert.equal(ARENA_RADIUS,11);
 
 const summary={passes:0,frames:0,points:0,casts:0,events:0,freezes:0,resources:0,
   maxVertices:[0,0],maxIndices:[0,0],maxZones:0,maxError:0};
@@ -81,8 +79,7 @@ function probe(field,cast,dx,dz) {
       mode===4?side-Math.hypot(u,v-Math.max(0,Math.min(length,v))):
       Math.min(side-Math.abs(u),v,length-v);
     const inQuad=u>=f.getX(0) && u<=f.getX(1) && v>=f.getY(0) && v<=f.getY(2);
-    const radius=Math.hypot(px,pz);
-    assert.equal(inQuad && edge>=0 && radius<=field.material.uniforms.arena.value,expect && radius<=11);
+    assert.equal(inQuad && edge>=0,expect);
     summary.points++;
   }
 }

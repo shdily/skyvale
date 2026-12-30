@@ -1,0 +1,197 @@
+.pink-shutter {
+  position:absolute;
+  left:50%;
+  bottom:var(--pe-bottom,max(10px,env(safe-area-inset-bottom)));
+  transform:translateX(-50%);
+  pointer-events:none;
+}
+.pink-shutter button {
+  display:grid;
+  place-items:center;
+  width:clamp(54px,11vmin,76px);
+  aspect-ratio:1;
+  margin:0;
+  padding:4px;
+  appearance:none;
+  border-radius:50%;
+  border:2px solid #ffe29f;
+  cursor:pointer;
+  pointer-events:auto;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  background:#efb555;
+  box-shadow:inset 0 2px 0 #fff4cf,inset 0 -2px 0 #9e4921,inset 0 0 0 4px #ffc46f,
+    0 2px 0 1px #82353b,0 4px 15px #31081ec9,0 0 0 4px #601a3b80;
+}
+.pink-shutter svg {
+  width:100%;
+  height:auto;
+  border-radius:50%;
+  background:radial-gradient(circle at 40% 15%,#ffae86,#c33c58 58%,#5a172e);
+  box-shadow:inset 0 1px 1px 1px #ffcd87,inset 0 -3px 4px #751b34;
+  transition:transform .12s ease;
+}
+.pink-shutter button:active svg,.pink-shutter button[aria-busy=true] svg { transform:scale(.9) }
+.pink-shutter span {
+  position:absolute;
+  bottom:calc(100% + 9px);
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:80vw;
+  padding:6px 14px;
+  color:#fff0c4;
+  font-size:13px;
+  background:#45132ce8;
+  border:1px solid #f8ce85;
+  border-radius:16px;
+  text-align:center;
+}
+
+dialog.pink-photo {
+  --ph-x:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --ph-y:max(8px,env(safe-area-inset-top),env(safe-area-inset-bottom));
+  --ph-gap:clamp(8px,1.8vmin,18px);
+  position:fixed;
+  inset:0;
+  margin:auto;
+  width:min(1180px,100vw - 2 * var(--ph-x));
+  height:min(740px,100vh - 2 * var(--ph-y));
+  height:min(740px,100dvh - 2 * var(--ph-y));
+  max-width:none;
+  max-height:none;
+  padding:var(--ph-gap);
+  box-sizing:border-box;
+  overflow:auto;
+  overscroll-behavior:contain;
+  pointer-events:auto;
+  touch-action:auto;
+  -webkit-text-size-adjust:100%;
+  color:#fff4da;
+  font:500 14px/1.45 "PingFang SC","Microsoft YaHei",sans-serif;
+  text-shadow:none;
+  background:
+    radial-gradient(ellipse at top right,#c74761,transparent 52%),
+    radial-gradient(ellipse at 12% 110%,#8d2a50,transparent 65%),
+    linear-gradient(140deg,#461837,#651936 48%,#3e142f);
+  border:2px solid #ffdc94;
+  border-radius:21px;
+  box-shadow:0 12px 54px #180920b5,inset 0 0 0 3px #801a42,inset 0 0 0 4px #ed9c69;
+}
+dialog.pink-photo[open] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(172px,23vw,238px);
+  grid-template-rows:minmax(0,1fr);
+  gap:var(--ph-gap);
+}
+dialog.pink-photo::backdrop { background:radial-gradient(ellipse,#5311396e,#200b22d9) }
+.pink-photo .ph-window {
+  display:grid;
+  min-height:0;
+  min-width:0;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  padding:4px;
+  background:
+    radial-gradient(circle,#f6c97621 1px,transparent 1.5px) center / 18px 18px,
+    linear-gradient(155deg,#3c132d,#1f1124);
+  box-shadow:inset 0 1px 7px #18061891;
+  border:1px solid #edc57f;
+  border-radius:13px;
+}
+.pink-photo .ph-window img {
+  display:block;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  object-fit:contain;
+  pointer-events:auto;
+  touch-action:auto;
+  -webkit-touch-callout:default;
+  -webkit-user-select:auto;
+  user-select:auto;
+}
+.pink-photo .ph-controls {
+  min-width:0;
+  align-self:center;
+  display:grid;
+  gap:clamp(8px,3vmin,24px);
+}
+.pink-photo header {
+  position:relative;
+  min-height:44px;
+  padding-right:46px;
+}
+.pink-photo small { display:block; color:#ffde9c; font-size:13px; letter-spacing:.08em }
+.pink-photo strong {
+  display:block;
+  font:700 clamp(17px,3.6vmin,25px)/1.4 var(--pe-serif,"Songti SC",SimSun,serif);
+}
+.pink-photo .ph-actions {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px 6px;
+}
+.pink-photo :is(button,a) {
+  appearance:none;
+  box-sizing:border-box;
+  min-width:44px;
+  min-height:44px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:4px;
+  padding:4px;
+  border:1px solid #f1bd79;
+  border-radius:15px;
+  font:inherit;
+  font-weight:650;
+  color:#fff2d6;
+  text-decoration:none;
+  cursor:pointer;
+  white-space:nowrap;
+  pointer-events:auto;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  background:linear-gradient(#ac3957,#771d42);
+  box-shadow:inset 0 1px #ffda9a6e,0 2px 4px #350c233d;
+}
+.pink-photo .ph-close {
+  position:absolute;
+  top:0;
+  right:0;
+  border-radius:50%;
+  font:400 27px/1 sans-serif;
+  background:#58162dbf;
+}
+.pink-photo .ph-actions :is([aria-pressed=true],a) {
+  background:linear-gradient(165deg,#fff5cc,#ffcb76);
+  color:#722039;
+  border-color:#ffeea8;
+}
+.pink-photo :is(:disabled,[aria-disabled=true]) { opacity:.58; cursor:default }
+.pink-photo .ph-controls p {
+  margin:0;
+  min-height:2.9em;
+  color:#ffe8ca;
+  font-size:13px;
+}
+.pink-photo :is(button,a):focus-visible,.pink-shutter button:focus-visible {
+  outline:3px solid #ffdf76;
+  outline-offset:2px;
+}
+@media (orientation:portrait),(max-width:478px) {
+  dialog.pink-photo[open] {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(90px,1fr) auto;
+  }
+  .pink-photo .ph-controls { gap:8px; padding:0 3px }
+  .pink-photo .ph-controls p { text-align:center }
+}
+@media (orientation:portrait) and (min-width:375px) {
+  .pink-photo .ph-actions { grid-template-columns:repeat(4,1fr) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .pink-shutter svg { transition:none }
+}
+.pink-event[data-pink-reduced] .pink-shutter svg { transition:none }

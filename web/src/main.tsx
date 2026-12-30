@@ -11,7 +11,10 @@ import { App } from './app/App';
 import { loadAppSave } from './app/appSave';
 import { refreshGameState } from './app/gameState';
 
+const measureStartup = new URLSearchParams(location.search).get('devicePerf') === '1';
+if (measureStartup) performance.mark('skyvale:main');
 await loadAppSave();
+if (measureStartup) performance.mark('skyvale:save');
 refreshGameState();
 
 createRoot(document.getElementById('root')!).render(

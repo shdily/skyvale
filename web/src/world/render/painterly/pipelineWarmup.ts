@@ -11,6 +11,10 @@ const BATCH = 6;
 const CACHE_STALL_MS = 2800;
 const MAX_DRAW_MS = 1100;
 const BATCH_DRAWS = 3;
+// Browsers can omit deviceMemory even on WebGL2 phones. Use only the
+// opening pass there, with the same tiny targets and at most ten batches.
+const OPENING_DRAWS = 30;
+const OPENING_DRAW_MS = 480;
 type Drawable = THREE.Mesh | THREE.Line | THREE.Points | THREE.Sprite;
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 type Program = {
@@ -545,20 +549,21 @@ export class PipelineWarmup {
     this.districts = undefined;
     const memory = typeof navigator === 'undefined' ? undefined :
       (navigator as Navigator & {deviceMemory?: number}).deviceMemory;
-    // Touch input does not imply a weak device. Use the same conservative
-    // memory fallback as the mobile asset cache when RAM is unavailable.
-    if (this.closed || r.xr?.isPresenting || (memory ?? (this.handheld ? 4 : 8)) <= 4 ||
+    const openingOnly = this.handheld && memory == null;
+    if (this.closed || r.xr?.isPresenting || (memory ?? 8) <= 4 ||
         !ext.has('KHR_parallel_shader_compile')) return staged?.clear();
+    if (openingOnly && (!r.capabilities?.isWebGL2 || !(r.capabilities.maxAttributes >= 16) ||
+        r.capabilities.precision !== 'highp')) return staged?.clear();
     if (this.handheld && (!(r.capabilities?.maxTextureSize >= 8192) ||
         !(r.capabilities.maxVertexTextures >= 8) ||
         !(ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float')))) return staged?.clear();
     const gl = r.getContext() as WebGL2RenderingContext;
     if (!gl.fenceSync || !gl.clientWaitSync || !gl.deleteSync || gl.isContextLost()) return staged?.clear();
-    this.districts = districts;
+    if (!openingOnly) this.districts = districts;
     let deadline = performance.now() + CACHE_STALL_MS;
-    const iterator = this.run(gl,shadows,staged,
+    const iterator = this.run(gl,shadows,staged,openingOnly,
       () => { deadline = performance.now() + CACHE_STALL_MS; },
-      () => { deadline = performance.now() + MAX_DRAW_MS; });
+      () => { deadline = performance.now() + (openingOnly ? OPENING_DRAW_MS : MAX_DRAW_MS); });
     const finish = () => {
       this.stop = undefined;
       try { iterator.return(); }
@@ -586,7 +591,7 @@ export class PipelineWarmup {
   }
 
   private *run(gl: WebGL2RenderingContext, shadows: THREE.MeshDepthMaterial[], staged: StagedBindings | undefined,
-               progress: VoidFunction, beginDraws: VoidFunction): Generator<Step,void> {
+               openingOnly: boolean, progress: VoidFunction, beginDraws: VoidFunction): Generator<Step,void> {
     const r = this.renderer, world = this.world;
     const scene = new THREE.Scene();
     scene.matrixWorldAutoUpdate = false;
@@ -602,7 +607,7 @@ export class PipelineWarmup {
     this.districts = undefined;
     const stack: THREE.Object3D[] = [...districts, world], shown = stack.map(() => true);
     const depths = new Map<string,Request>(), programs = new Set<string>();
-    const batch = staged && new BindingBatch(staged,this.handheld ? 24 : 64);
+    const batch = staged && new BindingBatch(staged,openingOnly ? 12 : this.handheld ? 24 : 64);
     function admit(request: Request, node: THREE.Mesh) {
       const list = request.bindings ??= [];
       if (list.length < 2 && !list.some(other => other.geometry === node.geometry)) list.push(node);
@@ -672,7 +677,8 @@ export class PipelineWarmup {
           // scenery, even when the draw deadline cuts the queue short.
           const dome = visible && !node.frustumCulled && paint instanceof THREE.ShaderMaterial &&
             paint.side === THREE.BackSide && !paint.depthWrite && !!paint.uniforms.uCloudAtlas;
-          const priority = additive || weather ? -1 : town || contact || actor ? 0 : eligible ? .5 :
+          const priority = openingOnly ? actor || contact ? 0 : dome || field || eligible ? .5 : visible ? 1 : 2 :
+            additive || weather ? -1 : town || contact || actor ? 0 : eligible ? .5 :
             field || dome ? .75 : visible ? 1 : marker ? 1.5 : 2;
           const size = (geometry.index?.count ?? geometry.attributes.position.count) *
             (Number.isFinite(copies) ? copies : 1);
@@ -698,7 +704,7 @@ export class PipelineWarmup {
             const request = choices.get(id)!.request;
             if (request.paint === paint) admit(request,node);
           }
-          if (r.shadowMap.enabled && node instanceof THREE.Mesh && node.castShadow) {
+          if ((!openingOnly || visible || actor) && r.shadowMap.enabled && node instanceof THREE.Mesh && node.castShadow) {
             const depth = depthFor(node,paint,shadows);
             if (!depth) continue;
             const source = current(r,depth);
@@ -730,6 +736,7 @@ export class PipelineWarmup {
     }
     const ordered = Array.from(choices.values()).sort((a,b) => a.priority - b.priority || b.size - a.size);
     for (const {request,program,priority,secondary} of ordered) {
+      if (openingOnly && priority === 2) continue;
       const extra = priority >= 0 && programs.has(program);
       programs.add(program);
       const rank = priority === 2 ? 5 : extra ? 4 : request.pass === 'mirror' ? 2 : 1;
@@ -765,7 +772,10 @@ export class PipelineWarmup {
     };
 
     try {
-      const queue = groups.flat().slice(0,MAX_DRAWS);
+      // Handheld HDR already matches the single-sample mirror. Avoid
+      // duplicate layouts, hidden weather and unreached detached districts.
+      const queue = openingOnly ? groups[0].concat(groups[1]).slice(0,OPENING_DRAWS) :
+        groups.flat().slice(0,MAX_DRAWS);
       // Keep the first native dispatch out of the last reflection query's budget.
       yield 'wait';
       beginDraws();

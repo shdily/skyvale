@@ -81,7 +81,8 @@ function fixture(diagnostic=false,samples=64,startup) {
     at += ms;
     return {phase,at,tick:tick++,raf:at-7,callback:at-6,renderStart:at-4,
       submit:4,yaw:tick*.12,calls:300,triangles:600000,
-      speed:flight ? 24 : 10,gliding:flight,boosting:sprint,active:5,
+      // GroundTravelController's level cruise and boosted cruise, in m/s.
+      speed:flight ? (sprint ? 16.4 : 13.6) : 10,gliding:flight,boosting:sprint,active:5,
       parts:diagnostic ? [2,1,.5,.5] : undefined};
   }
   const report = {
@@ -114,7 +115,8 @@ test('all 14 movements, all entries, both takeoffs and the very first draw are a
   assert.equal(report.summary.sprints.frames,6*64);
   assert.equal(report.summary.steady.frames,14*64);
   assert.equal(report.firstFrame.frameMs,6);
-  assert.equal(evaluateBudget(report,60).pass,true);
+  const gate = evaluateBudget(report,60);
+  assert.equal(gate.pass,true,gate.issues.join('\n'));
   for (const mutate of [
     r=>r.firstFrame.frameMs=51,
     r=>r.sprints.pop(),
@@ -131,6 +133,25 @@ test('all 14 movements, all entries, both takeoffs and the very first draw are a
     const copy = structuredClone(report);
     mutate(copy);
     assert.equal(evaluateBudget(copy,60).pass,false);
+  }
+});
+
+test('both FPS targets require sustained air sprint speed and reject even one over-cap dive',()=>{
+  const report=fixture();
+  const air=report.sprints.find(s=>s.name==='sprint-flight');
+  assert.equal(report.routes.find(r=>r.name==='flight').speed[0],13.6);
+  assert.deepEqual(air.speed,[16.4,16.4,16.4,16.4]);
+  for(const target of [60,40]) {
+    for(const [median,peak,reason] of [
+      [16.4,18.5,null],
+      [16,18.5,'sprint speed not sustained'],
+      [16.4,18.502,'air sprint exceeded the dive cap'],
+    ]) {
+      air.speed=[median,16.4,16.4,peak];
+      const gate=evaluateBudget(report,target);
+      assert.deepEqual(gate.issues,reason ? ['sprint-flight '+reason] : []);
+      assert.equal(gate.pass,reason===null);
+    }
   }
 });
 
@@ -377,8 +398,28 @@ test('four-profile summary requires unique, serial, non-diagnostic runs with six
       durationMs:3000,referenceBuffer:reference.buffer,gate:evaluateBudget(r,60),eligibleForRelease:true,
       started:new Date(start).toISOString(),finished:new Date(start+50000).toISOString()}));
   }
-  assert(frameMatrix(reports,baselines).pass);
+  const matrix=frameMatrix(reports,baselines);
+  assert(matrix.pass,[...matrix.issues,...matrix.profiles.flatMap(p=>p.issues)].join('\n'));
   assert(!frameMatrix(reports.slice(1),baselines).pass);
+  // Replay the former 24 m/s fixture, an unboosted cruise and one over-cap
+  // sample. Keep saved gates and summaries passing to test raw-row replay.
+  const stale=structuredClone(reports);
+  for(const [i,speed] of [24,13.6,18.502].entries()) {
+    const {columns,rows}=stale[i].timeline;
+    const phase=columns.indexOf('phase'), velocity=columns.indexOf('speed');
+    const air=rows.filter(row=>row[phase]==='sprint-flight');
+    assert.equal(air.length,192);
+    if(i===2) air.at(-1)[velocity]=speed;
+    else for(const row of air) row[velocity]=speed;
+  }
+  const replay=frameMatrix(stale,baselines);
+  assert.equal(replay.pass,false);
+  assert.deepEqual(replay.issues,[]);
+  assert.deepEqual(replay.profiles.map(p=>p.issues),[
+    ['sprint-flight air sprint exceeded the dive cap'],
+    ['sprint-flight sprint speed not sustained'],
+    ['sprint-flight air sprint exceeded the dive cap'],[],
+  ]);
   reports[0].diagnostic=true;
   reports[1].gate.target=40;
   const {columns,rows}=reports[2].timeline;

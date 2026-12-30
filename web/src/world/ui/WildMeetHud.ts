@@ -76,6 +76,8 @@ export class WildMeetHud {
   private readonly anchor={x:0,y:0};
   private prompt:Element|null=null;
   private dirty=true;
+  private headX=0;
+  private headY=0;
   private badgeWidth=0;
   private badgeHeight=0;
   private width=0;
@@ -120,27 +122,59 @@ export class WildMeetHud {
           this.width=entry.contentRect.width;
           this.height=entry.contentRect.height;
         }
-        this.dirty=true;
+        // ResizeObserver runs after layout and before paint. Read the controls
+        // here, then write the final transform, including on the first sighting.
+        if (!this.target || !this.width || !this.height) return;
+        this.measure();
+        this.positionBadge();
       });
       this.resize.observe(host);
       this.resize.observe(this.badge);
       this.resize.observe(this.note);
+    } else if(typeof window!=='undefined') {
+      window.addEventListener('resize',this.resizeFallback);
     }
     if(typeof MutationObserver!=='undefined') {
       // React mounts the interaction button after the first label frame.
       // Ignore HUD counters, player motion and our own transforms.
       this.changes=new MutationObserver(records=>{
-        if(!this.target||this.dirty)return;
+        if(!this.target)return;
         for(const record of records) {
           if(this.layer.contains(record.target))continue;
           for(const list of [record.addedNodes,record.removedNodes]) {
             for(const node of list) if(node.nodeType===1) {
-              this.dirty=true;
+              this.invalidate();
               return;
             }
           }
         }
       });
+    }
+  }
+
+  private resizeFallback=()=>{
+    const host=this.layer.parentElement;
+    if(!host)return;
+    this.width=host.clientWidth;
+    this.height=host.clientHeight;
+    this.dirty=true;
+  };
+
+  private invalidate() {
+    this.dirty=true;
+    // The prompt may mount while a badge resize is already pending. Subscribe
+    // before layout, never from the resize delivery of a deeper element.
+    const prompt=this.layer.parentElement?.querySelector('.world__interact-prompt')??null;
+    if(this.prompt!==prompt) {
+      if(this.prompt)this.resize?.unobserve(this.prompt);
+      this.prompt=prompt;
+      if(prompt)this.resize?.observe(prompt);
+    }
+    // A new prompt or a different species can have the same dimensions.
+    // Reobserve this one badge to request a fresh layout sample even then.
+    if (this.resize) {
+      this.resize.unobserve(this.badge);
+      this.resize.observe(this.badge);
     }
   }
 
@@ -151,12 +185,6 @@ export class WildMeetHud {
     const badge=this.badge.getBoundingClientRect(),note=this.note.getBoundingClientRect();
     this.badgeWidth=Math.max(badge.width,note.width);
     this.badgeHeight=badge.height+note.height;
-    const prompt=host.querySelector('.world__interact-prompt');
-    if(this.prompt!==prompt) {
-      if(this.prompt)this.resize?.unobserve(this.prompt);
-      this.prompt=prompt;
-      if(prompt)this.resize?.observe(prompt);
-    }
     this.buttons.length=0;
     for(const button of host.querySelectorAll(controls)) {
       const r=button.getBoundingClientRect();
@@ -165,7 +193,7 @@ export class WildMeetHud {
       const css=getComputedStyle(button);
       if(css.visibility==='hidden'||css.pointerEvents==='none')continue;
       const bounds={left:r.left-frame.left,top:r.top-frame.top,right:r.right-frame.left,bottom:r.bottom-frame.top};
-      if(button===prompt)this.buttons.unshift(bounds);
+      if(button===this.prompt)this.buttons.unshift(bounds);
       else this.buttons.push(bounds);
     }
     this.dirty=false;
@@ -189,7 +217,7 @@ export class WildMeetHud {
   }
 
   private refresh() {
-    this.dirty=true;
+    this.invalidate();
     const locked=!!this.pets.lockedId;
     this.name.setAttribute('aria-pressed',String(locked));
     this.quiet.setAttribute('aria-pressed',String(this.pets.sneaking));
@@ -233,13 +261,10 @@ export class WildMeetHud {
       this.layer.hidden=false;
       this.refresh();
     }
-    if(this.dirty)this.measure();
-    const {x,y}=placeWildLabel(this.width,this.height,(1+head.x)*this.width*.5,(1-head.y)*this.height*.5-7,
-      this.badgeWidth,this.badgeHeight,this.buttons,this.anchor);
-    if(x!==this.left||y!==this.top){
-      this.left=x;this.top=y;
-      this.badge.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-100%)';
-    }
+    this.headX=head.x;
+    this.headY=head.y;
+    if(this.dirty && !this.resize)this.measure();
+    if(!this.dirty)this.positionBadge();
     if(!this.reticle.hidden){
       const cx=Math.round((1+body.x)*this.width*.5),cy=Math.round((1-body.y)*this.height*.5);
       if(cx!==this.aimX||cy!==this.aimY){
@@ -249,8 +274,18 @@ export class WildMeetHud {
     }
   }
 
+  private positionBadge() {
+    const {x,y}=placeWildLabel(this.width,this.height,(1+this.headX)*this.width*.5,(1-this.headY)*this.height*.5-7,
+      this.badgeWidth,this.badgeHeight,this.buttons,this.anchor);
+    if(x!==this.left||y!==this.top){
+      this.left=x;this.top=y;
+      this.badge.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-100%)';
+    }
+  }
+
   dispose() {
     this.clear();
+    if(!this.resize && typeof window!=='undefined')window.removeEventListener('resize',this.resizeFallback);
     this.resize?.disconnect();
     this.changes?.disconnect();
     this.name.removeEventListener('click',this.toggleLock);

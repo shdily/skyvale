@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import ts from 'typescript';
 
 const frames = new Map();
-let serial = 0, time = 0, captures = new Set();
+let serial = 0, time = 0;
+const captures = new Map();
 function tick(ms = 16) {
   time += ms;
   for (const [id, callback] of [...frames]) if (frames.delete(id)) callback(time);
@@ -24,9 +25,9 @@ const media = query => {
 class Element extends EventTarget {
   style = {};
   dataset = {};
-  hasPointerCapture(id) { return captures.has(id); }
-  setPointerCapture(id) { captures.add(id); }
-  releasePointerCapture(id) { captures.delete(id); }
+  hasPointerCapture(id) { return captures.get(id) === this; }
+  setPointerCapture(id) { captures.set(id, this); }
+  releasePointerCapture(id) { if (this.hasPointerCapture(id)) captures.delete(id); }
   matches(query) { return query === '.world__canvas canvas'; }
   setAttribute() {}
   remove() {}
@@ -39,7 +40,7 @@ const scope = {
   matchMedia: media, performance: { now: () => time },
   requestAnimationFrame(fn) { frames.set(++serial,fn); return serial; },
   cancelAnimationFrame(id) { frames.delete(id); },
-  ResizeObserver: class { observe() {} disconnect() {} },
+  ResizeObserver: class { constructor(deliver){this.deliver=deliver;} observe() {} disconnect() {} },
 };
 function load(path, imports = {}, overrides = {}) {
   const url = new URL('../../src/' + path, import.meta.url);
@@ -139,7 +140,34 @@ function fixture(width=932, height=430, density=3, memory=8) {
   const canvas = manager.renderer.domElement;
   const size = () => [canvas.width,canvas.height];
   until(()=>state.draws>0);
-  return { manager, r:manager.renderer, state, sun, size };
+  return { manager, r:manager.renderer, state, sun, size, container };
+}
+// The initial observer delivery often lands under the loading cover. The
+// first playable frame must not synchronously read layout a second time.
+{
+  const {manager,r,container,size}=fixture();
+  const deliver=manager.resizeObserver.deliver;
+  let width=container.clientWidth, reads=0;
+  Object.defineProperty(container,'clientWidth',{get(){reads++;return width;}});
+  manager.setPaused(true);
+  deliver();
+  const expected=reads;
+  let shown=0;
+  manager.onNextFrameSubmitted(()=>shown++);
+  manager.setPaused(false);
+  tick(160);
+  assert.equal(shown,1);
+  assert.equal(reads,expected,'redundant layout after first ResizeObserver delivery');
+  assert.equal(r.allocations,1);
+  width=914;deliver();
+  assert.equal(manager.camera.aspect,width/430);
+  tick(90); assert.equal(r.allocations,1);
+  width=916;deliver();tick(90);
+  assert.equal(r.allocations,1);
+  tick(65);
+  assert.equal(r.allocations,2);
+  assert.equal(size()[0],Math.floor(916*Math.sqrt(1920*1080/(916*430))));
+  manager.dispose();
 }
 let pairs = 0;
 for (const [memory,limit] of [[null,1920*1080],[8,1920*1080],[4,1600*900],[2,1280*720]]) {
@@ -189,6 +217,27 @@ for (const hz of [60,90,120,144]) {
   for (let i=0;i<6;i++) pulse();
   assert.equal(manager.deferRoomPreparation,false);
   assert.equal(state.draws-start,45,'active frames cannot be throttled');
+
+  // Opening/closing HUD controls during the grace period after motion should
+  // paint on the last camera image, even before the idle rate kicks in.
+  manager.setIdleRendering(false, false);
+  const settling = state.draws;
+  manager.prioritizeOverlay();
+  pulse();
+  assert.equal(state.draws, settling, 'HUD release competed with a stationary draw');
+  manager.prioritizeOverlay();
+  pulse();
+  assert.equal(state.draws, settling+1, 'stationary tap starved the field');
+  manager.prioritizeOverlay();
+  manager.setIdleRendering(false, true);
+  pulse();
+  assert.equal(state.draws, settling+2, 'second thumb stopped a moving camera');
+  manager.setIdleRendering(false, false);
+  manager.prioritizeOverlay();
+  manager.onNextFrameSubmitted(()=>{});
+  pulse();
+  assert.equal(state.draws, settling+3, 'HUD deferred a warp');
+  manager.setIdleRendering(false,true);
 
   // An initial spike or late callback must let the foreground stream
   // progress and leave an unrequested detached scene for a later tick.
@@ -383,7 +432,9 @@ for (const parallel of [false,true]) {
     }
   }
   const bridge = load('world/nodes/hdPainterlyBridge.ts',{
+    './hdPortrait':load('world/nodes/hdPortrait.ts',{}),
     three:THREE,'../render/painterly/air':{},'../render/painterly/worldUniforms':{},
+    './hdEyes':load('world/nodes/hdEyes.ts',{three:THREE}),
   });
   const {HdAssets,HdContext} = load('world/nodes/hdAssets.ts',{
     three:THREE, './hdPainterlyBridge':bridge, './assetRegistry':{},
@@ -441,16 +492,22 @@ for (const parallel of [false,true]) {
   const {FlightClimb}=load('world/ui/CompanionAbilityControls.tsx',{
     ...ui,'./useTouchAction':press,'./flight-controls.css':{},'../rpg/modelCompanions':{},
   });
-  const button=new Element();
-  const point=(pointerId,x=200,y=290)=>({currentTarget:button,target:button,pointerId,
+  const button=new Element(), upKey=new Element(), downKey=new Element();
+  const point=(pointerId,x=200,y=290,target=button)=>({currentTarget:target,target,pointerId,
     clientX:x,clientY:y,pointerType:'touch',button:0,preventDefault(){}});
   let taps=0;
   const tap=press.useTouchAction(()=>taps++);
   tap.onPointerDown(point(1));tap.onPointerUp(point(1));
   tap.onClick({detail:1,nativeEvent:{pointerType:'touch'}});
   assert.equal(taps,1);
+  const lose = id => tap.onLostPointerCapture({...point(id),type:'lostpointercapture'});
   for (const end of ['onPointerCancel','onLostPointerCapture','onPointerMove']) {
-    tap.onPointerDown(point(1));tap[end](point(1,209));tap.onPointerUp(point(1));
+    tap.onPointerDown(point(1));
+    if (end==='onLostPointerCapture') {
+      button.releasePointerCapture(1);
+      lose(1);
+    } else tap[end](point(1,209));
+    tap.onPointerUp(point(1));
     tap.onClick({detail:1,nativeEvent:{}});
   }
   assert.equal(taps,1);
@@ -458,7 +515,23 @@ for (const parallel of [false,true]) {
   assert.equal(taps,1);
   tap.onPointerUp(point(1));tap.onClick({detail:0,nativeEvent:{}});
   assert.equal(taps,3);
-  captures.clear();
+  // On transfer, the old target has already lost capture when it receives
+  // the loss event. A delayed loss after recapture must keep the new tap.
+  tap.onPointerDown(point(16));
+  downKey.setPointerCapture(16);
+  assert(!button.hasPointerCapture(16));
+  lose(16);
+  button.releasePointerCapture(16);
+  assert(downKey.hasPointerCapture(16));
+  downKey.releasePointerCapture(16);
+  assert.equal(taps,3);
+  tap.onPointerDown(point(17));
+  button.releasePointerCapture(17);
+  tap.onPointerDown(point(17));
+  lose(17);
+  tap.onPointerUp(point(17));
+  assert.equal(taps,4);
+  assert.equal(captures.size,0);
   const movement=[], sprint=[], altitude=[];
   const feedback={subscribe:()=>()=>{},getFlightMode:()=>'ground'};
   const controls=AdventureControls({feedback,move:(...v)=>movement.push(v),sprint:x=>sprint.push(x)});
@@ -483,9 +556,11 @@ for (const parallel of [false,true]) {
     assert.deepEqual(movement.at(-1),[0,1]);
     zone.onPointerCancel(point(12));
     assert.equal(dom.dataset.active,'true');
-    dive.onPointerDown(point(12));climb.onPointerDown(point(13));
+    dive.onPointerDown(point(12,200,290,downKey));climb.onPointerDown(point(13,200,290,upKey));
     assert.deepEqual(altitude.at(-1),['down',true]);
     tap.onPointerDown(point(14));
+    assert(dom.hasPointerCapture(11) && downKey.hasPointerCapture(12) && button.hasPointerCapture(14));
+    assert(!upKey.hasPointerCapture(13));
     const before=taps;
     stop();
     assert.deepEqual(movement.at(-1),[0,0]);
@@ -496,9 +571,9 @@ for (const parallel of [false,true]) {
     tap.onPointerUp(point(14)); assert.equal(taps,before);
     tap.onPointerDown(point(15));tap.onPointerUp(point(15));
     assert.equal(taps,before+1);
-    captures.clear();
+    assert.equal(captures.size,0);
   }
-  climb.onPointerDown(point(1));climb.onPointerCancel(point(1));
+  climb.onPointerDown(point(1,200,290,upKey));climb.onPointerCancel(point(1,200,290,upKey));
   assert.deepEqual(altitude.slice(-2),[['up',true],['up',false]]);
   for(const cleanup of cleanups) cleanup?.();
   assert.equal(captures.size,0);

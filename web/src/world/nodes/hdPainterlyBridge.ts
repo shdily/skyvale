@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { AIR, AIR_FRAGMENT, LOCAL_LAMPS } from '../render/painterly/air';
+import { portraitPigment } from './hdPortrait';
+import { hdCornea } from './hdEyes';
 import { worldUniforms } from '../render/painterly/worldUniforms';
 
 const inputs = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap'] as const;
@@ -32,7 +34,7 @@ export function surfaceTextures(material: THREE.MeshStandardMaterial, into: Set<
 
 /** Keep r170's complete skinning, morphs, normal transforms, per-map UVs and shadow coordinates. */
 const vertex = THREE.ShaderLib.standard.vertexShader
-  .replace('void main() {', 'varying vec3 vHdWorld;\nvoid main() {')
+  .replace('void main() {', 'attribute vec4 _sv_eye; varying vec4 vHdCornea; varying vec3 vHdWorld;\nvoid main() {\n  vHdCornea = _sv_eye;')
   .replace('#include <project_vertex>', `#include <project_vertex>
     vHdWorld = (modelMatrix * vec4(transformed, 1.)).xyz;`);
 
@@ -60,6 +62,7 @@ varying vec3 vHdWorld, vViewPosition;
 ${AIR}
 ${AIR_FRAGMENT}
 ${LOCAL_LAMPS}
+${hdCornea}
 uniform float uNight, uWetnessAmount;
 // x/y form an exclusive coverage interval. The two levels never paint the same pixel.
 uniform vec2 uHdCoverage;
@@ -114,6 +117,7 @@ void main() {
   color += gold * edge * (.07+.47*back) * smoothstep(-.32,.73,dot(n,key))*(.3+.7*reach);
   color += mix(vec3(1.),pigment,metalnessFactor) * sun * ramp *
            pow(shine,16.+38.*gloss) * (.012+.067*gloss+.09*metalnessFactor);
+  color = corneaPaint(color, diffuseColor.rgb, isOrthographic ? 0. : uNight);
   color += totalEmissiveRadiance;
   gl_FragColor = vec4(isOrthographic ? color : air(color,vHdWorld),diffuseColor.a);
   #include <tonemapping_fragment>
@@ -124,7 +128,7 @@ void main() {
 /** ShaderMaterial deliberately bypasses the legacy average-pigment pass on standard materials.
  * Keep texture references shared while coverage and contact belong to a single actor. */
 export function hdPainterlyBridge(source: THREE.MeshStandardMaterial, coverage: THREE.Vector2,
-  floor: THREE.Vector3): THREE.ShaderMaterial {
+  floor: THREE.Vector3, gaze?: THREE.Vector4, portrait?: THREE.Vector2): THREE.ShaderMaterial {
   const uniforms: Record<string, THREE.IUniform> = THREE.UniformsUtils.clone(THREE.UniformsLib.lights);
   Object.assign(uniforms, worldUniforms(), {
     // A combat tint or a costume adjustment must never mutate the shared GLTF template.
@@ -134,13 +138,27 @@ export function hdPainterlyBridge(source: THREE.MeshStandardMaterial, coverage: 
     normalScale: { value: source.normalScale.clone() }, alphaTest: { value: source.alphaTest },
     aoMapIntensity: { value: source.aoMapIntensity },
     uHdCoverage: { value: coverage }, uHdFoot: { value: floor },
+    uHdGaze: { value: gaze ?? new THREE.Vector4(0, 0, 0, 0) },
   });
   const material = new THREE.ShaderMaterial({
     name: 'hd-painterly', lights: true, fog: false, uniforms, vertexShader: vertex, fragmentShader: fragment,
     vertexColors: source.vertexColors, side: source.side, alphaTest: source.alphaTest,
     transparent: source.transparent, depthWrite: source.depthWrite,
   });
+  if (portrait) {
+    uniforms.uHdBlink = { value: portrait };
+    // The optional channel belongs to the skin. A material also shared by
+    // an accessory without the channel must get an all-zero face mask there.
+    material.defaultAttributeValues._sv_face = [0, 0, 0, 0];
+    material.vertexShader = vertex.replace('void main() {',
+      'attribute vec4 _sv_face; varying vec4 vHdPortrait;\nvoid main() {\n  vHdPortrait = _sv_face;');
+    material.fragmentShader = fragment
+      .replace('uniform vec2 uHdCoverage;', portraitPigment + '\nuniform vec2 uHdCoverage;')
+      .replace('color += totalEmissiveRadiance;',
+        'color = paintPortrait(color, diffuseColor.rgb, n, eye, fill + sun*(.08+.82*ramp), isOrthographic ? 0. : uNight);\n  color += totalEmissiveRadiance;');
+  }
   // Three chooses the right UV channel, tangent and normal-map defines from the material fields.
+  material.defaultAttributeValues._sv_eye = [0, 0, 0, 0];
   Object.assign(material, { normalMapType: source.normalMapType });
   for (const key of inputs) {
     const texture = source[key];

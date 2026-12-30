@@ -208,9 +208,10 @@ function verifyMotion(route,definition,issues) {
   if (definition.bridge) check(route.before[0]<157 && after[0]>175 &&
     Math.abs(after[2]-78)<1.95 && route.weather==='rain','did not cross the bridge in rain');
   if (definition.sprint) {
-    // W alone is 5.4 m/s, normal flight tops out at 19.8 m/s. Require
-    // sustained sprint speed, not just a pressed button or one fast sample.
-    const limit = definition.flight ? 19.8 : 5.4;
+    // Ordinary cruise tops out at 13.6 m/s. Demand a sustained sprint
+    // near the new 16.4 m/s target, and check the absolute airspeed cap.
+    const limit = definition.flight ? 16 : 5.4;
+    if(definition.flight)check(speed[3]<=18.501,'air sprint exceeded the dive cap');
     check(speed[0]>limit && travel>limit,'sprint speed not sustained');
     if (route.boostSamples) check(route.boostFrames>route.boostSamples/2,'sprint state did not persist');
   }

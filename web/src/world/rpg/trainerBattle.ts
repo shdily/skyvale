@@ -1,4 +1,5 @@
 import type { GameSnapshot } from '@/app/gameState';
+import { playtest } from '@/app/playtest';
 import { elemFactor } from './gymRules';
 import trainers from './trainerContent.json' with { type: 'json' };
 import { companionById, type CompanionId } from './modelCompanions';
@@ -86,7 +87,7 @@ export interface UnlockCheck {
 /** 试炼者随时应战。流浪旅人接受等级达标或已赢过旅人切磋的挑战者。 */
 export function trainerUnlock(trainer: TrainerDef, game: GameSnapshot): UnlockCheck {
   if (game.defeatedEnemies[trainer.id] === true) return { unlocked: true, reason: '已交手，可再次挑战' };
-  if (trainer.type === 'gym') return { unlocked: true, reason: '可以挑战' };
+  if (playtest || trainer.type === 'gym') return { unlocked: true, reason: '可以挑战' };
   const beatenAny = TRAINERS.some(other => game.defeatedEnemies[other.id] === true);
   if (game.level < 2 && !beatenAny) {
     return { unlocked: false, reason: '达到 LV.2 或先赢一场旅人切磋。' };

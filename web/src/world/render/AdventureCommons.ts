@@ -17,6 +17,7 @@ import { sampleContinentHeight } from './macroTerrain';
 import { CAMP_HOMES, LAKE_HOME, LODGE_DOOR, type LodgeSite } from './lodgeSites';
 import { lodgePaint } from './painterly/lodgePaint';
 import { assembleLodge } from './lodgeRoom';
+import { nurseryWindow } from './lodgeWindow';
 import { hillsideCraft } from './hillsideCraft';
 import { ADVENTURE_CAMPS } from './adventureLocations';
 import { CampPaving } from './CampPaving';
@@ -615,10 +616,14 @@ export class AdventureCommons {
 
       for (const dx of [-windowX, windowX]) {
         yield;
-        box(timber, x + dx, y + 2.67, front + 0.06, 0.98, 1.04, 0.19);
+        if (home.id === 'sector-start-nest') {
+          for (const piece of nurseryWindow()) add(piece, timber, x + dx, y + 2.69, front);
+        } else {
+          box(timber, x + dx, y + 2.67, front + 0.06, 0.98, 1.04, 0.19);
+          box(timber, x + dx, y + 2.69, front + 0.23, 0.10, 0.80, 0.04);
+          box(timber, x + dx, y + 2.69, front + 0.24, 0.72, 0.067, 0.055);
+        }
         box(paper, x + dx, y + 2.69, front + 0.18, 0.68, 0.76, 0.055);
-        box(timber, x + dx, y + 2.69, front + 0.23, 0.10, 0.80, 0.04);
-        box(timber, x + dx, y + 2.69, front + 0.24, 0.72, 0.067, 0.055);
         yield;
         for (const side of [-1, 1]) {
           sawnBoard(x + dx + side * 0.61, y + 2.68, front + 0.121, 0.25, 0.84, x + dx + side);

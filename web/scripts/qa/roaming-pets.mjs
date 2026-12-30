@@ -4,16 +4,35 @@ import assert from 'node:assert/strict';
 import { BufferGeometry, Color, Group, Mesh, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three';
 import { createWorldServer } from './world-test-server.mjs';
 
+// Vite SSR defaults to preview rules. Select the same URL override as the
+// game before any imports, with a separate module cache for each save mode.
+async function rules(server,preview) {
+  const previous=globalThis.location;
+  try {
+    globalThis.location={search:preview?'?playtest=1':'?playtest=0'};
+    assert.equal((await server.ssrLoadModule('/app/playtest.ts')).playtest,preview);
+    return {
+      encounters:await server.ssrLoadModule('/world/rpg/wildEncounter.ts'),
+      trail:await server.ssrLoadModule('/world/rpg/fieldTrail.ts'),
+    };
+  } finally {
+    if(previous===undefined)delete globalThis.location;
+    else globalThis.location=previous;
+  }
+}
+const trialServer=await createWorldServer();
+const trial=await rules(trialServer,true).finally(()=>trialServer.close());
 const vite=await createWorldServer();
 const load=path=>vite.ssrLoadModule('/world/'+path+'.ts');
 try {
+  const release=await rules(vite,false);
   const { FRONTIER_SITES }=await load('graph/outerRanges');
   const { ROAMING_SPOTS:spots, RoamingPets }=await load('render/RoamingPets');
   const { regionById, rollEncounter, TIME_SLOTS, availableIn, wildSky, speciesSlot, encounterOdds,
-    ENCOUNTER_REGIONS, FIELD_REGIONS, rollFieldEncounter, requiresWater, WILD_WEATHER_LABELS, SHINY_DENOMINATOR }=await load('rpg/wildEncounter');
+    ENCOUNTER_REGIONS, FIELD_REGIONS, rollFieldEncounter, fieldEncounterPool, requiresWater, WILD_WEATHER_LABELS, SHINY_DENOMINATOR }=release.encounters;
   const { EXPANDED_SPECIES }=await load('rpg/petStats');
   const { weatherAt }=await load('render/regionalSky');
-  const { trailSlot, readTrail }=await load('rpg/fieldTrail');
+  const { trailSlot, readTrail }=release.trail;
   const { createRoamingModel, tintWildActor }=await load('render/roamingModel');
   const { AdventureCommons }=await load('render/AdventureCommons');
   const { WORLD_NPCS }=await load('rpg/rpgContent');
@@ -114,7 +133,10 @@ try {
   assert.deepEqual(new Set(FIELD_REGIONS.flatMap(r=>r.slots.map(s=>s.speciesId))),allSpecies);
   assert.deepEqual(new Set(EXPANDED_SPECIES.filter(s=>requiresWater(s.id)).map(s=>s.id)),aquatic);
   assert.equal(new Set(spots.map(p=>p.biome)).size,7);
-  assert.ok(spots.some(p=>p.id==='glow-cap:mist-butterfly'));
+  const glow=spots.find(p=>p.id==='glow-cap:mist-butterfly');
+  assert.deepEqual(glow?.slots,['dawn']);
+  assert.ok(ENCOUNTER_REGIONS.some(r=>r.requiredLevel>1));
+  assert.ok(trial.encounters.FIELD_REGIONS.every(r=>r.requiredLevel===1));
   for(const p of spots) {
     assert.ok(p.placeName && p.hint && p.sectorId && Number.isFinite(p.x+p.z+p.facing),p.id);
     const level=regionById(p.regionId)?.requiredLevel;
@@ -136,6 +158,11 @@ try {
         assert.equal(!!trailSlot(p.speciesId,timeSlot,level,weather),eligible);
         const saved=readTrail({speciesId:p.speciesId,timeSlot,weather,steps:8});
         assert.equal(saved?.weather,eligible?weather:undefined);
+        // Only a chosen trail gains out-of-season access in preview.
+        const request={...options,playerLevel:1,weather};
+        assert.equal(trial.encounters.rollEncounter(p.regionId,501,request)?.speciesId,p.speciesId);
+        assert.equal(trial.trail.trailSlot(p.speciesId,timeSlot,1,weather)?.speciesId,p.speciesId);
+        assert.equal(trial.trail.readTrail({speciesId:p.speciesId,timeSlot,weather,steps:8})?.steps,8);
       }
     }
   }
@@ -144,6 +171,7 @@ try {
   assert.equal(readTrail({speciesId:'mist-butterfly',timeSlot:'dawn',weather:'unknown',steps:10}),undefined);
   for(const region of FIELD_REGIONS)for(const time of TIME_SLOTS)for(const weather of climates){
     const odds=encounterOdds(region.id,time,weather);
+    assert.deepEqual(trial.encounters.encounterOdds(region.id,time,weather),odds);
     assert.ok(Math.abs(odds.reduce((a,b)=>a+b.chance,0)-1)<1e-12);
     assert.equal(odds.reduce((a,b)=>a+b.count,0),region.slots.filter(s=>availableIn(s,time,weather)).length);
   }
@@ -155,7 +183,10 @@ try {
     const n=8192,counts=new Map();
     for(let i=0;i<n;i++){
       const options={timeSlot:'day',playerLevel:1,weather};
-      const one=rollEncounter(region.id,Math.imul(2654435761,i),options);
+      const seed=Math.imul(2654435761,i);
+      const one=rollEncounter(region.id,seed,options);
+      assert.notEqual(one.speciesId,glow.speciesId,'daytime regional survey');
+      assert.deepEqual(trial.encounters.rollEncounter(region.id,seed,options),one);
       const def=EXPANDED_SPECIES.find(s=>s.id===one.speciesId);
       counts.set(def.rarity,(counts.get(def.rarity)??0)+1);
       if(one.shiny)shiny++;else ordinary++;
@@ -455,11 +486,31 @@ try {
     }
     assert.deepEqual(new Set(witnesses.keys()),allSpecies);
     assert.ok(shinyWitness && sameSpecies);
-    for(const sample of new Set([...witnesses.values(),shinyWitness,sameSpecies])) {
-      const {p,journey,time,weather,hit}=sample;
+    // The world lottery is distinct from a regional survey or a completed
+    // trail. Replay a natural daytime butterfly and a different visitor even
+    // with the butterfly's dawn trail still active, on the same actual patch.
+    const local=weatherAt(glow.x,glow.z).weather;
+    const weight=(timeSlot,trackedSpecies)=>fieldEncounterPool(glow.regionId,{
+      playerLevel:10,biome:glow.biome,shore:shores.has(glow.id),timeSlot,weather:local,trackedSpecies,
+    }).find(entry=>entry.speciesId===glow.speciesId).weight;
+    assert.ok(weight('day')>0 && weight('dawn')>weight('day'));
+    assert.equal(weight('day',glow.speciesId),4*weight('day'));
+    const visitors=[];
+    for(const [tracked,wantButterfly] of [[undefined,true],[glow.speciesId,false]]) {
+      for(let journey=0;journey<4096;journey++) {
+        const hit=roll(glow,initialSeed(glow,journey),'day',local,10,tracked);
+        if((hit.speciesId===glow.speciesId)!==wantButterfly)continue;
+        visitors.push({p:glow,journey,time:'day',weather:local,tracked,hit});
+        break;
+      }
+    }
+    assert.equal(visitors.length,2);
+    console.log({compact,glowDay:visitors.map(({journey,tracked,hit})=>({journey,tracked:!!tracked,visitor:hit.speciesId}))});
+    for(const sample of new Set([...witnesses.values(),shinyWitness,sameSpecies,...visitors])) {
+      const {p,journey,time,weather,hit,tracked}=sample;
       const id=hit.speciesId, feet=centers.get(p.id);
       const visit=new RoamingPets(ground,compact,journey);
-      visit.update(.4,feet,compact,time,weather,10);
+      visit.update(.4,feet,compact,time,weather,10,tracked);
       const current=visit.nearby(feet);
       assert.equal(current?.id,p.id,id);
       assert.equal(current.speciesId,id);

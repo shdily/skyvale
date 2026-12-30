@@ -127,34 +127,31 @@ export class GrowthMask {
   }
 }
 
-export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMask, fade?: readonly number[], reach = 2.5,
-                             bladeSize?: readonly [number, number, number]) {
-  const count = roots.length / 4;
-  const blocks = Math.ceil(count / BLOCK);
-  const pixels = (size: number) => WIDTH * Math.ceil(size / WIDTH);
-  const store = new Float32Array(pixels(count) * 4);
-  store.set(roots);
-  const atlas = new THREE.DataTexture(store, WIDTH, pixels(count) / WIDTH, THREE.RGBAFormat, THREE.FloatType);
-  const offsets = new Float32Array(pixels(blocks));
+// The tile scale is positive. Finding the extrema in seed space, then
+// scaling just those four values, preserves the exact world-space bounds.
+function blockBounds(roots: Float32Array, tile: number, blocks: number, offsets: Float32Array, wrapRows: boolean) {
   const bounds = new Float32Array(4 * blocks);
   for (let b = 0; b < blocks; b++) {
     offsets[b] = b * BLOCK;
-    let minX = tile, maxX = 0, minZ = tile, maxZ = 0;
-    for (let j = b * BLOCK; j < Math.min(count, (b+1) * BLOCK); j++) {
-      const x = roots[4*j] * tile, z = roots[4*j+1] * tile;
-      minX = Math.min(x, minX);
-      maxX = Math.max(x, maxX);
-      minZ = Math.min(z, minZ);
-      maxZ = Math.max(z, maxZ);
+    const start = b * BLOCK * 4, end = Math.min(roots.length, start + BLOCK * 4);
+    let minX = 1, maxX = 0, minZ = 1, maxZ = 0;
+    for (let j = start; j < end; j += 4) {
+      const x = roots[j], z = roots[j+1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
     }
+    minX *= tile; maxX *= tile;
+    minZ *= tile; maxZ *= tile;
     // A sorted row can end at x=tile and resume at x=0 in the same
     // draw block. They are neighbours on the periodic field. Shifting
     // a seed by a whole tile cancels exactly in the shader's floor(),
     // so bound that shorter interval without touching the seed texture.
-    if (bladeSize && maxX-minX > tile*.5) {
+    if (wrapRows && maxX-minX > tile*.5) {
       let left = tile*1.5, right = 0;
-      for (let j = b*BLOCK; j < Math.min(count,(b+1)*BLOCK); j++) {
-        const x = roots[4*j]*tile;
+      for (let j = start; j < end; j += 4) {
+        const x = roots[j]*tile;
         const wrapped = x < tile*.5 ? x+tile : x;
         left = Math.min(left, wrapped);
         right = Math.max(right, wrapped);
@@ -166,6 +163,38 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
     bounds[4*b+2] = (maxX - minX) / 2 + .001;
     bounds[4*b+3] = (maxZ - minZ) / 2 + .001;
   }
+  // Group consecutive spatially sorted blocks. Each rectangle includes the
+  // full extents of its children, including their periodic row-end padding.
+  const batchSize = 8;
+  const batches = new Float64Array(Math.ceil(blocks / batchSize) * 4);
+  for (let b = 0; b < blocks; b += batchSize) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    const end = Math.min(b + batchSize, blocks) * 4;
+    for (let i = b * 4; i < end; i += 4) {
+      x0 = Math.min(x0, bounds[i] - bounds[i+2]);
+      z0 = Math.min(z0, bounds[i+1] - bounds[i+3]);
+      x1 = Math.max(x1, bounds[i] + bounds[i+2]);
+      z1 = Math.max(z1, bounds[i+1] + bounds[i+3]);
+    }
+    const j = b / batchSize * 4;
+    batches[j] = (x0+x1)*.5;
+    batches[j+1] = (z0+z1)*.5;
+    batches[j+2] = (x1-x0)*.5 + .001;
+    batches[j+3] = (z1-z0)*.5 + .001;
+  }
+  return {bounds,batches,batchSize};
+}
+
+export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMask, fade?: readonly number[], reach = 2.5,
+                             bladeSize?: readonly [number, number, number]) {
+  const count = roots.length / 4;
+  const blocks = Math.ceil(count / BLOCK);
+  const pixels = (size: number) => WIDTH * Math.ceil(size / WIDTH);
+  const store = new Float32Array(pixels(count) * 4);
+  store.set(roots);
+  const atlas = new THREE.DataTexture(store, WIDTH, pixels(count) / WIDTH, THREE.RGBAFormat, THREE.FloatType);
+  const offsets = new Float32Array(pixels(blocks));
+  const {bounds,batches,batchSize} = blockBounds(roots, tile, blocks, offsets, !!bladeSize);
   atlas.needsUpdate = true;
   const sides = Array.from({length: 6}, () => new THREE.Vector3());
   const vp = new THREE.Matrix4();
@@ -208,8 +237,9 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
   const halfWidth = bladeSize ? bladeSize[0] * 1.3 * (1 + far * bladeSize[2]) + .01 : 0;
   const broad = fade ? fade[0] - Math.abs(fade[2]) * .5 - .01 : 0;
   const solid = fade ? fade[3] + .51 : 0;
-  const tip = new Float64Array(6);
-  const edge = new Float64Array(6);
+  // Pack each normal, plane offset and blade support coefficients once
+  // per changed projection. Keep the same double precision and sum order.
+  const bladeClip = new Float64Array(6*8);
   // A ribbon vertex rises by H*t*(1-.3*lean²*t) and moves horizontally
   // by H*lean*t². For each clip plane maximize over every direction and
   // lean in [0,1.5], including storms, footsteps and the rider's wake.
@@ -218,11 +248,17 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
   // width separately, even though it shrinks to zero at the tip.
   function bladePlanes() {
     for (let j = 0; j < 6; j++) {
-      const n = frustum.planes[j].normal;
+      const plane = frustum.planes[j], n = plane.normal, k = j*8;
       const r = Math.sqrt(n.x*n.x + n.z*n.z);
       const lean = n.y > 0 ? Math.min(1.5, r/(.6*n.y)) : 1.5;
-      tip[j] = Math.max(0, n.y + lean * (r - .3*n.y*lean));
-      edge[j] = halfWidth*r + .01;
+      bladeClip[k] = n.x;
+      bladeClip[k+1] = n.z;
+      bladeClip[k+2] = plane.constant;
+      bladeClip[k+3] = Math.abs(n.x);
+      bladeClip[k+4] = Math.abs(n.z);
+      bladeClip[k+5] = n.y;
+      bladeClip[k+6] = Math.max(0, n.y + lean * (r - .3*n.y*lean));
+      bladeClip[k+7] = halfWidth*r + .01;
     }
   }
   let planes = 0;
@@ -313,10 +349,10 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
         height *= THREE.MathUtils.smoothstep(Math.sqrt(farSq) + 1.51, fade[3]-2, fade[3]+2);
       if (height < .049) return false;
       const low = cache[i+2], high = cache[i+3];
-      for (let j = 0; j < 6; j++) {
-        const {normal:n,constant} = frustum.planes[j];
-        if (n.x*x + n.z*z + constant + Math.abs(n.x)*w + Math.abs(n.z)*d
-            + n.y*(n.y>0 ? high : low) + tip[j]*height + edge[j] < 0) return false;
+      for (let k = 0; k < 48; k += 8) {
+        const ny = bladeClip[k+5];
+        if (bladeClip[k]*x + bladeClip[k+1]*z + bladeClip[k+2] + bladeClip[k+3]*w + bladeClip[k+4]*d
+            + ny*(ny>0 ? high : low) + bladeClip[k+6]*height + bladeClip[k+7] < 0) return false;
       }
       if (!active.proof) return true;
       const radius = 1.5*height + halfWidth;
@@ -329,7 +365,33 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
     box.max.set(x+w+reach, cache[i+3]+1.2, z+d+reach);
     return frustum.intersectsBox(box) && !active.proof?.hidesTransient(box);
   }
+  // The padded batch contains every child. A span shorter than one tile
+  // crosses at most one seam per axis. Reject it only if every translated
+  // copy fails the existing horizontal test. Wider batches fall through.
+  function outsideBatch(i: number) {
+    const x = batches[i] + tile * Math.floor((eye.x - batches[i]) / tile + .5);
+    const z = batches[i+1] + tile * Math.floor((eye.z - batches[i+1]) / tile + .5);
+    const w = batches[i+2], d = batches[i+3];
+    if (w >= tile*.5 || d >= tile*.5 || !outsideCopy(x,z,w,d)) return false;
+    const wrapX = Math.abs(x-eye.x) + w >= tile*.5;
+    const wrapZ = Math.abs(z-eye.z) + d >= tile*.5;
+    if (!wrapX && !wrapZ) return true;
+    const otherX = x + (x < eye.x ? tile : -tile);
+    const otherZ = z + (z < eye.z ? tile : -tile);
+    return (!wrapX || outsideCopy(otherX,z,w,d)) && (!wrapZ || outsideCopy(x,otherZ,w,d))
+      && (!wrapX || !wrapZ || outsideCopy(otherX,otherZ,w,d));
+  }
+  function outsideCopy(x: number, z: number, w: number, d: number) {
+    for (let p = 0; p < planes; p++) {
+      const edge = sides[p];
+      if (edge.x*x + edge.y*z + edge.z + Math.abs(edge.x)*(w+reach) + Math.abs(edge.y)*(d+reach) < -1e-6) return true;
+    }
+    return false;
+  }
   function visibleAt(i: number, x: number, z: number, w: number, d: number) {
+    // A measured empty block stays empty for this exact translation until
+    // syncMask invalidates it. Other seam copies still take their own test.
+    if (cache && cache[i+2] === Infinity && cache[i] === x && cache[i+1] === z) return false;
     const dx = Math.abs(x - eye.x), dz = Math.abs(z - eye.z);
     const lx = Math.max(0, dx - w), lz = Math.max(0, dz - d);
     const closeSq = lx*lx + lz*lz, farSq = (dx+w)**2 + (dz+d)**2;
@@ -371,6 +433,10 @@ export function meadowBlocks(roots: Float32Array, tile: number, mask?: GrowthMas
     eye.setFromMatrixPosition(camera.matrixWorld);
     let submitted = 0;
     for (let b = 0; b < blocks; b++) {
+      if ((b & (batchSize-1)) === 0 && outsideBatch(b / batchSize * 4)) {
+        b += batchSize - 1;
+        continue;
+      }
       const i = b * 4;
       const x = bounds[i] + tile * Math.floor((eye.x - bounds[i]) / tile + .5);
       const z = bounds[i+1] + tile * Math.floor((eye.z - bounds[i+1]) / tile + .5);

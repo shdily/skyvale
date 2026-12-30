@@ -29,6 +29,7 @@ function load(path) {
 
 let hooks=[],index=0,tree=[],selected,closed=0,meet=0;
 const externals={
+  '../../app/playtest':{playtest:false},
   react:{useState(init){
     const i=index++;
     if(!(i in hooks))hooks[i]=typeof init==='function'?init():init;
@@ -40,6 +41,7 @@ const externals={
   './field-camp.css':{},'../rpg/petBreeding':{},
   '../state/rosterState':{
     ROSTER_BOX_CAP:200,
+    rosterBoxCount:roster=>roster.instances.length,
     setFieldTrail(speciesId,timeSlot,weather) {
       if(!speciesId){selected=null;return true;}
       assert(field.trailSlot(speciesId,timeSlot,props.game.level,weather));

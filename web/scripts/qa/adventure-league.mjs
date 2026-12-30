@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { compileFunction } from 'node:vm';
 import { build } from 'esbuild';
+import { actionDecision, simulateAction } from './action-campaign.mjs';
 
 process.env.GOMAXPROCS = '1';
 const { values } = parseArgs({ options: { root: { type: 'string' } } });
@@ -19,6 +20,7 @@ assert.ok(existsSync(join(web, 'src/app/gameState.ts')), 'Expected a checkout or
 const modules = {
   sites: 'world/graph/worldContent', save: 'app/appSave', game: 'app/gameState', roster: 'world/state/rosterState',
   battle: 'world/combat/petBattle', wildBattle: 'world/combat/worldBattle', wildPlan: 'world/combat/worldForecast',
+  action: 'world/combat/actionEngine', actionMatches: 'world/combat/actionMatches',
   ...Object.fromEntries([
     'modelCompanions', 'rpgContent', 'knowledgeFlow', 'wildHabitats', 'habitatVisits', 'petInteraction',
     'petStatus', 'petPark', 'petTraining', 'petStats', 'petQuest', 'fieldTrail',
@@ -116,6 +118,60 @@ const ok = value => {
   return value;
 };
 
+// Play the same encounters through the live rules. Only public commands are
+// sent to the simulation. A loss opens with a basic attack and holds position.
+const realtime = { field: 0, wild: 0, gym: 0, trainer: 0, pvp: 0, lost: 0, perfect: 0, resonance: 0, swaps: 0 };
+function play(api, match, { lose = false, swap = false } = {}) {
+  const moments = [];
+  let beforeCast;
+  const engine = new api.action.ActionEngine(match, event => {
+    const s = engine.state;
+    if (event.kind === 'perfect') {
+      assert.equal(event.value, 22);
+      realtime.perfect++;
+    }
+    if (event.side === 'player' && event.kind === 'cast' && event.move.id === 'resonance') {
+      assert.ok(beforeCast >= 75);
+      assert.equal(s.player.team[s.player.active].energy, beforeCast - 75);
+      realtime.resonance++;
+    }
+    // As in ActionArena, damage events name the victim. A replay credits
+    // the attacker and preserves the simulation timestamp, including ties.
+    if (!event.text || moments.length >= 512) return;
+    const hit = event.kind === 'hit' || event.kind === 'crit';
+    const side = hit ? (event.side === 'player' ? 'foe' : 'player') : event.side;
+    const actor = s[side].team[s[side].active];
+    moments.push({ seconds: s.time, side, actor: actor.id, text: actor.name + ' · ' + event.text,
+      damage: hit ? event.value ?? 0 : 0 });
+  });
+  const p = engine.state.player;
+  if (swap) {
+    const allowed = !match.rule?.flags?.noSwitch;
+    assert.equal(engine.command({ kind: 'swap', index: 1 }), allowed);
+    assert.equal(p.active, allowed ? 1 : match.active);
+    realtime.swaps += Number(allowed);
+  }
+  const skill = p.team[p.active].skills[3];
+  assert.equal(skill.id, 'resonance');
+  assert.equal(skill.cost, 75);
+  assert.ok(p.team[p.active].energy < skill.cost);
+  assert.equal(engine.command({ kind: 'skill', index: 3 }), false);
+  const decide = s => {
+    beforeCast = s.player.team[s.player.active].energy;
+    return lose ? { direction: { x: 0, z: 0 }, skill: s.time === 0 ? 0 : undefined } : actionDecision(s);
+  };
+  const summary = simulateAction(engine, { decide });
+  const result = engine.result();
+  assert.equal(result.outcome, lose ? 'lost' : 'won', match.mode + ' ' + match.title);
+  assert.ok(summary.moves.length > 0 && moments.length > 0);
+  assert.equal(result.team.every(pet => !pet.hp), lose);
+  assert.equal(result.foes.every(pet => !pet.hp), !lose);
+  if (!lose) assert.ok(summary.movement > 0 && result.damage > 0);
+  realtime[match.mode]++;
+  realtime.lost += Number(lose);
+  return { ...result, moments };
+}
+
 async function run(api, file, restoredFile) {
   const { save, game, roster, battle, wildBattle, wildHabitats, habitatVisits, petInteraction,
     petStatus, petPark, petTraining, petStats, petQuest, fieldTrail, petCapture, wildEncounter,
@@ -124,7 +180,8 @@ async function run(api, file, restoredFile) {
   const intel = api.knowledgeFlow.sparkBossIntel('boss-entropy-overlord').text;
   const tideHint = api.trainerBattle.trainerById('npc-gym-tide').dialogue.victory;
   assert.match(intel, /伙伴击掌发动共鸣技/);
-  assert.match(tideHint, /三点共鸣.*伙伴击掌.*使出共鸣技/);
+  assert.match(tideHint, /精准闪避.*积攒能量.*75 点.*点按第三招使出共鸣技/);
+  assert.doesNotMatch(tideHint, /三点共鸣|本回合/);
   const snap = game.getGameSnapshot;
   const getPet = roster.getRosterPet;
   const getSkills = roster.getPetSkills;
@@ -168,6 +225,7 @@ async function run(api, file, restoredFile) {
   // mirrors WorldPage, including the first-kill check before a recruitment.
   function story(enemy, { repeat = false, swap = false, sanctuary } = {}) {
     let state = battle.beginBattle(snap(), enemy, Boolean(sanctuary));
+    play(api, api.actionMatches.fieldMatch(state, enemy), { swap });
     const before = snap();
     assert.ok(!enemy.breakPhases?.length);
     if (enemy.isBoss) {
@@ -241,10 +299,64 @@ async function run(api, file, restoredFile) {
     report.predictions++;
   }
 
+  // Keep a separate slot for timed settlements. The same award cannot be
+  // claimed twice to test both the historic turn and current seconds formats.
+  const current = () => live.game.getGameSnapshot();
+  async function syncParty() {
+    // Import seals the prior runtime against pagehide writes. Reopen it
+    // before playing, just as the application does after a successful import.
+    await live?.save.appSave.close();
+    live = await boot(liveFile);
+    await live.save.importAppSave(await save.exportAppSave());
+    await live.save.appSave.close();
+    live = await boot(liveFile);
+    assert.deepEqual(live.gymChallenge.readGymProgress(), league.readGymProgress());
+    assert.deepEqual(current().companions, snap().companions);
+  }
+  let lastDefeat;
+  function liveChallenge(gym, options, lose, retry) {
+    const { gymChallenge: timed, actionMatches: { healthAfter } } = live;
+    const start = retry ? timed.retryGymChallenge(gym.id, current(), lastDefeat, options)
+      : timed.beginGymChallenge(gym.id, current(), options);
+    const { session: intro } = ok(start);
+    const battle = timed.confirmGymBattle(intro);
+    assert.ok(timed.recordGymAttempt(intro));
+    assert.equal(timed.recordGymAttempt(intro), false);
+    const outcome = play(live, live.actionMatches.gymMatch(battle, gym.name),
+      { lose, swap: battle.battle.team.length > 1 });
+    const finished = { ...battle, phase: outcome.outcome === 'won' ? 'victory' : 'defeat', battle: {
+      ...battle.battle, result: outcome.outcome, playerActive: outcome.active, active: outcome.enemy,
+      team: healthAfter(battle.battle.team, outcome.team), foes: healthAfter(battle.battle.foes, outcome.foes),
+    } };
+    if (lose) {
+      assert.ok(timed.recordGymDefeat(finished));
+      assert.equal(timed.recordGymDefeat(finished), false);
+      live.game.recordBattleLoss();
+      assert.equal(timed.claimGymVictory(finished, outcome.seconds), null);
+      assert.equal(current().winStreak, 0);
+      assert.deepEqual(timed.ownedBadgeList(current()), []);
+      lastDefeat = finished;
+      return;
+    }
+    const best = timed.readGymProgress()[gym.id]?.bestSeconds ?? Infinity;
+    const paid = timed.claimGymVictory(finished, outcome.seconds);
+    assert.ok(paid);
+    assert.equal(paid.seconds, outcome.seconds);
+    assert.equal(paid.bestSeconds, Math.min(best, outcome.seconds));
+    assert.equal(timed.readGymProgress()[gym.id].bestSeconds, paid.bestSeconds);
+    assert.equal(timed.claimGymVictory(structuredClone(finished), outcome.seconds), null);
+    live.petQuest.reportQuestProgress('battle', 1);
+    ok(live.petInteraction.triggerBondEvent(finished.battle.team[outcome.active].id, 'victory-parade'));
+    live.game.refreshGameState();
+    return paid;
+  }
+
   function challenge(gym, { lose = false, previous, repeat = false } = {}) {
+    const timed = live.gymChallenge;
     const before = snap();
     const options = { seed: 11, damageBonusByElement:
       badgeSystem.badgeDamageBonusByBattleElement(league.ownedBadgeList(before)) };
+    const timedReward = liveChallenge(gym, options, lose, Boolean(previous));
     const start = previous ? league.retryGymChallenge(gym.id, before, previous, options)
       : league.beginGymChallenge(gym.id, before, options);
     const { session: intro } = ok(start);
@@ -285,6 +397,8 @@ async function run(api, file, restoredFile) {
       assert.equal(snap().bestWinStreak, before.bestWinStreak);
       assert.equal(snap().cores, before.cores);
       assert.equal(league.readGymProgress()[gym.id].defeats, 1);
+      assert.deepEqual(timed.readGymProgress(), league.readGymProgress());
+      assert.equal(current().cores, before.cores);
       assert.deepEqual(league.ownedBadgeList(snap()), []);
       report.losses++;
       return session;
@@ -293,6 +407,11 @@ async function run(api, file, restoredFile) {
     const wrongGym = league.GYMS.find(other => other.id !== gym.id);
     assert.equal(league.claimGymVictory({ ...session, gymId: wrongGym.id }), null);
     const result = league.claimGymVictory(session);
+    for (const key of ['firstClear', 'title', 'coresGained', 'badgeGranted', 'shardsGained', 'clears'])
+      assert.equal(timedReward[key], result[key], gym.id + ' ' + key);
+    assert.deepEqual(timed.ownedBadgeList(current()), league.ownedBadgeList(snap()));
+    assert.equal(current().cores, snap().cores);
+    assert.equal(current().inventory['skill-shard'], snap().inventory['skill-shard']);
     assert.equal(result.firstClear, !repeat);
     assert.equal(result.title, repeat ? null : gym.reward.title);
     const paid = structuredClone(main());
@@ -416,6 +535,7 @@ async function run(api, file, restoredFile) {
 
   story(enemies[0]);
   assert.equal(snap().winStreak, 1);
+  await syncParty();
   const defeat = challenge(league.GYMS[0], { lose: true });
   await checkpoint('defeat');
   story(enemies[0], { repeat: true });
@@ -497,6 +617,7 @@ async function run(api, file, restoredFile) {
   const initialSkills = getSkills(hatchling.uid);
   const fighter = rosterFighter.prepareRosterFighter(hatchling, initialSkills.loadout, initialSkills.book, initialSkills.upgrades);
   let encounterBattle = wildBattle.beginWorldBattle([fighter], foe);
+  play(api, api.actionMatches.wildMatch(encounterBattle));
   while (encounterBattle.result === 'choose' && encounterBattle.turn < 36) {
     const skill = ['fusion', 'signature', 'pulse'].find(id => !wildBattle.worldSkillUnavailable(encounterBattle, id));
     const plan = api.wildPlan.forecastWorldAction(encounterBattle, { skill });
@@ -622,6 +743,8 @@ async function run(api, file, restoredFile) {
     for (let level = 1; level <= 4; level++) assert.equal(ok(game.upgradeShipModule(key)).newLevel, level);
   }
   arrange('moss', 'foundation', 'kite', 'echo', 'shale', 'swift');
+  // Sync the newly recruited party, carrying the same validated first defeat.
+  await syncParty();
   for (const [index, gym] of league.GYMS.entries()) {
     assert.equal(league.ownedBadgeList(snap()).length, index);
     if (league.GYMS[index + 1]) assert.equal(league.beginGymChallenge(league.GYMS[index + 1].id, snap()).ok, false);
@@ -634,8 +757,44 @@ async function run(api, file, restoredFile) {
 
   const { trainerAI, trainerBattle: travellers, pvpBattle: arena, pvpMatchmaking: matching,
     rankingSystem: ranking, battleRecord: matches } = api;
+  const { healthAfter } = live.actionMatches;
+  function replay(mode, opponent, result, rating) {
+    const records = live.battleRecord;
+    const count = records.readStore().records.length;
+    const saved = records.recordAction(mode, opponent, noon, result, rating);
+    assert.equal(records.readStore().records.length, count + 1);
+    assert.equal(saved.won, result.outcome === 'won');
+    assert.equal(saved.seconds, result.seconds);
+    assert.equal(saved.turns, undefined);
+    assert.equal(saved.ratingDelta, rating?.ratingDelta);
+    assert.equal(saved.steps.length, result.moments.length);
+    assert.ok(saved.steps.some(step => step.damage > 0));
+    assert.ok(saved.steps.every(step => step.actor && step.seconds >= 0 && step.seconds <= result.seconds));
+    assert.deepEqual(records.replaySteps(records.readStore().records.at(-1)), saved.steps);
+  }
+  function liveTrainer(initial, lose = false) {
+    const outcome = play(live, live.actionMatches.trainerMatch(initial), { lose, swap: !lose });
+    const final = { ...initial, playerActive: outcome.active, active: outcome.enemy, result: outcome.outcome,
+      team: healthAfter(initial.team, outcome.team), roster: healthAfter(initial.roster, outcome.foes) };
+    replay('trainer', initial.trainer.name, outcome);
+    const rewards = live.trainerBattle.trainerRewards(final);
+    for (const pet of final.team) if (pet.hp < pet.max) live.petPark.recordBattleWear(pet.id, pet.max - pet.hp);
+    if (final.result === 'lost') {
+      const before = current();
+      live.game.recordBattleLoss();
+      assert.equal(current().winStreak, 0);
+      assert.equal(current().cores, before.cores);
+      assert.equal(current().xp, before.xp);
+      return;
+    }
+    const paid = live.game.recordTrainerVictory(initial.trainer.id, initial.trainer.type === 'gym',
+      rewards.cores, rewards.badge);
+    live.game.refreshGameState();
+    return paid;
+  }
   const travellerFrame = b => ({ ...b, foes: b.roster });
   function traveller(definition, rematch = false) {
+    const paid = liveTrainer(live.trainerAI.beginTrainerBattleExtended(definition.id, current(), rematch ? 1 : 0));
     let fight = trainerAI.beginTrainerBattleExtended(definition.id, snap(), rematch ? 1 : 0);
     assert.ok(fight && fight.trainer.id === definition.id);
     assert.equal(fight.team.length, 3);
@@ -685,6 +844,9 @@ async function run(api, file, restoredFile) {
     const before = snap();
     const result = game.recordTrainerVictory(definition.id, definition.type === 'gym', rewards.cores, rewards.badge);
     game.refreshGameState();
+    assert.deepEqual(paid, result);
+    assert.equal(current().xp, snap().xp);
+    assert.equal(current().cores, snap().cores);
     assert.equal(result.firstWin, !rematch);
     assert.equal(result.coresGained, rematch ? Math.round(rewards.cores * .35) : rewards.cores);
     assert.equal(snap().cores, before.cores + result.coresGained);
@@ -701,6 +863,7 @@ async function run(api, file, restoredFile) {
   const novice = { ...snap(), companions: { foundation: 1 }, level: 1, cannonDamage: 20,
     activeCompanion: 'foundation', battleOrder: ['foundation'] };
   let rival = trainerAI.beginTrainerBattleExtended('npc-gym-wind', novice);
+  liveTrainer(live.trainerAI.beginTrainerBattleExtended('npc-gym-wind', novice), true);
   const abandoned = matches.startTrainerLog(rival);
   const firstTurn = trainerAI.playTravellerTurn(rival, 'pulse');
   abandoned.addTurn(firstTurn);
@@ -721,6 +884,7 @@ async function run(api, file, restoredFile) {
 
   const arenaFrame = b => ({ team: b.player.team, playerActive: b.player.active,
     foes: b.rival.team, active: b.rival.active, result: b.result });
+  const priorLive = structuredClone(live.save.readSaveRecord('game'));
   function ladder(lose, seed) {
     const profile = ranking.readProfile() ?? ranking.defaultProfile();
     const pool = matching.ladderPool(12, 20250106);
@@ -739,6 +903,20 @@ async function run(api, file, restoredFile) {
     assert.ok(mirrored.rival.team.every(pet => !banned.banned.includes(pet.id)));
     assert.equal(arena.beginPreparedPvp(snap(), { selected: [], banned: [] }, 'a', 'b', seed), null);
     const entry = lose ? { ...prep, selected: ['cavern-spark'] } : prep;
+    const initial = live.pvpBattle.beginPreparedPvp(current(), entry, profile.name, rival.name, seed);
+    assert.ok(initial);
+    const outcome = play(live, live.actionMatches.pvpMatch(initial), { lose, swap: !lose });
+    const final = { ...initial, result: outcome.outcome,
+      player: { ...initial.player, active: outcome.active, team: healthAfter(initial.player.team, outcome.team) },
+      rival: { ...initial.rival, active: outcome.enemy, team: healthAfter(initial.rival.team, outcome.foes) } };
+    const standing = live.pvpBattle.settlePvp(final, outcome.moments.map(moment => ({
+      ...moment, state: final, turn: 0, side: moment.side === 'player' ? 'player' : 'rival',
+    })));
+    assert.equal(standing.winner, lose ? 'rival' : 'player');
+    assert.ok(final[standing.winner].team.some(pet => pet.id === standing.mvp));
+    const liveRating = live.rankingSystem.rateMatch(live.rankingSystem.readProfile() ?? profile, rival.mmr, outcome.outcome === 'won');
+    live.rankingSystem.writeProfile(liveRating.profile);
+    replay('pvp', rival.name, outcome, { ratingDelta: liveRating.delta, mvp: standing.mvp });
     let battle = arena.beginPreparedPvp(snap(), entry, profile.name, rival.name, seed);
     assert.ok(battle);
     assert.equal(battle.rival.team.length, 3);
@@ -769,6 +947,7 @@ async function run(api, file, restoredFile) {
     assert.equal(summary.turns, battle.turn - 1);
     assert.ok(battle[summary.winner].team.some(pet => pet.id === summary.mvp));
     const rated = ranking.rateMatch(profile, rival.mmr, !lose);
+    assert.deepEqual(liveRating, rated);
     ranking.writeProfile(rated.profile);
     const record = matches.makeRecord({
       mode: 'pvp', opponent: rival.name, won: !lose, turns: summary.turns,
@@ -784,6 +963,17 @@ async function run(api, file, restoredFile) {
   ladder(true, 21);
   ladder(false, 19);
   assert.deepEqual(main(), priorGame, 'Arena modified the adventure save');
+  assert.deepEqual(live.save.readSaveRecord('game'), priorLive, 'Timed arena modified the adventure save');
+  const timedProgress = live.gymChallenge.readGymProgress();
+  const timedRecords = live.battleRecord.readStore();
+  await live.save.appSave.close();
+  live = await boot(liveFile);
+  assert.deepEqual(live.gymChallenge.readGymProgress(), timedProgress);
+  assert.deepEqual(live.gymChallenge.ownedBadgeList(current()), league.ownedBadgeList(snap()));
+  assert.deepEqual(live.battleRecord.readStore(), timedRecords);
+  assert.deepEqual(live.rankingSystem.readProfile(), ranking.readProfile());
+  const timedStats = live.battleRecord.computeStats(timedRecords);
+  assert.deepEqual([timedStats.pvpGames, timedStats.trainerGames, timedStats.total, timedStats.wins], [2, 8, 10, 8]);
   assert.ok(report.leagueSwaps >= 14 && report.leagueFusions >= 1);
   const reopened = await boot(file);
   try {
@@ -809,6 +999,7 @@ async function run(api, file, restoredFile) {
       { playerLevel: snap().level, timeSlot: 'day', trackedSpecies });
     const fighter = rosterFighter.prepareRosterFighter(pet, slot.loadout, slot.book, slot.upgrades);
     let state = wildBattle.beginWorldBattle([fighter], wildBattle.spawnWildFoe(wild));
+    play(api, api.actionMatches.wildMatch(state));
     if (skill) {
       assert.ok(fighter.slots.includes(skill));
       assert.equal(fighter.meta.skillLevels[skill], 2);
@@ -890,6 +1081,11 @@ async function run(api, file, restoredFile) {
     await checkpoint(form);
   }
   assert.ok(evolutionData.isFinalForm(getPet(uid).speciesId));
+  assert.equal(realtime.field, enemies.length + sites.length + 2);
+  assert.equal(realtime.wild, report.wildWins);
+  assert.deepEqual([realtime.gym, realtime.trainer, realtime.pvp, realtime.lost], [10, 8, 2, 3]);
+  assert.ok(realtime.perfect > 0 && realtime.resonance > 0 && realtime.swaps >= 14);
+  report.realtime = realtime;
   report.skill = { id: skill, level: 2, shards: snap().inventory['skill-shard'] };
 
   // Round-trip an exported save to an empty slot. A fresh runtime must recover
@@ -921,15 +1117,18 @@ const dir = mkdtempSync(join(tmpdir(), 'skyvale-adventure-league-'));
 const legacyFile = join(dir, 'legacy.json');
 const file = join(dir, 'active.json');
 const restoredFile = join(dir, 'restore.json');
+const liveFile = join(dir, 'live.json');
+let live;
 try {
   const api = await boot(file);
   try {
     await run(api, file, restoredFile);
   } finally {
+    await live?.save.appSave.close();
     await api.save.appSave.close();
   }
   console.log('PASS adventure-league', JSON.stringify(report));
 } finally {
-  for (const path of [file, restoredFile, legacyFile].flatMap(name => [name, name + '.local'])) if (existsSync(path)) unlinkSync(path);
+  for (const path of [file, restoredFile, legacyFile, liveFile].flatMap(name => [name, name + '.local'])) if (existsSync(path)) unlinkSync(path);
   rmdirSync(dir);
 }
