@@ -15,7 +15,7 @@ export const pinkTravel:SanctuaryTravelConfig={
     circle(0,0,3.8,5.6),circle(0,-21.2,.39,3.2),
     circle(10,19,2.08,4.3),circle(-10,11,1.86,3.35),
     circle(7.94,20.45,.32,2.05),circle(12.06,20.45,.32,2.05),circle(-11.8,12.1,.32,2.05),
-    ...shops.map(({x,z})=>box(Math.sign(x)*22,z,3,4,5.72)),
+    ...shops.map(({sx,sz,yaw})=>Math.abs(Math.sin(yaw))>.5?box(sx,sz,3,4,5.72):box(sx,sz,4,3,5.72)),
     // The two side gardens are reached through the market's transverse lanes.
     box(-47,12,9,14,7.6),
     circle(38.2,14,.62,2.1),box(48.6,14,3.6,5.8,11.8),

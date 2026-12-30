@@ -59,10 +59,9 @@ function turns() {
   }
   for(let i=0;i<list.length;i++)for(let j=0;j<i;j++) {
     const a=list[i],b=list[j];
-    // The cross streets span at most 24 m. Long unobstructed approaches
-    // are already covered by direct(), including on the arrival boulevard.
+    // Link waypoints cleanly across the expanded castle courtyards and side gardens.
     const d2=(b.x-a.x)**2+(b.z-a.z)**2;
-    if(d2>24*24 || !clear(a.x,a.z,b.x,b.z,.68))continue;
+    if(d2>48*48 || !clear(a.x,a.z,b.x,b.z,.68))continue;
     const length=Math.sqrt(d2);
     a.links.push(j,length);
     b.links.push(i,length);

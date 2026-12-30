@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shops } from './pinkRules';
 import {
   Surface, bloom, cream, festivalLamp, gold, honey, leaf, loop, plum, shopWindow,
   tau, stockWares, wood, type P, type Palette,
@@ -6,6 +7,7 @@ import {
 
 const ends = [-1,1];
 const names = ['花签铺','糖画摊','织愿坊','暖饮车','灯彩铺','甜品车','发饰铺','礼盒驿'];
+const shopOrder = [0,2,4,6,1,3,5,7] as const;
 const dyes: Palette[] = [
   {velvet:0xd54578,silk:0xffced5,trim:0xf68890,jewel:0x137e7c},
   {velvet:0xd55648,silk:0xffdc9e,trim:0xf99c4e,jewel:0xa52951},
@@ -353,7 +355,7 @@ export function* assemblePinkMarket():Generator<void,THREE.Group> {
     const m=new Surface(16896,true),lit=new Surface(5376);
     yield;
     for(const [i,title] of names.entries()){
-      const p=dyes[i],side=i<4?-1:1,cart=i===3||i===5;
+      const p=dyes[i],cart=i===3||i===5;
       yield* canopy(m,lit,p,i);
       yield;
       yield* posts(m,p);
@@ -377,8 +379,9 @@ export function* assemblePinkMarket():Generator<void,THREE.Group> {
       const stall=new THREE.Mesh(timber,cloth);
       stall.name=title;
       stall.receiveShadow=true;
-      stall.position.set(side*22,0,30-15*(i%4));
-      stall.rotation.y=-side*Math.PI/2;
+      const spot=shops[shopOrder[i]];
+      stall.position.set(spot.sx,0,spot.sz);
+      stall.rotation.y=spot.yaw;
       const bulbs=new THREE.Mesh(glass,light);
       bulbs.name=title+' · 珠光';
       stall.add(bulbs);

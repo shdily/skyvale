@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shops } from './pinkRules';
 import { dressTraveller, type AdventurerRig } from '../nodes/art/travellerMesh';
 import bind from '../nodes/art/travellers.bind.json';
 import type { TravellerId } from '../rpg/travellers';
@@ -595,9 +596,12 @@ export class PinkCrowd {
     } finally {
       tailor.dispose();
     }
+    const shopOrder=[0,2,4,6,1,3,5,7] as const;
     for(let i=0;i<8;i++) {
-      const s=i<4 ? -1 : 1;
-      this.add(i,20.5*s,30-15*(i%4),-s*Math.PI/2,[1.79,1.83,1.76,1.78,1.83,1.75,1.79,1.81][i]);
+      const spot=shops[shopOrder[i]];
+      const kx=spot.sx+Math.sin(spot.yaw)*1.5;
+      const kz=spot.sz+Math.cos(spot.yaw)*1.5;
+      this.add(i,kx,kz,spot.yaw,[1.79,1.83,1.76,1.78,1.83,1.75,1.79,1.81][i]);
       yield;
     }
     for(let i=0;i<walks.length;i++) {

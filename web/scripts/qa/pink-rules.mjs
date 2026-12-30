@@ -280,13 +280,13 @@ assert.equal(nearestSite(0, -20), PRINCE);
 assert.equal(nearestSite(0, -20, true), THRONE);
 assert.equal(nearestSite(.7, -21.94), PRINCE);
 assert.equal(nearestSite(.7, -21.96), PALACE);
-// The sugar stall and the ribbon game overlap. Within both radii, a
-// tiny step through the bisector changes the focus to the closer one.
-for (const t of [.499, .501]) {
-  const a = sites[2], b = sites[DANCE];
-  const x = a.x + t * (b.x - a.x), z = a.z + t * (b.z - a.z);
-  for (const p of [a, b]) assert(Math.hypot(x - p.x, z - p.z) < 4.4);
-  assert.equal(nearestSite(x, z), t < .5 ? 2 : DANCE);
+// All eight flower stalls are spread across the full castle grounds
+// (forecourt, side gardens, inner plaza, and palace corners) rather than clustered.
+for (let i = 0; i < shops.length; i++) {
+  for (let j = i + 1; j < shops.length; j++) {
+    assert(Math.hypot(shops[i].x - shops[j].x, shops[i].z - shops[j].z) >= 28,
+      'Stalls too close: ' + shops[i].name + ' & ' + shops[j].name);
+  }
 }
 
 // Flood the real festival floor from the entrance. Expanding each obstacle

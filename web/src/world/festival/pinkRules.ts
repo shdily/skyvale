@@ -28,15 +28,17 @@ export const burstNames=['绯霞玫瑰','星河烁金','怦然心动','流光垂
 export const burstLimit=1<<burstNames.length;
 export const bouquets=['初雪山茶','绯霞玫瑰','星月铃兰'] as const;
 export const wishes=['和喜欢的人看遍四季','勇敢走向新风景','把温柔也留给自己'] as const;
+// Each market stall sits in a distinct corner/courtyard of the 118 m x 125 m castle:
+// (sx, sz, yaw) = 3D booth centre & counter facing angle; (x, z) = walkable prompt 4 m in front.
 export const shops=[
-  {x:-18,z:30,name:'花签铺',host:'棠梨',hint:'挑一朵今晚的花，别在星愿笺上。'},
-  {x:18,z:30,name:'灯彩铺',host:'阿照',hint:'选一句心愿，留在花灯里。'},
-  {x:-18,z:15,name:'糖画摊',host:'麦芽婆婆',hint:'一勺金糖绕着石板转，画出一只报春燕。'},
-  {x:18,z:15,name:'甜品车',host:'糯糯',hint:'刚蒸好的花糕还热着。和身边的小伙伴分一块吧。'},
-  {x:-18,z:0,name:'织愿坊',host:'锦儿',hint:'把一缕月光编进花绳，许愿时就能听见水声。'},
-  {x:18,z:0,name:'发饰铺',host:'小葵',hint:'拿好这枚会发光的花钿，喷泉边还有它的另一半。'},
-  {x:-18,z:-15,name:'暖饮车',host:'茶茶',hint:'桂花和雪梨一起慢慢煮。捧在手心，就暖和了。'},
-  {x:18,z:-15,name:'礼盒驿',host:'阿礼',hint:'逛齐八家小铺，还能收到一份压轴的贺礼。'},
+  {x:45,z:89,sx:45,sz:93,yaw:Math.PI,name:'花签铺',host:'棠梨',hint:'挑一朵今晚的花，别在星愿笺上。'},
+  {x:-45,z:89,sx:-45,sz:93,yaw:Math.PI,name:'灯彩铺',host:'阿照',hint:'选一句心愿，留在花灯里。'},
+  {x:-18,z:38,sx:-22,sz:38,yaw:Math.PI/2,name:'糖画摊',host:'麦芽婆婆',hint:'一勺金糖绕着石板转，画出一只报春燕。'},
+  {x:48,z:38.5,sx:48,sz:42.5,yaw:Math.PI,name:'甜品车',host:'糯糯',hint:'刚蒸好的花糕还热着。和身边的小伙伴分一块吧。'},
+  {x:-47,z:38.5,sx:-47,sz:42.5,yaw:Math.PI,name:'织愿坊',host:'锦儿',hint:'把一缕月光编进花绳，许愿时就能听见水声。'},
+  {x:18,z:-4,sx:22,sz:-4,yaw:-Math.PI/2,name:'发饰铺',host:'小葵',hint:'拿好这枚会发光的花钿，喷泉边还有它的另一半。'},
+  {x:-48,z:-16,sx:-48,sz:-20,yaw:0,name:'暖饮车',host:'茶茶',hint:'桂花和雪梨一起慢慢煮。捧在手心，就暖和了。'},
+  {x:47,z:-16.5,sx:47,sz:-20.5,yaw:0,name:'礼盒驿',host:'阿礼',hint:'逛齐八家小铺，还能收到一份压轴的贺礼。'},
 ] as const;
 export const sites=[...shops,
   {x:10,z:21.8,name:'流星三彩'},

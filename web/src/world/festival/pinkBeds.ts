@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bedAtlas, flower, flowers, PetalMesh } from './pinkPetals';
+import { shops } from './pinkRules';
 
 type Path=(t:number,across:number)=>[number,number];
 const {sin,cos,PI}=Math, tau=2*PI;
@@ -158,12 +159,15 @@ class Garden {
         this.ring(s*33.5,z,1.74,.8,this.compact?3:4,z>45?dusk:dawn,.74,0,tau,.614);
         yield;
       }
-      for(const z of [-15,0,15,30]){
+      for(const [idx,spot] of shops.entries()){
+        if((s<0)!==(spot.sx<0))continue;
+        const cy=cos(spot.yaw),sy=sin(spot.yaw);
+        const world=(lx:number,lz:number):[number,number]=>[spot.sx+lx*cy+lz*sy,spot.sz-lx*sy+lz*cy];
         for(const corner of sides){
-          this.stroke(9,2,(t,v)=>[s*(18.73+.28*v+.38*t*t),z+corner*(1.56+2.13*t)],
+          this.stroke(9,2,(t,v)=>world(corner*(1.56+2.13*t),3.27-.28*v-.38*t*t),
             corner*s>0?dawn:dusk,.56);
-          this.stroke(10,2,(t,v)=>[s*(19.35+4.77*t),z+corner*(4.39+.26*v)],
-            z===15?scarlet:lilac,.68);
+          this.stroke(10,2,(t,v)=>world(corner*(4.39+.26*v),2.65-4.77*t),
+            idx%3===0?scarlet:lilac,.68);
         }
         yield;
       }

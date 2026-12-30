@@ -1,7 +1,7 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import {
   BALL, CANAL, CAROUSEL, DANCE, DRUM, EAST, FOUNTAIN, GATE, HALL_GATE, MOON, PALACE, POST,
-  PRINCE, THRONE, WEST, shops, sites,
+  PRINCE, THRONE, WEST, shops,
 } from './pinkRules';
 
 // Two real perspectives at each stop. The free shot retains the player's
@@ -21,9 +21,10 @@ export class PinkSight {
   private compose(i:number,d:number,feet:Vector3,tall:boolean,stars:number){
     const c=this.close;
     if(i>=0 && i<shops.length){
-      const {x,z}=sites[i],s=Math.sign(x);
-      return c?this.place(s*16.15,2.08,z+2.14,s*21.15,1.73,z,40):
-        this.place(s*(12.8+d*.4),2.62,z+5.19,s*20.72,2.1,z,52);
+      const {sx,sz,yaw}=shops[i];
+      const fx=Math.sin(yaw),fz=Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+      return c?this.place(sx+fx*5.85+rx*2.14,2.08,sz+fz*5.85+rz*2.14,sx+fx*.85,1.73,sz+fz*.85,40):
+        this.place(sx+fx*(9.2-d*.4)+rx*4.6,2.62,sz+fz*(9.2-d*.4)+rz*4.6,sx+fx*1.28,2.1,sz+fz*1.28,52);
     }
     switch(i){
       case DANCE:case DRUM:{
