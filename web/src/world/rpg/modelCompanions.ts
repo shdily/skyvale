@@ -2,6 +2,7 @@ import config from './companionSpecies.json' with { type: 'json' };
 import { evolutionAbility, evolutionBoost } from './evolution';
 
 export const FOUNDATION_ID = 'foundation';
+export const DEFAULT_COMPANION_ID = 'prism-moth';
 
 export type CompanionId = keyof typeof config.species;
 export type CompanionAbility = 'assist' | 'flight' | 'guard';

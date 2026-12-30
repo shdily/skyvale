@@ -1809,3 +1809,51 @@ body:has(.world) .toast-stack {
   line-height: 1.55;
 }
 .world__citizen strong { display: block; color: #ffcf83; }
+
+.dream-warp-form {
+  display: grid;
+  gap: 14px;
+  min-width: min(320px, 78vw);
+}
+.dream-warp-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  opacity: .88;
+}
+.dream-warp-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dream-warp-field input {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.22));
+  background: var(--surface-raised, rgba(16, 26, 38, 0.65));
+  color: inherit;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+}
+.dream-warp-field input:focus {
+  outline: 2px solid #f792b2;
+  outline-offset: 1px;
+}
+.dream-warp-error {
+  margin: 0;
+  font-size: 13px;
+  color: #ff829c;
+  font-weight: 600;
+}
+.dream-warp-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+.dream-warp-actions button {
+  min-height: 42px;
+  min-width: 84px;
+}

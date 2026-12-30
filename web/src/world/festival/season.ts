@@ -17,6 +17,20 @@ export interface PinkHost {
   install:(session:PinkSession|null,hud:ReactElement|null)=>void;
 }
 
+export function openDreamSeason(host:PinkHost):Promise<PinkSession> {
+  const now=Date.now();
+  const fallback:WindowDates={
+    start:now-86400000,
+    peak:now+86400000*30,
+    end:now+86400000*365,
+  };
+  return import('./PinkEpisode').then(({createEpisode})=>{
+    const episode=createEpisode(host,fallback);
+    host.install(episode.session,episode.hud);
+    return episode.session;
+  });
+}
+
 // Both the calendar and the manual switch are deployment data. No stage
 // dependency is fetched here. A failed refresh keeps the last valid window
 // only until its absolute closing time.

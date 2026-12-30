@@ -206,7 +206,8 @@ await test('knowledge history, missing chapters and forward fields', async () =>
   const payload = await app.persisted();
   assert.deepEqual(payload.atlas, atlas);
   for (const [key, value] of Object.entries(old)) {
-    if (key !== 'xp' && key !== 'cores') assert.deepEqual(payload.game[key], value, key);
+    if (key === 'companions') assert.deepEqual(payload.game[key], { 'prism-moth': 1, ...value }, key);
+    else if (key !== 'xp' && key !== 'cores') assert.deepEqual(payload.game[key], value, key);
   }
   assert.equal(payload.game.xp, 2330);
   assert.equal(payload.game.cores, 100);
@@ -225,7 +226,7 @@ await test('missing game or missing atlas record', async () => {
   assert.equal(atlasOnly.game.recordChapterMastered('2.5').isNew, false);
   const brokenJson = await boot(storage({ [gameKey]: '{bogus', [atlasKey]: 'not-json' }));
   assert.equal(brokenJson.snap().completedCount, 0);
-  assert.deepEqual(brokenJson.snap().companions, { foundation: 1 });
+  assert.deepEqual(brokenJson.snap().companions, { foundation: 1, 'prism-moth': 1 });
   assert.deepEqual(brokenJson.gates(), [false, false]);
   const gameOnly = await boot(storage({ [gameKey]: { quizSolved: flags('1.3'), future: [3, 1] } }));
   assert.deepEqual(gameOnly.snap().completed, flags('1.3'));
@@ -264,7 +265,7 @@ await test('production, playtest and query override separation', async () => {
   const sandbox = await boot(browser, 'playtest');
   assert.equal(sandbox.playtest, true);
   assert.equal(sandbox.snap().completedCount, 0);
-  assert.deepEqual(sandbox.snap().capturedCompanions, { foundation: 1 });
+  assert.deepEqual(sandbox.snap().capturedCompanions, { foundation: 1, 'prism-moth': 1 });
   assert.ok(!browser.reads.slice(marker).some(key => key === gameKey || key === atlasKey));
   sandbox.game.recordChapterMastered('3.7');
   const other = await sandbox.persisted();
@@ -437,7 +438,7 @@ await test('invalid ranks, stages, inventory references and unexpected fields', 
   };
   const app = await boot(storage({ [gameKey]: stale }));
   const s = app.snap();
-  assert.deepEqual(s.companions, { foundation: 3, echo: 1 });
+  assert.deepEqual(s.companions, { foundation: 3, 'prism-moth': 1, echo: 1 });
   assert.deepEqual(s.battleOrder, ['echo', 'foundation']);
   assert.deepEqual(s.evolutionStages, { foundation: 2 });
   assert.deepEqual(s.bond, { foundation: 10 });
@@ -467,7 +468,7 @@ await test('invalid currency, experience and fractional upgrades', async () => {
 
 await test('invalid active companion is not inherited from the object prototype', async () => {
   const app = await boot(storage({ [gameKey]: { activeCompanion: 'constructor' } }));
-  assert.equal(app.snap().activeCompanion, 'foundation');
+  assert.equal(app.snap().activeCompanion, 'prism-moth');
 });
 
 await test('non-boolean marks cannot grant achievements or suppress first rewards', async () => {

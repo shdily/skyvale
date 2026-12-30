@@ -38,8 +38,8 @@ export class PinkSight {
       }
       case GATE:return c?this.place(0,4.1,80.3,0,9.8,10,54):
         this.place(8.5-d,7.84,115,0,22.7,0,60);
-      case PRINCE:return c?this.place(4.31,1.89,-20.53,0,1.78,-20.51,46):
-        this.place(8.53,2.43,-20.5,-2.2,2.55,-20.5,50);
+      case PRINCE:return c?this.place(4.05,1.56,-20.53,0,1.42,-20.51,46):
+        this.place(8.15,2.24,-20.5,-2.0,2.28,-20.5,50);
       case PALACE:return c?this.place(-3.54,2.32,-18,0,2.78,-27,58):
         this.place(2,2.75,7.4,0,13,-34,62);
       case MOON:return c?this.place(41.46,2.06,28.23,46,2.02,28.3,tall?56:27):
@@ -52,7 +52,7 @@ export class PinkSight {
         this.place(29.2,3.64,14.3,50,7.2,14,58);
       case HALL_GATE:return c?this.place(8.08,1.72,17.16,0,4.77,23.2,57):
         this.place(0,2,22.64,0,8.42,0,78);
-      case THRONE:return c?this.place(.38,1.68,tall?-11.86:-14.38,.59,1.91,-20,48):
+      case THRONE:return c?this.place(.02,1.50,tall?-12.2:-14.55,.02,1.56,-20,46):
         this.place(1.04-d*2,2.54,-10,0,4.61,-25.1,55);
       case WEST:case EAST:{
         const s=i===WEST?-1:1;

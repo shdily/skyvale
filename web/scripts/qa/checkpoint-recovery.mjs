@@ -43,7 +43,7 @@ function progress({ payload: { game, quests } }) {
   assert.ok(game?.discovered?.['3.6'] === true, 'No durable discovery from the old build');
   assert.ok(Number.isSafeInteger(game.xp) && game.xp > 0);
   assert.ok(Number.isSafeInteger(game.cores) && game.cores > 0);
-  assert.equal(game.activeCompanion, 'foundation');
+  assert.equal(game.activeCompanion, 'prism-moth');
   assert.equal(game.companions[game.activeCompanion], 1);
   const { xp, cores, companions, activeCompanion, discovered, defeatedEnemies, talkedNpcs, quizSolved,
     upgrades, sanctuaries, relics, fieldTrials, hallSeals, forgettingTrialPassed } = game;

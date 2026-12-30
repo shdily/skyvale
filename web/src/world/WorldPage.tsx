@@ -1036,6 +1036,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const containerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<WorldRefs | null>(null);
   const pink=useRef<import('./festival/pinkSession').PinkSession|null>(null);
+  const pinkHostRef=useRef<import('./festival/season').PinkHost|null>(null);
   const stopSeason=useRef<(()=>void)|null>(null);
   const [pinkHud,setPinkHud]=useState<import('react').ReactElement|null>(null);
   const otherView=useRef(false);
@@ -1231,6 +1232,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const [cityPage, setCityPage] = useState<TownPage>();
   const [courier, setCourier] = useState<RunStatus>();
   const [choosingTraveller, setChoosingTraveller] = useState(false);
+  const [dreamOpen, setDreamOpen] = useState(false);
+  const [dreamCode, setDreamCode] = useState('');
+  const [dreamError, setDreamError] = useState('');
   const traveller = activeAppearance(game.travellerId);
   const stamps = game.ridgeStamps ?? 0;
   const hikeTarget = RIDGE_HIKE[stamps];
@@ -1399,7 +1403,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
   phaseRef.current = machine.phase;
   selectedIdRef.current = machine.islandId;
-  const fieldPanelOpen = Boolean(discovery || skyLamp || journalOrigin || gestures || activeTreasure !== undefined || activeNpc || trainingId || cityPage || choosingTraveller || deskOpen || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
+  const fieldPanelOpen = Boolean(discovery || skyLamp || journalOrigin || gestures || activeTreasure !== undefined || activeNpc || trainingId || cityPage || choosingTraveller || dreamOpen || deskOpen || campOpen || partnerCenter || regionPick || wildMeet || worldBattle || trainerPanel);
   otherOverlayOpen.current = Boolean(crossing || duel || activeNpc || trainingId || forgeOpen || logOpen || wildEncounter || fieldPanelOpen);
 
   const selectedIsland = machine.islandId ? islandById(machine.islandId) : null;
@@ -1685,7 +1689,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     let live=true;
     void import('./festival/season').then(({watchSeason})=>{
       if(!live||worldRef.current!==world)return;
-      stopSeason.current=watchSeason({
+      const host: import('./festival/season').PinkHost = {
         world,audio,preview:playtest,
         reduced:()=>motionRef.current,
         available:()=>!modalOpenRef.current&&!otherInputLock.current&&!transfer.current&&!photoBusy.current&&
@@ -1706,12 +1710,15 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           pink.current=session;
           if(live)setPinkHud(hud);
         },
-      });
+      };
+      pinkHostRef.current=host;
+      stopSeason.current=watchSeason(host);
     }).catch(()=>{ /* a seasonal download must not block ordinary travel */ });
     return ()=>{
       live=false;
       stopSeason.current?.();
       stopSeason.current=null;
+      pinkHostRef.current=null;
       pink.current=null;
     };
   },[ready,audio,resetEncounter]);
@@ -2920,6 +2927,9 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     const adventurer = new PlayerAdventurer(reduceMotion, snap.travellerId);
     yield assembling.keep(adventurer);
     const modelCompanion = new ModelCompanion();
+    const initialPartner = snap.activeCompanion && snap.activeCompanion !== FOUNDATION_ID
+      ? fieldCompanion(snap.activeCompanion, snap.evolutionStages) : undefined;
+    if (initialPartner) modelCompanion.setSpecies(initialPartner, snap.evolutionStages?.[initialPartner.id] ?? 0);
     yield assembling.keep(modelCompanion);
     const foundation = new FoundationCompanion(false);
     foundation.sync(snap.completed);
@@ -5307,6 +5317,46 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     worldRef.current?.cruise.resumeFollow();
   }, []);
 
+  const submitDreamWarp = useCallback(async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (dreamCode.trim() !== '520996') {
+      setDreamError('密码不正确，请重新输入');
+      return;
+    }
+    const world = worldRef.current;
+    if (!world) return;
+    if (world.lockedEnemyId || world.trial.id || world.sanctuary || world.cruise.skyTransit || world.cruise.inSkyCapital) {
+      setDreamError('请先离开当前战斗、试炼或空中区域，再使用梦幻传送。');
+      return;
+    }
+    setDreamOpen(false);
+    setDreamCode('');
+    setDreamError('');
+    if (world.cruise.riding) {
+      world.cruise.setRiding(false);
+      setRiding(false);
+    }
+    backToCruise();
+    setLogOpen(false);
+    let session = pink.current;
+    if (!session && pinkHostRef.current) {
+      try {
+        stopSeason.current?.();
+        stopSeason.current = null;
+        const { openDreamSeason } = await import('./festival/season');
+        session = await openDreamSeason(pinkHostRef.current);
+      } catch {
+        toast('梦幻通道暂时未能开启，请稍后重试。', 'warning');
+        return;
+      }
+    }
+    if (!session) {
+      toast('梦幻通道正在准备中，请稍候再试。', 'warning');
+      return;
+    }
+    await session.dreamWarp();
+  }, [dreamCode, backToCruise, toast]);
+
   const openLocalStation = useCallback(() => {
     if (selectedIsland) {
       document.querySelector<HTMLElement>('.station-console button:enabled')?.focus({ preventScroll: true });
@@ -6823,6 +6873,13 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           {!sanctuaryHud && <Button className="explore-mode" size="sm" variant="ghost"
             title={playtest ? '试玩档 · 切回冒险存档' : '冒险档 · 切换到独立的全开放试玩档'}
             onClick={switchPlayMode}><MenuIcon name="swap"/>{playtest ? '切回冒险' : '自由试玩'}</Button>}
+          {!sanctuaryHud && <Button className="dream-warp-open" size="sm" variant="ghost"
+            title="输入密码快速传送至绯愿王城" onClick={() => {
+              travelToggle.current?.close(true);
+              setDreamCode('');
+              setDreamError('');
+              setDreamOpen(true);
+            }}><MenuIcon name="moon"/>梦幻</Button>}
 
           <Button
             variant="ghost"
@@ -7542,6 +7599,30 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
           setChoosingTraveller(false);
           toast(activeAppearance(id).name + '已加入旅程', 'success');
         }}/>}
+      <Dialog open={dreamOpen} onClose={() => { setDreamOpen(false); setDreamError(''); }}
+        title="梦幻" returnFocusRef={containerRef}>
+        <form className="dream-warp-form" onSubmit={(e) => { void submitDreamWarp(e); }}>
+          <p className="dream-warp-hint">输入密码即可直接传送至绯愿王城。</p>
+          <label className="dream-warp-field">
+            <span>传送密码</span>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              maxLength={12}
+              placeholder="请输入密码"
+              value={dreamCode}
+              onChange={(e) => { setDreamCode(e.target.value); if (dreamError) setDreamError(''); }}
+            />
+          </label>
+          {dreamError && <p className="dream-warp-error" role="alert">{dreamError}</p>}
+          <div className="dream-warp-actions">
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setDreamOpen(false); setDreamError(''); }}>取消</Button>
+            <Button type="submit" size="sm">确认传送</Button>
+          </div>
+        </form>
+      </Dialog>
       </div>
 
       {activeNpc && <GuideVisit key={activeNpc.id} guide={activeNpc} visited={!!game.talkedNpcs[activeNpc.id]}

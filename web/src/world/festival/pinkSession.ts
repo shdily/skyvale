@@ -51,6 +51,7 @@ export class PinkSession {
   private stopPhotos?:VoidFunction;
   readonly snapshotCamera=new PinkSnapshot();
   private index=-1;
+  private directEntry=false;
 
   visible=false;
   near=-1;
@@ -342,7 +343,7 @@ export class PinkSession {
     // reveal a hidden area or move a player across the gardens.
     if(n===MOON)c.placeAt(46,29,Math.PI/2);
     if(n===HALL_GATE)c.placeAt(0,16.98,0);
-    if(n===THRONE)c.placeAt(.655,-20,Math.PI);
+    if(n===THRONE)c.placeAt(.40,-20,Math.PI);
     if(n===PRINCE)c.placeAt(0,-19.95,0);
     if(n===CANAL)c.placeAt(-36,14,Math.PI/2);
     if(n===POST)c.placeAt(36,14,-Math.PI/2);
@@ -380,7 +381,7 @@ export class PinkSession {
       this.applyWishes();
     }
     this.stage.restoreCamera();
-    this.host.world.cruise.placeAt(.575,0,Math.PI);
+    this.host.world.cruise.placeAt(.44,0,Math.PI);
     this.show='none';
     this.quiet=false;
     this.index=-1;
@@ -454,7 +455,7 @@ export class PinkSession {
     }
     if(n===BALL&&this.hall&&p.crowned){
       this.stage.restoreCamera();
-      this.host.world.cruise.placeAt(.575,0,Math.PI);
+      this.host.world.cruise.placeAt(.44,0,Math.PI);
       this.panel=null;
       this.pinned=this.index=-1;
       this.show='waltz';
@@ -519,12 +520,13 @@ export class PinkSession {
   private cancelEntry(){
     this.generation++;
     this.pending=null;
+    this.directEntry=false;
     this.prepared?.dispose();
     this.prepared=undefined;
   }
-  private async prepare(id:number){
+  private async prepare(id:number,direct=false){
     const valid=()=>id===this.generation&&!this.disposed&&
-      (this.panel==='ticket'||this.panel==='loading')&&this.nearby()===3;
+      (this.panel==='ticket'||this.panel==='loading')&&(direct||this.directEntry||this.nearby()===3);
     const report=(n:number)=>{
       if(!valid())return false;
       if(n!==this.loading){
@@ -550,19 +552,16 @@ export class PinkSession {
       if(valid())console.warn('Could not prepare the lantern court',error);
     }finally{stage?.dispose();}
   }
-  enter=async()=>{
-    if(this.inside||this.panel!=='ticket'||this.nearby()!==3)return;
-    this.panel='loading';
-    this.sync();
-    const id=this.generation;
+  private async admit(id:number,direct:boolean){
     const {world:w}=this.host;
     try{
       const [{pinkTravel}]=await Promise.all([import('./pinkTravel'),this.pending]);
       if(this.disposed||id!==this.generation)return;
       const stage=this.prepared;
-      if(!stage||this.nearby()!==3)throw new Error('The invitation is no longer active');
+      if(!stage||(!direct&&this.nearby()!==3))throw new Error('The invitation is no longer active');
       this.pending=null;
       this.prepared=undefined;
+      this.directEntry=false;
       this.stage=stage;
       this.host.reset();
       const a=approaches[2];
@@ -593,6 +592,45 @@ export class PinkSession {
       this.sync();
       console.warn('Festival entry interrupted',error);
     }
+  }
+  enter=async()=>{
+    if(this.inside||this.panel!=='ticket'||this.nearby()!==3)return;
+    this.panel='loading';
+    this.sync();
+    await this.admit(this.generation,false);
+  };
+  dreamWarp=async()=>{
+    if(this.disposed)return;
+    if(this.inside){
+      if(this.show!=='none')this.skip();
+      this.panel=null;
+      this.index=-1;
+      this.quiet=false;
+      const c=this.host.world.cruise;
+      if(this.hall){
+        c.placeAt(0,6,0);
+        this.sync();
+        this.say('你已在星穹舞厅之中。');
+      }else{
+        c.placeAt(0,-14.5,0);
+        c.setCameraView(.08,8.5);
+        this.sync();
+        this.say('已传送至绯愿王城长阶前。');
+      }
+      return;
+    }
+    if(this.p.clues<3){
+      this.p.clues=3;
+      this.save();
+    }
+    this.cancelEntry();
+    this.directEntry=true;
+    this.panel='loading';
+    this.loading=4;
+    const id=++this.generation;
+    this.sync();
+    this.pending=this.prepare(id,true);
+    await this.admit(id,true);
   };
   skip=()=>{
     if(!this.stage)return;

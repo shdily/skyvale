@@ -11,6 +11,10 @@ const vec=()=>new THREE.Vector3();
 const tau=Math.PI*2;
 type Undo=()=>void;
 
+// Adult princess target standing height (~168 cm paired with ~182 cm adult prince at 2.38 m).
+const ADULT_PRINCESS_HEIGHT = 2.20;
+const ADULT_PRINCESS_HEAD_RATIO = 0.155; // ~6.45-6.6 heads tall (expressive anime adult)
+
 // Only the lower part of the head needs a connectivity test. The hood
 // comes up past the jaw, shares its weights, and even wraps around locks.
 // Reconnect coincident UV seams in a scratch table, then follow each strip
@@ -69,23 +73,19 @@ function fitSkin(mesh:THREE.SkinnedMesh,height:number):Undo|undefined {
   if(!source.index || head<0 || hips<0 || !skinWeight || !skinIndex)return;
   const cranial=bones.map(b=>/^(head|eyelid_[lr]|hair|hair_tip)$/.test(b.name));
   const locks=bones.map(b=>/^hair(_tip)?$/.test(b.name));
-  const body=bones.map(b=>/^(chest|hips)$/.test(b.name));
   const skull=new THREE.Matrix4().makeScale(1/height,1/height,1/height)
     .multiply(boneInverses[head]).multiply(mesh.bindMatrix);
-  const trunk=boneInverses[hips].clone().multiply(mesh.bindMatrix);
   const p=vec(), mark=new Uint8Array(position.count);
   const links=new Uint32Array(mark.length), seams=new Map<number,number>();
   const contact=new Uint8Array(mark.length);
-  const scale=1/height;
   for(let i=0;i<mark.length;i++){
-    let scalp=0,hair=0,core=0;
+    let scalp=0,hair=0;
     for(let j=0;j<4;j++){
       const weight=skinWeight.getComponent(i,j);
       if(!weight)continue;
       const part=skinIndex.getComponent(i,j);
       if(cranial[part])scalp+=weight;
       if(locks[part])hair+=weight;
-      if(body[part])core+=weight;
     }
     if(scalp>.35 && cranial[skinIndex.getX(i)]){
       p.fromBufferAttribute(position,i).applyMatrix4(skull);
@@ -105,10 +105,6 @@ function fitSkin(mesh:THREE.SkinnedMesh,height:number):Undo|undefined {
         }
         continue;
       }
-    }
-    if(core>.76){
-      p.fromBufferAttribute(position,i).applyMatrix4(trunk).multiplyScalar(scale);
-      if(p.y>-.083 && p.y<.177 && (p.x/.064)**2+((p.z-.009)/.049)**2<1)mark[i]=2;
     }
   }
   const ids=source.index.array, kept=ids.slice();
@@ -292,16 +288,67 @@ class Level {
   readonly neck=vec();
   readonly neckDepth:number;
   readonly step:DanceStep;
+  readonly baseHeadPos=vec();
+  readonly baseHeadScale=vec();
+  readonly basePelvisY:number;
+  readonly headShrink:number;
+  readonly chinLocalY:number;
+  private headShifted=false;
+  private readonly headParentInv=new THREE.Matrix4();
+  private readonly headGoal=vec();
   mesh?:THREE.SkinnedMesh;
 
-  constructor(readonly hips:THREE.Object3D,height:number){
+  constructor(readonly hips:THREE.Object3D,height:number,worldHeight:number){
     this.chest=hips.getObjectByName('chest')!;
     this.head=hips.getObjectByName('head')!;
+    this.baseHeadPos.copy(this.head.position);
+    this.baseHeadScale.copy(this.head.scale);
     const lid=this.head.getObjectByName('eyelid_l');
     this.neckDepth=lid?clamp(lid.position.z/height-.059,-.043,-.018):.006;
     this.sides=[new Side(hips,'l',height),new Side(hips,'r',height)]
       .sort((a,b)=>a.shoulder.position.x-b.shoulder.position.x);
     this.step=new DanceStep(this);
+    // Measure raw rest hip height and head vertical span (chin -> scalp) once in bind space.
+    hips.updateWorldMatrix(true,true);
+    const avatarRoot=hips.parent?.parent ?? hips.parent ?? hips;
+    const rootY=avatarRoot.getWorldPosition(vec()).y;
+    const headY=this.head.getWorldPosition(vec()).y;
+    const hipsY=hips.getWorldPosition(vec()).y;
+    this.basePelvisY=clamp((hipsY-rootY)/Math.max(0.5,worldHeight),0.32,0.56);
+    const rawHeadWorld=clamp(worldHeight-(headY-rootY),0.25,1.10);
+    // For chibi avatars (head ~28-30% of height), chin sits ~0.065*height above head bone origin.
+    const chinOffsetFrac=0.062;
+    const headWorldScaleY=Math.max(0.001,this.head.getWorldScale(vec()).y);
+    this.chinLocalY=(chinOffsetFrac*worldHeight)/headWorldScaleY;
+    const faceAndSkullWorld=Math.max(0.24,rawHeadWorld-chinOffsetFrac*worldHeight);
+    this.headShrink=clamp((ADULT_PRINCESS_HEAD_RATIO*ADULT_PRINCESS_HEIGHT)/faceAndSkullWorld,0.46,0.82);
+  }
+
+  applyAdultHead(targetChinWorld:THREE.Vector3){
+    if(!this.headShifted){
+      this.baseHeadPos.copy(this.head.position);
+      this.baseHeadScale.copy(this.head.scale);
+      this.headShifted=true;
+    }
+    this.head.scale.copy(this.baseHeadScale).multiplyScalar(this.headShrink);
+    const parent=this.head.parent;
+    if(parent){
+      parent.updateWorldMatrix(true,false);
+      this.headParentInv.copy(parent.matrixWorld).invert();
+      this.headGoal.copy(targetChinWorld).applyMatrix4(this.headParentInv);
+      // Offset head bone origin down by scaled chin offset so jaw rests cleanly on adult neck.
+      this.headGoal.y-=this.chinLocalY*this.headShrink*this.baseHeadScale.y;
+      this.head.position.copy(this.headGoal);
+    }
+    this.head.updateWorldMatrix(true,true);
+  }
+
+  restoreHead(){
+    if(!this.headShifted)return;
+    this.headShifted=false;
+    this.head.position.copy(this.baseHeadPos);
+    this.head.scale.copy(this.baseHeadScale);
+    this.head.updateWorldMatrix(true,true);
   }
 
   visible(root:THREE.Object3D){
@@ -323,13 +370,15 @@ class Level {
 // coexist with the old one during upload and may not have both LODs yet.
 class Fitting {
   readonly levels:Level[]=[];
+  readonly adultHeight:number;
   private readonly undo:Undo[]=[];
 
-  constructor(readonly avatar:THREE.Object3D,readonly height:number) {
+  constructor(readonly avatar:THREE.Object3D,readonly height:number,worldHeight:number,avatarScale:number) {
+    this.adultHeight=ADULT_PRINCESS_HEIGHT/avatarScale;
     const skins:THREE.SkinnedMesh[]=[];
     avatar.traverse(node=>{
       if(node.name==='hips' && node.getObjectByName('hand_l') && node.getObjectByName('ankle_r')){
-        this.levels.push(new Level(node,height));
+        this.levels.push(new Level(node,height,worldHeight));
       }
       if(node instanceof THREE.SkinnedMesh)skins.push(node);
     });
@@ -373,7 +422,10 @@ class Fitting {
   }
 
   restore(){
-    for(const level of this.levels)level.step.restore();
+    for(const level of this.levels){
+      level.restoreHead();
+      level.step.restore();
+    }
     for(const undo of this.undo)undo();
     this.undo.length=0;
   }
@@ -442,10 +494,9 @@ class PortraitSleeve {
     if(!this.lift)return;
     const {direction,pole,reach,lift}=this;
     const a=upper.distanceTo(bend),b=bend.distanceTo(grip);
-    // Keep a soft elbow even on the shortest arms. Both segments retain
-    // their measured length while the glove rises clear of the skirt.
-    direction.set(-.21,.512+this.breath,.072).sub(upper);
-    const d=clamp(direction.length()-.021,Math.abs(a-b)+.001,.94*(a+b));
+    // Lift the gloved hand smoothly to natural adult waist hand-holding height with the prince.
+    direction.set(-.152,.572+this.breath,.064).sub(upper);
+    const d=clamp(direction.length()-.018,Math.abs(a-b)+.001,.94*(a+b));
     direction.normalize();
     pole.set(-.66,-1,-.71);
     pole.addScaledVector(direction,-pole.dot(direction)).normalize();
@@ -528,11 +579,13 @@ export class PinkGown {
           #include <normal_vertex>
           #if defined(USE_COLOR) && !defined(FLAT_SHADED)
             float champagne=smoothstep(.104,.235,vColor.g-vColor.b)*smoothstep(.37,.69,vColor.g);
+            float skinMask=smoothstep(.04,.14,vColor.g-vColor.b)*smoothstep(.76,.92,vColor.r)*smoothstep(.62,.78,vColor.g);
+            float clothMask=1.-skinMask;
             float face=abs(dot(vNormal,vec3(-.33,.49,.804)));
             float band=smoothstep(.61,.89,face)*(1.-smoothstep(.9,1.,face));
             float rim=1.-abs(vNormal.z);
-            vColor.rgb+=vec3(.99,.72,.68)*(.13*band+.085*rim*rim);
-            vColor.rgb+=vec3(.67,.53,.29)*champagne*smoothstep(.928,.998,face);
+            vColor.rgb+=vec3(.99,.72,.68)*(.13*band+.085*rim*rim)*clothMask;
+            vColor.rgb+=vec3(.67,.53,.29)*champagne*smoothstep(.928,.998,face)*clothMask;
           #endif
         `);
       };
@@ -577,49 +630,115 @@ export class PinkGown {
 
   private limbs(rig:Level){
     const {pelvis,sternum,neck,sides}=rig;
+    // Remap chibi traveller skeleton landmarks into graceful adult female proportions
+    // while preserving live walking, breathing, greeting, curtsy and waltz motions.
+    const rawHipsY=rig.basePelvisY;
+    const hipShiftY=0.535-rawHipsY;
+    const spineDir=this.b.subVectors(sternum,pelvis);
+    const rawTorsoLen=Math.max(0.05,spineDir.length());
+    spineDir.divideScalar(rawTorsoLen);
+    const neckDir=this.a.subVectors(neck,sternum);
+    const rawUpperLen=Math.max(0.05,neckDir.length());
+    neckDir.divideScalar(rawUpperLen);
+    // Preserve unit neck direction as scalars so scratch vectors (this.a/this.b) can never alias it.
+    const neckDirX=neckDir.x, neckDirY=neckDir.y, neckDirZ=neckDir.z;
+
+    // Adult pelvis, sternum, and neck base in normalized gown height [0, 1].
+    // Save raw pelvis X/Z as scalars (never alias scratch vectors like this.x!).
+    const origPelvisX=pelvis.x, origPelvisZ=pelvis.z;
+    pelvis.y=clamp(pelvis.y+hipShiftY,0.44,0.58);
+    sternum.copy(pelvis).addScaledVector(spineDir,bustY);
+    neck.set(
+      sternum.x+neckDirX*(neckY-bustY),
+      sternum.y+neckDirY*(neckY-bustY),
+      sternum.z+neckDirZ*(neckY-bustY),
+    );
+
     this.axis.subVectors(sides[1].upper,sides[0].upper);
-    const width=clamp(this.axis.length()/.20,.89,1.16);
-    this.axis.normalize();
+    const rawShoulderSpan=Math.max(0.06,this.axis.length());
+    this.axis.divideScalar(rawShoulderSpan);
+    // Keep slender adult feminine shoulders (~0.168 H span = 37 cm).
+    const width=1.0;
     this.span(hip,pelvis,sternum,bustY,0,width);
     this.span(chest,sternum,neck,neckY-bustY,bustY,width);
-    // Classic heads pivot just below the chin. The packed heads pivot
-    // lower, inside the old rolled hood. Seat the same lace against both.
-    const drop=rig.mesh?0:-.037, rise=rig.mesh?1:.58;
-    this.oriented(throat,rig.head,neck,rise);
+
+    // Align collar & sculpted adult neck, then place the avatar's scaled head onto it.
+    this.oriented(throat,rig.head,neck,1);
     const collar=this.frames[throat].matrix;
-    collar.setPosition(this.a.copy(neck).addScaledVector(this.y,drop/rise-neckY)
-      .addScaledVector(this.z,rig.neckDepth));
+    collar.setPosition(this.a.copy(neck).addScaledVector(this.y,-neckY)
+      .addScaledVector(this.z,rig.neckDepth*0.42));
+    // Seat the shrunk anime jaw cleanly onto the proportional warm-toned neck (zero gap or stalk).
+    const chinWorld=this.a.set(0,neckY+0.011,0.004).applyMatrix4(collar).applyMatrix4(this.group.matrixWorld);
+    rig.applyAdultHead(chinWorld);
+
     this.center.set(0,waistY,0).applyMatrix4(this.frames[hip].matrix);
+    const adultShoulderHalf=0.075;
+    const adultShoulderLift=(neckY-bustY)*0.56;
+    const adultHipHalf=0.032;
     for(let i=0;i<2;i++){
       const side=i?1:-1,k=i*stride;
       const {upper,bend,grip,wrist,seat,joint,lining,ankle,foot,sole}=sides[i];
-      // The outdoor grip used to hold a prop. Rest the court glove on the
-      // side of the silk instead of letting its fingers sink into the folds.
+      // Preserve live arm directions (wave, hold gift, dance) while retargeting to adult arm lengths
+      // and softening chibi A-pose splay when arms are resting down by the gown.
+      const upperDir=this.a.subVectors(bend,upper);
+      const upperDist=Math.max(0.02,upperDir.length());
+      upperDir.divideScalar(upperDist);
+      const foreDir=this.b.subVectors(grip,bend);
+      const foreDist=Math.max(0.02,foreDir.length());
+      foreDir.divideScalar(foreDist);
+      const resting=upperDir.y<-0.35 && !this.dancing;
+      if(resting){
+        upperDir.x*=0.54;
+        upperDir.normalize();
+        foreDir.x*=0.58;
+        foreDir.normalize();
+      }
+
+      upper.set(
+        sternum.x+neckDirX*adultShoulderLift,
+        sternum.y+neckDirY*adultShoulderLift,
+        sternum.z+neckDirZ*adultShoulderLift,
+      ).addScaledVector(this.axis,side*adultShoulderHalf);
+      bend.copy(upper).addScaledVector(upperDir,armLength);
+      grip.copy(bend).addScaledVector(foreDir,sleeveLength);
+
+      // Keep resting gloves lightly clear of the flared ballgown hip silk.
       const z=Math.abs(grip.z-pelvis.z);
-      const room=(1-smooth(z,.065,.175))*(1-smooth(grip.y-pelvis.y,.005,.095));
-      const edge=.15+clamp((pelvis.y-grip.y)*.39,0,.059);
-      const out=clamp(edge-(grip.x-pelvis.x)*side,0,.068)*room;
+      const room=(1-smooth(z,.055,.155))*(1-smooth(grip.y-pelvis.y,.005,.095));
+      const edge=.112+clamp((pelvis.y-grip.y)*.24,0,.042);
+      const out=clamp(edge-(grip.x-pelvis.x)*side,0,.042)*room;
       grip.x+=side*out;
-      bend.x+=side*out*.38;
+      bend.x+=side*out*.35;
       if(!i)this.portrait.present(sides[i]);
       this.span(arm+k,upper,bend,-armLength);
       this.span(arm+k+1,bend,grip,-sleeveLength);
       this.oriented(arm+k+2,wrist,grip);
       if(!i)this.portrait.glove(this.frames[arm+k+2].matrix,grip);
-      // Bind the hidden knee of the stocking inside the lining. A high
-      // running knee pushes out the middle hoop below, but the leather
-      // shoe stays exactly on the animated ankle and planted foot.
-      lining.copy(joint);
-      lining.y=Math.min(lining.y,this.center.y-.111);
-      const reach=Math.hypot(joint.x-this.center.x,joint.z-this.center.z);
-      const roomAtKnee=.042+.116*clamp((this.center.y-joint.y)/.19,0,1);
+
+      // Retarget legs from adult hip down to floor-planted dainty slippers directly under her body.
+      const rawStepX=foot.x-origPelvisX;
+      const rawStepZ=foot.z-origPelvisZ;
+      const footLift=Math.max(0,foot.y-sole);
+      seat.copy(pelvis).addScaledVector(this.axis,side*adultHipHalf);
+      seat.y-=0.015;
+      foot.set(pelvis.x+side*adultHipHalf+clamp(rawStepX*0.25,-0.04,0.04),0.044+footLift*0.85,pelvis.z+rawStepZ*1.1);
+      // Mid-knee bend follows live walking/curtsy knee forward displacement.
+      const rawKneeZ=joint.z-origPelvisZ;
+      lining.set(
+        (seat.x+foot.x)*0.5,
+        (seat.y+foot.y)*0.5,
+        (seat.z+foot.z)*0.5+clamp(rawKneeZ*1.1,0,0.085),
+      );
+      const reach=Math.hypot(lining.x-this.center.x,lining.z-this.center.z);
+      const roomAtKnee=.045+.115*clamp((this.center.y-lining.y)/.285,0,1);
       if(reach>roomAtKnee){
-        lining.x=this.center.x+(joint.x-this.center.x)*roomAtKnee/reach;
-        lining.z=this.center.z+(joint.z-this.center.z)*roomAtKnee/reach;
+        lining.x=this.center.x+(lining.x-this.center.x)*roomAtKnee/reach;
+        lining.z=this.center.z+(lining.z-this.center.z)*roomAtKnee/reach;
       }
+      joint.copy(lining);
       this.span(leg+k,seat,lining,-legLength);
       this.span(leg+k+1,lining,foot,-legLength);
-      this.oriented(leg+k+2,ankle,foot,sole/.068);
+      this.oriented(leg+k+2,ankle,foot,1);
     }
   }
 
@@ -686,7 +805,7 @@ export class PinkGown {
       const gather=(.049*this.curtsy+.024*this.join*Math.max(dx,0))*dx**4;
       const rise=.38*bend+.25*push+sweep*.47+Math.abs(trailing)*(.28-.31*dz)
         +gather+lift*(.68-.21*dz)+lean*.42*dx;
-      const base=Math.max(center.y-waistY+rise,floor+.438);
+      const base=Math.max(center.y-waistY+rise,floor+.545);
       this.frames[hem+i].matrix.makeRotationY(yaw+twist)
         .setPosition(center.x+roll+dx*fullness,base,center.z+trailing+dz*fullness);
     }
@@ -712,7 +831,10 @@ export class PinkGown {
 
   /** Called before the next player tick as well as on interruption. */
   restoreDance(){
-    if(this.fitting)for(const rig of this.fitting.levels)rig.step.restore();
+    if(this.fitting)for(const rig of this.fitting.levels){
+      rig.restoreHead();
+      rig.step.restore();
+    }
     this.dancing=false;
   }
 
@@ -745,8 +867,9 @@ export class PinkGown {
       avatar.updateWorldMatrix(true,false);
       const scale=this.unit.setFromMatrixColumn(avatar.matrixWorld,1).length();
       if(!(scale>0))return;
-      const height=this.adventurer.fieldBattleHeight/scale;
-      this.fitting=new Fitting(avatar,height);
+      const worldHeight=this.adventurer.fieldBattleHeight;
+      const height=worldHeight/scale;
+      this.fitting=new Fitting(avatar,height,worldHeight,scale);
     }
     const rig=this.fitting.current();
     if(!rig){this.undress();return;}
@@ -756,7 +879,7 @@ export class PinkGown {
       group.parent.updateWorldMatrix(true,false);
       group.matrix.copy(group.parent.matrixWorld).invert().multiply(avatar.matrixWorld);
     }else group.matrix.copy(avatar.matrixWorld);
-    group.matrix.scale(this.unit.setScalar(this.fitting.height));
+    group.matrix.scale(this.unit.setScalar(this.fitting.adultHeight));
     group.updateWorldMatrix(false,false);
     this.inverse.copy(group.matrixWorld).invert();
     this.dancing=danceTime>=0 && danceTime<=8;

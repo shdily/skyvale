@@ -24,10 +24,13 @@ function retire() {
  * preview. The digest detects file mismatches. It cannot authenticate an
  * HTTP server: use a trusted LAN or serve the build over HTTPS. */
 export function localDigest(response: Response, bytes: ArrayBuffer, signal?: AbortSignal) {
-  const local = typeof location !== 'undefined' && location.protocol === 'http:' &&
+  const sameOriginHttp = typeof location !== 'undefined' && location.protocol === 'http:' &&
+    new URL(response.url).origin === location.origin;
+  const local = sameOriginHttp &&
     /^(?:10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(location.hostname);
-  if (!local || response.headers.get('X-Skyvale-Preview') !== 'lan' ||
-      new URL(response.url).origin !== location.origin) {
+  const preview = response.headers.get('X-Skyvale-Preview');
+  const allowed = (local && preview === 'lan') || (sameOriginHttp && preview === 'http-self');
+  if (!allowed) {
     throw new Error('HD integrity verification requires HTTPS or localhost');
   }
   signal?.throwIfAborted();

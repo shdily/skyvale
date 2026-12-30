@@ -432,6 +432,7 @@ class Hair {
   private readonly heads:THREE.Object3D[]=[];
   private actor?:THREE.Object3D;
   private fit?:Fit;
+  private fitScale=0;
   private sway=0;
   private drift=0;
   private clock=0;
@@ -492,11 +493,15 @@ class Hair {
     head.updateWorldMatrix(true,false);
     crown.updateWorldMatrix(true,false);
     this.group.updateWorldMatrix(true,false);
-    const fit=this.fit??=measure(actor,head,crown,this.long);
-    const {height,radius,lift,depth,back,center,brow,fringe}=fit;
+    const s=this.scale.setFromMatrixScale(actor.matrixWorld).y;
+    const headScaleRel=head.getWorldScale(this.axis).y/Math.max(1e-4,s);
+    if(!this.fit || Math.abs(headScaleRel-this.fitScale)>0.01*Math.max(0.1,this.fitScale)){
+      this.fit=measure(actor,head,crown,this.long);
+      this.fitScale=headScaleRel;
+    }
+    const {radius,lift,depth,back,center,brow,fringe}=this.fit;
     this.inverse.copy(this.group.matrixWorld).invert();
     this.actorSpace.multiplyMatrices(this.inverse,actor.matrixWorld);
-    const s=this.scale.setFromMatrixScale(actor.matrixWorld).y;
     this.origin.setFromMatrixPosition(head.matrixWorld).applyMatrix4(this.local.copy(actor.matrixWorld).invert());
     this.offset.setFromMatrixPosition(crown.matrixWorld).applyMatrix4(this.local.copy(head.matrixWorld).invert());
     head.getWorldScale(this.scale).divideScalar(s);
@@ -524,14 +529,15 @@ class Hair {
       this.prior.copy(pos);
       this.first=false;
       const sway=this.sway+.044*sin(this.clock);
-      // Keep the tips above the shoulder veil as the dancer bows and
-      // turns. A world-upright fall here would cut through her collar.
+      // Anchor long trailing locks to the scaled adult crown height & head width
+      // so the back hair flows naturally over adult shoulders without ballooning.
       const upper=head.parent?.name==='chest'?head.parent:actor;
       this.chest.extractRotation(this.local.copy(actor.matrixWorld).invert().multiply(upper.matrixWorld))
         .setPosition(this.origin);
-      this.offset.set(height*.071*sway,height*.237,-height*(.05+this.drift));
-      this.local.makeRotationY(sway).scale(this.scale.set(clamp(radius,.104*height,.146*height),
-        .111*height,.128*height)).setPosition(this.offset);
+      const seatActorY=seat*this.scale.y;
+      const tipSpan=max(lift*1.62,radius*1.12);
+      this.offset.set(radius*.55*sway,seatActorY,-depth*(.42+this.drift*4.5));
+      this.local.makeRotationY(sway).scale(this.scale.set(radius*1.04,tipSpan,depth*1.14)).setPosition(this.offset);
       this.tips.matrix.multiplyMatrices(this.actorSpace,this.chest).multiply(this.local);
     }else{
       this.tips.matrix.multiplyMatrices(this.inverse,crown.matrixWorld);

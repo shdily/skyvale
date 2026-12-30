@@ -69,11 +69,11 @@ export class PinkPortrait {
     const base=hall?.01:0;
     this.count=0;
     prince.getWorldPosition(this.scratch);
-    this.footprint(this.scratch.x,this.scratch.z,base,1.62,1.1);
+    this.footprint(this.scratch.x,this.scratch.z,base,1.02,.82);
     // No floating planes on a staircase or against the underside of a balcony.
     if(!this.world.cruise.jumping&&(!hall||Math.abs(actor.position.x)<12)){
       const p=actor.position;
-      this.footprint(p.x,p.z,base,worn?1.96:1.32,worn?1.64:.99);
+      this.footprint(p.x,p.z,base,worn?1.48:1.18,worn?1.32:.92);
     }
     if(group.visible&&!body.hover){
       const p=group.getWorldPosition(this.scratch);

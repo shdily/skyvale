@@ -469,9 +469,9 @@ export class PinkStage {
     let gaze:THREE.Vector3|undefined;
     if(show==='waltz'){
       this.turn=(reduced?0:smooth((t-1.35)/5.35))*Math.PI*2;
-      feet.set(.575,.01,0).applyAxisAngle(this.up,this.turn);
+      feet.set(.44,.01,0).applyAxisAngle(this.up,this.turn);
       yaw=this.turn;
-    }else if(show==='crown')gaze=this.gaze.set(0,2.36,-21.2);
+    }else if(show==='crown')gaze=this.gaze.set(0,2.14,-21.2);
     else if(show==='sky')gaze=this.gaze.set(0,24,20);
     else if(show==='view'){
       if(this.sight.view===MOON)gaze=this.gaze.set(40,1.87,28.28);
@@ -498,13 +498,13 @@ export class PinkStage {
     const {gown,gifts,magic}=this.court;
     const phase=show==='crown'?Math.min(1,t/6):-1;
     if(show==='waltz'){
-      this.pivot.set(-.575,.01,0).applyAxisAngle(this.up,this.turn);
+      this.pivot.set(-.44,.01,0).applyAxisAngle(this.up,this.turn);
       this.princePose('dance',this.pivot.x,.01,this.pivot.z,this.turn);
     }else if(this.hall){
-      if(show==='view'&&this.sight.view===THRONE)this.princePose('throne',-.655,.01,-20,0);
+      if(show==='view'&&this.sight.view===THRONE)this.princePose('throne',-.40,.01,-20,0);
       else this.princePose('vigil',-1.4,.01,-21.81,0);
     }else if(show==='view'&&this.sight.view===MOON&&crowned)
-      this.princePose('moon',46,0,27.6,-Math.PI/2);
+      this.princePose('moon',46,0,27.85,-Math.PI/2);
     else this.princePose('rose',0,0,-21.2,0);
     this.poise.update(dt,reduced,this.world.adventurer.group,show,t,
       show==='view'&&(this.sight.view===MOON||this.sight.view===THRONE));

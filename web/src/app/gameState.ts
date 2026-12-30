@@ -4,7 +4,7 @@ import { readSaveRecord, writeSaveRecord } from './appSave';
 
 import { nonnegativeInt, readFlags, readRuinProgress, RUIN_IDS, UNSAFE_PASSTHROUGH_KEYS } from './progress';
 import { readParty, PARTY_SIZE } from '@/world/rpg/battleParty';
-import { type CompanionId, MODEL_COMPANIONS, FOUNDATION_ID, COMPANION_MAX_RANK, companionById, companionTrainCost } from '@/world/rpg/modelCompanions';
+import { type CompanionId, MODEL_COMPANIONS, FOUNDATION_ID, DEFAULT_COMPANION_ID, COMPANION_MAX_RANK, companionById, companionTrainCost } from '@/world/rpg/modelCompanions';
 import { checkEvolution, getEvolutionChain, maxEvolutionStage, runEvolutionEffect } from '@/world/rpg/evolution';
 import { isWildCaptureReady, WILD_HABITATS, type HabitatId, type WildCaptureProof } from '@/world/rpg/wildHabitats';
 import { readVisitRank, validateVisit, VISIT_REWARDS, type VisitRequest, type VisitScore } from '@/world/rpg/habitatVisits';
@@ -320,8 +320,8 @@ function emptyGamePersist(): GamePersist {
     defeatedEnemies: {},
     talkedNpcs: {},
     upgrades: { ...DEFAULT_UPGRADES },
-    companions: { [FOUNDATION_ID]: 1 },
-    activeCompanion: FOUNDATION_ID,
+    companions: { [FOUNDATION_ID]: 1, [DEFAULT_COMPANION_ID]: 1 },
+    activeCompanion: DEFAULT_COMPANION_ID,
     fieldTrials: {},
     treasure: readTreasure(),
     habitatVisits: {},
@@ -359,7 +359,7 @@ export function readGame(): GamePersist {
     const defeatedEnemies = readFlags(parsed.defeatedEnemies);
     const talkedNpcs = readFlags(parsed.talkedNpcs);
     const up = parsed.upgrades ?? DEFAULT_UPGRADES;
-    const companions: Record<string, number> = { [FOUNDATION_ID]: 1 };
+    const companions: Record<string, number> = { [FOUNDATION_ID]: 1, [DEFAULT_COMPANION_ID]: 1 };
     for (const [id, rank] of Object.entries(parsed.companions ?? {})) {
       if (companionById(id) && Number.isFinite(rank) && rank >= 1) {
         companions[id] = Math.min(COMPANION_MAX_RANK, Math.floor(rank));
@@ -462,7 +462,7 @@ export function readGame(): GamePersist {
         ? (parsed.gymProgress as GymProgressBook)
         : {},
       battleOrder: readParty(parsed.battleOrder, companions, playtest),
-      activeCompanion: active && (playtest || Object.hasOwn(companions, active.id)) ? active.id : FOUNDATION_ID,
+      activeCompanion: active && (playtest || Object.hasOwn(companions, active.id)) ? active.id : DEFAULT_COMPANION_ID,
       upgrades: {
         cannon: Math.min(MAX_UPGRADE_LEVEL, nonnegativeInt(up.cannon)),
         thruster: Math.min(MAX_UPGRADE_LEVEL, nonnegativeInt(up.thruster)),
