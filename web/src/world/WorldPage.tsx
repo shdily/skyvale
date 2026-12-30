@@ -1149,6 +1149,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   const talkingGuide = useRef<string | undefined>();
   talkingGuide.current = activeNpc?.id;
   const [riding, setRiding] = useState(false);
+  const ridingRef = useRef(false);
+  ridingRef.current = riding;
   const [duel,setDuel]=useState<ActionArena|null>(null);
   const [battlePaused,setBattlePaused]=useState(false);
   const worldBattle=duel?.state.match.mode==='wild';
@@ -1695,12 +1697,16 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         available:()=>!modalOpenRef.current&&!otherInputLock.current&&!transfer.current&&!photoBusy.current&&
           !otherView.current&&!duelView.current&&phaseRef.current==='cruising'&&worldRef.current===world,
         focus:()=>containerRef.current?.focus({preventScroll:true}),
-        reset:()=>resetEncounter(world),
+        reset:()=>{
+          if(world.cruise.riding){world.cruise.setRiding(false);setRiding(false);}
+          resetEncounter(world);
+        },
         outdoor:visible=>{
           setOutdoorVisibility(world,visible);
           world.combat.group.visible=visible;
         },
         display:(inside,locked)=>{
+          if(locked && world.cruise.riding){world.cruise.setRiding(false);setRiding(false);}
           const page=containerRef.current?.parentElement;
           if(!page)return;
           if(inside)page.dataset.newYear=locked?'show':'walk';
@@ -1859,6 +1865,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
 
     // Commit the room and checkpoint together. A cancelled approach
     // retains the previous location, companion, quest and run clock.
+    if (pink.current?.inside) pink.current.exitForWarp();
     resetEncounter(world);
     if (world.sanctuary) {
       world.manager.scene.remove(world.sanctuary.group);
@@ -2528,6 +2535,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       toast('先通关月镜水廊或飞瀑花庭，并点亮渡门，再前往星落营地。', 'warning');
       return;
     }
+    if (pink.current?.inside) pink.current.exitForWarp();
     if (world.sanctuary) exitSanctuary();
     resetEncounter(world);
     dispatch({ type: 'CANCEL' });
@@ -3921,6 +3929,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         previousGlideValid=false;
         if(paceIdle)manager.setIdleRendering(false);
         episode.update(dt,movementDt,portraitView || phoneView.matches,advancePartner);
+        if(ridingRef.current && !world.cruise.riding)setRiding(false);
         return;
       }
       episode?.outside(dt);
@@ -5210,6 +5219,10 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       return;
     }
     if (pet.ability === 'flight') {
+      if (pink.current?.inside) {
+        toast('绯愿王城内暂不支持展翼飞行，可乘骑伙伴或切换其他伙伴技能。', 'warning');
+        return;
+      }
       if (!world.sanctuary) world.saveCheckpoint();
       const chasmTarget = world.sanctuary?.flightChasmTarget(feet);
       const targetLanding = chasmTarget ?? (trial ? { x: trial.endX, z: trial.endZ } : undefined);
@@ -5325,8 +5338,8 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
     }
     const world = worldRef.current;
     if (!world) return;
-    if (world.lockedEnemyId || world.trial.id || world.sanctuary || world.cruise.skyTransit || world.cruise.inSkyCapital) {
-      setDreamError('请先离开当前战斗、试炼或空中区域，再使用梦幻传送。');
+    if (world.lockedEnemyId || world.trial.id || world.sanctuary || world.cruise.skyTransit) {
+      setDreamError('请先离开当前战斗、试炼或风道，再使用梦幻传送。');
       return;
     }
     setDreamOpen(false);
@@ -5358,6 +5371,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
   }, [dreamCode, backToCruise, toast]);
 
   const openLocalStation = useCallback(() => {
+    if (pink.current?.inside) return;
     if (selectedIsland) {
       document.querySelector<HTMLElement>('.station-console button:enabled')?.focus({ preventScroll: true });
       return;
@@ -5765,6 +5779,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       toast('落点被占用，请沿路线靠近。', 'warning');
       return;
     }
+    if (pink.current?.inside) pink.current.exitForWarp();
     if (world.sanctuary) exitSanctuary();
     resetEncounter(world);
     const focusX = street ? street.npc.x : hall?.hall === 'summit' ? landing.x : site.x;
@@ -6416,7 +6431,7 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
       <div ref={trialNoticeRef} className="world__trial-notice" role="status" aria-live="polite" aria-atomic="true" />
 
       {duel && createPortal(<ActionHud loop={duel} paused={battlePaused} onPause={pauseAction} onFinish={finishAction} />,document.body)}
-      <div hidden={Boolean(crossing || duel || worldBattle || activeNpc || trainingId)}>
+      <div className="world__chrome" hidden={Boolean(crossing || duel || worldBattle || activeNpc || trainingId)}>
       {/* Center Minimal Sci-Fi Targeting Crosshair */}
       {machine.phase !== 'cockpit' && !modalOpenRef.current && (
         <div ref={reticleRef} className="world__reticle" data-locked="false" data-firing="false" aria-hidden="true">
@@ -7500,13 +7515,6 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         )}
       </footer>
 
-      {!duel && !activeHall && !wildEncounter && !captureVisible && !activeNpc && !forgeOpen && !logOpen && (
-        <AdventureControls feedback={companionFeedback} move={touchMove} sprint={touchSprint} interact={interact} dodge={dodge} strike={sendPet}
-          jump={!sanctuaryHud && !riding ? jump : undefined} strikeDisabled={trialActive}
-          showStrike={Boolean(lockedTarget || (sanctuaryHud && worldRef.current?.sanctuary?.eliteUnit))}
-          showInteract={false} />
-      )}
-
       {/* Adventure encounters */}
       {forgeOpen && (
         <SkillTreeModal
@@ -7624,6 +7632,13 @@ function WorldSession({ onOpeningChange, onProgress, onAssetFailure }: WorldPage
         </form>
       </Dialog>
       </div>
+
+      {!crossing && !duel && !worldBattle && !activeNpc && !trainingId && !activeHall && !wildEncounter && !captureVisible && !forgeOpen && !logOpen && (
+        <AdventureControls feedback={companionFeedback} move={touchMove} sprint={touchSprint} interact={interact} dodge={dodge} strike={sendPet}
+          jump={!sanctuaryHud && !riding ? jump : undefined} strikeDisabled={trialActive}
+          showStrike={Boolean(lockedTarget || (sanctuaryHud && worldRef.current?.sanctuary?.eliteUnit))}
+          showInteract={false} />
+      )}
 
       {activeNpc && <GuideVisit key={activeNpc.id} guide={activeNpc} visited={!!game.talkedNpcs[activeNpc.id]}
         onLeave={() => setActiveNpc(null)}

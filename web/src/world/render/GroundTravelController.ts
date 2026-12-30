@@ -89,6 +89,8 @@ export interface SanctuaryTravelConfig {
   readonly exclusions: readonly Exclusion[];
   /** Allow ordinary foot jumps while keeping the room's walkable footprint. */
   readonly allowJump?: boolean;
+  /** Allow mounting the active companion inside open-air sanctuary courts. */
+  readonly allowRide?: boolean;
   /** Low-gravity dreamspace scale (< 1 gives floaty strides, lofty dodges & dreamy flight arcs). */
   readonly gravityScale?: number;
   readonly ceilingY?: number;
@@ -482,7 +484,9 @@ export class GroundTravelController {
 
   enterSanctuaryMode(config: SanctuaryTravelConfig, spawnX: number, spawnZ: number, spawnYaw = 0): void {
     this.cancelCompanionFlight();
-    if (config.allowJump) {
+    this.skyLayer = false;
+    this.skyTrip = null;
+    if (config.allowJump || !config.allowRide) {
       this.mounted = this.telemetry.mounted = false;
       this.telemetry.climb = 0;
     }
@@ -1275,7 +1279,7 @@ export class GroundTravelController {
 
   setRiding(active: boolean): boolean {
     if (active && (!this.enabled || this.inputLocked || !this.following || this.guide || this.companionFlying
-      || this.inWater || this.jumping || this.sanctuaryConfig || this.dodgeTime > 0)) return false;
+      || this.inWater || this.jumping || (this.sanctuaryConfig && !this.sanctuaryConfig.allowRide) || this.dodgeTime > 0)) return false;
     this.mounted = active;
     if (active) this.cancelInteractionReturn();
     return true;

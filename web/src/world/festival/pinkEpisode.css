@@ -1,6 +1,21 @@
-.world[data-new-year] > :not(.world__canvas,.adventure-controls,.world__context-note,.pink-event),
-.world[data-new-year="show"] > .adventure-controls,
-.world[data-new-year] .world__canvas > :not(canvas) { display:none!important }
+/* Keep mobile touch controls & integrated world HUD live while exploring Pink Castle;
+   hide world chrome cleanly during cutscenes, waltz, photo desk & fireworks ("show"). */
+.world[data-new-year="show"] > :not(.world__canvas,.world__context-note,.pink-event),
+.world[data-new-year="walk"] > :not(.world__canvas,.world__chrome,.adventure-controls,.world__context-note,.pink-event),
+.world[data-new-year] .world__canvas > :not(canvas),
+.world[data-new-year="walk"] .world__chrome > :is(.world__reticle,.world__pins,.world__quest-box,.world__hud-bottom,.field-bearing,.camp-record,.world__interact-prompt,.world__route-pocket),
+.world[data-new-year="walk"] .world__pilot-deck,
+.world[data-new-year="walk"] .world__center-stack,
+.world[data-new-year="walk"] .explore-fold { display:none!important }
+.world[data-new-year="walk"] .world__hud-top { display:flex!important; justify-content:flex-end!important; z-index:33; pointer-events:none }
+.world[data-new-year="walk"] .world__hud-top #world-travel-actions { pointer-events:auto }
+.world[data-new-year="walk"] .adventure-controls { z-index:31 }
+.world[data-new-year="walk"] .field-party,
+.world[data-new-year="walk"] .world__companion-actions { z-index:33 }
+.world[data-new-year="walk"] .world__log { z-index:40 }
+.world[data-new-year="walk"] .pink-event .pe-tools { top:calc(var(--pe-y) + 58px) }
+.world[data-new-year="walk"]:has(.world__travel-toggle[aria-expanded="true"]) .pink-event .pe-tools { visibility:hidden; pointer-events:none }
+.world[data-new-year="walk"]:has(.world__log,.world__chrome dialog[open],.world__chrome [role="dialog"]) .pink-event { display:none!important }
 .pink-event{
   --pe-x:max(12px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
   --pe-y:max(12px,env(safe-area-inset-top,0px));
@@ -228,6 +243,7 @@
 .pink-event .pe-row--small button{font-size:13px}
 .pink-event .pe-page progress{width:100%;accent-color:#be284e}
 @media (max-width:750px),(max-height:485px){
+  .world[data-new-year="walk"] .pink-event .pe-tools { top:calc(var(--pe-y) + 52px) }
   .pink-event{font-size:13px;--pe-x:max(7px,env(safe-area-inset-left),env(safe-area-inset-right));--pe-y:max(6px,env(safe-area-inset-top));--pe-bottom:max(8px,env(safe-area-inset-bottom))}
   .pink-event :is(.pe-tools,.pe-city,.pe-fire){gap:4px}
   .pink-event :is(.pe-tools,.pe-city) button{padding:4px 10px}

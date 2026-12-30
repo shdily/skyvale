@@ -10,6 +10,7 @@ export const pinkTravel:SanctuaryTravelConfig={
   heightAt:()=>0,
   entryLensZ:102,
   allowJump:true,
+  allowRide:true,
   exclusions:[
     circle(0,0,3.8,5.6),circle(0,-21.2,.39,3.2),
     circle(10,19,2.08,4.3),circle(-10,11,1.86,3.35),

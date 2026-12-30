@@ -148,7 +148,7 @@ export class PinkSession {
     if(this.disposed || !openAt(this.dates,Date.now()) || !this.host.available())return false;
     const {cruise:c,trial,sanctuary,lockedEnemyId}=this.host.world;
     return !trial.id && !sanctuary && !lockedEnemyId && !c.inSkyCapital && !c.skyTransit &&
-      !c.flying && !c.companionFlying && !c.jumping && !c.climbing && !c.riding &&
+      !c.flying && !c.companionFlying && !c.jumping && !c.climbing && (this.inside || !c.riding) &&
       c.inSanctuary===this.inside;
   }
   private nearby(){
@@ -227,14 +227,16 @@ export class PinkSession {
     if(this.show==='arrival' && this.age>=(this.reduced?1.7:4))this.skip();
     else if(this.show==='crown' && this.age>=6)this.finishCrown();
     else if(this.show==='waltz' && this.age>=8)this.finishDance();
+    c.setSpeedMultiplier(performance.now()<(w.assistUntil??0)?1.42:1);
     c.update(movementDt);
     audio.travel(dt,c.telemetry,this.locked);
     const feet=c.getVisualPlayerPosition(this.feet);
+    const riding=c.riding && this.show==='none';
     const yaw=stage.prepareActor(feet,c.playerYaw+Math.PI,this.show,this.age,this.reduced);
-    w.adventurer.updateGround(movementDt,feet,yaw,c.telemetry,c.jumping,false,false);
+    w.adventurer.updateGround(movementDt,feet,yaw,c.telemetry,c.jumping,riding,false);
     const held=stage.portrait.reserve(this.show,stage.sight.view,stage.sight.close);
-    w.modelCompanion.update(movementDt,false,this.reduced,phone,undefined,c.telemetry.speed,c,0,held);
-    w.foundation.update(movementDt,w.foundationEquipped,false,false,c.telemetry.speed,this.reduced,c,0,undefined,held);
+    w.modelCompanion.update(movementDt,riding,this.reduced,phone,undefined,c.telemetry.speed,c,0,held);
+    w.foundation.update(movementDt,w.foundationEquipped,riding,false,c.telemetry.speed,this.reduced,c,0,undefined,held);
     advance(w,movementDt,this.reduced);
     this.refresh(dt);
     stage.update(dt,this.host.world.cruise.getPlayerPosition(this.feet),this.reduced,
@@ -251,6 +253,7 @@ export class PinkSession {
     if(this.locked)return;
     const n=this.nearby();
     if(n<0||n!==this.near)return;
+    if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
     if(this.inside){
       this.index=n;
       if(n===this.pinned)this.pinned=-1;
@@ -338,6 +341,7 @@ export class PinkSession {
     const stage=this.stage;
     if(!stage)return;
     const c=this.host.world.cruise;
+    if(c.riding)c.setRiding(false);
     stage.restoreCamera();
     // These poses are local to the interaction radius. They can never
     // reveal a hidden area or move a player across the gardens.
@@ -358,6 +362,7 @@ export class PinkSession {
   }
   private transition(hall:boolean) {
     if(!this.stage||!this.canAct()||!this.p.crowned)return;
+    if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
     this.host.reset();
     this.stage.changeHall(hall);
     this.pinned=this.index=-1;
@@ -454,6 +459,7 @@ export class PinkSession {
       return;
     }
     if(n===BALL&&this.hall&&p.crowned){
+      if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
       this.stage.restoreCamera();
       this.host.world.cruise.placeAt(.44,0,Math.PI);
       this.panel=null;
@@ -480,6 +486,7 @@ export class PinkSession {
       this.say(this.secret?'八枚花印回应了月泉，解锁三连烟火！':'花钿与倒影合在一起，藏着一张月泉印。');
       return;
     }else if(n===PRINCE && this.ready){
+      if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
       this.host.reset();
       this.stage.restoreCamera();
       this.host.world.cruise.placeAt(0,-19.95,0);
@@ -650,6 +657,7 @@ export class PinkSession {
   }
   sky=()=>{
     if(!this.stage||!this.p.crowned||this.panel!==null||this.hall)return;
+    if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
     this.stage.restoreCamera();
     this.host.world.cruise.placeAt(0,-19.95,Math.PI);
     this.stage.daytime=false;
@@ -694,22 +702,64 @@ export class PinkSession {
   };
   handleKey(event:KeyboardEvent,interact:string,jump:string,dodge:string) {
     if(this.panel)return true; // native dialog owns Escape, Enter and game keys
-    if(event.altKey||event.ctrlKey||event.metaKey)return this.inside;
+    // Let open world overlays (map, bag, roster, workshop) receive Escape and keys natively.
+    if(this.inside && !this.host.available())return false;
+    if(event.altKey||event.ctrlKey||event.metaKey)return this.inside && this.show!=='none';
     const key=event.key.toLowerCase();
-    const handled=this.inside||this.visible&&this.near>=0&&key===interact;
+    // During cutscenes/photo/waltz/fireworks, keep cinema key ownership intact.
+    if(this.inside && this.show!=='none'){
+      if(event.repeat)return true;
+      if(key==='escape'){
+        if(this.quiet)this.toggleHud();
+        else this.skip();
+        event.preventDefault();
+        return true;
+      }
+      if(this.show==='sky' && (key===interact||key===jump)){
+        this.shoot();
+        event.preventDefault();
+      }
+      return true;
+    }
+    // Free exploration inside Pink Castle shares the integrated world's keys (map, ride, pet ability, etc.),
+    // claiming only castle-specific interact/escape/jump/dodge actions.
+    if(this.inside){
+      if(event.repeat)return key===interact||key===jump||key===dodge||key==='escape';
+      if(key==='escape'){
+        if(this.quiet)this.toggleHud();
+        else this.open('leave');
+        event.preventDefault();
+        return true;
+      }
+      if(key===interact && this.near>=0){
+        this.interact();
+        event.preventDefault();
+        return true;
+      }
+      if(key===jump){
+        this.host.world.cruise.jump();
+        event.preventDefault();
+        return true;
+      }
+      if(key===dodge){
+        this.host.world.cruise.dodge();
+        event.preventDefault();
+        return true;
+      }
+      return false;
+    }
+    const handled=this.visible&&this.near>=0&&key===interact;
     if(!handled||event.repeat)return handled;
-    if(key==='escape') {
-      if(this.quiet)this.toggleHud();
-      else if(this.show!=='none')this.skip();
-      else this.open('leave');
-    }else if(this.show==='sky' && (key===interact||key===jump))this.shoot();
-    else if(this.show==='none'&&key===interact)this.interact();
-    else if(this.show==='none'&&key===jump)this.host.world.cruise.jump();
-    else if(this.show==='none'&&key===dodge)this.host.world.cruise.dodge();
-    else return handled;
+    this.interact();
     event.preventDefault();
     return true;
   }
+
+  exitForWarp=()=>{
+    if(!this.stage)return;
+    this.restore();
+    this.sync();
+  };
 
   leave=()=>{
     if(!this.stage||this.panel!=='leave')return;
