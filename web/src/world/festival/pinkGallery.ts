@@ -357,11 +357,15 @@ export function createPinkGallery(compact:boolean):THREE.Group{
   porcelain.name='玫瑰金 · 缎毯与贝母';
   const enamel=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
   enamel.name='星砂珐琅 · 烛火与粉晶';
+  // Position both gallery wings flush against the expanded 58.8m x 90m North Choir walls
+  // (outer edge x=±29.40, inner balustrade x=±18.88, rear wall z=-45, stairs z=-22..-32).
+  const galleryShiftX=4.86,galleryScaleX=(29.4-galleryShiftX)/21,galleryShiftZ=-15;
   for(const side of sides){
     const wing=new THREE.Mesh(carved,porcelain),light=new THREE.Mesh(jewels,enamel);
     wing.name=side<0?'星穹舞厅 · 西廊':'星穹舞厅 · 东廊';
     light.name=wing.name+' · 流光';
-    wing.scale.x=side;
+    wing.position.set(side*galleryShiftX,0,galleryShiftZ);
+    wing.scale.set(side*galleryScaleX,1,1);
     wing.receiveShadow=true;
     wing.add(light);
     group.add(wing);

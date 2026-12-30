@@ -125,7 +125,7 @@ class Strokes {
   private cursor=0;
   private bound=0;
 
-  constructor(capacity:number,private readonly z=-13.7,private readonly y=16) {
+  constructor(capacity:number,private readonly z=-31.5,private readonly y=17.5) {
     this.positions=new Float32Array(capacity*3);
     this.signals=new Float32Array(capacity*4);
     this.colours=new Uint8ClampedArray(capacity*4);
@@ -347,7 +347,7 @@ function vows(body:Strokes,light:Strokes,compact:boolean) {
 }
 
 function seed(g:Strokes,channel:number) {
-  const moon=channel===moonSeed,x=moon?-14.6:14.6,c=moon?frost:apricot;
+  const moon=channel===moonSeed,x=moon?-21.2:21.2,c=moon?frost:apricot;
   g.gem(channel,[x,5.66,0],.538,c,0,1,true);
   const orbit:Curve=t=>[x+.483*cos(tau*t),5.66+.152*sin(tau*t),.38*sin(tau*t)];
   g.strip(channel,orbit,36,c,.027,.92);
@@ -389,7 +389,7 @@ const celebrationVertex=/* glsl */`
         float lift=.043+.049*glint;
         vec2 bud=p.xy*(.21+.79*opening)*(.961+.039*sin(3.1*t+channel));
         bud.x+=(channel<.5?-.575:.575);
-        p.xz=mat2(duet.y,-duet.z,duet.z,duet.y)*bud;
+        p.xz=mat2(duet.y,-duet.z,duet.z,duet.y)*bud+vec2(0.,-25.);
         p.y=.025+position.z+lift*opening*reach*reach;
         intensity*=opening;
         colour.rgb*=1.42+.46*glint;
@@ -402,7 +402,7 @@ const celebrationVertex=/* glsl */`
         if(channel<2.5){
           float a=2.1*t-2.81*p.y+.84*p.x;
           p.y+=.062*sin(a);
-          p.xz=right*(p.x+.088*sin(a*.77))*fit+back*(-p.z+.133*cos(a));
+          p.xz=right*(p.x+.088*sin(a*.77))*fit+back*(-p.z+.133*cos(a))+vec2(0.,-25.);
           intensity*=smoothstep(.08,.86,t-.18*p.y);
           colour.rgb*=1.37+.76*glint;
         }else{
@@ -410,9 +410,9 @@ const celebrationVertex=/* glsl */`
           // feathered constellations. The endpoints stay in hall space.
           float age=fract(.257*t+u);
           float side=sign(position.x);
-          vec2 start=right*(side*(2.155+.378*position.y)*fit)+back*1.56;
+          vec2 start=right*(side*(2.155+.378*position.y)*fit)+back*1.56+vec2(0.,-25.);
           vec3 origin=vec3(start.x,3.18+.217*position.z,start.y);
-          vec3 sky=vec3(side*(1.26+2.46*position.y),12.79+.49*position.z,-13.61);
+          vec3 sky=vec3(side*(1.26+2.46*position.y),12.79+.49*position.z,-31.4);
           p=mix(origin,sky,age);
           p.x+=.73*sin(age*8.+u*19.)*sin(age*3.141593);
           p.y+=.59*sin(age*3.141593);
@@ -473,14 +473,14 @@ function waltz(compact:boolean,material:THREE.ShaderMaterial) {
   }
   const mesh=g.finish('共舞 · 花影和流萤',material);
   // Includes the full path to the constellations after vertex animation.
-  mesh.geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,6,-6),12.8);
+  mesh.geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,8,-28),18);
   return mesh;
 }
 
 function coronation(compact:boolean,material:THREE.ShaderMaterial) {
   // Leave the lower centre open for hair, lifted hands and the prince's
   // circlet. The outer filaments descend beside the couple, never across them.
-  const g=new Strokes(compact?1436:2000,-21.21,3.2);
+  const g=new Strokes(compact?1436:2000,2.95,3.2);
   const n=compact?7:11;
   for(const s of [-1,1]){
     const flash=s<0?frost:peach;
@@ -550,7 +550,7 @@ export class PinkZodiac {
       ...options,vertexShader:celebrationVertex,
       uniforms:{moment:uniforms.moment,duet:{value:this.duet}},
     });
-    const markers=new Strokes(536,-24,5.5),body=new Strokes(compact?2304:3456),light=new Strokes(compact?4384:6112);
+    const markers=new Strokes(536,-38.5,5.5),body=new Strokes(compact?2304:3456),light=new Strokes(compact?4384:6112);
     seed(markers,moonSeed);
     seed(markers,starSeed);
     swan(body,light,west,compact);

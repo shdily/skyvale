@@ -92,13 +92,19 @@ function finishGeometry(g:THREE.BufferGeometry,p:Float32Array,idx:number[]){
 /** Indexed strips share their longitudinal edges. A new strip at each
  * moulding keeps its sharp bevel, rather than smoothing over the gilt lip. */
 class Inlay {
-  // Build directly into the final float layout. The largest section has
-  // fewer than 11,000 vertices and both detail settings share these helpers.
-  private readonly xyz=new Float32Array(12000*3);
-  private readonly pigment=new Float32Array(12000*3);
-  private readonly types=new Uint8Array(12000);
+  // Build directly into the final float layout. Capacity defaults to 12,000
+  // vertices and scales up for the grand processional carpet.
+  private readonly xyz:Float32Array;
+  private readonly pigment:Float32Array;
+  private readonly types:Uint8Array;
   private count=0;
   private indices:number[]=[];
+
+  constructor(capacity=12000){
+    this.xyz=new Float32Array(capacity*3);
+    this.pigment=new Float32Array(capacity*3);
+    this.types=new Uint8Array(capacity);
+  }
 
   vertex(q:P,c:number,l=1){
     let tint=swatches.get(c);
@@ -201,11 +207,17 @@ class Inlay {
   }
 }
 
+// Shift the grand royal throne sanctuary into the geometric heart of the 90m palace
+// (twin thrones at z = -1.29, front steps at z = +2.78, rear marble apron at z = -4.31).
+export const THRONE_CENTER_SHIFT=25;
+export const THRONE_CHAIR_X=-1.47;
+export const THRONE_CHAIR_Z=-26.29+THRONE_CENTER_SHIFT; // -1.29m (exact palace center!)
+
 const front=(step:number,x:number)=>-22.22-.51*step-.22*pow(x/4.65,2)-.16*pow(x/4.65,8);
 const deck=.96;
 
-// Broad bowed steps with cut marble nosings and a rolled carpet. The
-// runner turns over each riser and has matching braid along both edges.
+// Broad bowed steps with cut marble nosings, a sculpted 360-degree rear marble
+// apron for the central sanctuary island, and a wider royal velvet runner.
 function dais(b:Inlay,compact:boolean) {
   for(let s=0;s<4;s++){
     const w=4.76-.212*s, y=.01+(s+1)*.2375, z=(x:number)=>front(s,x);
@@ -229,8 +241,8 @@ function dais(b:Inlay,compact:boolean) {
         return [x,low+v*(h-low),z(x)+(c===gold?.009:0)];
       },(_,v)=>.65+.36*v);
     }
-    for(const [x0,x1,c] of [[-1.48,1.48,garnet],[-1.465,-1.395,gold],[1.395,1.465,gold],
-      [-1.32,-1.302,foil],[1.302,1.32,foil]]){
+    for(const [x0,x1,c] of [[-1.88,1.88,garnet],[-1.86,-1.76,gold],[1.76,1.86,gold],
+      [-1.68,-1.655,foil],[1.655,1.68,foil]]){
       const off=c===garnet?.012:.019,n=c===garnet?10:1;
       b.sheet(n,1,c,(u,v)=>{
         const x=x0+u*(x1-x0);
@@ -241,17 +253,31 @@ function dais(b:Inlay,compact:boolean) {
         return [x,y+off-.2375*v,z(x)+off];
       },(_,v)=>1-.35*v);
     }
-    for(let i=-4;i<=4;i++){
-      const x=i*.281;
+    for(let i=-5;i<=5;i++){
+      const x=i*.295;
       b.stud(x,y-.105,z(x)+.018,.048,.069,i%2?gold:foil);
     }
+  }
+  // Finish the freestanding rear marble & gilt apron at z = -29.31 (world -4.31)
+  // so walking 360° around the central throne island reveals carved royal masonry.
+  const rearW=4.76-.212*3+.76;
+  let rh=.01;
+  for(const [band,c] of [[.12,dusk],[.46,blush],[.58,copper],[.72,ivory],[.84,gold],[.95,pearl]]){
+    const low=rh;
+    rh=.01+band;
+    b.sheet(compact?10:16,1,c,(u,v)=>[(2*u-1)*rearW,low+v*(rh-low),-29.31-(c===gold?.014:0)],
+      (_,v)=>.68+.32*v);
+  }
+  // Gold diamond medallions along the rear marble face.
+  for(let i=-4;i<=4;i++){
+    b.stud(i*1.05,.52,-29.33,.095,.14,i%2?foil:gold);
   }
   let state=5304;
   const rand=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
   for(let i=0;i<(compact?62:114);i++){
     const s=i%4,x=(i%2?1:-1)*(.2+rand()*3.52);
     const z=front(s,x)-.103-rand()*(s===3?1.28:.307);
-    const h=.01+(s+1)*.2375+(abs(x)<1.54?.024:.004);
+    const h=.01+(s+1)*.2375+(abs(x)<1.92?.024:.004);
     const a=rand()*tau,r=.032+rand()*.046;
     const col=[wine,berry,silk,garnet,blush][i%5];
     const centre:P=[x,h,z];
@@ -259,6 +285,82 @@ function dais(b:Inlay,compact:boolean) {
       const point=(t:number):P=>[x+r*(cos(a)*.61*sin(t)+sin(a)*cos(t)),h+.004+.019*sin(t)**2,
         z+r*(sin(a)*.61*sin(t)-cos(a)*cos(t))];
       b.tri(centre,point(j*tau/5),point((j+1)*tau/5),col,.84+.22*cos(j));
+    }
+  }
+}
+
+// Grand 41.3-metre processional crimson-velvet & gold-brocade red carpet
+// running unbroken from the gilded entrance doors straight up to the central
+// throne steps, plus the matching north court runner behind the throne.
+function carpet(b:Inlay,compact:boolean){
+  const strip=(z0:number,z1:number,halfW:number,segs:number)=>{
+    const y=.022,edgeY=.011;
+    // Soft plush bevelled wine-velvet outer edges.
+    for(const s of [-1,1]){
+      b.sheet(1,segs,wine,(u,v)=>{
+        const x=s*(halfW+.24*(1-u));
+        return [x,edgeY+(y-edgeY)*u,z0+(z1-z0)*v];
+      },u=>.68+.32*u);
+    }
+    // Wide royal crimson garnet velvet damask runner + double gold brocade borders.
+    const bands:[number,number,number,number][]=[
+      [-halfW,halfW,garnet,0],
+      [-halfW+.03,-halfW+.18,gold,.005],
+      [halfW-.18,halfW-.03,gold,.005],
+      [-halfW+.25,-halfW+.30,foil,.007],
+      [halfW-.30,halfW-.25,foil,.007],
+      [-halfW+.46,-halfW+.50,brass,.006],
+      [halfW-.50,halfW-.46,brass,.006],
+    ];
+    for(const [x0,x1,col,lift] of bands){
+      b.sheet(col===garnet?6:1,segs,col,(u,v)=>[x0+(x1-x0)*u,y+lift,z0+(z1-z0)*v]);
+    }
+    // End transverse gold fringe hem at both ends of the runner.
+    for(const zEnd of [z0,z1]){
+      const dir=zEnd===z0?1:-1;
+      b.sheet(6,1,gold,(u,v)=>[-halfW+2*halfW*u,y+.006,zEnd+dir*.14*v]);
+      b.sheet(6,1,foil,(u,v)=>[-halfW+2*halfW*u,y+.007,zEnd+dir*(.20+.05*v)]);
+    }
+    // Repeating gold diamond embroidery studs along both carpet borders.
+    const step=compact?2.4:1.6;
+    const count=Math.floor(abs(z1-z0)/step);
+    for(let i=1;i<count;i++){
+      const z=z0+(z1-z0)*(i/count);
+      for(const s of [-1,1]){
+        b.stud(s*(halfW-.375),y+.012,z,.062,.014,i%2?foil:gold);
+      }
+      if(i%3===0){
+        b.stud(0,y+.010,z,.095,.012,gold);
+      }
+    }
+  };
+  // Local coordinates (before THRONE_CENTER_SHIFT = +25):
+  // South grand carpet: world z = +2.72 .. +44.0 => local z = -22.28 .. +19.0 (41.3m unbroken!)
+  strip(-22.28,19.0,1.98,compact?28:46);
+  // North royal runner from behind the central throne dais (world -4.35 -> -16.8) to dance mosaic
+  // and from the north side of the dance mosaic (world -33.2 -> -43.8) to the north rose apse.
+  strip(-41.8,-29.35,1.52,compact?10:16);
+  strip(-68.8,-58.2,1.52,compact?8:14);
+
+  // Scatter delicate crimson, rose, and blush silk petals along the full 41m carpet.
+  let state=9187;
+  const rand=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
+  const petals=compact?140:260;
+  for(let i=0;i<petals;i++){
+    const north=i>=petals*.82;
+    const z=north?(-41.4+rand()*11.6):(-21.9+rand()*40.4);
+    const side=i%2?1:-1;
+    // Concentrate petals gracefully near the gold borders with some drifting across center.
+    const band=rand()<.72?(1.12+rand()*.88):(rand()*1.12);
+    const x=side*band*(north?.78:1);
+    const h=.031+rand()*.005;
+    const a=rand()*tau,r=.045+rand()*.062;
+    const col=[wine,berry,silk,garnet,blush,ivory][i%6];
+    const c:P=[x,h,z];
+    for(let j=0;j<5;j++){
+      const pt=(t:number):P=>[x+r*(cos(a)*.65*sin(t)+sin(a)*cos(t)),h+.004+.014*sin(t)**2,
+        z+r*(sin(a)*.65*sin(t)-cos(a)*cos(t))];
+      b.tri(c,pt(j*tau/5),pt((j+1)*tau/5),col,.86+.18*cos(j));
     }
   }
 }
@@ -326,16 +428,17 @@ function curtains(b:Inlay,side:number,compact:boolean) {
 function chair(b:Inlay,side:number,compact:boolean){
   const x=side*1.47,z=-26.29, colour=side<0?garnet:berry, stone=side<0?sapphire:amethyst;
   const n=compact?12:20;
-  // Pillow-top seat, a gilded rail and a matching, lower footstool.
-  b.turn(x,z,n,[[1.47,.85,enamel],[1.51,1,copper],[1.56,1.01,gold],[1.68,.983,wine],
-    [1.708,1.03,foil],[1.76,.97,brass],[1.82,.96,colour],[1.856,.968,gold],
-    [1.956,.89,colour],[2.01,.72,colour],[2.024,0,colour]],.83,.42);
-  b.turn(x,-24.88,n,[[.965,.63,dusk],[1.023,.697,brass],[1.097,.628,gold],
-    [1.21,.69,wine],[1.235,.694,foil],[1.276,.625,colour],[1.291,0,colour]],.56,.47);
+  // Pillow-top seat tuned for natural adult royal seating (seat top y=2.024, depth=0.69),
+  // a gilded rail, and an ergonomic velvet footstool (top y=1.40 at z+0.84) supporting boots cleanly.
+  b.turn(x,z,n,[[1.47,.77,enamel],[1.51,.90,copper],[1.56,.91,gold],[1.68,.88,wine],
+    [1.708,.93,foil],[1.76,.87,brass],[1.82,.86,colour],[1.856,.87,gold],
+    [1.956,.80,colour],[2.01,.65,colour],[2.024,0,colour]],.72,.42);
+  b.turn(x,z+.84,n,[[.965,.60,dusk],[1.04,.67,brass],[1.14,.62,gold],
+    [1.27,.68,wine],[1.32,.69,foil],[1.375,.62,colour],[1.40,0,colour]],.54,.46);
   const crown=(u:number)=>4.06-.47*u*u+(side<0?.24*(1-abs(u)):.15*cos(PI*2*u));
   const panel=(u:number,v:number,depth=0):P=>{
-    const h=crown(u),r=.78+.133*sin(PI*v);
-    return [x+u*r,1.68+v*(h-1.68),z-.637+.125*u*u+.063*sin(PI*v)+depth];
+    const h=crown(u),r=.70+.115*sin(PI*v);
+    return [x+u*r,1.68+v*(h-1.68),z-.53+.11*u*u+.055*sin(PI*v)+depth];
   };
   // Diamond buttoning has actual dimples. Seams recede into the padding
   // under each tiny stud and the perimeter rolls into the carved frame.
@@ -350,28 +453,28 @@ function chair(b:Inlay,side:number,compact:boolean){
     b.stud(...p,.034,.037,foil);
   }
   for(const d of [-1,1]){
-    const a=x+d*.922;
+    const a=x+d*.825;
     // Forward balusters carry the arm rail. The slender rear posts
     // terminate in two faceted drops, above the top edge of the velvet.
-    b.turn(a,z+.578,compact?8:10,[[deck,.172,dusk],[1.03,.198,brass],[1.076,.184,foil],
-      [1.195,.104,copper],[1.34,.127,ivory],[1.448,.076,brass],[1.57,.132,gold],[1.95,.089,ivory],
-      [2.064,.148,gold],[2.17,.097,copper],[2.24,.134,gold],[2.37,.104,brass],[2.43,0,foil]]);
-    b.turn(a,z-.53,8,[[deck,.16,dusk],[1.17,.089,gold],[1.6,.107,copper],[3.55,.106,brass],
-      [3.64,.156,gold],[3.691,.126,foil],[3.846,.042,copper],[3.908,.125,stone],[4.113,0,sky]]);
-    b.stone(a,2.243,z+.709,.087,.123,stone);
-    b.cord(8,.114,colour,t=>[a,2.295+.2*t+.22*t*t-.077*sin(tau*t),z+.57-1.09*t],8);
-    b.cord(10,.047,gold,t=>[a+.079*d,2.246+.2*t+.22*t*t-.077*sin(tau*t),z+.59-1.09*t]);
-    b.cord(12,.115,brass,t=>panel(d,t,.035),6);
-    b.cord(12,.031,foil,t=>panel(d*.883,t,.153));
-    b.cord(16,.031,gold,t=>[x+d*(.75-.48*t+.094*sin(tau*t)),crown(d*(1-t))-.019+.32*sin(PI*t),z-.455]);
+    b.turn(a,z+.505,compact?8:10,[[deck,.162,dusk],[1.03,.188,brass],[1.076,.174,foil],
+      [1.195,.100,copper],[1.34,.122,ivory],[1.448,.074,brass],[1.57,.126,gold],[1.95,.086,ivory],
+      [2.064,.140,gold],[2.17,.094,copper],[2.24,.128,gold],[2.37,.100,brass],[2.43,0,foil]]);
+    b.turn(a,z-.455,8,[[deck,.155,dusk],[1.17,.086,gold],[1.6,.104,copper],[3.55,.102,brass],
+      [3.64,.150,gold],[3.691,.122,foil],[3.846,.042,copper],[3.908,.122,stone],[4.113,0,sky]]);
+    b.stone(a,2.243,z+.625,.084,.118,stone);
+    b.cord(8,.108,colour,t=>[a,2.295+.2*t+.22*t*t-.077*sin(tau*t),z+.50-.95*t],8);
+    b.cord(10,.044,gold,t=>[a+.074*d,2.246+.2*t+.22*t*t-.077*sin(tau*t),z+.52-.95*t]);
+    b.cord(12,.110,brass,t=>panel(d,t,.035),6);
+    b.cord(12,.030,foil,t=>panel(d*.883,t,.153));
+    b.cord(16,.030,gold,t=>[x+d*(.67-.43*t+.086*sin(tau*t)),crown(d*(1-t))-.019+.32*sin(PI*t),z-.365]);
   }
-  b.cord(n,.123,brass,t=>panel(2*t-1,1,.031),7);
-  b.cord(n,.038,foil,t=>panel(2*t-1,.943,.14));
-  b.stone(x,4.047,z-.413,.235,.313,stone,8);
-  rosette(b,x,4.386,z-.43,.247);
-  b.stone(x,1.627,z+.842,.138,.109,stone);
+  b.cord(n,.120,brass,t=>panel(2*t-1,1,.031),7);
+  b.cord(n,.036,foil,t=>panel(2*t-1,.943,.14));
+  b.stone(x,4.047,z-.33,.23,.305,stone,8);
+  rosette(b,x,4.386,z-.345,.242);
+  b.stone(x,1.627,z+.652,.132,.104,stone);
   for(const d of [-1,1]){
-    b.cord(11,.022,gold,t=>[x+d*(.157+.543*t),1.617+.046*sin(tau*t),z+.855-.074*t*t],4);
+    b.cord(11,.021,gold,t=>[x+d*(.145+.48*t),1.617+.046*sin(tau*t),z+.664-.064*t*t],4);
   }
 }
 
@@ -499,19 +602,23 @@ function halos(lights:P[]){
 export function createPinkThrone(compact:boolean):THREE.Group{
   const hall=new THREE.Group();
   hall.name='蔷薇双冠 · 御座';
-  const m=finish(),back=new Inlay(),seats=new Inlay(),floor=new Inlay(),lights:P[]=[];
+  hall.position.z=THRONE_CENTER_SHIFT;
+  const m=finish(),back=new Inlay(13500),seats=new Inlay(13500),floor=new Inlay(16000),runner=new Inlay(18000),lights:P[]=[];
   gallery(back,compact);
   dais(floor,compact);
+  carpet(runner,compact);
   for(const side of [-1,1]){
     chair(seats,side,compact);
     coronet(seats,side,compact);
     lamp(floor,lights,side*3.38,deck,-24.68,true);
-    lamp(floor,lights,side*2.57,.485,-23.06,false);
-    lamp(floor,lights,side*2.147,.2475,-22.548,false);
+    lamp(floor,lights,side*3.85,deck,-28.65,true);
+    lamp(floor,lights,side*2.65,.485,-23.06,false);
+    lamp(floor,lights,side*2.25,.2475,-22.548,false);
   }
   back.finish(hall,'垂幔与悬花',m);
   seats.finish(hall,'宝石双冠与王座',m);
   floor.finish(hall,'珐琅烛台与锦毯',m);
+  runner.finish(hall,'星殿长阶 · 御道红毯',m);
   hall.add(halos(lights));
   return hall;
 }

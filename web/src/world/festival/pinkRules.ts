@@ -51,12 +51,12 @@ export const sites=[...shops,
   {x:41.2,z:-7,name:'旋转木马'},
   {x:46,z:29,name:'月牙秋千'},
   {x:0,z:-24.5,name:'星穹舞厅'},
-  // The inner court has a separate coordinate space and is never a map warp.
-  {x:0,z:21,name:'花市金门'},
-  {x:0,z:0,name:'星穹共舞'},
-  {x:0,z:-20,name:'双星王座'},
-  {x:-13.6,z:-24,name:'西廊望月'},
-  {x:13.6,z:-24,name:'东廊观星'},
+  // The inner court (58.8m x 90m) has a separate coordinate space and is never a map warp.
+  {x:0,z:41.5,name:'花市金门'},
+  {x:0,z:-25,name:'星穹共舞'},
+  {x:0,z:3.6,name:'双星王座'},
+  {x:-21.2,z:-38.5,name:'西廊望月'},
+  {x:21.2,z:-38.5,name:'东廊观星'},
 ];
 export const DRUM=8, DANCE=9, PRINCE=10, FOUNTAIN=11, GATE=12;
 export const CANAL=13, POST=14, CAROUSEL=15, MOON=16, PALACE=17;
@@ -124,7 +124,7 @@ export function nearestSite(x:number,z:number,hall=false) {
   let which=-1,best=Infinity;
   for(let i=hall?HALL_GATE:0;i<(hall?sites.length:HALL_GATE);i++) {
     const a=sites[i],d=(a.x-x)**2+(a.z-z)**2;
-    const reach=i===FOUNTAIN?6.4:i===GATE?3.6:i===PRINCE?5.8:i===PALACE?2.8:i===BALL?6:4.4;
+    const reach=i===FOUNTAIN?6.4:i===GATE?3.6:i===PRINCE?5.8:i===PALACE?2.8:i===BALL?6.5:i===THRONE?5.4:4.4;
     if(d<best && d<=reach*reach+1e-10){which=i;best=d;}
   }
   return which;

@@ -242,7 +242,7 @@ for (let stamps = 0; stamps <= 255; stamps++) {
 assert.deepEqual([...goals].sort((a,b) => a - b), [...shops.keys(), DRUM, PRINCE, FOUNTAIN]);
 
 const radius = i => i === FOUNTAIN ? 6.4 : i === PRINCE ? 5.8 : i === GATE ? 3.6 :
-  i === PALACE ? 2.8 : i === BALL ? 6 : 4.4;
+  i === PALACE ? 2.8 : i === BALL ? 6.5 : i === THRONE ? 5.4 : 4.4;
 function expectedAt(x, z, hall) {
   const within = [];
   for (const [i, site] of sites.entries()) {
@@ -273,13 +273,69 @@ for (const invalid of [NaN, Infinity, -Infinity]) {
   assert.equal(nearestSite(0, invalid, true), -1);
   assert.equal(nearestSite(invalid, 0, true), -1);
 }
-// These pairs deliberately share floor coordinates across the two rooms.
+// Outdoor vs expanded interior (58.8m x 90m) site separation.
 assert.equal(nearestSite(0, 0), FOUNTAIN);
-assert.equal(nearestSite(0, 0, true), BALL);
+assert.equal(nearestSite(0, 0, true), THRONE);
+assert.equal(nearestSite(0, 3.6, true), THRONE);
+assert.equal(nearestSite(0, -25, true), BALL);
+assert.equal(nearestSite(0, 41.5, true), HALL_GATE);
+assert.equal(nearestSite(-21.2, -38.5, true), WEST);
+assert.equal(nearestSite(21.2, -38.5, true), EAST);
 assert.equal(nearestSite(0, -20), PRINCE);
-assert.equal(nearestSite(0, -20, true), THRONE);
 assert.equal(nearestSite(.7, -21.94), PRINCE);
 assert.equal(nearestSite(.7, -21.96), PALACE);
+
+// Flood-fill the expanded interior palace (58.8m x 90m) from entrance (0, 36.5)
+// to prove the central throne steps, north dance floor, and both elevated balconies are reachable.
+const { pinkHallTravel } = load('pinkHallTravel', {});
+{
+  const hb = pinkHallTravel.bounds, hex = pinkHallTravel.exclusions, hp = 0.5, hc = 0.45 + hp / 2;
+  const hw = 1 + Math.floor((hb.maxX - hb.minX) / hp);
+  const hr = 1 + Math.floor((hb.maxZ - hb.minZ) / hp);
+  const hWalk = (x, z) => {
+    if (x < hb.minX + hc || x > hb.maxX - hc || z < hb.minZ + hc || z > hb.maxZ - hc) return false;
+    const h = pinkHallTravel.heightAt(x, z);
+    if (!Number.isFinite(h)) return false;
+    for (const o of hex) {
+      if (o.top !== undefined && h >= o.top) continue;
+      const dx = Math.abs(x - o.x), dz = Math.abs(z - o.z);
+      if (o.footing ? dx <= o.footing.halfX + hc && dz <= o.footing.halfZ + hc
+        : dx * dx + dz * dz <= (o.radius + hc) ** 2) return false;
+    }
+    return true;
+  };
+  const hSeen = new Uint8Array(hw * hr), hQ = new Uint32Array(hSeen.length);
+  const hIdx = (x, z) => Math.round((z - hb.minZ) / hp) * hw + Math.round((x - hb.minX) / hp);
+  assert(hWalk(0, 36.5), 'Palace entrance spawn must be walkable');
+  let hHead = 0, hTail = 0;
+  hQ[hTail++] = hIdx(0, 36.5);
+  hSeen[hQ[0]] = 1;
+  const hHits = new Map(interior.map(id => [id, 0]));
+  let daisReached = 0;
+  while (hHead < hTail) {
+    const id = hQ[hHead++];
+    const x = hb.minX + (id % hw) * hp, z = hb.minZ + Math.floor(id / hw) * hp;
+    const curY = pinkHallTravel.heightAt(x, z);
+    if (Math.abs(x) <= 3.5 && z >= 0.4 && z <= 1.5 && curY >= 0.9) daisReached++;
+    const hit = nearestSite(x, z, true);
+    if (hit >= HALL_GATE) hHits.set(hit, (hHits.get(hit) || 0) + 1);
+    for (const [dx, dz] of [[-hp, 0], [hp, 0], [0, -hp], [0, hp]]) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < hb.minX || nx > hb.maxX || nz < hb.minZ || nz > hb.maxZ) continue;
+      const nid = hIdx(nx, nz);
+      if (hSeen[nid]) continue;
+      if (Math.abs(pinkHallTravel.heightAt(nx, nz) - curY) > 0.65) continue;
+      if (!hWalk(nx, nz)) continue;
+      hSeen[nid] = 1;
+      hQ[hTail++] = nid;
+    }
+  }
+  for (const id of interior) {
+    assert((hHits.get(id) || 0) >= 4, 'Unreachable palace interior site ' + sites[id].name);
+  }
+  assert(daisReached >= 4, 'Central throne dais front platform must be walkable');
+  report.hallSamples = hTail;
+}
 // All eight flower stalls are spread across the full castle grounds
 // (forecourt, side gardens, inner plaza, and palace corners) rather than clustered.
 for (let i = 0; i < shops.length; i++) {

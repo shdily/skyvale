@@ -51,17 +51,17 @@ export class PinkSight {
         this.place(36.8+d*.3,2.6,-4.8,48,3.66,-7,60);
       case POST:return c?this.place(32.25,2.24,17.41,39.1,1.95,14,46):
         this.place(29.2,3.64,14.3,50,7.2,14,58);
-      case HALL_GATE:return c?this.place(8.08,1.72,17.16,0,4.77,23.2,57):
-        this.place(0,2,22.64,0,8.42,0,78);
-      case THRONE:return c?this.place(.02,1.50,tall?-12.2:-14.55,.02,1.56,-20,46):
-        this.place(1.04-d*2,2.54,-10,0,4.61,-25.1,55);
+      case HALL_GATE:return c?this.place(9.5,2.0,35.5,0,5.2,44.0,57):
+        this.place(0,3.2,41.0,0,4.6,-4.0,74);
+      case THRONE:return c?this.place(.02,1.50,tall?12.0:9.65,.02,1.56,4.2,46):
+        this.place(1.2-d*2.4,2.95,14.8,0,4.2,-1.4,56);
       case WEST:case EAST:{
         const s=i===WEST?-1:1;
-        return c&&stars?this.place(s*13.6,6.23,-24,0,15.65,-13.7,42):
-          this.place(s*16.93,7.19,-25.7,0,7,0,64);
+        return c&&stars?this.place(s*21.2,6.23,-38.5,0,17.5,-31.5,42):
+          this.place(s*24.5,7.6,-40.5,0,6.2,-14.0,64);
       }
-      case BALL:return c&&stars?this.place(0,1.95,6.2,0,15.65,-13.7,35):
-        this.place(1.6,2.17,9.4,0,5.7,-10,tall?67:58);
+      case BALL:return c&&stars?this.place(0,1.95,-18.8,0,17.5,-31.5,35):
+        this.place(2.2,2.4,-14.5,0,5.8,-32.0,tall?67:58);
       default:return 0;
     }
   }

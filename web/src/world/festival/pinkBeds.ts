@@ -35,6 +35,7 @@ class Garden {
   private stroke(n:number,rows:number,path:Path,ink:number[],size=.74,y=this.y){
     const m=this.bed, phase=this.patch++*2.431;
     const from=m.p.length/3;
+    const plants:[number,number,number,number][]=[];
     for(let i=0;i<=n;i++){
       const t=i/n;
       for(let j=0;j<=rows;j++){
@@ -53,9 +54,10 @@ class Garden {
         const w=v+(.64+.72*this.random())/rows;
         const [px,pz]=path(q,w);
         const type=this.random()<.12?ink[(i+j)%ink.length]:k;
-        this.plant(type,px,y+.012,pz,size*(1-.17*w*w));
+        plants.push([type,px,pz,size*(1-.17*w*w)]);
       }
     }
+    for(const [type,px,pz,s] of plants)this.plant(type,px,y+.012,pz,s);
   }
   private ring(x:number,z:number,r:number,half:number,rows:number,ink:number[],
     size=.74,begin=0,end=tau,y=this.y){
@@ -215,25 +217,97 @@ class Garden {
     this.trail(129,(t,v)=>[41.9+sin(t*6.29)+v*.94,2+25.4*t]);
   }
   *hall(){
+    const colZ=[-35,-21.6667,-8.3333,5,18.3333,31.6667];
+    // 1. Lush multi-row royal floral borders flanking BOTH sides of the entire 41-metre south red carpet!
     for(const s of sides){
-      for(const z of [16,8,0,-8,-16]){
-        this.ring(11*s,z,2.09,.31,3,z%16===0?scarlet:lilac,.51);
-        this.ring(11*s,z,2.5,.17,1,dawn,.38,s>0?.37:PI+.37,s>0?PI-.37:tau-.37);
+      this.stroke(96,4,(t,v)=>{
+        const z=3.8+t*39.6;
+        const scallop=.38*sin(t*PI*10);
+        return [s*(3.45+scallop+v*(.98+.22*sin(t*PI*10))),z];
+      },s>0?scarlet:dusk,.72);
+      yield;
+      // Inner ribbon of delicate dawn/blush blooms & gold petal inlays edging the carpet.
+      this.stroke(72,2,(t,v)=>[s*(2.48+.24*v+.12*sin(t*PI*16)),3.9+t*39.3],dawn,.46);
+      this.trail(240,(t,v)=>[s*(2.32+.65*sin(t*14)+v*.68),3.4+t*40.2],1.06);
+      for(let i=0;i<11;i++)this.inlay(s*(4.95+.35*sin(i*1.3)),5.2+i*3.75,.42,i*.41);
+      yield;
+    }
+    // 2. Central Royal Throne Sanctuary floral sea wrapping both flanks and the curved back of the dais!
+    for(const s of sides){
+      this.stroke(26,4,(t,v)=>{
+        const z=-5.4+t*8.4;
+        const bulge=.45*sin(PI*t);
+        return [s*(6.45+bulge+v*1.18),z];
+      },s>0?dawn:scarlet,.76);
+      this.ring(s*5.9,3.1,1.15,.52,3,s>0?scarlet:lilac,.64);
+      this.inlay(s*3.4,3.85,.48,s*.35);
+      yield;
+    }
+    // Overflowing rose & peony bower behind the freestanding central throne dais (z = -4.8 .. -7.2).
+    this.stroke(34,4,(t,v)=>{
+      const u=2*t-1;
+      const x=u*6.9;
+      const curve=-5.55-1.05*(1-u*u);
+      return [x,curve+v*.98];
+    },dusk,.78);
+    this.trail(120,(t,v)=>{
+      const u=2*t-1;
+      return [u*7.4,-5.4-1.2*(1-u*u)+v*1.2];
+    },1.05);
+    yield;
+    // 3. North royal carpet borders connecting the central throne to the North Dance Floor & North Apse.
+    for(const s of sides){
+      this.stroke(24,3,(t,v)=>[s*(2.82+.72*v+.22*sin(t*PI*4)),-7.5-t*8.9],s>0?lilac:dawn,.66);
+      this.stroke(24,3,(t,v)=>[s*(2.82+.72*v+.22*sin(t*PI*4)),-33.6-t*9.8],s>0?scarlet:lilac,.66);
+      this.trail(130,(t,v)=>[s*(2.05+v*.58+.35*sin(t*9)),-7.4-t*9.2]);
+      this.trail(130,(t,v)=>[s*(2.05+v*.58+.35*sin(t*9)),-33.6-t*9.8]);
+      yield;
+    }
+    // 4. All 12 grand colonnade pillars (x = ±15.4) ringed in double blooming flower beds + bay parterres.
+    for(const s of sides){
+      for(let idx=0;idx<colZ.length;idx++){
+        const z=colZ[idx];
+        this.ring(15.4*s,z,2.28,.44,3,idx%2===0?scarlet:lilac,.62);
+        this.ring(15.4*s,z,2.85,.24,2,dawn,.46,s>0?.22:PI+.22,s>0?PI-.22:tau-.22);
+        if(idx<colZ.length-1){
+          // Lush sculpted rose parterres in the nave & side aisles between pillars (leaving wide walkways).
+          const mid=(z+colZ[idx+1])*.5;
+          this.stroke(16,3,(t,v)=>[s*(9.8+1.45*sin(PI*t)+v*1.05),mid+(t-.5)*6.2],
+            idx%2===0?dusk:dawn,.70);
+          if(mid>-16){
+            this.ring(s*21.8,mid,1.85,.65,3,idx%2===0?scarlet:lilac,.66);
+          }
+          this.inlay(s*11.8,mid,.44,idx*.6);
+        }
         yield;
       }
-      for(const d of sides){
-        this.trail(162,(t,v)=>[s*(2.21+.48*sin(t*6.5)+v*.45),d*(9.24+t*11.78)]);
-        for(let i=0;i<6;i++)this.inlay(s*(2.2+.5*sin(i)),d*(9.64+2*i),.32,i*.39);
-      }
+    }
+    // 5. Conservatory flower gardens lining the West/East stained-glass walls, South/North walls & balconies!
+    for(const s of sides){
+      // Ground floor side-aisle stained-glass wall flowerbeds (z = -20.5 .. +42.5, clear of North stairs).
+      this.stroke(86,4,(t,v)=>[s*(27.05+v*1.45+.32*sin(t*PI*12)),-20.5+t*63.0],
+        s>0?lilac:scarlet,.78);
+      yield;
+      // Grand South entrance & North apse wall flowerbeds framing the stained-glass end walls.
+      this.stroke(38,4,(t,v)=>[s*(6.4+t*19.4),42.65+v*1.25+.28*sin(t*PI*6)],dawn,.74);
+      this.stroke(24,4,(t,v)=>[s*(5.2+t*12.2),-42.75+v*1.22+.24*sin(t*PI*4)],dusk,.72);
+      // Raised balcony flower borders (y = 4.51) blooming along the outer stained-glass windows!
+      this.stroke(24,2,(t,v)=>[s*(27.95+v*.68),-44.0+t*10.8],s>0?dawn:lilac,.54,4.51);
+      yield;
+    }
+    // 6. Grand Starlight Rose Dance Floor wreath at z = -25 (with 4 cardinal walkways left wide open).
+    for(let q=0;q<4;q++){
+      const base=q*PI*.5+.26;
+      this.ring(0,-25,8.75,.68,3,q%2===0?scarlet:lilac,.64,base,base+PI*.5-.52);
       yield;
     }
     for(let i=0;i<12;i++){
       const a=i*tau/12;
-      this.trail(38,(t,v)=>{
-        const b=a+t*tau/12,r=8.23+.27*sin(t*PI)+.159*v;
-        return [sin(b)*r,cos(b)*r];
-      },.93);
-      this.inlay(sin(a)*8.24,cos(a)*8.24,.318,a);
+      this.trail(44,(t,v)=>{
+        const b=a+t*tau/12,r=8.25+.28*sin(t*PI)+.18*v;
+        return [sin(b)*r,-25+cos(b)*r];
+      },.95);
+      this.inlay(sin(a)*8.25,-25+cos(a)*8.25,.35,a);
     }
     yield;
   }
@@ -323,7 +397,7 @@ export class PinkBeds {
         };
         // Include the stems raised on the cherry planters and full wind
         // deflection. No repeated full vertex walk on the loading frame.
-        const bounds=inside?new THREE.Box3(new THREE.Vector3(-15,-.1,-22),new THREE.Vector3(15,1,22)):
+        const bounds=inside?new THREE.Box3(new THREE.Vector3(-30,-.1,-46),new THREE.Vector3(30,6,46)):
           new THREE.Box3(new THREE.Vector3(-60,-.1,-27),new THREE.Vector3(60,2,98));
         add('绯金彩边 · 花瓣路',garden.floor.geometry(bounds.clone()),beds.inlay);
         yield;

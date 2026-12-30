@@ -252,8 +252,9 @@ class AdultPose {
     }
   }
 
-  // Two-bone leg IK in normalized prince space. Keeps legs straight, slim and naturally close.
-  solveLeg(tIdx: number, kIdx: number, aIdx: number, dx: number, dy: number, dz: number) {
+  // Two-bone leg IK in normalized prince space. Keeps legs straight, slim and naturally close,
+  // or bends smoothly to a dignified seated royal posture when seatedSplay > 0.
+  solveLeg(tIdx: number, kIdx: number, aIdx: number, dx: number, dy: number, dz: number, seatedSplay = 0) {
     const hip = this.pos[tIdx];
     const target = this.vA.copy(this.rest[aIdx]);
     target.x += dx; target.y += dy; target.z += dz;
@@ -262,7 +263,7 @@ class AdultPose {
     const d = clamp(axis.length(), Math.abs(a - b) + 0.0002, a + b - 0.0002);
     axis.normalize();
     const side = Math.sign(this.rest[tIdx].x);
-    const pole = this.vC.set(side * 0.05, 0, 1);
+    const pole = this.vC.set(side * (0.05 + seatedSplay), seatedSplay > 0 ? 0.32 : 0, 1);
     pole.addScaledVector(axis, -pole.dot(axis)).normalize();
     const along = (d * d + a * a - b * b) / (2 * d);
     const bend = Math.sqrt(Math.max(0, a * a - along * along));
@@ -278,8 +279,9 @@ class AdultPose {
     const curShin = this.vE.subVectors(anklePos, kneePos).normalize();
     this.rot[kIdx].setFromUnitVectors(restShin, curShin);
 
-    // Keep boot sole level with ground, subtly tracking foot yaw.
-    this.rot[aIdx].identity();
+    // Keep boot sole level with ground / footstool, subtly opening toes when seated.
+    if (seatedSplay > 0) this.rot[aIdx].setFromEuler(this.eul.set(0.06, side * 0.14, 0, 'YXZ'));
+    else this.rot[aIdx].identity();
   }
 
   // Two-bone arm IK in normalized prince space (target already in normalized local coords).
@@ -477,13 +479,13 @@ export class PinkPrince {
   }
 
   update(dt: number, reduced: boolean, phase: number, crowned: boolean, watching = false,
-    portraitHand?: THREE.Vector3, portraitLink = 0) {
+    portraitHand?: THREE.Vector3, portraitLink = 0, seated = false) {
     if (this.closed) return;
     const step = Number.isFinite(dt) ? clamp(dt, 0, .12) : 0;
     this.time += step;
     const p = phase < 0 ? Number(crowned) : clamp(phase, 0, 1);
     const wearing = crowned || p >= .75;
-    this.watch = clamp(this.watch + (watching && crowned ? step : -step) / 1.4, 0, 1);
+    this.watch = seated ? 0 : clamp(this.watch + (watching && crowned ? step : -step) / 1.4, 0, 1);
     const w = this.watch;
     const walk = (w < .14 ? w * w / .28 : w > .86 ? .86 - (1 - w) ** 2 / .28 : w - .07) / .86;
     this.group.updateWorldMatrix(true, false);
@@ -506,6 +508,45 @@ export class PinkPrince {
     }
     this.ceremony = phase >= 0;
     const h = this.height;
+
+    if (seated) {
+      // Regal seated pose directly on the central palace Sapphire Royal Throne:
+      // pelvis seated cleanly on y=2.024 velvet cushion, thighs horizontal, boots resting
+      // naturally on the y=1.40 velvet footstool, cape cleanly inside backrest, hands poised royally.
+      const motion = reduced ? 0 : 1;
+      const breath = motion * .006 * Math.sin(this.time * 2.05);
+      const gaze = motion * (.065 * Math.sin(this.time * .74));
+      const sway = motion * (.007 * Math.sin(this.time * 1.15));
+      this.origin.set(0, 2.13 - 0.525 * h, -21.2 + 0.05);
+      if (this.resident) this.resident.lids.visible = !reduced && this.time % 4.2 > 4.07;
+
+      this.pose.reset(0, -0.02 + breath, 0.04 + breath * 1.4, gaze, sway, gaze * 0.25, 0);
+      // Keep cape gently draped behind shoulders without piercing the tufted velvet backrest;
+      // coat tails drape neatly forward over thighs and velvet seat.
+      this.qScratch.setFromEuler(this.tilt.set(0.05, 0, 0, 'YXZ'));
+      this.pose.rot[P_CAPE].multiply(this.qScratch);
+      this.qScratch.setFromEuler(this.tilt.set(-0.30, 0, 0, 'YXZ'));
+      this.pose.rot[P_TAILS].multiply(this.qScratch);
+
+      // Horizontal seated thighs with boots resting squarely atop the velvet footstool.
+      this.pose.solveLeg(P_THIGH_L, P_KNEE_L, P_ANKLE_L, -0.024, 0.236, 0.286, 0.14);
+      this.pose.solveLeg(P_THIGH_R, P_KNEE_R, P_ANKLE_R, 0.024, 0.236, 0.286, 0.14);
+
+      this.syncHead(this.origin, 0);
+      circlet.visible = !!this.princeHair?.read(this.inverse);
+      if (circlet.visible && this.princeHair) this.princeHair.wear(circlet);
+
+      for (let j = 0; j < 2; j++) {
+        const side = j === 0 ? -1 : 1;
+        const gentle = motion * .005 * Math.sin(this.time * 1.5 + j * 1.2);
+        this.unit.set(side * (0.152 + 0.004 * j), 0.562 + breath * 0.6 + gentle, 0.175 + gentle);
+        this.pose.solveArm(j, this.unit, side * 0.22, 0.28);
+        hands[j].morphTargetInfluences![0] = 0.20;
+      }
+
+      this.regalia.applyPose(this.origin, 0, h, this.pose.pos, this.pose.rot, this.pose.glove);
+      return;
+    }
 
     const approach = smooth(p, .415, .665) * (1 - smooth(p, .825, .992));
     const lift = smooth(p, .18, .56), offer = smooth(p, .56, .7), lower = smooth(p, .67, .75);

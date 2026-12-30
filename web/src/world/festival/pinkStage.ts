@@ -20,7 +20,7 @@ import { PinkBeds } from './pinkBeds';
 import { createPinkGarlands } from './pinkGarlands';
 import { createPinkBallroom } from './pinkBallroom';
 import { createPinkGallery } from './pinkGallery';
-import { createPinkThrone } from './pinkThrone';
+import { createPinkThrone, THRONE_CHAIR_X, THRONE_CHAIR_Z } from './pinkThrone';
 import { PinkMosaic } from './pinkMosaic';
 import { PinkVoyage } from './pinkVoyage';
 import { PinkZodiac } from './pinkZodiac';
@@ -60,6 +60,8 @@ interface Court {
 }
 
 const smooth=(t:number)=>THREE.MathUtils.smoothstep(t,0,1);
+const BALL_Z=-25;
+const THRONE_PHOTO_Z=4.2;
 const overture:FireworkKind[]=['rose','star','peony','heart','saturn','butterfly','cascade','bunny','willow','crown','rainbow','promise'];
 const nextPaint=()=>new Promise<void>(done=>requestAnimationFrame(()=>done()));
 
@@ -449,9 +451,9 @@ export class PinkStage {
   changeHall(enter:boolean) {
     this.restoreCamera();
     const c=this.world.cruise;
-    if(enter)c.enterSanctuaryMode(pinkHallTravel,0,18,0);
+    if(enter)c.enterSanctuaryMode(pinkHallTravel,0,36.5,0);
     else c.enterSanctuaryMode(pinkTravel,1.73,-24,Math.PI);
-    c.setCameraView(enter?-.122:.13,enter?8.32:8);
+    c.setCameraView(enter?-.09:.13,enter?8.8:8);
     this.daytime=true;
     this.garden.visible=!enter;
     this.ballroom.visible=enter;
@@ -470,12 +472,13 @@ export class PinkStage {
     if(show==='waltz'){
       this.turn=(reduced?0:smooth((t-1.35)/5.35))*Math.PI*2;
       feet.set(.44,.01,0).applyAxisAngle(this.up,this.turn);
+      feet.z+=BALL_Z;
       yaw=this.turn;
     }else if(show==='crown')gaze=this.gaze.set(0,2.14,-21.2);
     else if(show==='sky')gaze=this.gaze.set(0,24,20);
     else if(show==='view'){
       if(this.sight.view===MOON)gaze=this.gaze.set(40,1.87,28.28);
-      if(this.sight.view===THRONE)gaze=this.gaze.set(0,1.8,-13);
+      if(this.sight.view===THRONE)gaze=this.gaze.set(0,1.8,THRONE_PHOTO_Z+7);
     }
     if(gaze||this.focusing)this.world.adventurer.lookAt(gaze);
     this.focusing=!!gaze;
@@ -497,12 +500,16 @@ export class PinkStage {
   private pose(dt:number,feet:THREE.Vector3,reduced:boolean,show:Show,t:number,crowned:boolean) {
     const {gown,gifts,magic}=this.court;
     const phase=show==='crown'?Math.min(1,t/6):-1;
+    let seated=false;
     if(show==='waltz'){
       this.pivot.set(-.44,.01,0).applyAxisAngle(this.up,this.turn);
-      this.princePose('dance',this.pivot.x,.01,this.pivot.z,this.turn);
+      this.princePose('dance',this.pivot.x,.01,this.pivot.z+BALL_Z,this.turn);
     }else if(this.hall){
-      if(show==='view'&&this.sight.view===THRONE)this.princePose('throne',-.40,.01,-20,0);
-      else this.princePose('vigil',-1.4,.01,-21.81,0);
+      if(show==='view'&&this.sight.view===THRONE)this.princePose('throne',-.40,.01,THRONE_PHOTO_Z,0);
+      else{
+        seated=true;
+        this.princePose('throne-seat',THRONE_CHAIR_X,0,THRONE_CHAIR_Z,0);
+      }
     }else if(show==='view'&&this.sight.view===MOON&&crowned)
       this.princePose('moon',46,0,27.85,-Math.PI/2);
     else this.princePose('rose',0,0,-21.2,0);
@@ -513,10 +520,10 @@ export class PinkStage {
     gifts.update(dt,(show==='none'||show==='view')&&!gown.passingGift?this.gift:-1,reduced);
     magic.update(dt,feet,phase,reduced);
     this.prince.update(dt,reduced,phase,crowned,show==='sky',
-      gown.portraitHand(this.target),gown.portraitLink);
+      gown.portraitHand(this.target),gown.portraitLink,seated);
     if(show==='waltz')this.prince.dance(dt,t,reduced,gown.danceHand(this.target));
     this.court.coiffure.update(dt,reduced,this.world.adventurer.group,this.prince.anchor,crowned||phase>=.75);
-    this.portrait.update(this.prince.anchor,this.hall,crowned||phase>=.75);
+    this.portrait.update(this.prince.anchor,this.hall,crowned||phase>=.75,seated);
   }
 
   update(dt:number,feet:THREE.Vector3,reduced:boolean,show:Show,t:number,goal:number,crowned:boolean) {
@@ -626,8 +633,8 @@ export class PinkStage {
       const angle=reduced?.1:this.turn*.19-.37;
       const radius=(reduced?5.9:5.72+.61*Math.sin(t*Math.PI/8))*portrait;
       camera.position.set(Math.sin(angle)*radius,2.04+(reduced?0:Math.sin(t*Math.PI/8)*.94),
-        Math.cos(angle)*radius);
-      camera.lookAt(this.target.set(0,1.67,0));
+        BALL_Z+Math.cos(angle)*radius);
+      camera.lookAt(this.target.set(0,1.67,BALL_Z));
       this.fov(47);
     }else{
       const drift=reduced?0:smooth(t/6);

@@ -416,8 +416,8 @@ export class PinkSession {
     // These poses are local to the interaction radius. They can never
     // reveal a hidden area or move a player across the gardens.
     if(n===MOON)c.placeAt(46,29,Math.PI/2);
-    if(n===HALL_GATE)c.placeAt(0,16.98,0);
-    if(n===THRONE)c.placeAt(.40,-20,Math.PI);
+    if(n===HALL_GATE)c.placeAt(0,37.0,0);
+    if(n===THRONE)c.placeAt(.40,4.2,Math.PI);
     if(n===PRINCE)c.placeAt(0,-19.95,0);
     if(n===CANAL)c.placeAt(-36,14,Math.PI/2);
     if(n===POST)c.placeAt(36,14,-Math.PI/2);
@@ -443,7 +443,7 @@ export class PinkSession {
     this.message='';
     this.age=0;
     this.sync();
-    this.say(hall?'王子向你伸出手。走到星光舞池中央，赴一场新年舞会。':'星穹舞厅的大门，随时为你敞开。',4);
+    this.say(hall?'穿过绯金长毯，王子正端坐宫殿中心的星冠王座上等你；后殿星光舞池还可共舞一曲。':'星穹舞厅的大门，随时为你敞开。',4.5);
   }
   returnCourt=()=>{
     if(this.hall&&!this.locked)this.transition(false);
@@ -456,7 +456,7 @@ export class PinkSession {
       this.applyWishes();
     }
     this.stage.restoreCamera();
-    this.host.world.cruise.placeAt(.44,0,Math.PI);
+    this.host.world.cruise.placeAt(.44,-25,Math.PI);
     this.show='none';
     this.quiet=false;
     this.index=-1;
@@ -549,7 +549,7 @@ export class PinkSession {
     if(n===BALL&&this.hall&&p.crowned){
       if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
       this.stage.restoreCamera();
-      this.host.world.cruise.placeAt(.44,0,Math.PI);
+      this.host.world.cruise.placeAt(.44,-25,Math.PI);
       this.panel=null;
       this.pinned=this.index=-1;
       this.show='waltz';
@@ -713,7 +713,8 @@ export class PinkSession {
       this.quiet=false;
       const c=this.host.world.cruise;
       if(this.hall){
-        c.placeAt(0,6,0);
+        c.placeAt(0,14,0);
+        c.setCameraView(-.08,8.5);
         this.sync();
         this.say('你已在星穹舞厅之中。');
       }else{

@@ -24,7 +24,7 @@ function mount(x: number, y: number, z: number, yaw: number, scale = 1): Frame {
 }
 
 class Flowers extends Surface {
-  constructor(private readonly compact: boolean) { super(compact ? 15360 : 21504); }
+  constructor(private readonly compact: boolean) { super(compact ? 22528 : 30720); }
 
   private sprig(f: Frame, [x,y,z]: P, span: number, lift: number) {
     const base = f(x,y,z), tip = f(x+span,y+lift,z+.17*Math.abs(span));
@@ -157,24 +157,26 @@ class Flowers extends Surface {
 }
 
 function hallSide(m: Flowers, side: number) {
-  // Gold collar at 8.14 m on each column. Keep even the lowest bud above
-  // the dancers, including the raised stair approach beside the last bay.
+  // Gold collar at 9.12m (8.14 * 1.12) on all 6 expanded colonnade pillars per side (x = ±14.65).
   const yaw=-side*PI/2;
-  const f=mount(side*10.35,8.14,0,yaw);
-  for (let i=0; i<5; i++) {
-    const z=8*i-16;
-    m.basket(mount(side*10.35,8.14,z,yaw,.94),[1,3,4,5,1][i],i%2 ? 1.38 : 1.75,side);
-    if (i===4) break;
+  const colZ=[-35,-21.6667,-8.3333,5,18.3333,31.6667];
+  const x=side*14.65, y=9.12;
+  const f=mount(x,y,0,yaw);
+  for (let i=0; i<colZ.length; i++) {
+    const z=colZ[i];
+    m.basket(mount(x,y,z,yaw,1.06),[1,3,4,5,0,1][i],i%2 ? 1.52 : 1.92,side);
+    if (i===colZ.length-1) break;
+    const span=colZ[i+1]-z;
     const path: P[]=Array.from({length:29},(_,j)=>{
       const t=j/28, bend=sin(PI*t);
-      return [side*(z+8*t),-(i%2 ? .74 : .41)*bend,.21*bend];
+      return [side*(z+span*t),-(i%2 ? .95 : .58)*bend,.26*bend];
     });
-    const dye=i%2 ? 3 : 1;
-    m.festoon(f,path,.199,dye);
+    const dye=i%2 ? 3 : 0;
+    m.festoon(f,path,.225,dye);
     const [u,v,d]=path[14];
-    if (i%2===0) m.wreath(mount(side*(10.35-d),8.14+v,side*u,yaw),dye);
+    if (i%2===0) m.wreath(mount(side*(14.65-d),y+v,side*u,yaw),dye);
     else {
-      for (const j of [9,14,19]) m.fall(f,path[j],j===14 ? 1.04 : .65,.19,dye+j%2,side);
+      for (const j of [9,14,19]) m.fall(f,path[j],j===14 ? 1.24 : .78,.21,dye+j%2,side);
     }
   }
 }

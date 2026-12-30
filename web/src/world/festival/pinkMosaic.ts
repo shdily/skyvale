@@ -302,7 +302,9 @@ const stoneFragment=/* glsl */ `
 
   void main(){
     vec2 p=room;
-    float x=abs(p.x),z=p.y,r=length(p);
+    float x=abs(p.x),z=p.y;
+    vec2 dance=vec2(p.x,z+25.);
+    float r=length(dance);
     float px=max(.002,.41*length(fwidth(p)));
     float fine=1.-smoothstep(.042,.25,px);
     vec4 stone=texture2D(mineral,vec2(.11*p.x+.021*z,.097*z-.033*p.x));
@@ -317,81 +319,81 @@ const stoneFragment=/* glsl */ `
     colour+=vec3(.027,.037,.061)*veins;
     colour*=grain-.14*stone.b;
     colour*=1.+(.27*ink(gap-.036,.012,px)-.67*ink(gap,.014,px))*fine;
-    // Aisles of dark onyx and alternating citrine lozenges.
-    float strip=min(abs(x-8.61),abs(x-18.96));
+    // Aisles of dark onyx and alternating citrine lozenges spanning the 58.8m hall.
+    float strip=min(abs(x-12.1),abs(x-26.6));
     float borders=max(ink(strip-.27,.032,px),ink(strip-.147,.016,px));
     float stud=abs(strip)+abs(fract(.64*z)-.5)*.86;
     colour=mix(colour,vec3(.102,.022,.069)*grain,ink(strip,.255,px));
     float foil=max(borders,ink(stud,.116,px));
     foil=max(foil,ink(length(.5-abs(cell))-.088,.016,px)*fine*.56);
 
-    float post=clamp(floor((z+4.)/8.),-2.,2.)*8.;
-    vec2 pier=vec2(x-11.,z-post);
+    // 12 expanded colonnade pillars at x = ±15.4, z = -35..+31.67 (spacing 13.3333m).
+    float post=clamp(floor((z+41.6667)/13.3333),0.,5.)*13.3333-35.;
+    vec2 pier=vec2(x-15.4,z-post);
     float postD=length(pier);
-    float arch=1.-smoothstep(.83,1.77,postD);
-    foil=max(foil,ink(postD-1.74,.026,px));
-    float aisle=1.-smoothstep(2.92,3.8,abs(x-14.6));
+    float arch=1.-smoothstep(.95,2.05,postD);
+    foil=max(foil,ink(postD-2.02,.028,px));
+    float aisle=1.-smoothstep(3.4,4.8,abs(x-21.5));
     vec3 spill=vec3(0.);
     if(aisle>0.){
-      float station=clamp(8.*floor(z*.125)+4.,-27.,20.);
-      spill=lancet(vec2((z-station+(x-14.6)*.42)*.393,(14.7-x)*.36))*aisle;
+      float station=clamp(8.1818*floor((z+45.)/8.1818)-40.9091,-41.,41.);
+      spill=lancet(vec2((z-station+(x-21.5)*.38)*.38,(21.8-x)*.32))*aisle;
     }
 
-    // Ray to the virtual walls in polished marble. Only one side and the
-    // far rose can be reflected at a time. No framebuffer or planar camera.
+    // Ray to the virtual walls in polished marble.
     float gloss=1.-abs(eye.y)*inversesqrt(.001+dot(eye,eye));
     float ripple=.31*(stone.r-.5)+.063*(silk.a-.5);
     vec3 reflected=vec3(0.);
-    float run=(20.61+sign(eye.x)*p.x)/max(.01,abs(eye.x));
-    float farWall=(29.7+z)/max(.01,eye.z);
+    float run=(29.0+sign(eye.x)*p.x)/max(.01,abs(eye.x));
+    float farWall=(44.6+z)/max(.01,eye.z);
     if(run<farWall){
       float h=eye.y*run;
-      if(h<18.6){
+      if(h<20.8){
         float along=z-eye.z*run+ripple;
-        float panel=clamp(8.*floor(along*.125)+4.,-27.,20.);
-        reflected=lancet(vec2((along-panel)*.391,(h-9.76)*.165+ripple));
+        float panel=clamp(8.1818*floor((along+45.)/8.1818)-40.9091,-41.,41.);
+        reflected=lancet(vec2((along-panel)*.38,(h-10.9)*.15+ripple));
       }
     }else{
-      vec2 glass=vec2(p.x-eye.x*farWall,eye.y*farWall-16.35)+ripple;
+      vec2 glass=vec2(p.x-eye.x*farWall,eye.y*farWall-18.31)+ripple;
       float rad=length(glass);
-      if(rad<6.92){
+      if(rad<8.8){
         vec2 axis=petalAxis(glass);
         reflected=mix(vec3(.047,.066,.188),vec3(.244,.045,.083),
-          shine(length((axis-vec2(4.,0.))*vec2(.45,.84))));
-        reflected+=vec3(.25,.116,.043)*max(ink(rad-6.35,.117,.21),ink(axis.y,.096,.16));
-        reflected*=1.-smoothstep(6.27,6.91,rad);
+          shine(length((axis-vec2(5.1,0.))*vec2(.36,.68))));
+        reflected+=vec3(.25,.116,.043)*max(ink(rad-8.1,.13,.22),ink(axis.y,.10,.18));
+        reflected*=1.-smoothstep(8.0,8.8,rad);
       }
     }
-    // A second reflected ray at the candle height. Fold the twelve lights
-    // of the crown into one sector and soften their image with the polish.
-    vec2 lamp=p-eye.xz*((16.24+ripple)/max(.6,eye.y));
-    float radius=length(lamp);
+    // Reflected crystal chandeliers (above the Central Throne at z=+1.5 and North Dance at z=-25).
+    vec2 lamp=p-eye.xz*((18.0+ripple)/max(.6,eye.y));
+    vec2 lThrone=lamp-vec2(0.,1.5),lDance=lamp-vec2(0.,-25.);
+    vec2 lMain=dot(lThrone,lThrone)<dot(lDance,lDance)?lThrone:lDance;
+    float radius=length(lMain);
     if(radius<5.){
-      vec2 c=vec2(max(abs(lamp.x),abs(lamp.y)),min(abs(lamp.x),abs(lamp.y)));
+      vec2 c=vec2(max(abs(lMain.x),abs(lMain.y)),min(abs(lMain.x),abs(lMain.y)));
       if(c.y>.267949*c.x)c=vec2(.8660254*c.x+.5*c.y,.5*c.x-.8660254*c.y);
       float candles=shine(length(c-vec2(4.03,0.))*2.);
       reflected+=vec3(.676,.31,.086)*(candles+.36*ink(radius-3.58,.156,.218));
       reflected+=vec3(.096,.124,.27)*shine(radius*.75);
     }else{
-      float station=lamp.y>0.?11.:lamp.y< -15.25?-19.5:-11.;
-      reflected+=vec3(.443,.195,.053)*shine(length(vec2(abs(lamp.x)-7.4,lamp.y-station))*.835);
+      float station=clamp(floor((lamp.y+42.5)/13.5),0.,5.)*13.5-36.;
+      reflected+=vec3(.443,.195,.053)*shine(length(vec2(abs(lamp.x)-10.4,lamp.y-station))*.76);
     }
-    // Recessed fan medallions at the door and at the foot of the throne.
-    vec2 panel=vec2(p.x,z-(z<0.?-18.5:16.));
+    // Recessed ceremonial fan medallions at the south grand approach, central throne halo, and entrance.
+    vec2 panel=vec2(p.x,z-(z>16.?24.:z>-12.?-1.:-40.));
     float centre=length(panel);
-    if(centre<3.64){
+    if(centre<4.6){
       vec2 k=petalAxis(panel);
-      float petal=length((k-vec2(1.82,0.))*vec2(.42,1.14))-.51;
+      float petal=length((k-vec2(2.3,0.))*vec2(.35,1.02))-.58;
       colour=mix(colour,vec3(.223,.042,.101)*grain,1.-smoothstep(-px,px,petal));
-      foil=max(foil,max(ink(petal,.028,px),ink(centre-3.25,.046,px)));
-      foil=max(foil,max(ink(centre-3.08,.014,px),ink(k.x+1.5*k.y-1.18,.037,px)));
+      foil=max(foil,max(ink(petal,.032,px),ink(centre-4.15,.052,px)));
+      foil=max(foil,max(ink(centre-3.95,.018,px),ink(k.x+1.5*k.y-1.45,.04,px)));
     }
     vec3 glow=vec3(0.);
     if(r<7.8){
-      // Sixteen interlocked enamel leaves. Fold the symmetry instead of
-      // looping over petals, then draw a necklace of stars at their tips.
-      vec2 a=petalAxis(p);
-      vec2 b=petalAxis(vec2(.92387953*p.x+.38268343*z,.92387953*z-.38268343*p.x));
+      // Sixteen interlocked enamel leaves centred on the North Starlight Dance Floor (z = -25).
+      vec2 a=petalAxis(dance);
+      vec2 b=petalAxis(vec2(.92387953*dance.x+.38268343*dance.y,.92387953*dance.y-.38268343*dance.x));
       vec2 leaf=a.y<=b.y?a:b;
       float mainPetal=length(vec2((a.x-3.55)*.453,a.y+.46))-1.36;
       float sidePetal=length(vec2((b.x-3.74)*.414,b.y+.21))-.953;
@@ -409,7 +411,7 @@ const stoneFragment=/* glsl */ `
       fillet=max(fillet,max(ink(mainPetal,.035,px),ink(sidePetal,.024,px)));
       fillet=max(fillet,max(ink(mainPetal+.14,.012,px),ink(sidePetal+.103,.011,px))*fine);
       fillet=max(fillet,ink(crown,.04,px));
-      fillet=max(fillet,max(ink(gem-.292,.03,px),ink(jewel(p)-.85,.051,px)));
+      fillet=max(fillet,max(ink(gem-.292,.03,px),ink(jewel(dance)-.85,.051,px)));
       float branch=ink(leaf.y,.016,px)*smoothstep(2.45,3.,r)*(1.-smoothstep(4.98,5.35,r));
       float planet=ink(jewel(leaf-vec2(5.11,0.)),.241,px);
       float orbit=ink(gem,.128,px);
@@ -426,10 +428,10 @@ const stoneFragment=/* glsl */ `
     vec3 gold=mix(vec3(.318,.095,.043),vec3(.99,.519,.159),.1+.78*glint+.12*silk.r);
     colour=mix(colour,gold,foil);
     colour+=spill*(grain+.33);
-    colour+=vec3(.31,.125,.042)*shine((postD-1.34)*.35);
+    colour+=vec3(.31,.125,.042)*shine((postD-1.58)*.32);
     colour+=vec3(.075,.046,.029)*shine((r-3.6)*.25);
     colour*=1.-.74*arch;
-    colour*=.41+.59*smoothstep(0.,3.3,min(21.-x,min(z+30.,24.-z)));
+    colour*=.41+.59*smoothstep(0.,3.8,min(29.4-x,min(z+45.,45.-z)));
     colour+=reflected*(.185+.73*gloss)*(.67+.39*stone.r);
     colour+=glow;
     gl_FragColor=vec4(colour,1.);
@@ -439,8 +441,9 @@ const stoneFragment=/* glsl */ `
   }
 `;
 
-const sideStations=[-19.5,-11,11];
-const offset=7.4;
+const sideStations=[-36,-25,-13,4,18,32];
+const colZ=[-35,-21.6667,-8.3333,5,18.3333,31.6667];
+const offset=10.4;
 
 function neighbour(compact:boolean) {
   const m=new Goldwork(2120),n=compact?10:14;
@@ -489,44 +492,37 @@ function span(m:Goldwork,a:Point,b:Point,drop:number,count:number,chain=false){
 }
 
 function *constellations(compact:boolean) {
-  const m=new Goldwork(14000),reach=compact?10:13;
+  const m=new Goldwork(28000),reach=compact?8:11;
+  const colY=22.36,crownY=23.52,lanternY=20.42;
   for(const side of [-1,1]){
-    for(const z of [-8,0,8]){
-      span(m,[side*.86,21.72,z*.058],[side*11,19.99,z],.97,reach,true);
+    // Anchor both grand crystal chandeliers (z = +1.5 above throne, z = -25 above dance floor) to colonnade ribs.
+    for(const cz of [1.5,-25]){
+      for(const dz of [-10,0,10]){
+        span(m,[side*.86,crownY,cz+dz*.06],[side*15.4,colY,cz+dz],1.08,reach,true);
+      }
       yield;
     }
-    for(const z of sideStations){
-      const top:Point=[side*offset,18.82,z];
-      span(m,[side*11,19.98,Math.sign(z)*16],top,.37,6,true);
-      if(z> -16)span(m,[side*11,19.98,Math.sign(z)*8],top,.51,6,true);
-      else span(m,[side*10.8,19.97,-8],top,.54,reach,true);
+    // Side aisle crystal lantern suspensions along all 6 stations.
+    for(let idx=0;idx<sideStations.length;idx++){
+      const z=sideStations[idx],top:Point=[side*offset,lanternY,z];
+      span(m,[side*15.4,colY,colZ[idx]],top,.45,6,true);
       yield;
     }
-    // An airy side arcade: stars sit in the gaps between the ribs.
-    for(let j=0;j<4;j++){
-      const z=j*8-16;
-      span(m,[side*11,19.97,z],[side*11,19.97,z+8],2.91,reach);
+    // Airy arcade festoons linking all 6 colonnade pillars (x = ±15.4) down the full 90m hall.
+    for(let j=0;j<colZ.length-1;j++){
+      span(m,[side*15.4,colY,colZ[j]],[side*15.4,colY,colZ[j+1]],3.15,reach);
       yield;
     }
   }
+  // Grand cross-nave star garlands spanning high above the 41m carpet & dance floor.
   for(const z of sideStations){
-    span(m,[-offset,18.82,z],[offset,18.82,z],2.58,compact?12:18);
-    yield;
-  }
-  // Double scalloped borders between opposite suspension cables. Meeting
-  // points lie exactly on the existing spans, above the sightline to the throne.
-  const j=Math.floor(reach*.73),t=j/reach;
-  const x=.86+(11-.86)*t,y=21.72-1.73*t-4*.97*t*(1-t);
-  for(const d of [-1,1]){
-    const z=d*(.464+(8-.464)*t);
-    span(m,[-x,y,z],[x,y,z],1.64,compact?12:18);
-    span(m,[-x,y,z],[x,y,z],.71,compact?6:9);
+    span(m,[-offset,lanternY,z],[offset,lanternY,z],2.75,compact?10:15);
     yield;
   }
   return m;
 }
 
-type Placement={x:number;z:number;angle:number};
+type Placement={x:number;y?:number;z:number;angle:number};
 const staged=Symbol('mosaic');
 
 function glints(lights:Emitter[]) {
@@ -538,7 +534,7 @@ function glints(lights:Emitter[]) {
   });
   g.setAttribute('position',new THREE.BufferAttribute(points,3));
   g.setAttribute('color',new THREE.BufferAttribute(colours,3));
-  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,17,-3),24);
+  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,19,0),54);
   const bytes=new Uint8ClampedArray(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const dx=(x+.5)/n*2-1,dy=(y+.5)/n*2-1;
@@ -598,8 +594,8 @@ export class PinkMosaic {
     const copies=new THREE.InstancedMesh(geometry,this.gold,placements.length);
     const transform=new THREE.Matrix4(),p=new THREE.Vector3();
     copies.name=name;
-    placements.forEach(({x,z,angle},i)=>{
-      transform.makeRotationY(angle).setPosition(x,0,z);
+    placements.forEach(({x,y=0,z,angle},i)=>{
+      transform.makeRotationY(angle).setPosition(x,y,z);
       copies.setMatrixAt(i,transform);
       for(const [point,c] of piece.bulbs){
         p.fromArray(point).applyMatrix4(transform);
@@ -612,7 +608,7 @@ export class PinkMosaic {
 
   private *build(compact:boolean) {
     const grain=yield* mineral();
-    const paving=new THREE.PlaneGeometry(42,54).rotateX(-PI/2).translate(0,.009,-3);
+    const paving=new THREE.PlaneGeometry(58.8,90).rotateX(-PI/2).translate(0,.009,0);
     paving.computeBoundingSphere();
     const material=new THREE.ShaderMaterial({
       fog:true,vertexShader:stoneVertex,fragmentShader:stoneFragment,
@@ -627,13 +623,14 @@ export class PinkMosaic {
     yield;
     const lights:Emitter[]=[];
     const heart=yield* chandelier(compact);
-    this.mount('pink-crystal-heart',heart,lights);
+    const crowns=[{x:0,y:1.8,z:1.5,angle:0},{x:0,y:1.8,z:-25,angle:0}];
+    this.mount('pink-crystal-heart',heart,lights,crowns);
     yield;
     this.mount('pink-crown-arms',arm(compact),lights,
-      Array.from({length:12},(_,i)=>({x:0,z:0,angle:tau*i/12})));
+      crowns.flatMap(({x,y,z})=>Array.from({length:12},(_,i)=>({x,y,z,angle:tau*i/12}))));
     yield;
     this.mount('pink-aisle-lanterns',neighbour(compact),lights,
-      sideStations.flatMap(z=>[-offset,offset].map(x=>({x,z,angle:0}))));
+      sideStations.flatMap(z=>[-offset,offset].map(x=>({x,y:1.6,z,angle:0}))));
     yield;
     const ceiling=yield* constellations(compact);
     this.mount('pink-constellations',ceiling,lights);
