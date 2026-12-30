@@ -73,6 +73,11 @@ export function selectAppearance(entry: TravellerAppearance): void {
   } catch { /* The in-memory preference remains valid for this session. */ }
 }
 
+export function clearAppearanceOverride(): void {
+  preference = null;
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+
 export async function prepareAppearance(entry: TravellerAppearance, scope: 'world' | 'preview' = 'world',
   signal?: AbortSignal): Promise<void> {
   const model = getHdModel(entry.entityId);

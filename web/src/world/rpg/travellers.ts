@@ -26,4 +26,5 @@ export const TRAVELLERS = [
 
 export type Traveller = typeof TRAVELLERS[number];
 export type TravellerId = Traveller['id'];
+export const DEFAULT_TRAVELLER_ID: TravellerId = 'rowan';
 export const travellerById = (id: unknown): Traveller => TRAVELLERS.find(t => t.id === id) ?? TRAVELLERS[0];

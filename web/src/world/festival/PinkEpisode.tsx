@@ -1,10 +1,11 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { allowPortraitPresentation } from '../ui/fullscreenPlay';
 import { useTouchAction } from '../ui/useTouchAction';
-import { PinkSession, type Activity } from './pinkSession';
+import { PinkSession, type Activity, type PinkBurst } from './pinkSession';
 import type { PinkHost } from './season';
 import { burstNames, BALL, CANAL, CAROUSEL, EAST, HALL_GATE, MOON, PALACE, POST, THRONE, WEST,
   bouquets, DANCE, DRUM, FOUNTAIN, GATE, PRINCE, shops, sites, trail, wishes, type WindowDates } from './pinkRules';
+import { buildFutureLetter, fortuneSlips, postLetters, seaLetter, shopLore, type FullLetter } from './pinkStories';
 import { PinkGames } from './PinkGames';
 import './pinkEpisode.css';
 
@@ -54,9 +55,45 @@ function Sheet({s,kicker,title,children}:{s:PinkSession;kicker:string;title:stri
     <div className="pe-page">
       <Tap className="pe-close" aria-label="关闭" data-pink-close="" act={s.close}>×</Tap>
       <header><Seal type={s.p.crowned?4:0}/><div><small>{kicker}</small><h2>{title}</h2></div></header>
-      {s.panel==='book'?<div className="pe-book-body">{children}</div>:children}
+      {s.panel==='book'||s.panel==='letters'||s.panel==='visit'||s.panel==='letter'
+        ?<div className="pe-book-body">{children}</div>:children}
     </div>
   </dialog>;
+}
+function Stationery({letter,compact=false}:{letter:FullLetter;compact?:boolean}){
+  return <article className={'pe-letter'+(compact?' pe-letter--compact':'')} aria-label={letter.title}>
+    <div className="pe-letter__head">
+      <span className="pe-letter__title">{letter.title}</span>
+      <i className="pe-letter__stamp" aria-hidden="true">{letter.stamp}</i>
+    </div>
+    <p className="pe-letter__salute">{letter.salutation}</p>
+    {letter.paragraphs.map((line,i)=><p key={i} className="pe-letter__body">{line}</p>)}
+    <footer className="pe-letter__foot">
+      <span>{letter.closing}</span>
+      <strong>{letter.signature}</strong>
+    </footer>
+  </article>;
+}
+const burstParticles=[
+  [8,14,0,1.15],[18,22,.14,.96],[28,12,.06,1.25],[38,20,.22,1.02],[48,10,.1,1.18],[58,18,.28,1.08],[68,12,.04,1.22],[78,20,.18,1.0],[88,14,.12,1.15],
+  [14,44,.3,.95],[26,50,.12,1.1],[38,40,.24,1.2],[52,46,.08,1.05],[64,42,.2,1.12],[76,48,.34,.98],[86,40,.16,1.16],
+  [32,28,.38,1.04],[66,30,.32,1.08],
+] as const;
+function BlessingBurst({burst,reduced}:{burst:PinkBurst;reduced:boolean}){
+  return <div key={burst.id} className={'pe-burst pe-burst--'+burst.kind} aria-live="polite" role="status">
+    {!reduced&&<div className="pe-burst__sky" aria-hidden="true">
+      {burstParticles.map(([x,y,delay,scale],i)=>
+        <i key={i} className={i%2?'pe-petal':'pe-spark'}
+          style={{left:x+'%',top:y+'%',animationDelay:delay+'s',transform:`scale(${scale})`}}/>)}
+    </div>}
+    <div className="pe-burst__card">
+      {burst.seal&&<b className="pe-burst__seal" aria-hidden="true">{burst.seal}</b>}
+      <div>
+        <strong>{burst.title}</strong>
+        <span>{burst.subtitle}</span>
+      </div>
+    </div>
+  </div>;
 }
 function Keepsakes({s}:SessionProps){
   if(!s.p.stamps)return null;
@@ -70,14 +107,38 @@ function Keepsakes({s}:SessionProps){
 }
 function Book({s}:SessionProps){
   const {p}=s;
+  const slipRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(s.fortuneRoll>0)slipRef.current?.scrollIntoView({behavior:s.reduced?'instant':'smooth',block:'nearest'});
+  },[s.fortuneRoll,s.reduced]);
   const pin=(i:number,done=false)=><Tap key={i} data-pink-pin={i} act={()=>s.pin(i)}>
     {i===PRINCE&&p.crowned?'王子 · 再会':sites[i].name}{done&&' ✓'}</Tap>;
+  const slip=s.fortune>=0?fortuneSlips[s.fortune]:null;
+  const hasLetters=!!(p.stamps&128)||p.letter!=null;
+  const easterEggs=<section className="pe-easter" aria-label="新年祝福彩蛋">
+    <h3>新年祝福彩蛋</h3>
+    <div className="pe-row">
+      <Tap data-pink-fortune="" act={s.drawFortune}>{slip?'再抽一支新年签':'摇一摇 · 抽新年签'}</Tap>
+      <Tap data-pink-blessing="" className="pe-primary" act={s.blessingShower}>
+        {s.hall&&s.stars===7?'点亮双星花雨':'放一簇迎新花雨'}
+      </Tap>
+    </div>
+    {slip&&<div ref={slipRef} key={s.fortuneRoll} className="pe-slip" role="status">
+      <div className="pe-slip__head"><em>{slip.rank}</em><strong>{slip.title}</strong></div>
+      <p className="pe-slip__verse">{slip.verse}</p>
+      <small>{slip.note}</small>
+    </div>}
+    {hasLetters&&<Tap data-pink-letters="" className="pe-letter-btn" act={()=>s.open('letters')}>
+      打开岁末信匣（重读真实长信）
+    </Tap>}
+  </section>;
   if(s.hall)return <Sheet s={s} kicker="星穹舞厅　·　双星之约" title={s.stars===7?'两只天鹅，一颗心':'星光藏在两侧回廊'}>
     <p>舞池正中留着第一支舞。拾级登上西廊和东廊，各点亮一颗星种。三道光相遇，抬头就能看见它们为你画出的图案。</p>
     <div className="pe-row">
       {pin(BALL,p.danced)}{pin(THRONE)}{pin(WEST,!!(s.stars&1))}{pin(EAST,!!(s.stars&2))}
       {pin(HALL_GATE)}
     </div>
+    {easterEggs}
     <Keepsakes s={s}/>
   </Sheet>;
   return <Sheet s={s} kicker={'绯愿王城　·　花印 '+s.count+' / 8'} title="新年花市游园册">
@@ -95,28 +156,72 @@ function Book({s}:SessionProps){
       {pin(PALACE,p.danced)}{pin(GATE)}
     </div>
     <p className="pe-note">{s.secret?'月泉与八铺花印相合，烟花可三连放。':'点一枚印记，让金羽为你指路。到达后点相机，寻找隐藏机位。'}</p>
+    {easterEggs}
     <Keepsakes s={s}/>
+  </Sheet>;
+}
+function LetterBox({s}:SessionProps){
+  const {p}=s;
+  const future=buildFutureLetter(p.flower,p.wish,s.year,s.count);
+  const sent=p.letter!=null?postLetters[p.letter]:null;
+  return <Sheet s={s} kicker="绯愿王城　·　岁末信匣" title="今夜寄出的信">
+    <p className="pe-note">每一封在绯愿王城写下的信，都会替你妥帖收进信匣。</p>
+    {!!(p.stamps&128)&&<Stationery letter={future}/>}
+    {sent&&<Stationery letter={sent}/>}
+    {!(p.stamps&128)&&!sent&&<p>去礼盒驿或星光邮局写一封信，它就会出现在这里。</p>}
+    <Tap className="pe-primary" act={()=>s.open('book')}>返回花市册</Tap>
   </Sheet>;
 }
 function Visit({s}:SessionProps){
   const n=s.visited,{p}=s,shop=shops[n];
+  const [letterTab,setLetterTab]=useState(p.letter??0);
   const btn=(label:string)=> <Tap className="pe-primary" data-pink-confirm="" act={()=>s.visit()}>{label}</Tap>;
   if(shop){
+    const lore=shopLore[n];
+    const earned=!!(p.stamps&(1<<n));
     const choices=n===0?bouquets:n===1?wishes:null;
-    return <Sheet s={s} kicker={shop.name+'　·　'+(p.stamps&(1<<n)?'已盖印':'花印待收')} title={shop.host}>
-      <p>{shop.hint}</p>
+    const isFutureLetter=n===7;
+    const confirmLabel=isFutureLetter
+      ?(earned?'重封红蜡 · 再寄来年':'封蜡寄出 · 收下「信」花印')
+      :earned&&(n===2||n===4)?(n===2?'再画一只金糖燕':'再编一条月光花绳')
+      :earned?'再盖一印 · 留住祝福':actions[n];
+    return <Sheet s={s} kicker={lore.tag+'　·　'+(earned?'已收花印':'花印待收')} title={shop.name+' · '+shop.host}>
+      <p className="pe-scene">{lore.scene}</p>
+      <p className="pe-dialogue">{earned?lore.revisit:lore.greeting}</p>
+      <div className="pe-keepsake-card" data-earned={earned||undefined}>
+        <i className="pe-keepsake-seal" aria-hidden="true">{lore.seal}</i>
+        <div>
+          <strong>随身花礼 · {lore.gift}{earned?'（已收藏）':''}</strong>
+          <small>{lore.giftBlurb}</small>
+        </div>
+      </div>
+      {isFutureLetter&&<Stationery letter={buildFutureLetter(p.flower,p.wish,s.year,Math.max(s.count,earned?s.count:s.count+1))} compact/>}
+      {earned&&<p className="pe-blessing-tag">✦ 新年寄语：{lore.blessing}</p>}
       {choices?<div className="pe-choices">{choices.map((label,i)=><Tap key={label} act={()=>s.visit(i)} data-pink-option={i}
-        aria-pressed={(n===0?p.flower:p.wish)===i}><Seal type={n===0?0:i+1}/>{label}</Tap>)}</div>:btn(actions[n])}
+        aria-pressed={(n===0?p.flower:p.wish)===i}><Seal type={n===0?0:i+1}/>{label}</Tap>)}</div>
+        :btn(confirmLabel)}
+      {earned&&<Tap className="pe-equip-gift" act={()=>s.hold(n)}>
+        {s.held===n?`收起「${lore.gift}」`:`拿在手里 · 佩戴「${lore.gift}」`}
+      </Tap>}
     </Sheet>;
   }
   if(n===CANAL||n===POST){
     const river=n===CANAL;
+    const preview=postLetters[letterTab]??postLetters[0];
     return <Sheet s={s} kicker={river?'鸳梦水庭　·　花灯逐水':'星光邮局　·　纸翼传情'}
-      title={river?'选一盏灯，送上银河':'寄给今夜的他'}>
-      <p>{river?'灯漂过莲花，天上的星星也会跟着亮起来。':'写一句想说的话。把信折成纸鹤，借一点风送到他身边。'}</p>
+      title={river?'选一盏灯，送上银河':'写一封真挚的信给今夜的他'}>
+      <p>{river?'灯漂过莲花，天上的星星也会跟着亮起来。选一盏最称心的莲灯，看它载着心愿汇入星河。'
+        :'挑一封最贴近此刻心境的信读一读，再将它折成星光纸鹤，借今夜的晚风送到长阶尽头。'}</p>
+      {!river&&<>
+        <div className="pe-letter-tabs" role="tablist" aria-label="预览信笺全文">
+          {postLetters.map((item,i)=><Tap key={item.id} role="tab" aria-selected={letterTab===i}
+            aria-pressed={letterTab===i} act={()=>setLetterTab(i)}>信 {i+1}</Tap>)}
+        </div>
+        <Stationery letter={preview} compact/>
+      </>}
       <div className="pe-choices">
         {(river?lamps:letters).map((label,i)=><Tap key={label} act={()=>s.visit(i)} data-pink-option={i}
-          aria-pressed={(river?p.river:p.letter)===i}><Seal type={river?i:2}/>{label}</Tap>)}
+          aria-pressed={(river?p.river:p.letter)===i}><Seal type={river?i:2}/>{river?label:'折成纸鹤寄出：'+label}</Tap>)}
       </div>
     </Sheet>;
   }
@@ -175,10 +280,17 @@ function PanelBody({s}:SessionProps) {
   const {panel,p}=s;
   switch(panel){
     case 'letter':return <Sheet s={s} kicker="元旦花笺　·　一" title="海风捎来一封信">
-      <p>“致拾到这片金羽的旅人”</p>
-      <p>“我把一个秘密分成了三份。第一份在你手里，第二份落进了海里。沿港口木栈桥往南走，能听见三枚贝壳在轻唱。”</p>
+      <article className="pe-letter pe-letter--compact">
+        <p className="pe-letter__salute">{seaLetter.salutation}</p>
+        {seaLetter.paragraphs.map((line,i)=><p key={i} className="pe-letter__body">{line}</p>)}
+        <footer className="pe-letter__foot">
+          <span>{seaLetter.closing}</span>
+          <strong>{seaLetter.signature}</strong>
+        </footer>
+      </article>
       <Tap className="pe-primary" data-pink-read="" act={s.readLetter}>收好金羽</Tap>
     </Sheet>;
+    case 'letters':return <LetterBox s={s}/>;
     case 'guide':return <Sheet s={s} kicker={'元旦花笺　·　已寻到 '+p.clues+' / 3'} title={p.clues===3?'重返花门':trail[s.step].name}>
       <p>{p.clues===3?'集市东街的花结已经绽开。沿着金羽回去，就能找到那扇隐门。':trail[s.step].hint}</p>
       <div className="pe-row">
@@ -357,7 +469,8 @@ function Episode({s}:SessionProps){
     data-pink-daylight={s.inside&&(s.show!=='sky'||s.daytime)||undefined} data-pink-crowned={s.p.crowned||undefined} data-pink-reduced={s.reduced||undefined}>
     {!s.panel&&<Header s={s}/>}
     {!s.quiet&&s.countdown>0&&<div className="pe-midnight" role="timer">跨年倒数　{s.countdown}</div>}
-    {!s.panel&&!s.quiet&&s.message&&<div className="pe-toast" role="status">{s.message}</div>}
+    {!s.panel&&!s.quiet&&s.burst&&<BlessingBurst burst={s.burst} reduced={s.reduced}/>}
+    {!s.panel&&!s.quiet&&!s.burst&&s.message&&<div className="pe-toast" role="status">{s.message}</div>}
     {s.panel&&<Suspense fallback={<Sheet s={s} kicker="花市" title="正在展开花笺"><Tap act={s.close}>稍后再看</Tap></Sheet>}>
       <PanelBody key={s.panel} s={s}/>
     </Suspense>}

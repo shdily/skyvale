@@ -35,7 +35,8 @@ import type { QuestState } from '@/world/rpg/petQuest';
 import type { TrainingState } from '@/world/rpg/petTraining';
 import type { BondMeta } from '@/world/rpg/bondSystem';
 import type { RosterSave } from '@/world/state/rosterState';
-import { travellerById, type TravellerId } from '@/world/rpg/travellers';
+import { DEFAULT_TRAVELLER_ID, travellerById, type TravellerId } from '@/world/rpg/travellers';
+import { clearAppearanceOverride } from '@/world/rpg/travellerAppearance';
 import { completeCommission, readTownLife, visitRecord, type Proof, type TownLife } from '@/world/rpg/townLife';
 import { applyTreasure, readTreasure, type TreasureAction, type TreasureProgress } from '@/world/rpg/treasure';
 import { hikeArrival, HIKE_REWARD, readHikeStamps, RIDGE_HIKE } from '@/world/rpg/ridgeHike';
@@ -314,6 +315,7 @@ function readDiscoveries(data: unknown): string[] {
 
 function emptyGamePersist(): GamePersist {
   return {
+    travellerId: DEFAULT_TRAVELLER_ID,
     ...readRuinProgress({}),
     cores: 0,
     quizSolved: {},
@@ -322,6 +324,7 @@ function emptyGamePersist(): GamePersist {
     upgrades: { ...DEFAULT_UPGRADES },
     companions: { [FOUNDATION_ID]: 1, [DEFAULT_COMPANION_ID]: 1 },
     activeCompanion: DEFAULT_COMPANION_ID,
+    battleOrder: [DEFAULT_COMPANION_ID, FOUNDATION_ID],
     fieldTrials: {},
     treasure: readTreasure(),
     habitatVisits: {},
@@ -575,6 +578,35 @@ function buildSnapshot(): GameSnapshot {
     companionCooldownScale: relicBonuses.cooldownScale,
     sanctuariesClearedCount,
   };
+}
+
+// Every app initialization/entry starts with the default heroine (rowan 岚音)
+// and featured spirit-fox partner (prism-moth 镜纱蛾) while preserving all saved progress.
+export function ensureEntryCast(): void {
+  clearAppearanceOverride();
+  const game = readGame();
+  let changed = false;
+  if (game.travellerId !== DEFAULT_TRAVELLER_ID) {
+    game.travellerId = DEFAULT_TRAVELLER_ID;
+    changed = true;
+  }
+  if (!game.companions[DEFAULT_COMPANION_ID]) {
+    game.companions[DEFAULT_COMPANION_ID] = 1;
+    changed = true;
+  }
+  if (game.activeCompanion !== DEFAULT_COMPANION_ID) {
+    game.activeCompanion = DEFAULT_COMPANION_ID;
+    changed = true;
+  }
+  if (game.battleOrder && game.battleOrder[0] !== DEFAULT_COMPANION_ID) {
+    game.battleOrder = [
+      DEFAULT_COMPANION_ID,
+      ...game.battleOrder.filter((id) => id !== DEFAULT_COMPANION_ID),
+    ].slice(0, 6);
+    changed = true;
+  }
+  if (changed) writeSaveRecord('game', game);
+  notify();
 }
 
 let cached: GameSnapshot = buildSnapshot();

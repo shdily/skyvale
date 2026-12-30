@@ -212,16 +212,17 @@
   box-shadow:none;
 }
 .pink-event .pe-page .pe-primary{background:#b42650;color:#fffdec;border-color:#a3224a;box-shadow:inset 0 2px 0 #db4f6e,inset 0 -3px 0 #901739}
-.pink-event .pe-page > button:not(.pe-close){width:100%;margin-top:4px}
+.pink-event .pe-page > button:not(.pe-close),
+.pink-event .pe-book-body > button:not(.pe-close){width:100%;margin-top:6px}
 .pink-event .pe-page .pe-close{position:absolute;font-size:26px;font-weight:400;top:5px;right:5px;background:none;border:none;padding:0}
-/* Keep the close button and title above the scrolling collection of gifts. */
-.pink-event [data-pink-panel="book"] .pe-page{
+/* Keep the close button and title above the scrolling body of books, visits and letters. */
+.pink-event :is([data-pink-panel="book"],[data-pink-panel="visit"],[data-pink-panel="letters"],[data-pink-panel="letter"]) .pe-page{
   display:flex;
   flex-direction:column;
   box-sizing:border-box;
   max-height:calc(100dvh - var(--pe-y) - var(--pe-bottom) - 12px);
 }
-.pink-event [data-pink-panel="book"] header{flex:none}
+.pink-event :is([data-pink-panel="book"],[data-pink-panel="visit"],[data-pink-panel="letters"],[data-pink-panel="letter"]) header{flex:none}
 .pink-event .pe-book-body{
   overflow:auto;
   overscroll-behavior:contain;
@@ -229,6 +230,224 @@
   padding:3px;
   margin:-3px;
 }
+.pink-event .pe-scene{
+  margin:0 0 10px;
+  padding:9px 12px;
+  border-radius:12px;
+  background:#fce8ce;
+  border-left:3px solid #d1685a;
+  color:#7c3a47;
+  font-size:13.5px;
+  line-height:1.62;
+}
+.pink-event .pe-dialogue{margin:6px 0 12px;color:#551e33;font-weight:600}
+.pink-event .pe-keepsake-card{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  padding:9px 12px;
+  margin:0 0 12px;
+  border-radius:14px;
+  background:#fffaf0;
+  border:1px solid #e3b27d;
+}
+.pink-event .pe-keepsake-card[data-earned="true"]{
+  background:#fff2e0;
+  border-color:#c95e6a;
+  box-shadow:inset 0 0 0 1px #ffd49e;
+}
+.pink-event .pe-keepsake-seal{
+  flex:none;
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  font:700 20px var(--pe-serif);
+  color:#a84852;
+  border:1.5px dashed #c87b64;
+  background:#ffefd9;
+}
+.pink-event .pe-keepsake-card[data-earned="true"] .pe-keepsake-seal{
+  color:#fff8cb;
+  background:#b62845;
+  border:1.5px solid #8a1632;
+  transform:rotate(-8deg);
+  box-shadow:0 2px 6px #78172e44;
+}
+.pink-event .pe-keepsake-card strong{display:block;font-size:14px;color:#6c1f3a}
+.pink-event .pe-keepsake-card small{display:block;font-size:12.5px;color:#874650;line-height:1.45;margin-top:2px;font-weight:500;letter-spacing:.02em}
+.pink-event .pe-blessing-tag{
+  margin:0 0 10px;
+  padding:6px 11px;
+  border-radius:10px;
+  background:#ffe9d1;
+  color:#9c2648;
+  font-size:13px;
+  font-weight:650;
+}
+.pink-event .pe-equip-gift,.pink-event .pe-letter-btn{width:100%;margin-top:8px}
+.pink-event .pe-letter{
+  position:relative;
+  margin:10px 0 12px;
+  padding:14px 16px 13px;
+  border-radius:14px;
+  background:linear-gradient(180deg,#fffdf5 0%,#fff4de 100%);
+  border:1px solid #d99b66;
+  box-shadow:inset 0 0 0 3px #fff9ea,inset 0 0 0 4px #e7c09077,0 4px 12px #5a1c2d18;
+  color:#4f1f30;
+}
+.pink-event .pe-letter--compact{padding:11px 13px 10px}
+.pink-event .pe-letter__head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding-bottom:7px;
+  margin-bottom:8px;
+  border-bottom:1px dashed #d8a274;
+}
+.pink-event .pe-letter__title{font:700 15.5px var(--pe-serif);color:#8f2242;letter-spacing:.08em}
+.pink-event .pe-letter__stamp{
+  flex:none;
+  padding:2px 7px;
+  border-radius:6px;
+  border:1.5px solid #b52b44;
+  color:#b52b44;
+  font:700 11px var(--pe-serif);
+  letter-spacing:.06em;
+  transform:rotate(-4deg);
+  background:#fff4ec;
+}
+.pink-event .pe-letter__salute{margin:0 0 6px;font:700 14px var(--pe-serif);color:#6e1f3a}
+.pink-event .pe-letter__body{
+  margin:0 0 8px;
+  text-indent:2em;
+  font-size:13.5px;
+  line-height:1.72;
+  color:#562436;
+}
+.pink-event .pe-letter__foot{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:2px;
+  margin-top:8px;
+  padding-top:6px;
+  border-top:1px dashed #e2b98e;
+  font-size:12.5px;
+  color:#843b49;
+}
+.pink-event .pe-letter__foot strong{font:700 13px var(--pe-serif);color:#6f1f3a}
+.pink-event .pe-letter-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 4px}
+.pink-event .pe-letter-tabs button{min-height:44px;padding:4px 8px;font-size:13px}
+.pink-event .pe-letter-tabs button[aria-pressed="true"]{background:#b42650;color:#fff8e4;border-color:#8d183b}
+.pink-event .pe-easter{margin-top:10px;padding-top:6px;border-top:1px dashed #d8a67b}
+.pink-event .pe-slip{
+  margin:10px 0 2px;
+  padding:10px 13px;
+  border-radius:14px;
+  background:linear-gradient(135deg,#fff8e2 0%,#ffe5c4 100%);
+  border:1.5px solid #d5725b;
+  box-shadow:0 3px 10px #6d19301f;
+  animation:pe-slip-pop .48s cubic-bezier(.22,1.28,.36,1) both;
+}
+.pink-event .pe-slip__head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.pink-event .pe-slip__head em{
+  font-style:normal;
+  font-size:11.5px;
+  font-weight:700;
+  color:#fff8dc;
+  background:#b6264a;
+  padding:2px 8px;
+  border-radius:99px;
+}
+.pink-event .pe-slip__head strong{font:700 16px var(--pe-serif);color:#7c1c3b;letter-spacing:.08em}
+.pink-event .pe-slip__verse{margin:4px 0;font:700 14px/1.55 var(--pe-serif);color:#5d1b33}
+.pink-event .pe-slip small{display:block;font-size:12.5px;color:#86434e;letter-spacing:.02em;font-weight:500}
+.pink-event .pe-burst{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  z-index:2;
+  overflow:hidden;
+}
+.pink-event .pe-burst__sky{position:absolute;inset:0;pointer-events:none}
+.pink-event .pe-burst__sky .pe-petal,
+.pink-event .pe-burst__sky .pe-spark{
+  position:absolute;
+  display:block;
+  pointer-events:none;
+  opacity:0;
+}
+.pink-event .pe-burst__sky .pe-petal{
+  width:16px;
+  height:22px;
+  border-radius:70% 10% 70% 10%;
+  background:linear-gradient(135deg,#ffe0e9,#f85a88);
+  box-shadow:0 0 12px #ff9cb8aa;
+  animation:pe-petal-fall 3.1s ease-out both;
+}
+.pink-event .pe-burst__sky .pe-spark{
+  width:15px;
+  height:15px;
+  background:#ffea9e;
+  clip-path:polygon(50% 0%,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0% 50%,38% 38%);
+  box-shadow:0 0 16px #ffda7a;
+  animation:pe-spark-float 2.7s ease-out both;
+}
+.pink-event .pe-burst__card{
+  position:absolute;
+  top:max(calc(var(--pe-y) + 64px),14%);
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:11px;
+  max-width:min(420px,84vw);
+  padding:10px 18px;
+  border-radius:18px;
+  background:linear-gradient(135deg,#5a1c42f5 0%,#982652f5 100%);
+  border:1.5px solid #ffe09e;
+  box-shadow:0 8px 26px #2a082275,inset 0 1px 0 #fff4cb66;
+  color:#fff8e6;
+  animation:pe-banner-in .28s cubic-bezier(.22,1.25,.36,1) both;
+}
+.pink-event .pe-burst__seal{
+  flex:none;
+  width:36px;
+  height:36px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  font:700 18px var(--pe-serif);
+  color:#791c3a;
+  background:radial-gradient(circle at 35% 30%,#fff6c8,#ffca6e);
+  border:1.5px solid #fff5cf;
+  box-shadow:0 0 12px #ffd88388;
+}
+.pink-event .pe-burst__card strong{display:block;font:700 15px/1.35 var(--pe-serif);color:#ffe4a8;letter-spacing:.06em}
+.pink-event .pe-burst__card span{display:block;font-size:13px;line-height:1.45;color:#fff7e8;margin-top:2px}
+@keyframes pe-slip-pop{
+  0%{opacity:0;transform:translateY(8px) scale(.94) rotate(-2deg)}
+  60%{opacity:1;transform:translateY(-2px) scale(1.02) rotate(.8deg)}
+  100%{opacity:1;transform:none}
+}
+@keyframes pe-banner-in{
+  0%{opacity:0;transform:translate(-50%,-12px) scale(.92)}
+  100%{opacity:1;transform:translate(-50%,0) scale(1)}
+}
+@keyframes pe-petal-fall{
+  0%{opacity:0;transform:translate3d(0,-20px,0) rotate(0deg)}
+  16%{opacity:.95}
+  100%{opacity:0;transform:translate3d(38px,190px,0) rotate(220deg)}
+}
+@keyframes pe-spark-float{
+  0%{opacity:0;transform:scale(.3) rotate(0deg)}
+  25%{opacity:1;transform:scale(1.15) rotate(60deg)}
+  100%{opacity:0;transform:translate3d(-18px,-58px,0) scale(.5) rotate(180deg)}
+}
+.pink-event[data-pink-reduced="true"] :is(.pe-slip,.pe-burst__card){animation:none}
 .pink-event .pe-book-body p:first-child{margin-top:0}
 .pink-event .pe-book-body h3{font-size:1em;margin:.75em 0 .4em;color:var(--pe-ink)}
 .pink-event .pe-page .pe-choices{display:grid;gap:8px}

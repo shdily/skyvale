@@ -1,4 +1,8 @@
 import { Vector3 } from 'three';
+import { chooseTraveller, equipCompanion } from '@/app/gameState';
+import { DEFAULT_COMPANION_ID } from '../rpg/modelCompanions';
+import { DEFAULT_TRAVELLER_ID } from '../rpg/travellers';
+import { clearAppearanceOverride } from '../rpg/travellerAppearance';
 import { waterSurfaceAt } from '../render/GroundTravelController';
 import { PinkSnapshot } from './pinkSnapshot';
 import { PinkTrail } from './pinkTrail';
@@ -8,12 +12,20 @@ import {
   DANCE, DRUM, FOUNTAIN, GATE, PRINCE, goalFor, hasSeal, nearestSite, openAt, progressKey, restoreProgress,
   shops, sites, stampCount, trail, type MiniGame, type Progress, type Show, type WindowDates,
 } from './pinkRules';
+import { celebrationGreetings, fireworkBlessings, fortuneSlips, shopLore } from './pinkStories';
 import type { PinkStage } from './pinkStage';
 import type { PinkHost } from './season';
 
 export const shells:FireworkKind[]=['rose','star','heart','willow','butterfly','peony','saturn','promise','cascade','bunny','crown','rainbow'];
 export type Activity=MiniGame|'weave'|'sugar';
-export type Panel='guide'|'letter'|'ticket'|'loading'|'book'|'visit'|'card'|'leave'|'error'|Activity|null;
+export type Panel='guide'|'letter'|'letters'|'ticket'|'loading'|'book'|'visit'|'card'|'leave'|'error'|Activity|null;
+export interface PinkBurst {
+  readonly id:number;
+  readonly kind:'stamp'|'blessing'|'firework'|'crown'|'letter';
+  readonly title:string;
+  readonly subtitle:string;
+  readonly seal?:string;
+}
 const approaches=[
   {x:-65,z:-18,yaw:1.89},
   {x:-85,z:10,yaw:Math.PI},
@@ -34,6 +46,8 @@ export class PinkSession {
   private salvo=0;
   private age=0;
   private toastTime=0;
+  private burstTime=0;
+  private burstSeq=0;
   private launchTime=-1;
   private previous=Date.now();
   private generation=0;
@@ -58,6 +72,9 @@ export class PinkSession {
   panel:Panel=null;
   show:Show='none';
   message='';
+  burst:PinkBurst|null=null;
+  fortune=-1;
+  fortuneRoll=0;
   loading=0;
   countdown=-1;
   quiet=false;
@@ -144,6 +161,18 @@ export class PinkSession {
     this.toastTime=duration;
     this.notify();
   }
+  private triggerBurst(kind:PinkBurst['kind'],title:string,subtitle:string,seal?:string,duration=3.8){
+    this.burst={id:++this.burstSeq,kind,title,subtitle,seal};
+    this.burstTime=duration;
+    this.notify();
+  }
+  private withinActiveSite(n:number){
+    if(this.nearby()===n)return true;
+    if(!this.inside||!this.canAct()||n<0||n!==this.index||!sites[n])return false;
+    const v=this.host.world.cruise.getPlayerPosition(this.feet);
+    const a=sites[n];
+    return (a.x-v.x)**2+(a.z-v.z)**2<=64;
+  }
   private canAct(){
     if(this.disposed || !openAt(this.dates,Date.now()) || !this.host.available())return false;
     const {cruise:c,trial,sanctuary,lockedEnemyId}=this.host.world;
@@ -186,10 +215,16 @@ export class PinkSession {
     if(this.lastCountdown!==this.countdown)this.sync();
   }
   private refresh(dt:number){
+    let changed=false;
     if(this.message && (this.toastTime-=dt)<=0){
       this.message='';
-      this.notify();
+      changed=true;
     }
+    if(this.burst && (this.burstTime-=dt)<=0){
+      this.burst=null;
+      changed=true;
+    }
+    if(changed)this.notify();
     this.near=this.nearby();
     if(this.visible && !this.locked)this.compass(this.feet);
     if(this.near!==this.lastNear||this.visible!==this.visibleLast)this.sync();
@@ -242,12 +277,47 @@ export class PinkSession {
     stage.update(dt,this.host.world.cruise.getPlayerPosition(this.feet),this.reduced,
       this.show,this.age,this.goal,this.p.crowned);
   }
-  open=(panel:'guide'|'book'|'leave'|'card')=>{
-    if(!this.canAct()||this.locked)return;
+  open=(panel:'guide'|'book'|'letters'|'leave'|'card')=>{
+    if(!this.canAct())return;
+    if(panel==='letters'){
+      if(!this.inside||(this.panel!==null&&this.panel!=='book'))return;
+      this.panel='letters';
+      this.sync();
+      return;
+    }
+    if(panel==='book'&&this.panel==='letters'){
+      this.panel='book';
+      this.sync();
+      return;
+    }
+    if(this.locked)return;
     if(panel==='guide'?this.inside:!this.inside)return;
     if(panel==='card'&&!this.p.crowned)return;
     this.panel=panel;
     this.sync();
+  };
+  drawFortune=()=>{
+    if(!this.inside||this.panel!=='book')return;
+    const total=fortuneSlips.length;
+    let next=Math.floor(Math.random()*total);
+    if(next===this.fortune)next=(next+1)%total;
+    this.fortune=next;
+    this.fortuneRoll++;
+    this.stage?.celebrate();
+    this.host.audio.firework('bloom');
+    this.notify();
+  };
+  blessingShower=()=>{
+    if(!this.stage||!this.inside)return;
+    this.panel=null;
+    this.index=-1;
+    this.stage.celebrate();
+    if(!this.hall)this.stage.finale();
+    this.host.world.adventurer.greet();
+    this.host.audio.firework('bloom');
+    const line=celebrationGreetings[this.burstSeq%celebrationGreetings.length];
+    this.sync();
+    this.triggerBurst('blessing',this.hall&&this.stars===7?'双星织心 · 岁岁相逢':'绯愿花雨 · 新年快乐',line,'福',4.2);
   };
   interact=()=>{
     if(this.locked)return;
@@ -311,10 +381,10 @@ export class PinkSession {
   }
   hold=(i:number)=>{
     const stage=this.stage;
-    if(!stage||!(this.panel==='book'||this.show==='view'))return;
+    if(!stage||!(this.panel==='book'||this.panel==='visit'||this.show==='view'))return;
     if(i!==-1&&(!Number.isInteger(i)||!shops[i]||!(this.p.stamps&(1<<i))))return;
     stage.gift=stage.gift===i?-1:i;
-    if(this.panel==='book')this.close();
+    if(this.panel==='book'||this.panel==='visit')this.close();
     else this.notify();
   };
   nextGift=()=>{
@@ -380,7 +450,7 @@ export class PinkSession {
   };
   private finishDance(){
     if(!this.stage||this.show!=='waltz')return;
-    if(this.age>=8){
+    if(this.age>=1.5){
       this.p.danced=true;
       this.save();
       this.applyWishes();
@@ -391,8 +461,13 @@ export class PinkSession {
     this.quiet=false;
     this.index=-1;
     this.sync();
-    if(this.p.danced)this.say(this.stars===7?'双翼已合拢。抬头看，星穹为你们画了一颗心。':
-      '舞池亮了。沿两侧楼梯登上回廊，还能找到两颗星种。',5);
+    if(this.p.danced){
+      const allStars=this.stars===7;
+      this.stage.celebrate();
+      this.host.audio.firework('bloom');
+      this.triggerBurst('blessing',allStars?'双星织心 · 星穹满愿':'第一支舞 · 舞池点亮',
+        allStars?'双翼合拢，抬头看——星穹为你们画了一颗心！':'沿两侧楼梯登上东西回廊，还能点亮两颗星种。','星',4.6);
+    }
   }
   private stamp(n:number,value:number) {
     const p=this.p;
@@ -401,24 +476,30 @@ export class PinkSession {
     if(n===1)p.wish=value;
     if(n===3)this.host.world.pendingGesture='feed';
     else this.host.world.adventurer.interact();
+    this.stage?.celebrate();
+    this.host.audio.firework('bloom');
     this.save();
     this.close();
+    const lore=shopLore[n];
     const thanks=[
       '花笺添香了。去对面的灯彩铺写下愿望吧。',
-      '花灯亮了！听听街头艺人的第一声鼓。',
-      '报春燕飞上了你的集市手册。',
-      '你分了一半热乎乎的花糕给伙伴。',
-      '腕间多了一条月光绳。',
-      '花钿轻轻震动。去月泉旁听一听。',
-      '茶盏底下浮出四个字，'+greetings[(p.flower+1+p.wish+1)%4]+'。',
-      '你寄出了一封写给来年的信。',
+      '花灯亮了！去街边合一次鼓，或逛齐八家花印小铺。',
+      '金糖报春燕飞上了你的花市册！',
+      '你分了一半热乎乎的花糕给镜纱蛾，它开心地摇了摇尾巴。',
+      '腕间多了一条月光彩绸花绳！',
+      '花钿轻轻震动——快去月泉边合上另一半倒影吧。',
+      '茶盏底下浮出四个金字：「'+greetings[(p.flower+1+p.wish+1)%4]+'」。',
+      '红蜡已封缄！《致来年此刻的你》已珍藏进花市册·岁末信匣。',
     ];
-    this.say(this.secret?'八铺印记集齐，月泉赐予三连烟火！':
-      (!p.crowned&&p.stamps===255&&this.ready)?'八枚花印集齐了！快去星冠长阶找王子为你加冕吧。':thanks[n]);
+    const sub=this.secret?'八铺印记与月泉共鸣，烟火台已解锁三连烟火！':
+      (!p.crowned&&p.stamps===255&&this.ready)?'八枚花印集齐啦！快去星冠长阶找王子为你加冕吧。':
+      lore?lore.blessing:thanks[n];
+    this.say(thanks[n],4.2);
+    if(lore)this.triggerBurst(n===7?'letter':'stamp',`收下花印 · ${shops[n].name}`,sub,lore.seal,4.4);
   }
   visit=(value=0)=>{
     const n=this.index,p=this.p;
-    if(!this.stage || this.panel!=='visit'||n<0||this.nearby()!==n)return;
+    if(!this.stage || this.panel!=='visit'||n<0||!this.withinActiveSite(n))return;
     if(n<shops.length){
       if(n===2||n===4){
         this.panel=n===2?'sugar':'weave';
@@ -435,6 +516,10 @@ export class PinkSession {
       this.applyWishes();
       this.beginView(n,n===CANAL);
       this.host.world.adventurer.interact();
+      this.host.audio.firework('bloom');
+      this.triggerBurst(n===POST?'letter':'blessing',n===POST?'星光纸鹤已寄出':'莲灯逐水入星河',
+        n===POST?'信笺已折成纸鹤飞向长阶，可在花市册信匣随时重读。':'愿你许下的每一份温柔，都被星河听见。',
+        n===POST?'信':'灯',3.8);
       return;
     }
     if(n===MOON||n===CAROUSEL||n===THRONE){
@@ -447,6 +532,8 @@ export class PinkSession {
       this.applyWishes();
       this.beginView(n,true);
       this.host.audio.firework('bloom');
+      this.triggerBurst('blessing',n===WEST?'西廊 · 月白羽已点亮':'东廊 · 金星羽已点亮',
+        this.stars===7?'三道星光在穹顶相遇，两只天鹅织成了一颗心！':'点亮东西两廊并共舞一曲，仰望穹顶有惊喜。','羽',4.2);
       return;
     }
     if(n===PALACE||n===HALL_GATE){
@@ -483,8 +570,11 @@ export class PinkSession {
       p.blessed=true;
       this.save();
       this.stage.celebrate();
+      this.host.audio.firework('bloom');
       this.close();
-      this.say(this.secret?'八枚花印回应了月泉，解锁三连烟火！':'花钿与倒影合在一起，藏着一张月泉印。');
+      const msg=this.secret?'八枚花印回应了月泉，解锁烟火台三连放！':'花钿与倒影合在一起，藏着一张月泉祝福印。';
+      this.say(msg,4.2);
+      this.triggerBurst('blessing','月泉映花 · 隐藏祝福',msg,'泉',4.4);
       return;
     }else if(n===PRINCE && this.ready){
       if(this.host.world.cruise.riding)this.host.world.cruise.setRiding(false);
@@ -502,9 +592,9 @@ export class PinkSession {
   };
   completed=(game:Activity)=>{
     if(this.panel!==game||!this.canAct())return;
-    const n=this.nearby();
     if(this.inside){
-      if(n<0||n!==this.index)return;
+      const n=this.index;
+      if(n<0||!this.withinActiveSite(n))return;
       if((game==='sugar'&&n===2)||(game==='weave'&&n===4)){
         this.stamp(n,0);return;
       }
@@ -512,10 +602,14 @@ export class PinkSession {
       this.p.cheered=true;
       this.save();
       this.stage?.celebrate();
+      this.host.audio.firework('bloom');
       this.host.world.adventurer.greet();
       this.close();
-      this.say(this.ready?'三枚花印齐了。王子在长阶尽头等你。':'满街喝彩！艺人送给你一枚流星印。');
+      const msg=this.ready?'加冕条件已齐！王子正在星冠长阶等你。':'满街喝彩！艺人送给你一枚流星祝福印。';
+      this.say(msg,4.2);
+      this.triggerBurst('blessing','三拍合奏 · 满街喝彩',msg,'鼓',4.2);
     }else{
+      const n=this.nearby();
       if(!((n===1&&game==='shell')||(n===2&&game==='ribbon')))return;
       this.p.clues=n+1;
       this.save();
@@ -572,6 +666,9 @@ export class PinkSession {
       this.directEntry=false;
       this.stage=stage;
       this.host.reset();
+      clearAppearanceOverride();
+      chooseTraveller(DEFAULT_TRAVELLER_ID);
+      equipCompanion(DEFAULT_COMPANION_ID);
       const a=approaches[2];
       w.sanctuaryReturn=w.cruise.outdoorLanding(a.x,a.z,a.yaw);
       this.trail.group.visible=false;
@@ -655,6 +752,7 @@ export class PinkSession {
     this.p.crowned=true;
     this.save();
     this.sky();
+    this.triggerBurst('crown','星冠加冕 · 新年快乐','愿你的心愿在今晚灿然盛开，岁岁皆有漫天烟火相迎！','冠',4.8);
   }
   sky=()=>{
     if(!this.stage||!this.p.crowned||this.panel!==null||this.hall)return;
@@ -692,8 +790,17 @@ export class PinkSession {
     }
     this.host.world.adventurer.greet();
     this.launchTime=now+(this.triple?1300:460);
+    const prevLit=this.p.lit;
     this.p.lit|=1<<this.selected;
     this.save();
+    const allTwelve=prevLit!==((1<<shells.length)-1)&&this.p.lit===((1<<shells.length)-1);
+    const blessing=fireworkBlessings[this.selected]??'新年快乐，万事胜意！';
+    if(allTwelve){
+      this.stage.finale();
+      this.triggerBurst('crown','十二焰火全亮 · 新年大圆满','漫天星火同辉，愿新的一年万喜万般宜、岁岁皆欢愉！','满',5.2);
+    }else{
+      this.triggerBurst('firework',this.triple&&this.secret?'三连焰火齐绽':'焰火祝福',blessing,'烟',3.4);
+    }
     this.notify();
   };
   toggleHud=()=>{

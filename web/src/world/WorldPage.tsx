@@ -205,6 +205,7 @@ import { Button, Dialog, Icon } from '@/ui/components';
 import { TravellerPicker } from './ui/TravellerPicker';
 import { PlaytestDesk, type DeskAction } from './ui/PlaytestDesk';
 import { activeAppearance, prepareAppearance } from './rpg/travellerAppearance';
+import { prepareHd } from './nodes/hdActors';
 import { toast, useToasts } from '@/app/toast';
 import { SkillTreeModal } from './ui/SkillTreeModal';
 import { AdventureControls, CombatActionButton, NearbyActionButton } from './ui/AdventureControls';
@@ -985,9 +986,11 @@ export async function prepareWorld(signal?: AbortSignal) {
   signal?.addEventListener('abort', cancelTerrainGeometry, { once: true });
   signal?.addEventListener('abort', cancelEscarpment, { once: true });
   primeEscarpment();
+  const snap = getGameSnapshot();
   await Promise.all([
     primeTerrainGeometry(handheldSurface()),
-    prepareAppearance(activeAppearance(getGameSnapshot().travellerId)),
+    prepareAppearance(activeAppearance(snap.travellerId), 'world', signal),
+    snap.activeCompanion ? prepareHd(snap.activeCompanion, 'world', signal).catch(() => {}) : Promise.resolve(),
   ]);
 }
 

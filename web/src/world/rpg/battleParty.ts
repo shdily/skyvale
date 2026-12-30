@@ -1,4 +1,4 @@
-import { MODEL_COMPANIONS, type CompanionId } from './modelCompanions';
+import { DEFAULT_COMPANION_ID, MODEL_COMPANIONS, type CompanionId } from './modelCompanions';
 
 export const PARTY_SIZE = 6;
 type Ranks = Readonly<Record<string, number>>;
@@ -21,7 +21,9 @@ export function readParty(value: unknown, ranks: Ranks, unlocked = false): Compa
 export function battleParty(ranks: Ranks, active: string | null, order?: readonly CompanionId[]) {
   const slots = readParty(order, ranks) ?? [];
   const fallback = MODEL_COMPANIONS.filter(p => ranks[p.id] > 0 && !slots.includes(p.id))
-    .sort((a,b) => Number(b.id === active) - Number(a.id === active) || ranks[b.id] - ranks[a.id]);
+    .sort((a,b) => Number(b.id === active) - Number(a.id === active)
+      || Number(b.id === DEFAULT_COMPANION_ID) - Number(a.id === DEFAULT_COMPANION_ID)
+      || ranks[b.id] - ranks[a.id]);
   return [...slots, ...fallback.slice(0, PARTY_SIZE - slots.length).map(p => p.id)];
 }
 

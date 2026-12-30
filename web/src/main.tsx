@@ -9,12 +9,13 @@ import './ui/styles/seaglass.css';
 import './ui/styles/amber-touch.css';
 import { App } from './app/App';
 import { loadAppSave } from './app/appSave';
-import { refreshGameState } from './app/gameState';
+import { ensureEntryCast, refreshGameState } from './app/gameState';
 
 const measureStartup = new URLSearchParams(location.search).get('devicePerf') === '1';
 if (measureStartup) performance.mark('skyvale:main');
 await loadAppSave();
 if (measureStartup) performance.mark('skyvale:save');
+ensureEntryCast();
 refreshGameState();
 
 createRoot(document.getElementById('root')!).render(
