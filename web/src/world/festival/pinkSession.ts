@@ -298,7 +298,7 @@ export class PinkSession {
     if(this.near<0)this.say('沿金羽所指，再走几步。');
   };
   pin=(i:number)=>{
-    if(!this.inside||this.panel!=='book'||!Number.isInteger(i)||!sites[i]||
+    if(!this.inside||(this.panel!=='book'&&this.panel!=='visit')||!Number.isInteger(i)||!sites[i]||
       (i>=HALL_GATE)!==this.hall)return;
     this.pinned=i;
     this.close();
@@ -413,7 +413,8 @@ export class PinkSession {
       '茶盏底下浮出四个字，'+greetings[(p.flower+1+p.wish+1)%4]+'。',
       '你寄出了一封写给来年的信。',
     ];
-    this.say(this.secret?'八铺印记集齐，月泉赐予三连烟火！':thanks[n]);
+    this.say(this.secret?'八铺印记集齐，月泉赐予三连烟火！':
+      (!p.crowned&&p.stamps===255&&this.ready)?'八枚花印集齐了！快去星冠长阶找王子为你加冕吧。':thanks[n]);
   }
   visit=(value=0)=>{
     const n=this.index,p=this.p;

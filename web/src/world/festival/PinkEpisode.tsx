@@ -82,8 +82,8 @@ function Book({s}:SessionProps){
   </Sheet>;
   return <Sheet s={s} kicker={'绯愿王城　·　花印 '+s.count+' / 8'} title="新年花市游园册">
     <p>{p.crowned?'穿过长阶后方的金门，王子为你留了一支舞。到水庭放灯、邮局寄信，还会有一对特别的访客。':
-      s.ready?'三枚花印都亮了。绕过月泉，沿长街走到星冠长阶。':
-      '挑花、许愿，再陪艺人合一次鼓。三枚花印会照亮王子等你的长阶。'}</p>
+      s.ready?'加冕条件已齐！绕过月泉，沿长街走到星冠长阶见王子为你加冕。':
+      '挑花、许愿并陪艺人合一次鼓，或集齐全部 8 枚花印，即可在星冠长阶由王子为你加冕。'}</p>
     <div className="pe-stamps">
       {shops.map(({name},i)=><Tap key={name} data-pink-pin={i} data-stamped={!!(p.stamps&(1<<i))} act={()=>s.pin(i)}>
         <i>{marks[i]}</i><span>{name}</span>
@@ -143,13 +143,25 @@ function Visit({s}:SessionProps){
   if(n===THRONE)return <Sheet s={s} kicker="星穹舞厅　·　留影" title="双星王座">
     <p>{s.stars===7?'“我想把你许愿的那颗星，和今晚一起珍藏。”':'“站在这里，正好能看见身后的两顶王冠。”'}</p>{btn('与王子合影')}
   </Sheet>;
-  if(n===PRINCE)return <Sheet s={s} kicker="星冠长阶　·　新年之约" title="王子 · 祈年">
-    {s.ready?<><p>“花灯从海岸飘到这里，我一眼就认出了你的{bouquets[p.flower]}。你写的是「{wishes[p.wish]}」。愿这句话，从今晚起慢慢成真。”</p>
-      {p.letter!=null&&<p>“我收到你的信了。『{letters[p.letter]}』我会记得的。”</p>}
-      <p>“我可以为你戴上这顶星冠吗？”</p>{btn(p.crowned?'重温加冕':'轻轻点头')}</>:
-      <><p>“还差几枚花印。街边有一盏灯，正等着你的愿望。等听见第三声鼓，我会在这里为你戴上星冠。”</p>
-        <Tap className="pe-primary" act={s.close}>回到花市</Tap></>}
-  </Sheet>;
+  if(n===PRINCE){
+    const nextNeed=p.flower<0?0:p.wish<0?1:DRUM;
+    const missingHint=p.flower<0
+      ?'“花签铺还留着今晚的花。挑一朵花、写下愿望，再陪艺人合一次鼓（或集齐八枚花印），我会在这里为你戴上星冠。”'
+      :p.wish<0
+      ?`“你的${bouquets[p.flower]}真好看。街边灯彩铺正等着你的愿望，写下心愿并合一次鼓（或集齐八枚花印），我会在这里为你戴上星冠。”`
+      :`“你的${bouquets[p.flower]}与愿望我都收到了！再去「流星三彩」或「双绸应鼓」陪艺人合一次鼓，或集齐其余花印（当前 ${s.count}/8），我便立刻为你戴上星冠。”`;
+    const missingAction=p.flower<0?'去花签铺':p.wish<0?'去灯彩铺':'去流星三彩合鼓';
+    return <Sheet s={s} kicker="星冠长阶　·　新年之约" title="王子 · 祈年">
+      {s.ready?<><p>“花灯从海岸飘到这里，我一眼就认出了你的{bouquets[p.flower]}。你写的是「{wishes[p.wish]}」。愿这句话，从今晚起慢慢成真。”</p>
+        {p.letter!=null&&<p>“我收到你的信了。『{letters[p.letter]}』我会记得的。”</p>}
+        <p>“我可以为你戴上这顶星冠吗？”</p>{btn(p.crowned?'重温加冕':'轻轻点头')}</>:
+        <><p>{missingHint}</p>
+          <div className="pe-row">
+            <Tap act={s.close}>回到花市</Tap>
+            <Tap className="pe-primary" act={()=>s.pin(nextNeed)}>{missingAction}</Tap>
+          </div></>}
+    </Sheet>;
+  }
   if(n===FOUNTAIN)return <Sheet s={s} kicker="水中花　·　隐藏花印" title="月泉的回声">
     <p>{p.stamps&32?'泉水映出半朵金色花钿。把手里的那一半贴近水面，听听月亮会说什么。':'银白的水纹里，有半朵细细的花。发饰铺的小葵似乎也戴着一朵。'}</p>
     {btn(p.stamps&32?'合上倒影':'去找小葵')}

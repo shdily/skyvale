@@ -77,7 +77,7 @@ export interface Progress {
 }
 export const progressKey=(preview:boolean,peak:number)=>
   'skyvale:new-year:'+peak+':'+(preview?'playtest':'adventure');
-export function hasSeal(p:Progress) {return p.flower>=0 && p.wish>=0 && p.cheered;}
+export function hasSeal(p:Progress) {return p.flower>=0 && p.wish>=0 && (p.cheered || p.stamps===255);}
 export function stampCount(stamps:number) {
   let count=0;
   for(let i=0;i<8;i++)if(stamps & (1<<i))count++;
@@ -112,7 +112,7 @@ export function restoreProgress(raw:string|null):Progress {
 export function goalFor(p:Progress) {
   if(p.flower<0)return 0;
   if(p.wish<0)return 1;
-  if(!p.cheered)return DRUM;
+  if(!hasSeal(p))return DRUM;
   if(!p.crowned)return PRINCE;
   if(!p.blessed)return p.stamps&32 ? FOUNTAIN : 5;
   return shops.findIndex((_,i)=>!(p.stamps&(1<<i)));

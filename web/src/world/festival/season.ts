@@ -19,10 +19,11 @@ export interface PinkHost {
 
 export function openDreamSeason(host:PinkHost):Promise<PinkSession> {
   const now=Date.now();
+  const peak=Date.parse('2027-01-01T00:00:00+08:00');
   const fallback:WindowDates={
-    start:now-86400000,
-    peak:now+86400000*30,
-    end:now+86400000*365,
+    start:Math.min(now-86400000,peak-86400000),
+    peak,
+    end:Math.max(now+86400000*365,peak+86400000),
   };
   return import('./PinkEpisode').then(({createEpisode})=>{
     const episode=createEpisode(host,fallback);

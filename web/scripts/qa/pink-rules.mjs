@@ -108,9 +108,11 @@ assert.equal(restore({ ...danced, stamps: 3, blessed: false, lit: 0 }).danced, t
 for (const invalid of [null, false, 0, 1, 'true', [], {}]) {
   assert.deepEqual(restore({ ...complete, danced: invalid }), complete);
 }
-for (const change of [{ clues: 2 }, { flower: -1 }, { wish: 3 }, { cheered: false }, { stamps: 1 }, { crowned: false }]) {
+for (const change of [{ clues: 2 }, { flower: -1 }, { wish: 3 }, { stamps: 3, cheered: false }, { stamps: 1 }, { crowned: false }]) {
   assert.deepEqual(restore({ ...danced, ...change }), restore({ ...danced, ...change, danced: undefined }));
 }
+assert.equal(restore({ ...danced, cheered: false }).crowned, true);
+assert.equal(restore({ ...danced, cheered: false }).danced, true);
 // Garden choices are optional, including for old saves with all stamps.
 // They are independent, survive a reload and never count as a city seal.
 for (const clues of [0, 1, 2]) {
@@ -162,7 +164,9 @@ for (const [key, bit] of [['flower', 1], ['wish', 2]]) {
 for (const bad of [1, 'true', {}, null, []]) {
   assert.deepEqual(restore({ ...complete, blessed: bad }), { ...complete, blessed: false });
   assert.deepEqual(restore({ ...complete, crowned: bad }), { ...complete, crowned: false, lit: 0 });
-  assert.deepEqual(restore({ ...complete, cheered: bad }), { ...complete, cheered: false, crowned: false, lit: 0 });
+  assert.deepEqual(restore({ ...complete, cheered: bad }), { ...complete, cheered: false });
+  assert.deepEqual(restore({ ...complete, stamps: 3, blessed: false, cheered: bad }),
+    { ...complete, stamps: 3, blessed: false, cheered: false, crowned: false, lit: 0 });
 }
 for (const lit of [undefined, '15', -1, 1.2, 4096, 65535, true]) assert.equal(restore({ ...complete, lit }).lit, 0);
 for (let lit = 0; lit < 4096; lit++) {
@@ -218,7 +222,7 @@ for (let stamps = 0; stamps <= 255; stamps++) {
   report.masks++;
   for (const cheered of [false, true]) for (const crowned of [false, true]) for (const blessed of [false, true]) {
     const p = restore({ ...complete, stamps, cheered, crowned, blessed });
-    const seal = visited[0] && visited[1] && cheered;
+    const seal = visited[0] && visited[1] && (cheered || stamps === 255);
     assert.equal(p.stamps, stamps);
     assert.equal(p.flower, visited[0] ? complete.flower : -1);
     assert.equal(p.wish, visited[1] ? complete.wish : -1);
@@ -226,7 +230,7 @@ for (let stamps = 0; stamps <= 255; stamps++) {
     assert.equal(p.crowned, seal && crowned);
     assert.equal(p.lit, seal && crowned ? 15 : 0);
     assert.equal(p.blessed, visited[5] && blessed);
-    const todo = [[visited[0], 0], [visited[1], 1], [cheered, DRUM],
+    const todo = [[visited[0], 0], [visited[1], 1], [seal, DRUM],
       [crowned, PRINCE], [visited[5], 5], [blessed, FOUNTAIN]];
     const next = todo.find(([done]) => !done)?.[1] ?? visited.indexOf(false);
     assert.equal(goalFor(Object.freeze(p)), next);
